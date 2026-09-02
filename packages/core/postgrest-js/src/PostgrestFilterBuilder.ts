@@ -55,6 +55,29 @@ function filterKey(column: string): string {
   return column
 }
 
+// A `{...}` filter value is a Postgres array literal, not a PostgREST list, so
+// it has its own set of characters that end an element. Whitespace is included
+// because Postgres trims it off an unquoted element, and the empty string
+// because `{}` is an empty array rather than an array holding one empty value.
+const PostgrestArrayLiteralReservedCharsRegexp = /[,{}"\\\s]|^$/
+
+/**
+ * Quotes an element of a Postgres array literal when it carries a character
+ * that would otherwise change how Postgres parses the literal.
+ *
+ * Only strings are quoted: numbers, booleans and `null` have to reach Postgres
+ * bare so that `null` stays SQL NULL instead of becoming the text `'null'`.
+ */
+const quoteArrayLiteralElement = (value: unknown): string => {
+  if (typeof value !== 'string') return `${value}`
+  if (!PostgrestArrayLiteralReservedCharsRegexp.test(value)) return value
+
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+const toArrayLiteral = (values: readonly unknown[]): string =>
+  values.map(quoteArrayLiteralElement).join(',')
+
 // Match relationship filters with `table.column` syntax and resolve underlying
 // column value. If not matched, fallback to generic type.
 // TODO: Validate the relationship itself ala select-query-parser. Currently we
@@ -569,7 +592,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAllOf(column: string, patterns: readonly string[]): this
   likeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(all).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -588,7 +611,7 @@ export default class PostgrestFilterBuilder<
   ): this
   likeAnyOf(column: string, patterns: readonly string[]): this
   likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `like(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `like(any).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -658,7 +681,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAllOf(column: string, patterns: readonly string[]): this
   ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(all).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(all).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -677,7 +700,7 @@ export default class PostgrestFilterBuilder<
   ): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this
   ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.appendFilter(column, `ilike(any).{${patterns.join(',')}}`)
+    this.appendFilter(column, `ilike(any).{${toArrayLiteral(patterns)}}`)
     return this
   }
 
@@ -1037,7 +1060,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cs.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cs.{${value.join(',')}}`)
+      this.appendFilter(column, `cs.{${toArrayLiteral(value)}}`)
     } else {
       // json
       this.appendFilter(column, `cs.${JSON.stringify(value)}`)
@@ -1186,7 +1209,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `cd.${value}`)
     } else if (Array.isArray(value)) {
       // array
-      this.appendFilter(column, `cd.{${value.join(',')}}`)
+      this.appendFilter(column, `cd.{${toArrayLiteral(value)}}`)
     } else {
       // json
       this.appendFilter(column, `cd.${JSON.stringify(value)}`)
@@ -1613,7 +1636,7 @@ export default class PostgrestFilterBuilder<
       this.appendFilter(column, `ov.${value}`)
     } else {
       // array
-      this.appendFilter(column, `ov.{${value.join(',')}}`)
+      this.appendFilter(column, `ov.{${toArrayLiteral(value)}}`)
     }
     return this
   }
