@@ -134,6 +134,43 @@ describe('channel', () => {
     expect(testSetup.client.getChannels()).toEqual([channel2])
   })
 
+  test('tears down a failed leave when a replacement channel exists', async () => {
+    const channel1 = testSetup.client.channel('topic').subscribe()
+    await waitForChannelSubscribed(channel1)
+    channel1.channelAdapter.getChannel().onMessage = () => ({ status: 'error' })
+    const teardown = vi.spyOn(channel1, 'teardown')
+
+    const removal = testSetup.client.removeChannel(channel1)
+    const channel2 = testSetup.client.channel('topic')
+
+    expect(await removal).toBe('error')
+    expect(teardown).toHaveBeenCalledOnce()
+    expect(channel1.state).toBe('closed')
+    expect(testSetup.client.socketAdapter.getSocket().channels).toEqual([
+      channel2.channelAdapter.getChannel(),
+    ])
+    expect(testSetup.client.getChannels()).toEqual([channel2])
+  })
+
+  test.each([
+    { private: undefined },
+    { broadcast: undefined },
+    { presence: undefined },
+    { broadcast: { ack: undefined, self: undefined } },
+    { presence: { key: undefined, enabled: undefined } },
+  ])('does not warn for undefined default config values: %j', (config) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const channel = testSetup.client.channel('topic')
+    expect(testSetup.client.channel('topic', { config })).toBe(channel)
+
+    const other = testSetup.client.channel('other', { config })
+    expect(testSetup.client.channel('other', { config: { private: false } })).toBe(other)
+    expect(warn).not.toHaveBeenCalled()
+
+    warn.mockRestore()
+  })
+
   test('warns when an existing channel is requested with different params', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
