@@ -389,6 +389,8 @@ export default class RealtimeClient {
       // unless a new channel for the same topic was created in the meantime: then tear
       // this one down so both don't receive the topic's messages.
       if (this.channels.some((c) => c.topic === channel.topic)) {
+        // A failed leave does not run Phoenix's close hook, which normally removes it.
+        this.socketAdapter.getSocket().remove(channel.channelAdapter.getChannel())
         channel.teardown()
       } else {
         this.channels.push(channel)
@@ -945,7 +947,16 @@ function comparableConfig(config: RealtimeChannelOptions['config']) {
   const normalized = normalizeChannelConfig(config)
   return {
     ...normalized,
-    broadcast: { ack: false, self: false, ...normalized.broadcast },
-    presence: { key: '', enabled: false, ...normalized.presence },
+    private: normalized.private ?? false,
+    broadcast: {
+      ...normalized.broadcast,
+      ack: normalized.broadcast?.ack ?? false,
+      self: normalized.broadcast?.self ?? false,
+    },
+    presence: {
+      ...normalized.presence,
+      key: normalized.presence?.key ?? '',
+      enabled: normalized.presence?.enabled ?? false,
+    },
   }
 }
