@@ -47,4 +47,58 @@ describe('FunctionsClient', () => {
       expect(addedFn).toBe(removedFn)
     })
   })
+
+  describe('invoke – ReadableStream body', () => {
+    const okResponse = () => ({
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: () => Promise.resolve({ ok: true }),
+    })
+
+    const makeStream = () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('chunk'))
+          controller.close()
+        },
+      })
+
+    it('sends the stream as-is with duplex: half', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(okResponse())
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+      const stream = makeStream()
+
+      await client.invoke('test-fn', { body: stream })
+
+      const [, init] = mockFetch.mock.calls[0]
+      expect(init.body).toBe(stream)
+      expect(init.duplex).toBe('half')
+      expect(init.headers['Content-Type']).toBe('application/octet-stream')
+    })
+
+    it('keeps the caller Content-Type and does not JSON-encode the stream', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(okResponse())
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+      const stream = makeStream()
+
+      await client.invoke('test-fn', { body: stream, headers: { 'content-type': 'text/csv' } })
+
+      const [, init] = mockFetch.mock.calls[0]
+      expect(init.body).toBe(stream)
+      expect(init.duplex).toBe('half')
+      expect(init.headers['content-type']).toBe('text/csv')
+      expect(init.headers['Content-Type']).toBeUndefined()
+    })
+
+    it('does not set duplex for other bodies', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(okResponse())
+      const client = new FunctionsClient('http://localhost', { customFetch: mockFetch })
+
+      await client.invoke('test-fn', { body: { name: 'test' } })
+
+      const [, init] = mockFetch.mock.calls[0]
+      expect(init.body).toBe('{"name":"test"}')
+      expect(init).not.toHaveProperty('duplex')
+    })
+  })
 })
