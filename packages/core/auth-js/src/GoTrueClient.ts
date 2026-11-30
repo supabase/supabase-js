@@ -3819,6 +3819,10 @@ export default class GoTrueClient {
   }): Promise<AuthResponse> {
     try {
       return await this._useSession(async (result) => {
+        // With no argument the refresh token comes from storage, so the
+        // refresh must not run if storage no longer holds it (for example,
+        // `setSession` for another user committed while this call waited).
+        const fromStorage = !currentSession
         if (!currentSession) {
           const { data, error } = result
           if (error) {
@@ -3832,7 +3836,10 @@ export default class GoTrueClient {
           throw new AuthSessionMissingError()
         }
 
-        const { data: session, error } = await this._callRefreshToken(currentSession.refresh_token)
+        const { data: session, error } = await this._callRefreshToken(
+          currentSession.refresh_token,
+          fromStorage ? { fromStorage: true } : undefined
+        )
         if (error) {
           return this._returnResult({ data: { user: null, session: null }, error: error })
         }
@@ -5074,25 +5081,8 @@ export default class GoTrueClient {
       // Its result belongs to that token, so wait for it to settle and then
       // refresh this token instead of returning another session.
       await this.refreshingDeferred.promise.then(undefined, () => {})
-      // Storage-derived callers (`getSession` / `__loadSession`, initialize,
-      // auto-refresh) must not refresh a token that storage no longer holds.
-      // Typical case: this call waited for `setSession(B)` to finish, and
-      // storage now has B. Refreshing the original token would overwrite B.
-      // Explicit-token callers (`setSession`, `refreshSession({ refresh_token })`)
-      // skip this and still refresh the token they supplied.
-      if (options?.fromStorage) {
-        const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
-        if (!stored || stored.refresh_token !== refreshToken) {
-          this._debug(
-            '#_callRefreshToken()',
-            'storage no longer holds the refresh token this request started with, skipping stale refresh'
-          )
-          return {
-            data: null,
-            error: new AuthRefreshDiscardedError(),
-          }
-        }
-      }
+      // Storage-derived callers are revalidated against the commit-guard
+      // snapshot below, so a session committed while waiting is not refreshed.
       return this._callRefreshToken(refreshToken, options)
     }
 
@@ -5146,6 +5136,28 @@ export default class GoTrueClient {
       // cases the guard fires only when storage was *modified between
       // snapshots*, not when the input token disagrees with what's stored.
       const storedAtStart = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+
+      // Storage-derived callers (`getSession` / `__loadSession`, initialize,
+      // auto-refresh, `refreshSession()` with no argument) must not refresh a
+      // token that storage no longer holds. Typical case: this call waited for
+      // `setSession(B)` to finish, and storage now has B. Refreshing the
+      // original token would overwrite B. The check uses the same read as the
+      // commit-guard baseline, so a session committed between two reads can
+      // not become the baseline unnoticed. Explicit-token callers
+      // (`setSession`, `refreshSession({ refresh_token })`) skip this and
+      // still refresh the token they supplied.
+      if (options?.fromStorage && storedAtStart?.refresh_token !== refreshToken) {
+        this._debug(
+          debugName,
+          'storage no longer holds the refresh token this request started with, skipping stale refresh'
+        )
+        const discarded: CallRefreshTokenResult = {
+          data: null,
+          error: new AuthRefreshDiscardedError(),
+        }
+        this.refreshingDeferred.resolve(discarded)
+        return discarded
+      }
 
       const { data, error } = await this._refreshAccessToken(refreshToken)
       if (error) throw error
