@@ -1,3 +1,13 @@
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### ❤️ Thank You
+
+- Yann Braga
+
 ## 2.119.2 (2026-11-19)
 
 This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
@@ -256,7 +266,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -294,7 +303,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 

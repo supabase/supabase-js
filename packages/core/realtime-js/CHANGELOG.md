@@ -1,3 +1,7 @@
+## 2.120.0 (2026-11-30)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
 ## 2.119.2 (2026-11-19)
 
 This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
