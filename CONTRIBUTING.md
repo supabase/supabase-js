@@ -17,7 +17,7 @@ Thank you for your interest in contributing to the Supabase JavaScript SDK! This
 
 ### Prerequisites
 
-- **Node.js** (version 20 or higher)
+- **Node.js** (version 22 or higher)
 - **pnpm** (enable via `corepack enable` — the workspace pins the version in `package.json`)
 - **Docker** (required for integration tests)
 - **Git**
