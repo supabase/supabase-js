@@ -113,14 +113,15 @@ import { PostgrestClient } from '../../src/index'
   const result = await new PostgrestClient<Database>('http://localhost')
     .from('items')
     .select(
-      'quantity:metadata->>quantity::int4, json_quantity:metadata->quantity::int4, kind:metadata->>kind, nullable_quantity:extra->>quantity::int4'
+      'quantity:metadata->>quantity::int4, kind:metadata->>kind, varchar_kind:metadata->>kind::varchar, enum_kind:metadata->>kind::item_kind, nullable_quantity:extra->>quantity::int4'
     )
     .single()
   if (result.error) {
     throw new Error(result.error.message)
   }
   expectType<TypeEqual<typeof result.data.quantity, number>>(true)
-  expectType<TypeEqual<typeof result.data.json_quantity, number>>(true)
   expectType<TypeEqual<typeof result.data.kind, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.varchar_kind, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.enum_kind, 'A' | 'B'>>(true)
   expectType<TypeEqual<typeof result.data.nullable_quantity, number | null>>(true)
 }
