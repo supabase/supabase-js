@@ -321,8 +321,11 @@ type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathR
 ]
   ? never
   : [PathResult] extends [string]
-    ? // Strings (and string unions) are valid for both -> and ->> accessors
-      PathResult
+    ? CastType extends 'text' | 'json'
+      ? // Strings (and string unions) are valid for both -> and ->> accessors
+        PathResult
+      : // An explicit cast like ->>quantity::int4 decides the runtime type
+        TypeScriptTypes<CastType>
     : CastType extends 'json'
       ? // If the type is not a string, ensure it was accessed with json accessor ->
         PathResult
