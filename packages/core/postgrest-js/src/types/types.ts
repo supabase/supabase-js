@@ -1,7 +1,7 @@
 import PostgrestError from '../PostgrestError'
 import { ContainsNull } from '../select-query-parser/types'
 import { SelectQueryError } from '../select-query-parser/utils'
-import { ClientServerOptions } from './common/common'
+import { ClientServerOptions, Fetch } from './common/common'
 
 /**
  * Response format
@@ -9,15 +9,25 @@ import { ClientServerOptions } from './common/common'
  * {@link https://github.com/supabase/supabase-js/issues/32}
  */
 interface PostgrestResponseBase {
+  /** HTTP status code of the response. */
   status: number
+  /**
+   * HTTP reason phrase of the response, e.g. `"OK"`.
+   *
+   * May be an empty string: HTTP/2 and HTTP/3 don't carry reason phrases, so
+   * responses over those protocols (e.g. browser requests to Supabase) have no
+   * `statusText`. Rely on `status` instead of this value.
+   */
   statusText: string
 }
 export interface PostgrestResponseSuccess<T> extends PostgrestResponseBase {
+  success: true
   error: null
   data: T
   count: number | null
 }
 export interface PostgrestResponseFailure extends PostgrestResponseBase {
+  success: false
   error: PostgrestError
   data: null
   count: null
@@ -30,6 +40,41 @@ export type PostgrestSingleResponse<T> = PostgrestResponseSuccess<T> | Postgrest
 export type PostgrestMaybeSingleResponse<T> = PostgrestSingleResponse<T | null>
 export type PostgrestResponse<T> = PostgrestSingleResponse<T[]>
 
+/**
+ * OpenAPI description served by PostgREST at the REST root (`GET /`).
+ *
+ * PostgREST emits OpenAPI 2.0 (Swagger), so the version lives in `swagger`.
+ * OpenAPI 2.0 requires only `swagger`, `info` and `paths`; a PostgREST
+ * `db-root-spec` override may leave out any other field. Only the top level
+ * is typed here; the contents of `paths`, `definitions` and `parameters`
+ * follow the OpenAPI 2.0 specification and vary with the PostgREST version.
+ *
+ * {@link https://docs.postgrest.org/en/stable/references/api/openapi.html}
+ */
+export interface PostgrestOpenApiSpec {
+  swagger: string
+  info: Record<string, unknown>
+  host?: string
+  basePath?: string
+  paths: Record<string, Record<string, unknown>>
+  definitions?: Record<string, Record<string, unknown>>
+  parameters?: Record<string, Record<string, unknown>>
+  [key: string]: unknown
+}
+
+/**
+ * Per-request options for `.from()` queries. These override the
+ * corresponding client-level defaults for a single query.
+ */
+export type PostgrestQueryBuilderOptions = {
+  /** A custom fetch implementation for this request only. The client's `wrapFetch` and `timeout` apply to it as well. */
+  fetch?: Fetch
+  /** Override the client-level URL length limit for this request. */
+  urlLengthLimit?: number
+  /** Override the client-level retry setting for this request. */
+  retry?: boolean
+}
+
 export type DatabaseWithOptions<Database, Options extends ClientServerOptions> = {
   db: Database
   options: Options
@@ -37,6 +82,12 @@ export type DatabaseWithOptions<Database, Options extends ClientServerOptions> =
 
 // https://twitter.com/mattpocockuk/status/1622730173446557697
 export type Prettify<T> = { [K in keyof T]: T[K] } & {}
+
+// Rejects excess properties that aren't in Base.
+// Works around TypeScript not checking excess properties on generic parameters.
+export type RejectExcessProperties<Base, Row> = Row & {
+  [K in Exclude<keyof Row, keyof Base>]: never
+}
 
 // https://github.com/sindresorhus/type-fest
 export type SimplifyDeep<Type, ExcludeType = never> = ConditionalSimplifyDeep<
@@ -86,7 +137,7 @@ export type CheckMatchingArrayTypes<Result, NewResult> =
           }
         > extends infer ValidationResult
       ? ValidationResult extends true
-        ? // Preserve the optionality of the result if the overriden type is an object (case of chaining with `maybeSingle`)
+        ? // Preserve the optionality of the result if the overridden type is an object (case of chaining with `maybeSingle`)
           ContainsNull<Result> extends true
           ? NewResult | null
           : NewResult

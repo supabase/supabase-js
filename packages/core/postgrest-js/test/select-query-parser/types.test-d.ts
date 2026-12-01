@@ -59,7 +59,15 @@ import { Database } from '../types.generated'
 {
   type Schema = Database['public']
   type result = GetComputedFields<Schema, 'users'>
-  type expected = never
+  type expected =
+    | 'function_using_setof_rows_one'
+    | 'function_using_table_returns'
+    | 'get_messages'
+    | 'get_user_messages'
+    | 'get_user_profile'
+    | 'get_user_profile_non_nullable'
+    | 'get_user_recent_messages'
+    | 'postgrest_resolvable_with_override_function'
   expectType<TypeEqual<result, expected>>(true)
 }
 
@@ -162,5 +170,55 @@ import { Database } from '../types.generated'
   type Schema = Database['public']
   type result = GetComputedFields<Schema, 'messages'>
   type expected = 'blurb_message' | 'blurb_message2' | 'blurb_message3'
+  expectType<TypeEqual<result, expected>>(true)
+}
+
+// Test that a function with Args: never and same name as a column is NOT a computed field
+// Regression test for: https://github.com/supabase/supabase-js/issues/2190
+{
+  type Database = {
+    public: {
+      Tables: {
+        settings: {
+          Row: {
+            id: number
+            name: string
+            my_column: number
+          }
+          Insert: {
+            id?: never
+            name: string
+            my_column?: number
+          }
+          Update: {
+            id?: never
+            name?: string
+            my_column?: number
+          }
+          Relationships: []
+        }
+      }
+      Views: {
+        [_ in never]: never
+      }
+      Functions: {
+        my_column: {
+          Args: never
+          Returns: number
+        }
+      }
+      Enums: {
+        [_ in never]: never
+      }
+      CompositeTypes: {
+        [_ in never]: never
+      }
+    }
+  }
+
+  type Schema = Database['public']
+  type result = GetComputedFields<Schema, 'settings'>
+  // my_column should NOT be a computed field because its Args is never
+  type expected = never
   expectType<TypeEqual<result, expected>>(true)
 }

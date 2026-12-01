@@ -6,6 +6,12 @@ import {
   ServerCredentialCreationOptions,
   ServerCredentialRequestOptions,
   WebAuthnApi,
+  WebAuthnError,
+} from './webauthn'
+import type {
+  RegistrationResponseJSON,
+  AuthenticationResponseJSON,
+  ServerCredentialResponse,
 } from './webauthn'
 import {
   AuthenticationCredential,
@@ -14,7 +20,7 @@ import {
   RegistrationCredential,
 } from './webauthn.dom'
 
-/** One of the providers supported by GoTrue. */
+/** One of the providers supported by GoTrue. Use the `custom:` prefix for custom OIDC providers (e.g. `custom:my-oidc-provider`). */
 export type Provider =
   | 'apple'
   | 'azure'
@@ -41,6 +47,7 @@ export type Provider =
   | 'workos'
   | 'zoom'
   | 'fly'
+  | `custom:${string}`
 
 export type AuthChangeEventMFA = 'MFA_CHALLENGE_VERIFIED'
 
@@ -119,9 +126,17 @@ export type GoTrueClientOptions = {
   /* If debug messages are emitted. Can be used to inspect the behavior of the library. If set to a function, the provided function will be used instead of `console.log()` to perform the logging. */
   debug?: boolean | ((message: string, ...args: any[]) => void)
   /**
-   * Provide your own locking mechanism based on the environment. By default no locking is done at this time.
+   * Provide your own locking mechanism based on the environment. By default
+   * the client coordinates refreshes itself (single-flight via
+   * `refreshingDeferred` + commit guard) and relies on the GoTrue server to
+   * resolve cross-tab refresh races. Passing a custom lock opts into a
+   * legacy path that wraps every auth operation in your supplied lock — this
+   * path is preserved for backwards compatibility (typically React Native
+   * `processLock` or Node multi-process setups).
    *
-   * @experimental
+   * @deprecated Custom locks still work in v2.x for backwards compatibility.
+   * The legacy lock path will be removed in v3 — drop this option from your
+   * constructor options before upgrading.
    */
   lock?: LockFunc
   /**
@@ -135,41 +150,82 @@ export type GoTrueClientOptions = {
    */
   throwOnError?: boolean
   /**
-   * The maximum time in milliseconds to wait for acquiring a cross-tab synchronization lock.
+   * The maximum time in milliseconds to wait for acquiring the custom lock
+   * supplied via the `lock` option. Only consulted when a custom `lock` is
+   * passed — the default lockless path doesn't use this timeout.
    *
-   * When multiple browser tabs or windows use the auth client simultaneously, they coordinate
-   * via the Web Locks API to prevent race conditions during session refresh and other operations.
-   * This timeout controls how long to wait for the lock before failing.
+   * @default 5000
    *
-   * If the lock cannot be acquired within this time, a `LockAcquireTimeoutError` is thrown.
-   * You can catch this by checking `error.isAcquireTimeout === true`.
-   *
-   * - **Positive value**: Wait up to this many milliseconds before timing out
-   * - **Zero (0)**: Fail immediately if the lock is unavailable
-   * - **Negative value**: Wait indefinitely (not recommended - can cause deadlocks)
-   *
-   * @default 10000
-   *
-   * @example
-   * ```ts
-   * const client = createClient(url, key, {
-   *   auth: {
-   *     lockAcquireTimeout: 10000, // 10 seconds
-   *   },
-   * })
-   *
-   * try {
-   *   await client.auth.getSession()
-   * } catch (error) {
-   *   if (error.isAcquireTimeout) {
-   *     // Lock held by another tab/instance, or a previous operation is stuck.
-   *     // Consider: closing other tabs, increasing timeout, or restarting the browser.
-   *     console.error('Could not acquire lock within timeout period.')
-   *   }
-   * }
-   * ```
+   * @deprecated Only used by the legacy lock path. Will be removed in v3
+   * along with the `lock` option.
    */
   lockAcquireTimeout?: number
+
+  /**
+   * If true, skips automatic initialization in constructor. Useful for SSR
+   * contexts where initialization timing must be controlled to prevent race
+   * conditions with HTTP response generation.
+   *
+   * @default false
+   */
+  skipAutoInitialize?: boolean
+
+  /**
+   * Opt-in flags for experimental features. These APIs may change without
+   * notice and are disabled by default.
+   *
+   * @experimental
+   */
+  experimental?: ExperimentalFeatureFlags
+}
+
+export type ExperimentalFeatureFlags = {
+  /**
+   * Previously required to enable the passkey API (`auth.signInWithPasskey()`,
+   * `auth.registerPasskey()`, `auth.passkey.*`, `auth.admin.passkey.*`).
+   *
+   * Passkeys are now enabled by default and this flag is ignored. It is kept
+   * only so existing code that sets it keeps compiling and will be removed in
+   * the next major version.
+   *
+   * @deprecated Passkeys are enabled by default; this flag has no effect.
+   */
+  passkey?: boolean
+  /**
+   * Enables MFA recovery codes support:
+   *   - `auth.mfa.recoveryCodes.*`
+   *
+   * Defaults to `false`. Calling any recovery codes method while this flag is
+   * disabled throws a descriptive error at call time.
+   *
+   * @experimental
+   * @hidden Recovery codes are not yet publicly available to projects.
+   */
+  recoveryCodes?: boolean
+  /**
+   * Appends a reserved `sb_flow_id` query parameter to `redirectTo` URLs on
+   * PKCE flows. The parameter round-trips through the auth server back to
+   * your callback URL, where the client uses it to select the code verifier
+   * created by that specific flow — so multiple sign-in flows (e.g. two OAuth
+   * providers started in different tabs) can be in flight at the same time
+   * without overwriting each other.
+   *
+   * Before enabling, make sure your [redirect URL allow
+   * list](https://supabase.com/docs/guides/auth/redirect-urls) tolerates the
+   * extra query parameter: allow-list entries are matched against the full
+   * URL including the query string, so an exact entry (no wildcard) stops
+   * matching once the parameter is appended and the redirect falls back to
+   * your Site URL. Redirects to the Site URL's own origin always pass.
+   *
+   * Defaults to `false`. Without it, concurrent flows still keep separate
+   * verifiers in storage, but no flow id travels through the redirect: to
+   * match a callback to its verifier you must carry the `flowId` returned by
+   * `signInWithOAuth` (or `linkIdentity`) through your own channel and pass
+   * it to `exchangeCodeForSession`. Flows that offer no way to obtain the
+   * flow id (email OTP, password recovery, sign-up confirmation) can only be
+   * correlated via this flag.
+   */
+  appendPkceFlowIdToRedirects?: boolean
 }
 
 const WeakPasswordReasons = ['length', 'characters', 'pwned'] as const
@@ -208,7 +264,7 @@ export type RequestResult<T, ErrorType extends Error = AuthError> =
 
 /**
  * similar to RequestResult except it allows you to destructure the possible shape of the success response
- *  {@see RequestResult}
+ *  {@link RequestResult}
  */
 export type RequestResultSafeDestructure<T> =
   | { data: T; error: null }
@@ -231,7 +287,7 @@ export type AuthResponsePassword = RequestResultSafeDestructure<{
 /**
  * AuthOtpResponse is returned when OTP is used.
  *
- * {@see AuthResponse}
+ * {@link AuthResponse}
  */
 export type AuthOtpResponse = RequestResultSafeDestructure<{
   user: null
@@ -255,6 +311,19 @@ export type OAuthResponse =
       data: {
         provider: Provider
         url: string
+        /**
+         * Identifier of the PKCE flow started by this call, usable as the
+         * `flowId` option of {@link GoTrueClient#exchangeCodeForSession} to
+         * select this flow's code verifier when several flows are in flight.
+         * `null` on the implicit flow. The id is a selector for a verifier
+         * kept in storage — it is not a secret and never contains the
+         * verifier itself.
+         *
+         * Always set at runtime; optional in the type so existing code that
+         * constructs `OAuthResponse` values (e.g. test mocks) keeps
+         * compiling.
+         */
+        flowId?: string | null
       }
       error: null
     }
@@ -262,6 +331,7 @@ export type OAuthResponse =
       data: {
         provider: Provider
         url: null
+        flowId?: string | null
       }
       error: AuthError
     }
@@ -323,6 +393,7 @@ const AMRMethods = [
   'mfa/totp',
   'mfa/phone',
   'mfa/webauthn',
+  'mfa/recovery_code',
   'anonymous',
   'sso/saml',
   'magiclink',
@@ -368,10 +439,13 @@ export interface UserIdentity {
   updated_at?: string
 }
 
-const FactorTypes = ['totp', 'phone', 'webauthn'] as const
+const FactorTypes = ['totp', 'phone', 'webauthn', 'recovery_code'] as const
 
+// `recovery_code` is a platform-only factor type for now: it is managed through
+// AuthMFARecoveryCodesApi, which is hidden from the public reference, so the
+// description below intentionally does not mention it.
 /**
- * Type of factor. `totp` and `phone` supported with this version
+ * Type of factor. `totp`, `phone` and `webauthn` are supported.
  */
 export type FactorType = (typeof FactorTypes)[number]
 
@@ -387,7 +461,7 @@ type FactorVerificationStatus = (typeof FactorVerificationStatuses)[number]
  *
  * @see {@link GoTrueMFAApi#enroll}
  * @see {@link GoTrueMFAApi#listFactors}
- * @see {@link GoTrueMFAAdminApi#listFactors}
+ * @see {@link GoTrueAdminMFAApi#listFactors}
  */
 export type Factor<
   Type extends FactorType = FactorType,
@@ -400,7 +474,7 @@ export type Factor<
   friendly_name?: string
 
   /**
-   * Type of factor. `totp` and `phone` supported with this version
+   * Type of factor. `totp`, `phone` and `webauthn` are supported.
    */
   factor_type: Type
 
@@ -461,6 +535,15 @@ export interface User {
 
 export interface UserAttributes {
   /**
+   * The user's current password
+   *
+   * This is only ever present when the user is resetting
+   * their password and GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD is true.
+   *
+   */
+  current_password?: string
+
+  /**
    * The user's email.
    */
   email?: string
@@ -515,14 +598,14 @@ export interface AdminUserAttributes extends Omit<UserAttributes, 'data'> {
   app_metadata?: object
 
   /**
-   * Confirms the user's email address if set to true.
+   * Sets the user's email as confirmed when true, or unconfirmed when false.
    *
    * Only a service role can modify.
    */
   email_confirm?: boolean
 
   /**
-   * Confirms the user's phone number if set to true.
+   * Sets the user's phone as confirmed when true, or unconfirmed when false.
    *
    * Only a service role can modify.
    */
@@ -596,16 +679,14 @@ export type SignInAnonymouslyCredentials = {
   }
 }
 
-export type SignUpWithPasswordCredentials = Prettify<
-  PasswordCredentialsBase & {
-    options?: {
-      emailRedirectTo?: string // only for email
-      data?: object
-      captchaToken?: string
-      channel?: 'sms' | 'whatsapp' // only for phone
-    }
+export type SignUpWithPasswordCredentials = PasswordCredentialsBase & {
+  options?: {
+    emailRedirectTo?: string // only for email
+    data?: object
+    captchaToken?: string
+    channel?: 'sms' | 'whatsapp' // only for phone
   }
->
+}
 
 type PasswordCredentialsBase =
   | { email: string; password: string }
@@ -655,7 +736,7 @@ export type SignInWithPasswordlessCredentials =
       }
     }
 
-export type AuthFlowType = 'implicit' | 'pkce'
+export type AuthFlowType = 'implicit' | 'pkce' | (string & {})
 export type SignInWithOAuthCredentials = {
   /** One of the providers supported by GoTrue. */
   provider: Provider
@@ -672,8 +753,8 @@ export type SignInWithOAuthCredentials = {
 }
 
 export type SignInWithIdTokenCredentials = {
-  /** Provider name or OIDC `iss` value identifying which provider should be used to verify the provided token. Supported names: `google`, `apple`, `azure`, `facebook`, `kakao`, `keycloak` (deprecated). */
-  provider: 'google' | 'apple' | 'azure' | 'facebook' | 'kakao' | (string & {})
+  /** Provider name or OIDC `iss` value identifying which provider should be used to verify the provided token. Supported names: `google`, `apple`, `azure`, `facebook`, `kakao`. Use the `custom:` prefix for custom OIDC providers (e.g. `custom:my-oidc-provider`). */
+  provider: 'google' | 'apple' | 'azure' | 'facebook' | 'kakao' | `custom:${string}` | (string & {})
   /** OIDC ID token issued by the specified provider. The `iss` claim in the ID token must match the supplied provider. Some ID tokens contain an `at_hash` which require that you provide an `access_token` value to be accepted properly. If the token contains a `nonce` claim you must supply the nonce used to obtain the ID token. */
   token: string
   /** If the ID token contains an `at_hash` claim, then the hash of this value is compared to the value in the ID token. */
@@ -820,8 +901,15 @@ export interface VerifyTokenHashParams {
   type: EmailOtpType
 }
 
-export type MobileOtpType = 'sms' | 'phone_change'
-export type EmailOtpType = 'signup' | 'invite' | 'magiclink' | 'recovery' | 'email_change' | 'email'
+export type MobileOtpType = 'sms' | 'phone_change' | (string & {})
+export type EmailOtpType =
+  | 'signup'
+  | 'invite'
+  | 'magiclink'
+  | 'recovery'
+  | 'email_change'
+  | 'email'
+  | (string & {})
 
 export type ResendParams =
   | {
@@ -982,11 +1070,11 @@ type MFAVerifyTOTPParamFields = {
   code: string
 }
 
-export type MFAVerifyTOTPParams = Prettify<MFAVerifyParamsBase & MFAVerifyTOTPParamFields>
+export type MFAVerifyTOTPParams = MFAVerifyParamsBase & MFAVerifyTOTPParamFields
 
 type MFAVerifyPhoneParamFields = MFAVerifyTOTPParamFields
 
-export type MFAVerifyPhoneParams = Prettify<MFAVerifyParamsBase & MFAVerifyPhoneParamFields>
+export type MFAVerifyPhoneParams = MFAVerifyParamsBase & MFAVerifyPhoneParamFields
 
 type MFAVerifyWebauthnParamFieldsBase = {
   /** Relying party ID */
@@ -1019,7 +1107,7 @@ export type MFAVerifyWebauthnParamFields<T extends 'create' | 'request' = 'creat
  * @see {@link https://w3c.github.io/webauthn/#sctn-verifying-assertion W3C WebAuthn Spec - Verifying an Authentication Assertion}
  */
 export type MFAVerifyWebauthnParams<T extends 'create' | 'request' = 'create' | 'request'> =
-  Prettify<MFAVerifyParamsBase & MFAVerifyWebauthnParamFields<T>>
+  MFAVerifyParamsBase & MFAVerifyWebauthnParamFields<T>
 
 export type MFAVerifyParams = MFAVerifyTOTPParams | MFAVerifyPhoneParams | MFAVerifyWebauthnParams
 
@@ -1031,16 +1119,14 @@ type MFAChallengeParamsBase = {
 const MFATOTPChannels = ['sms', 'whatsapp'] as const
 export type MFATOTPChannel = (typeof MFATOTPChannels)[number]
 
-export type MFAChallengeTOTPParams = Prettify<MFAChallengeParamsBase>
+export type MFAChallengeTOTPParams = MFAChallengeParamsBase
 
 type MFAChallengePhoneParamFields<Channel extends MFATOTPChannel = MFATOTPChannel> = {
   /** Messaging channel to use (e.g. whatsapp or sms). Only relevant for phone factors */
   channel: Channel
 }
 
-export type MFAChallengePhoneParams = Prettify<
-  MFAChallengeParamsBase & MFAChallengePhoneParamFields
->
+export type MFAChallengePhoneParams = MFAChallengeParamsBase & MFAChallengePhoneParamFields
 
 /** WebAuthn parameters for WebAuthn factor challenge */
 type MFAChallengeWebauthnParamFields = {
@@ -1057,9 +1143,7 @@ type MFAChallengeWebauthnParamFields = {
  * Includes Relying Party information needed for WebAuthn ceremonies.
  * @see {@link https://w3c.github.io/webauthn/#sctn-rp-operations W3C WebAuthn Spec - Relying Party Operations}
  */
-export type MFAChallengeWebauthnParams = Prettify<
-  MFAChallengeParamsBase & MFAChallengeWebauthnParamFields
->
+export type MFAChallengeWebauthnParams = MFAChallengeParamsBase & MFAChallengeWebauthnParamFields
 
 export type MFAChallengeParams =
   | MFAChallengeTOTPParams
@@ -1070,9 +1154,8 @@ type MFAChallengeAndVerifyParamsBase = Omit<MFAVerifyParamsBase, 'challengeId'>
 
 type MFAChallengeAndVerifyTOTPParamFields = MFAVerifyTOTPParamFields
 
-type MFAChallengeAndVerifyTOTPParams = Prettify<
-  MFAChallengeAndVerifyParamsBase & MFAChallengeAndVerifyTOTPParamFields
->
+type MFAChallengeAndVerifyTOTPParams = MFAChallengeAndVerifyParamsBase &
+  MFAChallengeAndVerifyTOTPParamFields
 
 export type MFAChallengeAndVerifyParams = MFAChallengeAndVerifyTOTPParams
 
@@ -1113,6 +1196,105 @@ export type AuthMFAUnenrollResponse = RequestResult<{
   id: string
 }>
 
+/**
+ * Parameters for generating a set of MFA recovery codes.
+ *
+ * @see `AuthMFARecoveryCodesApi#generate`
+ *
+ * @experimental
+ */
+export type MFARecoveryCodesGenerateParams = {
+  /**
+   * Friendly name for the recovery codes factor, as shown in `user.factors`
+   * and `mfa.listFactors()`. Must be unique among the user's factors. The
+   * server defaults it to `Recovery codes` when omitted.
+   */
+  friendlyName?: string
+}
+
+/**
+ * Parameters for verifying a single MFA recovery code.
+ *
+ * @see `AuthMFARecoveryCodesApi#verify`
+ *
+ * @experimental
+ */
+export type MFARecoveryCodesVerifyParams = {
+  /**
+   * One of the user's unused recovery codes, exactly as entered by the user.
+   * Letter case, whitespace and `-` separators are ignored by the server.
+   * Each code can be used only once.
+   */
+  code: string
+}
+
+/**
+ * Enrollment status of a user's recovery codes. Never contains code values.
+ *
+ * @experimental
+ */
+export type AuthMFARecoveryCodesStatusResponseData = {
+  /** ID of the recovery codes factor, as it appears in `user.factors`. */
+  id: string
+
+  /** Type of factor, always `recovery_code`. */
+  type: 'recovery_code'
+
+  /** Number of codes in the current set. */
+  total: number
+
+  /**
+   * Number of codes in the current set that have not been used yet. `0` when
+   * every code has been consumed.
+   */
+  remaining: number
+}
+
+/**
+ * Response type for `AuthMFARecoveryCodesApi#getStatus`.
+ *
+ * @experimental
+ */
+export type AuthMFARecoveryCodesStatusResponse =
+  RequestResult<AuthMFARecoveryCodesStatusResponseData>
+
+/**
+ * A newly generated set of recovery codes. The `codes` are returned exactly
+ * once and cannot be retrieved again; use `regenerate()` to issue a new set.
+ *
+ * @experimental
+ */
+export type AuthMFARecoveryCodesGenerateResponseData = {
+  /** ID of the recovery codes factor. */
+  id: string
+
+  /** Type of factor, always `recovery_code`. */
+  type: 'recovery_code'
+
+  /** Friendly name of the recovery codes factor. */
+  friendly_name?: string
+
+  /** Number of codes in the set. */
+  total: number
+
+  /**
+   * The plaintext recovery codes in canonical form.
+   * They are returned exactly once and cannot be retrieved again. Show them to
+   * the user in a copy/download-friendly layout and ask them to store the codes
+   * safely.
+   */
+  codes: string[]
+}
+
+/**
+ * Response type for `AuthMFARecoveryCodesApi#generate` and
+ * `AuthMFARecoveryCodesApi#regenerate`.
+ *
+ * @experimental
+ */
+export type AuthMFARecoveryCodesGenerateResponse =
+  RequestResult<AuthMFARecoveryCodesGenerateResponseData>
+
 type AuthMFAChallengeResponseBase<T extends FactorType> = {
   /** ID of the newly created challenge. */
   id: string
@@ -1129,7 +1311,7 @@ type AuthMFAChallengeTOTPResponseFields = {
 }
 
 export type AuthMFAChallengeTOTPResponse = RequestResult<
-  Prettify<AuthMFAChallengeResponseBase<'totp'> & AuthMFAChallengeTOTPResponseFields>
+  AuthMFAChallengeResponseBase<'totp'> & AuthMFAChallengeTOTPResponseFields
 >
 
 type AuthMFAChallengePhoneResponseFields = {
@@ -1137,7 +1319,7 @@ type AuthMFAChallengePhoneResponseFields = {
 }
 
 export type AuthMFAChallengePhoneResponse = RequestResult<
-  Prettify<AuthMFAChallengeResponseBase<'phone'> & AuthMFAChallengePhoneResponseFields>
+  AuthMFAChallengeResponseBase<'phone'> & AuthMFAChallengePhoneResponseFields
 >
 
 type AuthMFAChallengeWebauthnResponseFields = {
@@ -1158,7 +1340,7 @@ type AuthMFAChallengeWebauthnResponseFields = {
  * @see {@link https://w3c.github.io/webauthn/#sctn-credential-creation W3C WebAuthn Spec - Credential Creation}
  */
 export type AuthMFAChallengeWebauthnResponse = RequestResult<
-  Prettify<AuthMFAChallengeResponseBase<'webauthn'> & AuthMFAChallengeWebauthnResponseFields>
+  AuthMFAChallengeResponseBase<'webauthn'> & AuthMFAChallengeWebauthnResponseFields
 >
 
 type AuthMFAChallengeWebauthnResponseFieldsJSON = {
@@ -1177,9 +1359,8 @@ type AuthMFAChallengeWebauthnResponseFieldsJSON = {
  * JSON-serializable version of WebAuthn challenge response.
  * Used for server communication with base64url-encoded binary fields.
  */
-export type AuthMFAChallengeWebauthnResponseDataJSON = Prettify<
-  AuthMFAChallengeResponseBase<'webauthn'> & AuthMFAChallengeWebauthnResponseFieldsJSON
->
+export type AuthMFAChallengeWebauthnResponseDataJSON = AuthMFAChallengeResponseBase<'webauthn'> &
+  AuthMFAChallengeWebauthnResponseFieldsJSON
 
 /**
  * Server response type for WebAuthn MFA challenge.
@@ -1198,15 +1379,15 @@ export type AuthMFAListFactorsResponse<T extends typeof FactorTypes = typeof Fac
   RequestResult<
     {
       /** All available factors (verified and unverified). */
-      all: Prettify<Factor>[]
+      all: Factor[]
 
       // Dynamically create a property for each factor type with only verified factors
     } & {
-      [K in T[number]]: Prettify<Factor<K, 'verified'>>[]
+      [K in T[number]]: Factor<K, 'verified'>[]
     }
   >
 
-export type AuthenticatorAssuranceLevels = 'aal1' | 'aal2'
+export type AuthenticatorAssuranceLevels = 'aal1' | 'aal2' | (string & {})
 
 export type AuthMFAGetAuthenticatorAssuranceLevelResponse = RequestResult<{
   /** Current AAL level of the session. */
@@ -1233,6 +1414,252 @@ export type AuthMFAGetAuthenticatorAssuranceLevelResponse = RequestResult<{
 }>
 
 /**
+ * Contains the MFA recovery codes API.
+ *
+ * Recovery codes are single-use backup codes that let a user reach `aal2`
+ * when they cannot use their other MFA factors (for example, a lost
+ * authenticator app). A user has a single set of recovery codes; the codes
+ * are shown exactly once when generated.
+ *
+ * Requires `auth.experimental.recoveryCodes: true`; otherwise all methods
+ * throw. Recovery codes must also be enabled on the Supabase Auth server.
+ *
+ * @experimental
+ * @hidden Recovery codes are not yet publicly available to projects.
+ */
+export interface AuthMFARecoveryCodesApi {
+  /**
+   * Returns the enrollment status of the user's recovery codes: the total
+   * number of codes in the current set and how many are still unused. Never
+   * returns the codes themselves.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`.
+   *
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth MFA Recovery Codes
+   *
+   * @remarks
+   * - Works at any authenticator assurance level (`aal1` or `aal2`).
+   * - Returns an error with code `mfa_factor_not_found` when the user has not generated recovery codes yet.
+   * - `remaining` can be `0` once every code has been used; prompt the user to call `mfa.recoveryCodes.regenerate()`.
+   *
+   * @example Get the recovery codes status
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.recoveryCodes.getStatus()
+   * ```
+   *
+   * @exampleResponse Get the recovery codes status
+   * ```json
+   * {
+   *   data: {
+   *     id: '<FACTOR_ID>',
+   *     type: 'recovery_code',
+   *     total: 10,
+   *     remaining: 7
+   *   },
+   *   error: null
+   * }
+   * ```
+   */
+  getStatus(): Promise<AuthMFARecoveryCodesStatusResponse>
+
+  /**
+   * Generates the user's set of recovery codes. The plaintext codes are
+   * returned exactly once in the response and cannot be retrieved again, so
+   * show them to the user and ask them to store the codes safely.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`.
+   *
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth MFA Recovery Codes
+   *
+   * @remarks
+   * - The session must be at `aal2` (verify another factor first), otherwise an error with code `insufficient_aal` is returned.
+   * - The user must already have another verified factor (for example a TOTP factor): recovery codes can never be the only factor. Otherwise an error with code `mfa_recovery_codes_sole_factor` is returned.
+   * - A user can only have one set of recovery codes. If one already exists, an error with code `mfa_verified_factor_exists` is returned; use `mfa.recoveryCodes.regenerate()` to replace it.
+   * - The codes are returned in canonical form (lowercase, no separators). For display you can group them, for example in blocks of four characters. Avoid logging them to the console.
+   * - Returns an error with code `mfa_recovery_codes_enroll_not_enabled` when recovery codes are disabled on the server.
+   *
+   * @example Generate recovery codes
+   * ```js
+   * const supabase = createClient(supabaseUrl, supabaseKey, {
+   *   auth: { experimental: { recoveryCodes: true } },
+   * })
+   *
+   * const { data, error } = await supabase.auth.mfa.recoveryCodes.generate({
+   *   friendlyName: 'Backup codes',
+   * })
+   *
+   * // Show the codes once, for example grouped in blocks of four characters
+   * const formatted = data.codes.map((code) => code.match(/.{1,4}/g).join('-'))
+   * ```
+   *
+   * @exampleResponse Generate recovery codes
+   * ```json
+   * {
+   *   data: {
+   *     id: '<FACTOR_ID>',
+   *     type: 'recovery_code',
+   *     friendly_name: 'Backup codes',
+   *     total: 10,
+   *     codes: [
+   *       'k4m9x7qp2ab8ht3z',
+   *       '9wze6r5npd4cmq7v',
+   *       '...'
+   *     ]
+   *   },
+   *   error: null
+   * }
+   * ```
+   */
+  generate(params?: MFARecoveryCodesGenerateParams): Promise<AuthMFARecoveryCodesGenerateResponse>
+
+  /**
+   * Verifies one of the user's recovery codes and upgrades the current
+   * session to `aal2`. Each code can be used only once.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`.
+   *
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth MFA Recovery Codes
+   *
+   * @remarks
+   * - On success the current session is upgraded to `aal2` in place and persisted, and the `MFA_CHALLENGE_VERIFIED` event is emitted. The user's other `aal1` sessions are signed out.
+   * - The new access token includes `mfa/recovery_code` in its `amr` claim.
+   * - The code can be passed exactly as the user typed it: letter case, whitespace and `-` separators are ignored.
+   * - A wrong, already used, or missing code returns an error with code `mfa_verification_failed`.
+   * - After too many failed attempts, verification is locked for a period and an error with code `mfa_recovery_codes_locked` (status `429`) is returned. Ask the user to wait or to use another factor.
+   * - Returns an error with code `mfa_recovery_codes_verify_not_enabled` when recovery code verification is disabled on the server.
+   *
+   * @example Verify a recovery code
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.recoveryCodes.verify({
+   *   code: 'K4M9-X7QP-2AB8-HT3Z',
+   * })
+   * ```
+   *
+   * @exampleResponse Verify a recovery code
+   * ```json
+   * {
+   *   data: {
+   *     access_token: '<ACCESS_TOKEN>',
+   *     token_type: 'bearer',
+   *     expires_in: 3600,
+   *     refresh_token: '<REFRESH_TOKEN>',
+   *     user: {
+   *       id: '11111111-1111-1111-1111-111111111111',
+   *       aud: 'authenticated',
+   *       role: 'authenticated',
+   *       email: 'example@email.com',
+   *       factors: [
+   *         {
+   *           id: '<TOTP_FACTOR_ID>',
+   *           friendly_name: 'Authenticator app',
+   *           factor_type: 'totp',
+   *           status: 'verified',
+   *           created_at: '2024-01-01T00:00:00Z',
+   *           updated_at: '2024-01-01T00:00:00Z'
+   *         },
+   *         {
+   *           id: '<RECOVERY_CODES_FACTOR_ID>',
+   *           friendly_name: 'Backup codes',
+   *           factor_type: 'recovery_code',
+   *           status: 'verified',
+   *           created_at: '2024-01-01T00:00:00Z',
+   *           updated_at: '2024-01-01T00:00:00Z'
+   *         }
+   *       ]
+   *     }
+   *   },
+   *   error: null
+   * }
+   * ```
+   */
+  verify(params: MFARecoveryCodesVerifyParams): Promise<AuthMFAVerifyResponse>
+
+  /**
+   * Replaces the user's recovery codes with a brand new set. All remaining
+   * codes from the previous set stop working immediately. The new plaintext
+   * codes are returned exactly once.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`.
+   *
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth MFA Recovery Codes
+   *
+   * @remarks
+   * - The session must be at `aal2`, otherwise an error with code `insufficient_aal` is returned.
+   * - The factor `id` and `friendly_name` are preserved; only the codes change.
+   * - Also clears any verification lockout on the recovery codes.
+   * - Returns an error with code `mfa_factor_not_found` when the user has no recovery codes to regenerate; use `mfa.recoveryCodes.generate()` instead.
+   * - Returns an error with code `mfa_recovery_codes_enroll_not_enabled` when recovery codes are disabled on the server.
+   *
+   * @example Regenerate recovery codes
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.recoveryCodes.regenerate()
+   * ```
+   *
+   * @exampleResponse Regenerate recovery codes
+   * ```json
+   * {
+   *   data: {
+   *     id: '<FACTOR_ID>',
+   *     type: 'recovery_code',
+   *     friendly_name: 'Backup codes',
+   *     total: 10,
+   *     codes: [
+   *       '2h8kqw3m7xt49rpn',
+   *       'nq5v7xk2m9tp4wzs',
+   *       '...'
+   *     ]
+   *   },
+   *   error: null
+   * }
+   * ```
+   */
+  regenerate(): Promise<AuthMFARecoveryCodesGenerateResponse>
+
+  /**
+   * Removes the user's recovery codes factor together with all of its codes.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`.
+   *
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth MFA Recovery Codes
+   *
+   * @remarks
+   * - The session must be at `aal2`, otherwise an error with code `insufficient_aal` is returned.
+   * - Returns an error with code `mfa_factor_not_found` when the user has no recovery codes.
+   *
+   * @example Unenroll recovery codes
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.recoveryCodes.unenroll()
+   * ```
+   *
+   * @exampleResponse Unenroll recovery codes
+   * ```json
+   * {
+   *   data: {
+   *     id: '<FACTOR_ID>'
+   *   },
+   *   error: null
+   * }
+   * ```
+   */
+  unenroll(): Promise<AuthMFAUnenrollResponse>
+}
+
+/**
  * Contains the full multi-factor authentication API.
  *
  */
@@ -1245,6 +1672,78 @@ export interface GoTrueMFAApi {
    * The user has to enter the code from their authenticator app to verify it.
    *
    * Upon verifying a factor, all other sessions are logged out and the current session's authenticator level is promoted to `aal2`.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @remarks
+   * - Use `totp` or `phone` as the `factorType` and use the returned `id` to create a challenge.
+   * - To create a challenge, see [`mfa.challenge()`](/docs/reference/javascript/auth-mfa-challenge).
+   * - To verify a challenge, see [`mfa.verify()`](/docs/reference/javascript/auth-mfa-verify).
+   * - To create and verify a TOTP challenge in a single step, see [`mfa.challengeAndVerify()`](/docs/reference/javascript/auth-mfa-challengeandverify).
+   * - To generate a QR code for the `totp` secret in Next.js, you can do the following:
+   * ```html
+   * <Image src={data.totp.qr_code} alt={data.totp.uri} layout="fill"></Image>
+   * ```
+   * - The `challenge` and `verify` steps are separated when using Phone factors as the user will need time to receive and input the code obtained from the SMS in challenge.
+   *
+   * @example Enroll a time-based, one-time password (TOTP) factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.enroll({
+   *   factorType: 'totp',
+   *   friendlyName: 'your_friendly_name'
+   * })
+   *
+   * // Use the id to create a challenge.
+   * // The challenge can be verified by entering the code generated from the authenticator app.
+   * // The code will be generated upon scanning the qr_code or entering the secret into the authenticator app.
+   * const { id, type, totp: { qr_code, secret, uri }, friendly_name } = data
+   * const challenge = await supabase.auth.mfa.challenge({ factorId: id });
+   * ```
+   *
+   * @exampleResponse Enroll a time-based, one-time password (TOTP) factor
+   * ```json
+   * {
+   *   data: {
+   *     id: '<ID>',
+   *     type: 'totp'
+   *     totp: {
+   *       qr_code: '<QR_CODE_AS_SVG_DATA>',
+   *       secret: '<SECRET>',
+   *       uri: '<URI>',
+   *     }
+   *     friendly_name?: 'Important app'
+   *   },
+   *   error: null
+   * }
+   * ```
+   *
+   * @example Enroll a Phone Factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.enroll({
+   *   factorType: 'phone',
+   *   friendlyName: 'your_friendly_name',
+   *   phone: '+12345678',
+   * })
+   *
+   * // Use the id to create a challenge and send an SMS with a code to the user.
+   * const { id, type, friendly_name, phone } = data
+   *
+   * const challenge = await supabase.auth.mfa.challenge({ factorId: id });
+   * ```
+   *
+   * @exampleResponse Enroll a Phone Factor
+   * ```json
+   * {
+   *   data: {
+   *     id: '<ID>',
+   *     type: 'phone',
+   *     friendly_name?: 'Important app',
+   *     phone: '+5787123456'
+   *   },
+   *   error: null
+   * }
+   * ```
    */
   enroll(params: MFAEnrollTOTPParams): Promise<AuthMFAEnrollTOTPResponse>
   enroll(params: MFAEnrollPhoneParams): Promise<AuthMFAEnrollPhoneResponse>
@@ -1254,6 +1753,71 @@ export interface GoTrueMFAApi {
   /**
    * Prepares a challenge used to verify that a user has access to a MFA
    * factor.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @remarks
+   * - An [enrolled factor](/docs/reference/javascript/auth-mfa-enroll) is required before creating a challenge.
+   * - To verify a challenge, see [`mfa.verify()`](/docs/reference/javascript/auth-mfa-verify).
+   * - A phone factor sends a code to the user upon challenge. The channel defaults to `sms` unless otherwise specified.
+   *
+   * @example Create a challenge for a factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.challenge({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225'
+   * })
+   * ```
+   *
+   * @exampleResponse Create a challenge for a factor
+   * ```json
+   * {
+   *   data: {
+   *     id: '<ID>',
+   *     type: 'totp',
+   *     expires_at: 1700000000
+   *   },
+   *   error: null
+   * }
+   * ```
+   *
+   * @example Create a challenge for a phone factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.challenge({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   * })
+   * ```
+   *
+   * @exampleResponse Create a challenge for a phone factor
+   * ```json
+   * {
+   *   data: {
+   *     id: '<ID>',
+   *     type: 'phone',
+   *     expires_at: 1700000000
+   *   },
+   *   error: null
+   * }
+   * ```
+   *
+   * @example Create a challenge for a phone factor (WhatsApp)
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.challenge({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   *   channel: 'whatsapp',
+   * })
+   * ```
+   *
+   * @exampleResponse Create a challenge for a phone factor (WhatsApp)
+   * ```json
+   * {
+   *   data: {
+   *     id: '<ID>',
+   *     expires_at: 1700000000
+   *   },
+   *   error: null
+   * }
+   * ```
    */
   challenge(params: MFAChallengeTOTPParams): Promise<Prettify<AuthMFAChallengeTOTPResponse>>
   challenge(params: MFAChallengePhoneParams): Promise<Prettify<AuthMFAChallengePhoneResponse>>
@@ -1263,6 +1827,81 @@ export interface GoTrueMFAApi {
   /**
    * Verifies a code against a challenge. The verification code is
    * provided by the user by entering a code seen in their authenticator app.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @remarks
+   * - To verify a challenge, please [create a challenge](/docs/reference/javascript/auth-mfa-challenge) first.
+   *
+   * @example Verify a challenge for a factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.verify({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   *   challengeId: '4034ae6f-a8ce-4fb5-8ee5-69a5863a7c15',
+   *   code: '123456'
+   * })
+   * ```
+   *
+   * @exampleResponse Verify a challenge for a factor
+   * ```json
+   * {
+   *   data: {
+   *     access_token: '<ACCESS_TOKEN>',
+   *     token_type: 'Bearer',
+   *     expires_in: 3600,
+   *     refresh_token: '<REFRESH_TOKEN>',
+   *     user: {
+   *       id: '11111111-1111-1111-1111-111111111111',
+   *       aud: 'authenticated',
+   *       role: 'authenticated',
+   *       email: 'example@email.com',
+   *       email_confirmed_at: '2024-01-01T00:00:00Z',
+   *       phone: '',
+   *       confirmation_sent_at: '2024-01-01T00:00:00Z',
+   *       confirmed_at: '2024-01-01T00:00:00Z',
+   *       last_sign_in_at: '2024-01-01T00:00:00Z',
+   *       app_metadata: {
+   *         provider: 'email',
+   *         providers: [
+   *           "email",
+   *         ]
+   *       },
+   *       user_metadata: {},
+   *       identities: [
+   *         {
+   *           "identity_id": "22222222-2222-2222-2222-222222222222",
+   *           "id": "11111111-1111-1111-1111-111111111111",
+   *           "user_id": "11111111-1111-1111-1111-111111111111",
+   *           "identity_data": {
+   *             "email": "example@email.com",
+   *             "email_verified": true,
+   *             "phone_verified": false,
+   *             "sub": "11111111-1111-1111-1111-111111111111"
+   *           },
+   *           "provider": "email",
+   *           "last_sign_in_at": "2024-01-01T00:00:00Z",
+   *           "created_at": "2024-01-01T00:00:00Z",
+   *           "updated_at": "2024-01-01T00:00:00Z",
+   *           "email": "email@example.com"
+   *         },
+   *       ],
+   *       created_at: '2024-01-01T00:00:00Z',
+   *       updated_at: '2024-01-01T00:00:00Z',
+   *       is_anonymous: false,
+   *       factors: [
+   *         "id": '<ID>',
+   *         "friendly_name": 'Important Auth App',
+   *         "factor_type": 'totp',
+   *         "status": 'verified',
+   *         "created_at": "2024-01-01T00:00:00Z",
+   *         "updated_at": "2024-01-01T00:00:00Z"
+   *       ]
+   *     }
+   *   }
+   *   error: null
+   * }
+   * ```
    */
   verify(params: MFAVerifyTOTPParams): Promise<AuthMFAVerifyResponse>
   verify(params: MFAVerifyPhoneParams): Promise<AuthMFAVerifyResponse>
@@ -1272,12 +1911,108 @@ export interface GoTrueMFAApi {
   /**
    * Unenroll removes a MFA factor.
    * A user has to have an `aal2` authenticator level in order to unenroll a `verified` factor.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @example Unenroll a factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.unenroll({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   * })
+   * ```
+   *
+   * @exampleResponse Unenroll a factor
+   * ```json
+   * {
+   *   data: {
+   *     id: '<FACTOR_ID>'
+   *   },
+   *   error: null
+   * }
+   * ```
    */
   unenroll(params: MFAUnenrollParams): Promise<AuthMFAUnenrollResponse>
 
   /**
    * Helper method which creates a challenge and immediately uses the given code to verify against it thereafter. The verification code is
    * provided by the user by entering a code seen in their authenticator app.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @remarks
+   * - Intended for use with only TOTP factors.
+   * - An [enrolled factor](/docs/reference/javascript/auth-mfa-enroll) is required before invoking `challengeAndVerify()`.
+   * - Executes [`mfa.challenge()`](/docs/reference/javascript/auth-mfa-challenge) and [`mfa.verify()`](/docs/reference/javascript/auth-mfa-verify) in a single step.
+   *
+   * @example Create and verify a challenge for a factor
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.challengeAndVerify({
+   *   factorId: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   *   code: '123456'
+   * })
+   * ```
+   *
+   * @exampleResponse Create and verify a challenge for a factor
+   * ```json
+   * {
+   *   data: {
+   *     access_token: '<ACCESS_TOKEN>',
+   *     token_type: 'Bearer',
+   *     expires_in: 3600,
+   *     refresh_token: '<REFRESH_TOKEN>',
+   *     user: {
+   *       id: '11111111-1111-1111-1111-111111111111',
+   *       aud: 'authenticated',
+   *       role: 'authenticated',
+   *       email: 'example@email.com',
+   *       email_confirmed_at: '2024-01-01T00:00:00Z',
+   *       phone: '',
+   *       confirmation_sent_at: '2024-01-01T00:00:00Z',
+   *       confirmed_at: '2024-01-01T00:00:00Z',
+   *       last_sign_in_at: '2024-01-01T00:00:00Z',
+   *       app_metadata: {
+   *         provider: 'email',
+   *         providers: [
+   *           "email",
+   *         ]
+   *       },
+   *       user_metadata: {},
+   *       identities: [
+   *         {
+   *           "identity_id": "22222222-2222-2222-2222-222222222222",
+   *           "id": "11111111-1111-1111-1111-111111111111",
+   *           "user_id": "11111111-1111-1111-1111-111111111111",
+   *           "identity_data": {
+   *             "email": "example@email.com",
+   *             "email_verified": true,
+   *             "phone_verified": false,
+   *             "sub": "11111111-1111-1111-1111-111111111111"
+   *           },
+   *           "provider": "email",
+   *           "last_sign_in_at": "2024-01-01T00:00:00Z",
+   *           "created_at": "2024-01-01T00:00:00Z",
+   *           "updated_at": "2024-01-01T00:00:00Z",
+   *           "email": "email@example.com"
+   *         },
+   *       ],
+   *       created_at: '2024-01-01T00:00:00Z',
+   *       updated_at: '2024-01-01T00:00:00Z',
+   *       is_anonymous: false,
+   *       factors: [
+   *         "id": '<ID>',
+   *         "friendly_name": 'Important Auth App',
+   *         "factor_type": 'totp',
+   *         "status": 'verified',
+   *         "created_at": "2024-01-01T00:00:00Z",
+   *         "updated_at": "2024-01-01T00:00:00Z"
+   *       ]
+   *     }
+   *   }
+   *   error: null
+   * }
+   * ```
    */
   challengeAndVerify(params: MFAChallengeAndVerifyParams): Promise<AuthMFAVerifyResponse>
 
@@ -1288,6 +2023,9 @@ export interface GoTrueMFAApi {
    * @see {@link GoTrueMFAApi#getAuthenticatorAssuranceLevel}
    * @see {@link GoTrueClient#getUser}
    *
+   *
+   * @category Auth
+   * @subcategory Auth MFA
    */
   listFactors(): Promise<AuthMFAListFactorsResponse>
 
@@ -1295,30 +2033,83 @@ export interface GoTrueMFAApi {
    * Returns the Authenticator Assurance Level (AAL) for the active session.
    *
    * - `aal1` (or `null`) means that the user's identity has been verified only
-   * with a conventional login (email+password, OTP, magic link, social login,
+   * with a conventional login (email+password, OTP, magic link, social sign-in,
    * etc.).
    * - `aal2` means that the user's identity has been verified both with a conventional login and at least one MFA factor.
    *
-   * Although this method returns a promise, it's fairly quick (microseconds)
-   * and rarely uses the network. You can use this to check whether the current
-   * user needs to be shown a screen to verify their MFA factors.
+   * When called without a JWT parameter, this method is fairly quick (microseconds)
+   * and rarely uses the network. When a JWT is provided (useful in server-side
+   * environments like Edge Functions where no session is stored), this method
+   * will make a network request to validate the user and fetch their MFA factors.
    *
+   * @param jwt Takes in an optional access token JWT. If no JWT is provided, the JWT from the current session is used.
+   *
+   * @category Auth
+   * @subcategory Auth MFA
+   *
+   * @remarks
+   * - Authenticator Assurance Level (AAL) is the measure of the strength of an authentication mechanism.
+   * - In Supabase, having an AAL of `aal1` refers to having the 1st factor of authentication such as an email and password or OAuth sign-in while `aal2` refers to the 2nd factor of authentication such as a time-based, one-time-password (TOTP) or Phone factor.
+   * - If the user has a verified factor, the `nextLevel` field will return `aal2`, else, it will return `aal1`.
+   * - An optional `jwt` parameter can be passed to check the AAL level of a specific JWT instead of the current session.
+   *
+   * @example Get the AAL details of a session
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+   * const { currentLevel, nextLevel, currentAuthenticationMethods } = data
+   * ```
+   *
+   * @exampleResponse Get the AAL details of a session
+   * ```json
+   * {
+   *   data: {
+   *     currentLevel: 'aal1',
+   *     nextLevel: 'aal2',
+   *     currentAuthenticationMethods: [
+   *       {
+   *         method: 'password',
+   *         timestamp: 1700000000
+   *       }
+   *     ]
+   *   }
+   *   error: null
+   * }
+   * ```
+   *
+   * @example Get the AAL details for a specific JWT
+   * ```js
+   * const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(jwt)
+   * ```
    */
-  getAuthenticatorAssuranceLevel(): Promise<AuthMFAGetAuthenticatorAssuranceLevelResponse>
+  getAuthenticatorAssuranceLevel(
+    jwt?: string
+  ): Promise<AuthMFAGetAuthenticatorAssuranceLevelResponse>
 
   // namespace for the webauthn methods
   webauthn: WebAuthnApi
+
+  /**
+   * Namespace for the MFA recovery codes methods.
+   *
+   * Requires `auth.experimental.recoveryCodes: true`; otherwise all methods throw.
+   *
+   * @see {@link AuthMFARecoveryCodesApi}
+   *
+   * @experimental
+   * @hidden Recovery codes are not yet publicly available to projects.
+   */
+  recoveryCodes: AuthMFARecoveryCodesApi
 }
 
 /**
- * @expermental
+ * @experimental
  */
 export type AuthMFAAdminDeleteFactorResponse = RequestResult<{
   /** ID of the factor that was successfully deleted. */
   id: string
 }>
 /**
- * @expermental
+ * @experimental
  */
 export type AuthMFAAdminDeleteFactorParams = {
   /** ID of the MFA factor to delete. */
@@ -1329,7 +2120,7 @@ export type AuthMFAAdminDeleteFactorParams = {
 }
 
 /**
- * @expermental
+ * @experimental
  */
 export type AuthMFAAdminListFactorsResponse = RequestResult<{
   /** All factors attached to the user. */
@@ -1337,7 +2128,7 @@ export type AuthMFAAdminListFactorsResponse = RequestResult<{
 }>
 
 /**
- * @expermental
+ * @experimental
  */
 export type AuthMFAAdminListFactorsParams = {
   /** ID of the user. */
@@ -1347,22 +2138,74 @@ export type AuthMFAAdminListFactorsParams = {
 /**
  * Contains the full multi-factor authentication administration API.
  *
- * @expermental
+ * @experimental
  */
 export interface GoTrueAdminMFAApi {
   /**
    * Lists all factors associated to a user.
    *
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   *
+   * @example List all factors for a user
+   * ```js
+   * const { data, error } = await supabase.auth.admin.mfa.listFactors({
+   *   userId: 'a89baba7-b1b7-440f-b4bb-91026967f66b',
+   * })
+   * ```
+   *
+   * @exampleResponse List all factors for a user
+   * ```json
+   * {
+   *   data: {
+   *     factors: Factor[
+   *       {
+   *         id: '<ID>',
+   *         friendly_name: 'Auth App Factor',
+   *         factor_type: 'totp',
+   *         status: 'verified',
+   *         created_at: '2024-01-01T00:00:00Z',
+   *         updated_at: '2024-01-01T00:00:00Z'
+   *       }
+   *     ]
+   *   },
+   *   error: null
+   * }
+   * ```
    */
   listFactors(params: AuthMFAAdminListFactorsParams): Promise<AuthMFAAdminListFactorsResponse>
 
   /**
-   * Deletes a factor on a user. This will log the user out of all active
-   * sessions if the deleted factor was verified.
+   * Deletes a factor on a user.
+   *
+   * Sessions that reached `aal2` by verifying the deleted factor are
+   * downgraded to `aal1`.
    *
    * @see {@link GoTrueMFAApi#unenroll}
    *
-   * @expermental
+   * @experimental
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   *
+   * @example Delete a factor for a user
+   * ```js
+   * const { data, error } = await supabase.auth.admin.mfa.deleteFactor({
+   *   id: '34e770dd-9ff9-416c-87fa-43b31d7ef225',
+   *   userId: 'a89baba7-b1b7-440f-b4bb-91026967f66b',
+   * })
+   * ```
+   *
+   * @exampleResponse Delete a factor for a user
+   * ```json
+   * {
+   *   data: {
+   *     id: '34e770dd-9ff9-416c-87fa-43b31d7ef225'
+   *   },
+   *   error: null
+   * }
+   * ```
    */
   deleteFactor(params: AuthMFAAdminDeleteFactorParams): Promise<AuthMFAAdminDeleteFactorResponse>
 }
@@ -1433,15 +2276,13 @@ type MFAEnrollTOTPParamFields = {
   issuer?: string
 }
 
-export type MFAEnrollTOTPParams = Prettify<MFAEnrollParamsBase<'totp'> & MFAEnrollTOTPParamFields>
+export type MFAEnrollTOTPParams = MFAEnrollParamsBase<'totp'> & MFAEnrollTOTPParamFields
 
 type MFAEnrollPhoneParamFields = {
   /** Phone number associated with a factor. Number should conform to E.164 format */
   phone: string
 }
-export type MFAEnrollPhoneParams = Prettify<
-  MFAEnrollParamsBase<'phone'> & MFAEnrollPhoneParamFields
->
+export type MFAEnrollPhoneParams = MFAEnrollParamsBase<'phone'> & MFAEnrollPhoneParamFields
 
 type MFAEnrollWebauthnFields = {
   /** no extra fields for now, kept for consistency and for possible future changes  */
@@ -1452,9 +2293,7 @@ type MFAEnrollWebauthnFields = {
  * Creates an unverified WebAuthn factor that must be verified with a credential.
  * @see {@link https://w3c.github.io/webauthn/#sctn-registering-a-new-credential W3C WebAuthn Spec - Registering a New Credential}
  */
-export type MFAEnrollWebauthnParams = Prettify<
-  MFAEnrollParamsBase<'webauthn'> & MFAEnrollWebauthnFields
->
+export type MFAEnrollWebauthnParams = MFAEnrollParamsBase<'webauthn'> & MFAEnrollWebauthnFields
 
 type AuthMFAEnrollResponseBase<T extends FactorType> = {
   /** ID of the factor that was just enrolled (in an unverified state). */
@@ -1487,7 +2326,7 @@ type AuthMFAEnrollTOTPResponseFields = {
 }
 
 export type AuthMFAEnrollTOTPResponse = RequestResult<
-  Prettify<AuthMFAEnrollResponseBase<'totp'> & AuthMFAEnrollTOTPResponseFields>
+  AuthMFAEnrollResponseBase<'totp'> & AuthMFAEnrollTOTPResponseFields
 >
 
 type AuthMFAEnrollPhoneResponseFields = {
@@ -1496,7 +2335,7 @@ type AuthMFAEnrollPhoneResponseFields = {
 }
 
 export type AuthMFAEnrollPhoneResponse = RequestResult<
-  Prettify<AuthMFAEnrollResponseBase<'phone'> & AuthMFAEnrollPhoneResponseFields>
+  AuthMFAEnrollResponseBase<'phone'> & AuthMFAEnrollPhoneResponseFields
 >
 
 type AuthMFAEnrollWebauthnFields = {
@@ -1509,11 +2348,11 @@ type AuthMFAEnrollWebauthnFields = {
  * @see {@link https://w3c.github.io/webauthn/#sctn-registering-a-new-credential W3C WebAuthn Spec - Registering a New Credential}
  */
 export type AuthMFAEnrollWebauthnResponse = RequestResult<
-  Prettify<AuthMFAEnrollResponseBase<'webauthn'> & AuthMFAEnrollWebauthnFields>
+  AuthMFAEnrollResponseBase<'webauthn'> & AuthMFAEnrollWebauthnFields
 >
 
 export type JwtHeader = {
-  alg: 'RS256' | 'ES256' | 'HS256'
+  alg: 'RS256' | 'ES256' | 'HS256' | (string & {})
   kid: string
   typ: string
 }
@@ -1564,7 +2403,7 @@ export interface JwtPayload extends RequiredClaims {
 }
 
 export interface JWK {
-  kty: 'RSA' | 'EC' | 'oct'
+  kty: 'RSA' | 'EC' | 'oct' | (string & {})
   key_ops: string[]
   alg?: string
   kid?: string
@@ -1578,7 +2417,7 @@ export type SignOutScope = (typeof SIGN_OUT_SCOPES)[number]
  * OAuth client grant types supported by the OAuth 2.1 server.
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
  */
-export type OAuthClientGrantType = 'authorization_code' | 'refresh_token'
+export type OAuthClientGrantType = 'authorization_code' | 'refresh_token' | (string & {})
 
 /**
  * OAuth client response types supported by the OAuth 2.1 server.
@@ -1599,6 +2438,15 @@ export type OAuthClientType = 'public' | 'confidential'
 export type OAuthClientRegistrationType = 'dynamic' | 'manual'
 
 /**
+ * OAuth client token endpoint authentication method.
+ * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ */
+export type OAuthClientTokenEndpointAuthMethod =
+  | 'none'
+  | 'client_secret_basic'
+  | 'client_secret_post'
+
+/**
  * OAuth client object returned from the OAuth 2.1 server.
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
  */
@@ -1612,7 +2460,7 @@ export type OAuthClient = {
   /** Type of OAuth client */
   client_type: OAuthClientType
   /** Token endpoint authentication method */
-  token_endpoint_auth_method: string
+  token_endpoint_auth_method: OAuthClientTokenEndpointAuthMethod
   /** Registration type of the client */
   registration_type: OAuthClientRegistrationType
   /** URI of the OAuth client */
@@ -1650,6 +2498,8 @@ export type CreateOAuthClientParams = {
   response_types?: OAuthClientResponseType[]
   /** Scope of the OAuth client */
   scope?: string
+  /** Token endpoint authentication method (defaults to server default if not specified) */
+  token_endpoint_auth_method?: OAuthClientTokenEndpointAuthMethod
 }
 
 /**
@@ -1668,6 +2518,8 @@ export type UpdateOAuthClientParams = {
   redirect_uris?: string[]
   /** Array of allowed grant types */
   grant_types?: OAuthClientGrantType[]
+  /** Token endpoint authentication method */
+  token_endpoint_auth_method?: OAuthClientTokenEndpointAuthMethod
 }
 
 /**
@@ -1700,6 +2552,9 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   listClients(params?: PageParams): Promise<OAuthClientListResponse>
 
@@ -1708,6 +2563,9 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   createClient(params: CreateOAuthClientParams): Promise<OAuthClientResponse>
 
@@ -1716,6 +2574,9 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   getClient(clientId: string): Promise<OAuthClientResponse>
 
@@ -1724,6 +2585,9 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   updateClient(clientId: string, params: UpdateOAuthClientParams): Promise<OAuthClientResponse>
 
@@ -1732,6 +2596,9 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   deleteClient(clientId: string): Promise<{ data: null; error: AuthError | null }>
 
@@ -1740,8 +2607,299 @@ export interface GoTrueAdminOAuthApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory OAuth Admin
    */
   regenerateClientSecret(clientId: string): Promise<OAuthClientResponse>
+}
+
+/**
+ * Type of custom identity provider.
+ */
+export type CustomProviderType = 'oauth2' | 'oidc'
+
+/**
+ * OIDC discovery document fields.
+ * Populated when the server successfully fetches and validates the
+ * provider's OpenID Connect discovery document.
+ */
+export type OIDCDiscoveryDocument = {
+  /** The issuer identifier */
+  issuer: string
+  /** URL of the authorization endpoint */
+  authorization_endpoint: string
+  /** URL of the token endpoint */
+  token_endpoint: string
+  /** URL of the JSON Web Key Set */
+  jwks_uri: string
+  /** URL of the userinfo endpoint */
+  userinfo_endpoint?: string
+  /** URL of the revocation endpoint */
+  revocation_endpoint?: string
+  /** List of supported scopes */
+  supported_scopes?: string[]
+  /** List of supported response types */
+  supported_response_types?: string[]
+  /** List of supported subject types */
+  supported_subject_types?: string[]
+  /** List of supported ID token signing algorithms */
+  supported_id_token_signing_algs?: string[]
+}
+
+/**
+ * Custom OAuth/OIDC provider object returned from the admin API.
+ */
+export type CustomOAuthProvider = {
+  /** Unique identifier (UUID) */
+  id: string
+  /** Provider type */
+  provider_type: CustomProviderType
+  /** Provider identifier (e.g. `custom:mycompany`) */
+  identifier: string
+  /** Human-readable name */
+  name: string
+  /** OAuth client ID */
+  client_id: string
+  /** Additional client IDs accepted during token validation */
+  acceptable_client_ids?: string[]
+  /** OAuth scopes requested during authorization */
+  scopes?: string[]
+  /**
+   * Allowlist of raw identity provider claim keys to copy verbatim into the
+   * user's `custom_claims` field (within `identity_data` and
+   * `raw_user_meta_data`), e.g. `["groups", "org_id", "mail"]`. This is an
+   * opt-in allowlist that defaults to empty (no claims captured) and operates
+   * independently from `attribute_mapping`.
+   */
+  custom_claims_allowlist?: string[]
+  /** Whether PKCE is enabled */
+  pkce_enabled?: boolean
+  /** Mapping of provider attributes to Supabase user attributes */
+  attribute_mapping?: Record<string, any>
+  /** Additional parameters sent with the authorization request */
+  authorization_params?: Record<string, string>
+  /** Whether the provider is enabled */
+  enabled?: boolean
+  /** Whether email is optional for this provider */
+  email_optional?: boolean
+  /** OIDC issuer URL */
+  issuer?: string
+  /** OIDC discovery URL */
+  discovery_url?: string
+  /** Whether to skip nonce check (OIDC) */
+  skip_nonce_check?: boolean
+  /** OAuth2 authorization URL */
+  authorization_url?: string
+  /** OAuth2 token URL */
+  token_url?: string
+  /** OAuth2 userinfo URL */
+  userinfo_url?: string
+  /** JWKS URI for token verification */
+  jwks_uri?: string
+  /** OIDC discovery document (OIDC providers only) */
+  discovery_document?: OIDCDiscoveryDocument | null
+  /** Timestamp when the provider was created */
+  created_at: string
+  /** Timestamp when the provider was last updated */
+  updated_at: string
+}
+
+/**
+ * Parameters for creating a new custom provider.
+ */
+export type CreateCustomProviderParams = {
+  /** Provider type */
+  provider_type: CustomProviderType
+  /** Provider identifier (e.g. `custom:mycompany`) */
+  identifier: string
+  /** Human-readable name */
+  name: string
+  /** OAuth client ID */
+  client_id: string
+  /** OAuth client secret (write-only, not returned in responses) */
+  client_secret: string
+  /** Additional client IDs accepted during token validation */
+  acceptable_client_ids?: string[]
+  /** OAuth scopes requested during authorization */
+  scopes?: string[]
+  /**
+   * Allowlist of raw identity provider claim keys to copy verbatim into the
+   * user's `custom_claims` field (within `identity_data` and
+   * `raw_user_meta_data`), e.g. `["groups", "org_id", "mail"]`. This is an
+   * opt-in allowlist that defaults to empty (no claims captured) and operates
+   * independently from `attribute_mapping`.
+   */
+  custom_claims_allowlist?: string[]
+  /** Whether PKCE is enabled */
+  pkce_enabled?: boolean
+  /** Mapping of provider attributes to Supabase user attributes */
+  attribute_mapping?: Record<string, any>
+  /** Additional parameters sent with the authorization request */
+  authorization_params?: Record<string, string>
+  /** Whether the provider is enabled */
+  enabled?: boolean
+  /** Whether email is optional for this provider */
+  email_optional?: boolean
+  /** OIDC issuer URL */
+  issuer?: string
+  /** OIDC discovery URL */
+  discovery_url?: string
+  /** Whether to skip nonce check (OIDC) */
+  skip_nonce_check?: boolean
+  /** OAuth2 authorization URL */
+  authorization_url?: string
+  /** OAuth2 token URL */
+  token_url?: string
+  /** OAuth2 userinfo URL */
+  userinfo_url?: string
+  /** JWKS URI for token verification */
+  jwks_uri?: string
+}
+
+/**
+ * Parameters for updating an existing custom provider.
+ * All fields are optional. Only provided fields will be updated.
+ * `provider_type` and `identifier` are immutable and cannot be changed.
+ */
+export type UpdateCustomProviderParams = {
+  /** Human-readable name */
+  name?: string
+  /** OAuth client ID */
+  client_id?: string
+  /** OAuth client secret (write-only, not returned in responses) */
+  client_secret?: string
+  /** Additional client IDs accepted during token validation */
+  acceptable_client_ids?: string[]
+  /** OAuth scopes requested during authorization */
+  scopes?: string[]
+  /**
+   * Allowlist of raw identity provider claim keys to copy verbatim into the
+   * user's `custom_claims` field (within `identity_data` and
+   * `raw_user_meta_data`), e.g. `["groups", "org_id", "mail"]`. This is an
+   * opt-in allowlist that defaults to empty (no claims captured) and operates
+   * independently from `attribute_mapping`.
+   */
+  custom_claims_allowlist?: string[]
+  /** Whether PKCE is enabled */
+  pkce_enabled?: boolean
+  /** Mapping of provider attributes to Supabase user attributes */
+  attribute_mapping?: Record<string, any>
+  /** Additional parameters sent with the authorization request */
+  authorization_params?: Record<string, string>
+  /** Whether the provider is enabled */
+  enabled?: boolean
+  /** Whether email is optional for this provider */
+  email_optional?: boolean
+  /** OIDC issuer URL */
+  issuer?: string
+  /** OIDC discovery URL */
+  discovery_url?: string
+  /** Whether to skip nonce check (OIDC) */
+  skip_nonce_check?: boolean
+  /** OAuth2 authorization URL */
+  authorization_url?: string
+  /** OAuth2 token URL */
+  token_url?: string
+  /** OAuth2 userinfo URL */
+  userinfo_url?: string
+  /** JWKS URI for token verification */
+  jwks_uri?: string
+}
+
+/**
+ * Parameters for listing custom providers.
+ */
+export type ListCustomProvidersParams = {
+  /** Filter by provider type */
+  type?: CustomProviderType
+}
+
+/**
+ * Response type for custom provider operations.
+ */
+export type CustomProviderResponse = RequestResult<CustomOAuthProvider>
+
+/**
+ * Response type for listing custom providers.
+ */
+export type CustomProviderListResponse =
+  | {
+      data: { providers: CustomOAuthProvider[] }
+      error: null
+    }
+  | {
+      data: { providers: [] }
+      error: AuthError
+    }
+
+/**
+ * Contains all custom OIDC/OAuth provider administration methods.
+ */
+export interface GoTrueAdminCustomProvidersApi {
+  /**
+   * Lists all custom providers with optional type filter.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   */
+  listProviders(params?: ListCustomProvidersParams): Promise<CustomProviderListResponse>
+
+  /**
+   * Creates a new custom OIDC/OAuth provider.
+   *
+   * For OIDC providers, the server fetches and validates the OpenID Connect discovery document
+   * from the issuer's well-known endpoint (or the provided `discovery_url`) at creation time.
+   * This may return a validation error (`error_code: "validation_failed"`) if the discovery
+   * document is unreachable, not valid JSON, missing required fields, or if the issuer
+   * in the document does not match the expected issuer.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   */
+  createProvider(params: CreateCustomProviderParams): Promise<CustomProviderResponse>
+
+  /**
+   * Gets details of a specific custom provider by identifier.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   */
+  getProvider(identifier: string): Promise<CustomProviderResponse>
+
+  /**
+   * Updates an existing custom provider.
+   *
+   * When `issuer` or `discovery_url` is changed on an OIDC provider, the server re-fetches and
+   * validates the discovery document before persisting. This may return a validation error
+   * (`error_code: "validation_failed"`) if the discovery document is unreachable, invalid, or
+   * the issuer does not match.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   */
+  updateProvider(
+    identifier: string,
+    params: UpdateCustomProviderParams
+  ): Promise<CustomProviderResponse>
+
+  /**
+   * Deletes a custom provider.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Auth Admin
+   */
+  deleteProvider(identifier: string): Promise<{ data: null; error: AuthError | null }>
 }
 
 /**
@@ -1760,14 +2918,21 @@ export type OAuthAuthorizationClient = {
 }
 
 /**
- * OAuth authorization details for the consent flow.
+ * OAuth authorization details when user needs to provide consent.
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ *
+ * This response includes all information needed to display a consent page:
+ * client details, user info, requested scopes, and where the user will be redirected.
+ *
+ * Note: `redirect_uri` is the base URI (e.g., "https://app.com/callback") without
+ * query parameters. After consent, you'll receive a complete `redirect_url` with
+ * the authorization code and state parameters appended.
  */
 export type OAuthAuthorizationDetails = {
-  /** The authorization ID */
+  /** The authorization ID used to approve or deny the request */
   authorization_id: string
-  /** Redirect URL - present if user already consented (can be used to trigger immediate redirect) */
-  redirect_url?: string
+  /** The OAuth client's registered redirect URI (base URI without query parameters) */
+  redirect_uri: string
   /** OAuth client requesting authorization */
   client: OAuthAuthorizationClient
   /** User object associated with the authorization */
@@ -1777,24 +2942,59 @@ export type OAuthAuthorizationDetails = {
     /** User email */
     email: string
   }
-  /** Space-separated list of requested scopes */
+  /** Space-separated list of requested scopes (e.g., "openid profile email") */
   scope: string
 }
 
 /**
- * Response type for getting OAuth authorization details.
+ * OAuth redirect response when user has already consented or after consent decision.
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ *
+ * This response is returned in three scenarios:
+ * 1. User already consented to these scopes (auto-approved)
+ * 2. User just approved the authorization request
+ * 3. User just denied the authorization request
+ *
+ * The `redirect_url` is a complete URL ready for redirecting the user back to the
+ * OAuth client, including authorization code (on success) or error (on denial) in
+ * query parameters, along with the state parameter if one was provided.
  */
-export type AuthOAuthAuthorizationDetailsResponse = RequestResult<OAuthAuthorizationDetails>
+export type OAuthRedirect = {
+  /** Complete redirect URL with authorization code and state parameters (e.g., "https://app.com/callback?code=xxx&state=yyy") */
+  redirect_url: string
+}
+
+/**
+ * Response type for getting OAuth authorization details.
+ * Returns either full authorization details (if consent needed) or redirect URL (if already consented).
+ * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+ *
+ * @example
+ * ```typescript
+ * const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId)
+ *
+ * if (error) {
+ *   console.error('Error:', error)
+ * } else if ('authorization_id' in data) {
+ *   // User needs to provide consent - show consent page
+ *   console.log('Client:', data.client.name)
+ *   console.log('Scopes:', data.scope)
+ *   console.log('Redirect URI:', data.redirect_uri)
+ * } else {
+ *   // User already consented - redirect immediately
+ *   window.location.href = data.redirect_url
+ * }
+ * ```
+ */
+export type AuthOAuthAuthorizationDetailsResponse = RequestResult<
+  OAuthAuthorizationDetails | OAuthRedirect
+>
 
 /**
  * Response type for OAuth consent decision (approve/deny).
  * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
  */
-export type AuthOAuthConsentResponse = RequestResult<{
-  /** URL to redirect the user back to the OAuth client */
-  redirect_url: string
-}>
+export type AuthOAuthConsentResponse = RequestResult<OAuthRedirect>
 
 /**
  * An OAuth grant representing a user's authorization of an OAuth client.
@@ -1833,12 +3033,24 @@ export interface AuthOAuthServerApi {
    * Used to display consent information to the user.
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
-   * This method returns authorization details including client info, scopes, and user information.
-   * If the response includes a redirect_uri, it means consent was already given - the caller
-   * should handle the redirect manually if needed.
+   * This method returns one of two response types:
+   * - `OAuthAuthorizationDetails`: User needs to consent - show consent page with client info
+   * - `OAuthRedirect`: User already consented - redirect immediately to the OAuth client
+   *
+   * Use type narrowing to distinguish between the responses:
+   * ```typescript
+   * if ('authorization_id' in data) {
+   *   // Show consent page
+   * } else {
+   *   // Redirect to data.redirect_url
+   * }
+   * ```
    *
    * @param authorizationId - The authorization ID from the authorization request
-   * @returns Authorization details including client info and requested scopes
+   * @returns Authorization details or redirect URL depending on consent status
+   *
+   * @category Auth
+   * @subcategory OAuth Server
    */
   getAuthorizationDetails(authorizationId: string): Promise<AuthOAuthAuthorizationDetailsResponse>
 
@@ -1846,9 +3058,16 @@ export interface AuthOAuthServerApi {
    * Approves an OAuth authorization request.
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
+   * After approval, the user's consent is stored and an authorization code is generated.
+   * The response contains a complete redirect URL with the authorization code and state.
+   *
    * @param authorizationId - The authorization ID to approve
-   * @param options - Optional parameters including skipBrowserRedirect
-   * @returns Redirect URL to send the user back to the OAuth client
+   * @param options - Optional parameters
+   * @param options.skipBrowserRedirect - If false (default), automatically redirects the browser to the OAuth client. If true, returns the redirect_url without automatic redirect (useful for custom handling).
+   * @returns Redirect URL to send the user back to the OAuth client with authorization code
+   *
+   * @category Auth
+   * @subcategory OAuth Server
    */
   approveAuthorization(
     authorizationId: string,
@@ -1859,9 +3078,16 @@ export interface AuthOAuthServerApi {
    * Denies an OAuth authorization request.
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
+   * After denial, the response contains a redirect URL with an OAuth error
+   * (access_denied) to inform the OAuth client that the user rejected the request.
+   *
    * @param authorizationId - The authorization ID to deny
-   * @param options - Optional parameters including skipBrowserRedirect
-   * @returns Redirect URL to send the user back to the OAuth client
+   * @param options - Optional parameters
+   * @param options.skipBrowserRedirect - If false (default), automatically redirects the browser to the OAuth client. If true, returns the redirect_url without automatic redirect (useful for custom handling).
+   * @returns Redirect URL to send the user back to the OAuth client with error information
+   *
+   * @category Auth
+   * @subcategory OAuth Server
    */
   denyAuthorization(
     authorizationId: string,
@@ -1873,6 +3099,9 @@ export interface AuthOAuthServerApi {
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
    * @returns Response with array of OAuth grants with client information and granted scopes
+   *
+   * @category Auth
+   * @subcategory OAuth Server
    */
   listGrants(): Promise<AuthOAuthGrantsResponse>
 
@@ -1886,6 +3115,259 @@ export interface AuthOAuthServerApi {
    * @param options - Revocation options
    * @param options.clientId - The OAuth client identifier (UUID) to revoke access for
    * @returns Empty response on successful revocation
+   *
+   * @category Auth
+   * @subcategory OAuth Server
    */
   revokeGrant(options: { clientId: string }): Promise<AuthOAuthRevokeGrantResponse>
+}
+
+// --- Passkey Types ---
+
+/** Response from POST /passkeys/registration/options */
+export type PasskeyRegistrationOptionsResponse = {
+  challenge_id: string
+  options: ServerCredentialCreationOptions
+  expires_at: number
+}
+
+/** Request body for POST /passkeys/registration/verify */
+export type PasskeyRegistrationVerifyParams = {
+  challenge_id: string
+  credential: RegistrationResponseJSON
+}
+
+/** Response from POST /passkeys/registration/verify */
+export type PasskeyMetadata = {
+  id: string
+  friendly_name?: string
+  created_at: string
+}
+
+/** Response from POST /passkeys/authentication/options */
+export type PasskeyAuthenticationOptionsResponse = {
+  challenge_id: string
+  options: ServerCredentialRequestOptions
+  /** Timestamp in UNIX seconds when this challenge will no longer be usable. */
+  expires_at: number
+}
+
+/** Request body for POST /passkeys/authentication/verify */
+export type PasskeyAuthenticationVerifyParams = {
+  challenge_id: string
+  credential: AuthenticationResponseJSON
+}
+
+/** Item in the passkeys list (GET /passkeys/ and admin list) */
+export type PasskeyListItem = {
+  id: string
+  friendly_name?: string
+  created_at: string
+  last_used_at?: string
+}
+
+// --- Passkey SDK Method Parameter/Response Types ---
+
+export type SignInWithPasskeyCredentials = {
+  options?: {
+    captchaToken?: string
+    signal?: AbortSignal
+    /**
+     * Forwarded to `navigator.credentials.get()` as `mediation`.
+     *
+     * Use `'conditional'` to opt into WebAuthn Conditional UI, where the browser
+     * offers passkeys through the autofill prompt instead of a modal picker. The
+     * page also needs an input with `autocomplete="username webauthn"`.
+     *
+     * When omitted the browser's default (modal) behavior is used.
+     *
+     * Note that the server-side challenge expires (5 minutes by default) while
+     * the autofill prompt can stay pending indefinitely; if the user picks a
+     * passkey after that, verification fails with
+     * `error_code: "webauthn_challenge_expired"` and the app should call
+     * `signInWithPasskey()` again. See `signInWithPasskey` for details.
+     *
+     * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/CredentialsContainer/get#mediation MDN - mediation}
+     *
+     * @example
+     * ```ts
+     * const credentials: SignInWithPasskeyCredentials = {
+     *   options: {
+     *     mediation: 'conditional'
+     *   }
+     * }
+     * ```
+     */
+    mediation?: CredentialMediationRequirement
+  }
+}
+
+export type RegisterPasskeyCredentials = {
+  options?: {
+    signal?: AbortSignal
+  }
+}
+
+export type VerifyPasskeyRegistrationParams = {
+  /** Challenge ID from startRegistration */
+  challengeId: string
+  /** Serialized credential from navigator.credentials.create() */
+  credential: ServerCredentialResponse
+}
+
+export type StartPasskeyAuthenticationParams = {
+  options?: {
+    captchaToken?: string
+  }
+}
+
+export type VerifyPasskeyAuthenticationParams = {
+  /** Challenge ID from startAuthentication */
+  challengeId: string
+  /** Serialized credential from navigator.credentials.get() */
+  credential: ServerCredentialResponse
+}
+
+export type PasskeyUpdateParams = {
+  /** UUID of the passkey to update */
+  passkeyId: string
+  /** New friendly name (max 120 chars) */
+  friendlyName: string
+}
+
+export type PasskeyDeleteParams = {
+  /** UUID of the passkey to delete */
+  passkeyId: string
+}
+
+// --- Passkey Response Types ---
+
+export type AuthPasskeyRegistrationOptionsResponse =
+  RequestResult<PasskeyRegistrationOptionsResponse>
+export type AuthPasskeyRegistrationVerifyResponse = RequestResult<
+  PasskeyMetadata,
+  WebAuthnError | AuthError
+>
+export type AuthPasskeyAuthenticationOptionsResponse =
+  RequestResult<PasskeyAuthenticationOptionsResponse>
+export type AuthPasskeyAuthenticationVerifyResponse = RequestResult<
+  { session: Session | null; user: User | null },
+  WebAuthnError | AuthError
+>
+export type AuthPasskeyListResponse = RequestResult<PasskeyListItem[]>
+export type AuthPasskeyUpdateResponse = RequestResult<PasskeyListItem>
+export type AuthPasskeyDeleteResponse = RequestResult<null>
+
+// --- Passkey Admin Types ---
+
+export type AuthPasskeyAdminListParams = {
+  userId: string
+}
+
+export type AuthPasskeyAdminDeleteParams = {
+  userId: string
+  passkeyId: string
+}
+
+// --- Passkey Namespace Interfaces ---
+
+/**
+ * Lower-level two-step API and management methods for passkeys.
+ * Access via `supabase.auth.passkey`.
+ */
+export interface AuthPasskeyApi {
+  // Two-step registration
+  /**
+   * Starts the passkey registration ceremony. Fetches a registration challenge
+   * and credential creation options from the server. Used as the first step of
+   * a two-step registration flow when the caller wants to handle
+   * `navigator.credentials.create()` themselves.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  startRegistration(): Promise<AuthPasskeyRegistrationOptionsResponse>
+
+  /**
+   * Verifies a passkey registration credential against a previously issued
+   * challenge. Used as the second step of a two-step registration flow.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  verifyRegistration(
+    params: VerifyPasskeyRegistrationParams
+  ): Promise<AuthPasskeyRegistrationVerifyResponse>
+
+  // Two-step authentication
+  /**
+   * Starts the passkey authentication ceremony. Fetches an authentication
+   * challenge and credential request options from the server. Used as the
+   * first step of a two-step sign-in flow when the caller wants to handle
+   * `navigator.credentials.get()` themselves.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  startAuthentication(
+    params?: StartPasskeyAuthenticationParams
+  ): Promise<AuthPasskeyAuthenticationOptionsResponse>
+
+  /**
+   * Verifies a passkey authentication credential against a previously issued
+   * challenge. Used as the second step of a two-step sign-in flow.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  verifyAuthentication(
+    params: VerifyPasskeyAuthenticationParams
+  ): Promise<AuthPasskeyAuthenticationVerifyResponse>
+
+  // Management
+  /**
+   * Lists all passkeys registered for the currently signed-in user.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  list(): Promise<AuthPasskeyListResponse>
+
+  /**
+   * Updates a passkey's friendly name.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  update(params: PasskeyUpdateParams): Promise<AuthPasskeyUpdateResponse>
+
+  /**
+   * Deletes a passkey for the currently signed-in user.
+   *
+   * @category Auth
+   * @subcategory Auth Passkey
+   */
+  delete(params: PasskeyDeleteParams): Promise<AuthPasskeyDeleteResponse>
+}
+
+export interface GoTrueAdminPasskeyApi {
+  /**
+   * Lists all passkeys registered for a specific user.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Passkey Admin
+   */
+  listPasskeys(params: AuthPasskeyAdminListParams): Promise<AuthPasskeyListResponse>
+
+  /**
+   * Deletes a specific passkey for a specific user.
+   *
+   * This function should only be called on a server. Never expose your `service_role` key in the browser.
+   *
+   * @category Auth
+   * @subcategory Passkey Admin
+   */
+  deletePasskey(params: AuthPasskeyAdminDeleteParams): Promise<AuthPasskeyDeleteResponse>
 }

@@ -20,6 +20,10 @@ on:
       - '**/.gitignore'
       - '**/.gitattributes'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ci-core:
     name: Core Packages CI
@@ -27,6 +31,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+    secrets: inherit
 
   ci-supabase-js:
     name: Supabase-JS Integration CI
@@ -34,14 +39,19 @@ jobs:
     permissions:
       actions: read
       contents: read
+    secrets: inherit
 
   coveralls-finish:
     name: Coveralls Finished
     runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
     needs: [ci-core, ci-supabase-js]
     steps:
       - name: Coveralls Finished
-        uses: coverallsapp/github-action@v2
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true

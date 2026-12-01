@@ -3,36 +3,38 @@ name: Fix Dependabot lockfile
 on:
   pull_request:
     paths:
-      - 'package-lock.json'
+      - 'pnpm-lock.yaml'
 
 permissions:
   contents: write
 
 jobs:
   fix:
-    if: github.actor == 'dependabot[bot]'
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
 
-      - name: Upgrade to latest
-        run: npm install -g npm@latest
-
-      # This is needed to match the npm version used when publishing
       - name: Regenerate lockfile
-        run: npm install --package-lock-only
+        run: pnpm install --lockfile-only --ignore-scripts
 
       - name: Commit fixed lockfile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git diff --staged --quiet || git commit -m "chore(deps): regenerate lockfile with latest npm"
-          git push
+          git add pnpm-lock.yaml
+          git diff --staged --quiet && exit 0
+          git commit -m "chore(deps): regenerate pnpm-lock.yaml"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_HEAD_REF}"

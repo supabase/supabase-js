@@ -291,7 +291,11 @@ type ProcessFieldNode<
   Relationships extends GenericRelationship[],
   Field extends Ast.FieldNode,
 > = Field['children'] extends []
-  ? {}
+  ? // Empty `()` — could be a scalar computed column (e.g. `user_count()`).
+    // Route through ProcessEmbeddedResource so the scalar path returns the correct
+    // primitive type. For non-scalar embedded resources with empty selection,
+    // ProcessEmbeddedResource returns {} (no contribution to result type).
+    ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
   : IsNonEmptyArray<Field['children']> extends true // Has embedded resource?
     ? ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
     : ProcessSimpleField<Row, RelationName, Field>
@@ -369,13 +373,36 @@ export type ProcessEmbeddedResource<
 > =
   ResolveRelationship<Schema, Relationships, Field, CurrentTableOrView> extends infer Resolved
     ? Resolved extends {
-        referencedTable: Pick<GenericTable, 'Row' | 'Relationships'>
-        relation: GenericRelationship & { match: 'refrel' | 'col' | 'fkname' | 'func' }
-        direction: string
+        scalarType: infer ScalarType
+        relation: { isSetofReturn?: boolean; isNotNullable?: boolean }
       }
-      ? ProcessEmbeddedResourceResult<ClientOptions, Schema, Resolved, Field, CurrentTableOrView>
-      : // Otherwise the Resolved is a SelectQueryError return it
-        { [K in GetFieldNodeResultName<Field>]: Resolved }
+      ? // Scalar computed column: bypass ProcessNodes and return the primitive type directly.
+        {
+          [K in GetFieldNodeResultName<Field>]: Resolved['relation']['isSetofReturn'] extends true
+            ? ScalarType
+            : Resolved['relation']['isNotNullable'] extends true
+              ? ScalarType
+              : ScalarType | null
+        }
+      : Resolved extends {
+            referencedTable: Pick<GenericTable, 'Row' | 'Relationships'>
+            relationName: string
+            relation: GenericRelationship & { match: 'refrel' | 'col' | 'fkname' | 'func' }
+            direction: string
+          }
+        ? Field['children'] extends []
+          ? // Empty `()` on a regular table embed — no fields selected, contribute nothing.
+            // This preserves the prior behavior: `users()` does not add a `users` key to the result.
+            {}
+          : ProcessEmbeddedResourceResult<
+              ClientOptions,
+              Schema,
+              Resolved,
+              Field,
+              CurrentTableOrView
+            >
+        : // Otherwise the Resolved is a SelectQueryError return it
+          { [K in GetFieldNodeResultName<Field>]: Resolved }
     : {
         [K in GetFieldNodeResultName<Field>]: SelectQueryError<'Failed to resolve relationship.'> &
           string
@@ -389,6 +416,7 @@ type ProcessEmbeddedResourceResult<
   Schema extends GenericSchema,
   Resolved extends {
     referencedTable: Pick<GenericTable, 'Row' | 'Relationships'>
+    relationName: string
     relation: GenericRelationship & {
       match: 'refrel' | 'col' | 'fkname' | 'func'
       isNotNullable?: boolean
@@ -404,11 +432,9 @@ type ProcessEmbeddedResourceResult<
     ClientOptions,
     Schema,
     Resolved['referencedTable']['Row'],
-    // For embeded function selection, the source of truth is the 'referencedRelation'
-    // coming from the SetofOptions.to parameter
-    Resolved['relation']['match'] extends 'func'
-      ? Resolved['relation']['referencedRelation']
-      : Field['name'],
+    // The embedded relation's own name, which differs from the field name when the embed
+    // goes through a column or foreign key name (`username(*)`) or an embedded function
+    Resolved['relationName'],
     Resolved['referencedTable']['Relationships'],
     Field['children'] extends undefined
       ? []
@@ -436,20 +462,26 @@ type ProcessEmbeddedResourceResult<
                   : ProcessedChildren | null
                 : ProcessedChildren | null
               : ProcessedChildren[]
-          : // If the relation is a self-reference it'll always be considered as reverse relationship
+          : // If the relation is a self-reference it'll always be considered as a reverse relationship.
+            // PostgREST returns arrays for a self-reference when using the table name
+            // (collections(*)) or any hint (collections!parent_id(*)), and a single object
+            // only when using the column name directly (parent_id(*)).
+            // See https://github.com/PostgREST/postgrest/blob/8776ece7d5fd612fad44151f9be4dffd855b28f0/src/PostgREST/Plan.hs#L633-L644
             Resolved['relation']['referencedRelation'] extends CurrentTableOrView
-            ? // It can either be a reverse reference via a column inclusion (eg: parent_id(*))
-              // in such case the result will be a single object
-              Resolved['relation']['match'] extends 'col'
-              ? IsRelationNullable<
-                  TablesAndViews<Schema>[CurrentTableOrView],
-                  Resolved['relation']
-                > extends true
-                ? ProcessedChildren | null
-                : ProcessedChildren
-              : // Or it can be a reference via the reference relation (eg: collections(*))
-                // in such case, the result will be an array of all the values (all collection with parent_id being the current id)
-                ProcessedChildren[]
+            ? // An explicit hint must be checked before `match: 'col'`, since a hinted
+              // self-reference is always an array (eg: collections!parent_id(*)).
+              Resolved['relation'] extends { hint: string }
+              ? ProcessedChildren[]
+              : // Without a hint, a column inclusion (eg: parent_id(*)) is a single object.
+                Resolved['relation']['match'] extends 'col'
+                ? IsRelationNullable<
+                    TablesAndViews<Schema>[CurrentTableOrView],
+                    Resolved['relation']
+                  > extends true
+                  ? ProcessedChildren | null
+                  : ProcessedChildren
+                : // The table name (eg: collections(*)) is an array of children.
+                  ProcessedChildren[]
             : // Otherwise if it's a non self-reference reverse relationship it's a single object
               IsRelationNullable<
                   TablesAndViews<Schema>[CurrentTableOrView],

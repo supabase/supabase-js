@@ -1,8 +1,14 @@
 import assert from 'assert'
 import { describe, beforeEach, afterEach, test, vi, expect } from 'vitest'
 import RealtimeChannel from '../src/RealtimeChannel'
-import { CHANNEL_STATES } from '../src/lib/constants'
-import { setupRealtimeTest, cleanupRealtimeTest, TestSetup } from './helpers/setup'
+import { postgresChangesFilter } from '../src/RealtimePostgresFilterBuilder'
+import { CHANNEL_STATES, POSTGRES_CHANGES_WAIT_ERROR_GRACE } from '../src/lib/constants'
+import {
+  phxJoinReply,
+  setupRealtimeTest,
+  TestSetup,
+  waitForChannelSubscribed,
+} from './helpers/setup'
 
 const defaultTimeout = 1000
 
@@ -13,34 +19,31 @@ beforeEach(() => {
   testSetup = setupRealtimeTest({
     useFakeTimers: true,
     timeout: defaultTimeout,
+    socketHandlers: {
+      phx_join: () => {},
+    },
   })
-  channel = testSetup.socket.channel('test-postgres-validation')
+  channel = testSetup.client.channel('test-postgres-validation')
 })
 
 afterEach(() => {
-  cleanupRealtimeTest(testSetup)
+  testSetup.cleanup()
   vi.restoreAllMocks()
   channel.unsubscribe()
 })
 
 describe('PostgreSQL subscription validation', () => {
-  test('should handle subscription when no postgres bindings exist', () => {
+  test('should handle subscription when no postgres bindings exist', async () => {
     // No postgres_changes bindings added
 
     channel.subscribe()
 
-    // Simulate server response with no postgres changes
-    const mockServerResponse = {}
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, {}))
 
-    // Should successfully subscribe even without postgres bindings
-    assert.equal(channel.state, CHANNEL_STATES.joined)
+    await waitForChannelSubscribed(channel)
   })
 
-  test('should successfully subscribe with matching postgres changes', () => {
+  test('should successfully subscribe with matching postgres changes', async () => {
     const callbackSpy1 = vi.fn()
     const callbackSpy2 = vi.fn()
 
@@ -67,7 +70,7 @@ describe('PostgreSQL subscription validation', () => {
     )
 
     // Simulate server response during subscription
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: 'INSERT',
@@ -88,20 +91,16 @@ describe('PostgreSQL subscription validation', () => {
 
     channel.subscribe()
 
-    // Simulate successful subscription response with server IDs
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
+    await waitForChannelSubscribed(channel)
     // Verify channel is subscribed and bindings are enriched with server IDs
-    assert.equal(channel.state, CHANNEL_STATES.joined)
-    assert.equal(channel.bindings.postgres_changes.length, 2)
-    assert.equal(channel.bindings.postgres_changes[0].id, 'server-id-1')
-    assert.equal(channel.bindings.postgres_changes[1].id, 'server-id-2')
+    expect(channel.bindings.postgres_changes.length).toBe(2)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
+    expect(channel.bindings.postgres_changes[1].id).toBe('server-id-2')
   })
 
-  test('should handle subscription errors for mismatched postgres changes', () => {
+  test('should handle subscription errors for mismatched postgres changes', async () => {
     const errorCallbackSpy = vi.fn()
 
     // Subscribe with postgres_changes binding
@@ -116,7 +115,7 @@ describe('PostgreSQL subscription validation', () => {
     )
 
     // Simulate server response with mismatched changes
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: 'UPDATE', // Different event from client binding
@@ -129,20 +128,17 @@ describe('PostgreSQL subscription validation', () => {
 
     channel.subscribe(errorCallbackSpy)
 
-    // Simulate subscription response that should cause error due to mismatch
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
     // Should call error callback and set errored state
+
     expect(errorCallbackSpy).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
-    assert.equal(channel.state, CHANNEL_STATES.errored)
+    expect(channel.state).toBe(CHANNEL_STATES.errored)
   })
 })
 
 describe('PostgreSQL binding matching behavior', () => {
-  test('should handle null/undefined server changes gracefully', () => {
+  test('should handle null/undefined server changes gracefully', async () => {
     const callbackSpy = vi.fn()
 
     channel.on(
@@ -157,18 +153,13 @@ describe('PostgreSQL binding matching behavior', () => {
 
     channel.subscribe()
 
-    // Simulate server response with no postgres_changes
-    const mockServerResponse = {}
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, {}))
 
     // Should complete successfully
-    assert.equal(channel.state, CHANNEL_STATES.joined)
+    await waitForChannelSubscribed(channel)
   })
 
-  test('should match exact postgres changes correctly', () => {
+  test('should match exact postgres changes correctly', async () => {
     const callbackSpy = vi.fn()
 
     // Subscribe with specific filter
@@ -186,7 +177,7 @@ describe('PostgreSQL binding matching behavior', () => {
     channel.subscribe()
 
     // Simulate server response with matching change
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: 'INSERT',
@@ -198,17 +189,14 @@ describe('PostgreSQL binding matching behavior', () => {
       ],
     }
 
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
     // Should match and enrich binding
-    assert.equal(channel.state, CHANNEL_STATES.joined)
-    assert.equal(channel.bindings.postgres_changes[0].id, 'server-id-1')
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
   })
 
-  test('should match postgres changes when filter is undefined', () => {
+  test('should match postgres changes when filter is undefined', async () => {
     const callbackSpy = vi.fn()
 
     // Subscribe without specific filter
@@ -225,7 +213,7 @@ describe('PostgreSQL binding matching behavior', () => {
     channel.subscribe()
 
     // Simulate server response with matching change (no filter)
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: 'INSERT',
@@ -237,17 +225,14 @@ describe('PostgreSQL binding matching behavior', () => {
       ],
     }
 
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
     // Should match successfully
-    assert.equal(channel.state, CHANNEL_STATES.joined)
-    assert.equal(channel.bindings.postgres_changes[0].id, 'server-id-1')
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
   })
 
-  test('should match postgres changes when server returns null for optional fields', () => {
+  test('should match postgres changes when server returns null for optional fields', async () => {
     const callbackSpy = vi.fn()
 
     channel.on(
@@ -262,7 +247,7 @@ describe('PostgreSQL binding matching behavior', () => {
 
     channel.subscribe()
 
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: 'INSERT',
@@ -274,16 +259,14 @@ describe('PostgreSQL binding matching behavior', () => {
       ],
     }
 
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
-    assert.equal(channel.state, CHANNEL_STATES.joined)
-    assert.equal(channel.bindings.postgres_changes[0].id, 'server-id-1')
+    // Should match successfully
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
   })
 
-  test('should match postgres changes when server omits optional filter field', () => {
+  test('should match postgres changes when server omits optional filter field', async () => {
     const callbackSpy = vi.fn()
 
     channel.on(
@@ -298,7 +281,7 @@ describe('PostgreSQL binding matching behavior', () => {
 
     channel.subscribe()
 
-    const mockServerResponse = {
+    const serverResponse = {
       postgres_changes: [
         {
           event: '*',
@@ -309,13 +292,10 @@ describe('PostgreSQL binding matching behavior', () => {
       ],
     }
 
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
-    assert.equal(channel.state, CHANNEL_STATES.joined)
-    assert.equal(channel.bindings.postgres_changes[0].id, 'server-id-1')
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
   })
 
   test.each([
@@ -365,22 +345,21 @@ describe('PostgreSQL binding matching behavior', () => {
         id: 'server-id',
       },
     },
-  ])('$description', ({ clientFilter, serverChange }) => {
+  ])('$description', async ({ clientFilter, serverChange }) => {
     const errorCallbackSpy = vi.fn()
 
+    // @ts-ignore simplified callback
     channel.on('postgres_changes', clientFilter, vi.fn())
     channel.subscribe(errorCallbackSpy)
 
     // Should call error callback when server change doesn't match client binding
-    const mockServerResponse = { postgres_changes: [serverChange] }
-    channel.joinPush._matchReceive({
-      status: 'ok',
-      response: mockServerResponse,
-    })
+    const serverResponse = { postgres_changes: [serverChange] }
+
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
 
     // Should trigger error callback and set errored state
     expect(errorCallbackSpy).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
-    assert.equal(channel.state, CHANNEL_STATES.errored)
+    expect(channel.state).toBe(CHANNEL_STATES.errored)
   })
 })
 
@@ -391,15 +370,11 @@ describe('Subscription error handling', () => {
     // Subscribe with error callback
     channel.subscribe(errorCallbackSpy)
 
-    // Simulate subscription error through joinPush
-    channel.joinPush._matchReceive({
-      status: 'error',
-      response: 'test subscription error',
-    })
+    testSetup.mockServer.emit('message', phxJoinReply(channel, 'test subscription error', 'error'))
 
     // Should trigger error callback and set error state
     expect(errorCallbackSpy).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
-    assert.equal(channel.state, CHANNEL_STATES.errored)
+    expect(channel.state).toBe(CHANNEL_STATES.errored)
   })
 
   test('should handle subscription errors without callback gracefully', () => {
@@ -411,16 +386,17 @@ describe('Subscription error handling', () => {
 
     // Should not throw when no error callback provided
     assert.doesNotThrow(() => {
-      channel.joinPush._matchReceive({ status: 'error', response: testError })
+      // @ts-ignore calling private method
+      channel.joinPush.matchReceive({ status: 'error', response: testError })
     })
 
-    assert.equal(channel.state, CHANNEL_STATES.errored)
+    expect(channel.state).toBe(CHANNEL_STATES.errored)
   })
 })
 
 describe('Postgres Changes Trigger Tests', () => {
   beforeEach(() => {
-    channel = testSetup.socket.channel('test-postgres-trigger')
+    channel = testSetup.client.channel('test-postgres-trigger')
   })
 
   afterEach(() => {
@@ -430,16 +406,10 @@ describe('Postgres Changes Trigger Tests', () => {
   test('triggers when type is postgres_changes', () => {
     const spy = vi.fn()
 
-    channel.bindings.postgres_changes = [
-      {
-        id: 'abc123',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'test' },
-        callback: spy,
-      },
-    ]
+    channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'test' }, spy)
+    channel.bindings.postgres_changes[0].id = 'abc123'
 
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['abc123'],
@@ -466,54 +436,24 @@ describe('Postgres Changes Trigger Tests', () => {
         old: {},
         errors: [],
       },
-      '1'
+      '1',
+      undefined // joinRef is undefined
     )
-  })
-
-  test('triggers when type is insert, update, delete', () => {
-    const spy = vi.fn()
-
-    channel.bindings.postgres_changes = [
-      {
-        type: 'postgres_changes',
-        filter: { event: 'INSERT' },
-        callback: spy,
-      },
-      {
-        type: 'postgres_changes',
-        filter: { event: 'UPDATE' },
-        callback: spy,
-      },
-      {
-        type: 'postgres_changes',
-        filter: { event: 'DELETE' },
-        callback: spy,
-      },
-      { type: 'postgres_changes', filter: { event: '*' }, callback: spy },
-    ]
-
-    channel._trigger('insert', { test: '123' }, '1')
-    channel._trigger('update', { test: '123' }, '2')
-    channel._trigger('delete', { test: '123' }, '3')
-
-    expect(spy).toHaveBeenCalledTimes(6)
   })
 
   test('should trigger postgres_changes callback when ID matches', () => {
     const callbackSpy = vi.fn()
 
     // Add binding with specific ID (simulating server-assigned ID)
-    channel.bindings.postgres_changes = [
-      {
-        id: 'abc123',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'test' },
-        callback: callbackSpy,
-      },
-    ]
+    channel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'test' },
+      callbackSpy
+    )
+    channel.bindings.postgres_changes[0].id = 'abc123'
 
     // Trigger with matching ID
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['abc123'],
@@ -537,18 +477,16 @@ describe('Postgres Changes Trigger Tests', () => {
   test('should not trigger postgres_changes callback when ID does not match', () => {
     const callbackSpy = vi.fn()
 
-    // Add binding with specific ID
-    channel.bindings.postgres_changes = [
-      {
-        id: 'abc123',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'test' },
-        callback: callbackSpy,
-      },
-    ]
+    // Add binding with specific ID (simulating server-assigned ID)
+    channel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'test' },
+      callbackSpy
+    )
+    channel.bindings.postgres_changes[0].id = 'abc123'
 
     // Trigger with different ID
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['different-id'],
@@ -570,45 +508,22 @@ describe('Postgres Changes Trigger Tests', () => {
   })
 })
 
-describe('PostgreSQL table filter validation', () => {
-  test('should only trigger callback for matching table when ids match', () => {
-    const conversationsSpy = vi.fn()
-    const messagesSpy = vi.fn()
+describe('Generic event type overload', () => {
+  test('should accept generic event type parameter without type errors', () => {
+    const event: '*' | 'INSERT' | 'UPDATE' | 'DELETE' = 'INSERT'
 
-    channel.bindings.postgres_changes = [
-      {
-        id: 'conv-id',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'conversations' },
-        callback: conversationsSpy,
-      },
-      {
-        id: 'msg-id',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'messages' },
-        callback: messagesSpy,
-      },
-    ]
-
-    channel._trigger(
+    channel.on(
       'postgres_changes',
       {
-        ids: ['conv-id', 'msg-id'],
-        data: {
-          type: 'INSERT',
-          table: 'messages',
-          schema: 'public',
-          record: { id: 1 },
-          columns: [{ name: 'id', type: 'int4' }],
-          commit_timestamp: '2000-01-01T00:01:01Z',
-          errors: [],
-        },
+        event,
+        schema: 'public',
+        table: 'users',
       },
-      '1'
+      () => {}
     )
 
-    expect(messagesSpy).toHaveBeenCalledTimes(1)
-    expect(conversationsSpy).toHaveBeenCalledTimes(0)
+    expect(channel.bindings.postgres_changes.length).toBe(1)
+    expect(channel.bindings.postgres_changes[0].filter.event).toBe('INSERT')
   })
 })
 
@@ -616,18 +531,15 @@ describe('PostgreSQL payload transformation', () => {
   test('should transform postgres_changes payload when triggered', () => {
     const callbackSpy = vi.fn()
 
-    // Add postgres_changes binding
-    channel.bindings.postgres_changes = [
-      {
-        id: 'abc123',
-        type: 'postgres_changes',
-        filter: { event: 'INSERT', schema: 'public', table: 'users' },
-        callback: callbackSpy,
-      },
-    ]
+    channel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'users' },
+      callbackSpy
+    )
+    channel.bindings.postgres_changes[0].id = 'abc123'
 
     // Trigger with postgres_changes payload
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['abc123'],
@@ -648,48 +560,35 @@ describe('PostgreSQL payload transformation', () => {
     expect(callbackSpy).toHaveBeenCalledTimes(1)
     const transformedPayload = callbackSpy.mock.calls[0][0]
 
-    assert.equal(transformedPayload.schema, 'public')
-    assert.equal(transformedPayload.table, 'users')
-    assert.equal(transformedPayload.eventType, 'INSERT')
-    assert.equal(transformedPayload.commit_timestamp, '2023-01-01T00:00:00Z')
-    assert.deepEqual(transformedPayload.new, { id: 1, name: 'test' })
-    assert.deepEqual(transformedPayload.errors, [])
+    expect(transformedPayload.schema).toBe('public')
+    expect(transformedPayload.table).toBe('users')
+    expect(transformedPayload.eventType).toBe('INSERT')
+    expect(transformedPayload.commit_timestamp).toBe('2023-01-01T00:00:00Z')
+    expect(transformedPayload.new).toStrictEqual({ id: 1, name: 'test' })
+    expect(transformedPayload.errors).toStrictEqual([])
   })
 
   test('should pass through non-postgres payloads unchanged', () => {
     const callbackSpy = vi.fn()
 
-    // Add regular binding using the internal structure
-    channel.bindings.test_event = [
-      {
-        type: 'test_event',
-        filter: {},
-        callback: callbackSpy,
-      },
-    ]
+    // @ts-ignore type of event not supported
+    channel.on('test_event', {}, callbackSpy)
 
     // Trigger with regular payload
     const originalPayload = { event: 'test', data: 'simple' }
-    channel._trigger('test_event', originalPayload, '1')
+    channel.channelAdapter.getChannel().trigger('test_event', originalPayload, '2', '1')
 
     // Verify callback received original payload unchanged
-    expect(callbackSpy).toHaveBeenCalledWith(originalPayload, '1')
+    expect(callbackSpy).toHaveBeenCalledWith(originalPayload, '2', '1')
   })
 
   test('should transform UPDATE/DELETE postgres changes with old_record data', () => {
     const callbackSpy = vi.fn()
 
-    // Add postgres_changes binding
-    channel.bindings.postgres_changes = [
-      {
-        type: 'postgres_changes',
-        filter: { event: '*', schema: 'public', table: 'users' },
-        callback: callbackSpy,
-      },
-    ]
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, callbackSpy)
 
     // Test UPDATE event with old_record
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['update123'],
@@ -714,13 +613,13 @@ describe('PostgreSQL payload transformation', () => {
     expect(callbackSpy).toHaveBeenCalledTimes(1)
     const updatePayload = callbackSpy.mock.calls[0][0]
 
-    assert.equal(updatePayload.eventType, 'UPDATE')
-    assert.deepEqual(updatePayload.new, { id: 1, name: 'updated' })
-    assert.deepEqual(updatePayload.old, { id: 1, name: 'original' }) // This tests lines 873-877
+    expect(updatePayload.eventType).toBe('UPDATE')
+    expect(updatePayload.new).toStrictEqual({ id: 1, name: 'updated' })
+    expect(updatePayload.old).toStrictEqual({ id: 1, name: 'original' })
 
     // Test DELETE event with old_record
     callbackSpy.mockClear()
-    channel._trigger(
+    channel.channelAdapter.getChannel().trigger(
       'postgres_changes',
       {
         ids: ['delete123'],
@@ -744,7 +643,525 @@ describe('PostgreSQL payload transformation', () => {
     expect(callbackSpy).toHaveBeenCalledTimes(1)
     const deletePayload = callbackSpy.mock.calls[0][0]
 
-    assert.equal(deletePayload.eventType, 'DELETE')
-    assert.deepEqual(deletePayload.old, { id: 2, name: 'deleted' }) // This tests lines 873-877
+    expect(deletePayload.eventType).toBe('DELETE')
+    expect(deletePayload.old).toStrictEqual({ id: 2, name: 'deleted' })
+  })
+})
+
+describe('PostgreSQL new filter features (select, AND, operators)', () => {
+  const getJoinedPostgresChanges = () => channel.joinPush.payload().config.postgres_changes
+
+  test('should forward `select` columns in the join payload', () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'users',
+        select: ['id', 'first_name'],
+      },
+      vi.fn()
+    )
+
+    channel.subscribe()
+
+    expect(getJoinedPostgresChanges()).toEqual([
+      { event: '*', schema: 'public', table: 'users', select: ['id', 'first_name'] },
+    ])
+  })
+
+  test('should forward comma-separated AND filters verbatim', () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'orders',
+        filter: 'amount=gt.100,status=in.(open,pending)',
+      },
+      vi.fn()
+    )
+
+    channel.subscribe()
+
+    expect(getJoinedPostgresChanges()[0].filter).toBe('amount=gt.100,status=in.(open,pending)')
+  })
+
+  test.each([
+    'title=like.%foo%',
+    'name=ilike.%BAR%',
+    'deleted_at=is.null',
+    'title=match.^foo',
+    'status=not.in.(draft,archived)',
+    'deleted_at=not.is.null',
+  ])('should forward the `%s` filter verbatim (operators evaluated server-side)', (filter) => {
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'posts', filter },
+      vi.fn()
+    )
+
+    channel.subscribe()
+
+    expect(getJoinedPostgresChanges()[0].filter).toBe(filter)
+  })
+
+  test('should subscribe successfully when the server echoes the `select` option', async () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'users',
+        select: ['id'],
+      },
+      vi.fn()
+    )
+
+    const serverResponse = {
+      postgres_changes: [
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'users',
+          filter: undefined,
+          select: ['id'],
+          id: 'server-id-1',
+        },
+      ],
+    }
+
+    channel.subscribe()
+
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
+
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes.length).toBe(1)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
+    expect((channel.bindings.postgres_changes[0].filter as any).select).toEqual(['id'])
+  })
+
+  test('should serialize a postgresChangesFilter() builder into the join payload', () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'orders',
+        filter: postgresChangesFilter()
+          .gt('amount', 100)
+          .not('status', 'in', ['draft', 'archived']),
+      },
+      vi.fn()
+    )
+
+    channel.subscribe()
+
+    // The builder is normalized to a string before reaching the binding/payload.
+    expect(channel.bindings.postgres_changes[0].filter.filter).toBe(
+      'amount=gt.100,status=not.in.(draft,archived)'
+    )
+    expect(getJoinedPostgresChanges()[0].filter).toBe(
+      'amount=gt.100,status=not.in.(draft,archived)'
+    )
+  })
+
+  test('a string filter and the equivalent builder produce identical wire output', () => {
+    const stringChannel = testSetup.client.channel('string-filter')
+    stringChannel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'users', filter: 'id=eq.1' },
+      vi.fn()
+    )
+    stringChannel.subscribe()
+    const stringFilter = stringChannel.joinPush.payload().config.postgres_changes[0].filter
+
+    const builderChannel = testSetup.client.channel('builder-filter')
+    builderChannel.on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'users',
+        filter: postgresChangesFilter().eq('id', 1),
+      },
+      vi.fn()
+    )
+    builderChannel.subscribe()
+    const builderFilter = builderChannel.joinPush.payload().config.postgres_changes[0].filter
+
+    // Backward compatible: string is forwarded as-is and matches the builder output.
+    expect(stringFilter).toBe('id=eq.1')
+    expect(builderFilter).toBe(stringFilter)
+
+    stringChannel.unsubscribe()
+    builderChannel.unsubscribe()
+  })
+
+  test('should match server bindings when a builder filter is used', async () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'users',
+        filter: postgresChangesFilter().eq('id', 1),
+      },
+      vi.fn()
+    )
+
+    const serverResponse = {
+      postgres_changes: [
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'users',
+          filter: 'id=eq.1',
+          id: 'server-id-1',
+        },
+      ],
+    }
+
+    channel.subscribe()
+
+    testSetup.mockServer.emit('message', phxJoinReply(channel, serverResponse))
+
+    await waitForChannelSubscribed(channel)
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
+  })
+
+  test('does not mutate the caller-provided options object', () => {
+    const builder = postgresChangesFilter().eq('id', 1)
+    const options = { event: 'INSERT' as const, schema: 'public', table: 'users', filter: builder }
+
+    channel.on('postgres_changes', options, vi.fn())
+    channel.subscribe()
+
+    // The caller's object still references the builder; only the stored binding is a string.
+    expect(options.filter).toBe(builder)
+    expect(channel.bindings.postgres_changes[0].filter.filter).toBe('id=eq.1')
+  })
+
+  test('snapshots the builder at on() — later mutation does not affect the binding', () => {
+    const builder = postgresChangesFilter().eq('id', 1)
+
+    channel.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'users', filter: builder },
+      vi.fn()
+    )
+    channel.subscribe()
+
+    // Mutating the builder afterwards must not change the already-stored filter.
+    builder.gt('age', 18)
+    expect(channel.bindings.postgres_changes[0].filter.filter).toBe('id=eq.1')
+    expect(builder.build()).toBe('id=eq.1,age=gt.18')
+  })
+
+  test('normalizes any object exposing build() (duck-typed, cross-realm safe)', () => {
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'users',
+        // Simulates a builder from a duplicate package copy where `instanceof` fails.
+        filter: { build: () => 'id=eq.1' } as any,
+      },
+      vi.fn()
+    )
+    channel.subscribe()
+
+    expect(getJoinedPostgresChanges()[0].filter).toBe('id=eq.1')
+  })
+})
+
+describe('Duplicate postgres_changes bindings', () => {
+  const pgFilter = {
+    event: 'INSERT' as const,
+    schema: 'public',
+    table: 'comments',
+    filter: 'pechakucha_id=eq.1',
+  }
+
+  test('should ignore a re-registered identical filter and log an error', () => {
+    const logSpy = vi.spyOn(testSetup.client, 'log')
+    const callbackSpy1 = vi.fn()
+    const callbackSpy2 = vi.fn()
+
+    channel.on('postgres_changes', pgFilter, callbackSpy1)
+    channel.on('postgres_changes', pgFilter, callbackSpy2)
+
+    expect(channel.bindings.postgres_changes.length).toBe(1)
+    expect(channel.bindings.postgres_changes[0].callback).toBe(callbackSpy1)
+    expect(logSpy).toHaveBeenCalledWith(
+      'error',
+      expect.stringContaining('duplicate `postgres_changes` binding'),
+      pgFilter
+    )
+  })
+
+  test('should send the deduplicated filter list in the join payload', () => {
+    channel.on('postgres_changes', pgFilter, vi.fn())
+    channel.on('postgres_changes', pgFilter, vi.fn())
+
+    channel.subscribe()
+
+    expect(channel.joinPush.payload().config.postgres_changes).toEqual([pgFilter])
+  })
+
+  test('should subscribe without a binding mismatch when a duplicate was registered', async () => {
+    const subscribeSpy = vi.fn()
+
+    channel.on('postgres_changes', pgFilter, vi.fn())
+    channel.on('postgres_changes', pgFilter, vi.fn())
+
+    channel.subscribe(subscribeSpy)
+
+    testSetup.mockServer.emit(
+      'message',
+      phxJoinReply(channel, { postgres_changes: [{ ...pgFilter, id: 'server-id-1' }] })
+    )
+
+    await waitForChannelSubscribed(channel)
+    expect(subscribeSpy).not.toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
+    expect(channel.bindings.postgres_changes[0].id).toBe('server-id-1')
+  })
+
+  test('should treat a builder filter as a duplicate of the equivalent string filter', () => {
+    channel.on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'orders', filter: 'amount=gt.100' },
+      vi.fn()
+    )
+    channel.on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'orders',
+        filter: postgresChangesFilter().gt('amount', 100),
+      },
+      vi.fn()
+    )
+
+    expect(channel.bindings.postgres_changes.length).toBe(1)
+  })
+
+  test.each([
+    ['event', { ...pgFilter, event: 'UPDATE' as const }],
+    ['schema', { ...pgFilter, schema: 'private' }],
+    ['table', { ...pgFilter, table: 'posts' }],
+    ['filter', { ...pgFilter, filter: 'pechakucha_id=eq.2' }],
+    ['select', { ...pgFilter, select: ['id'] }],
+  ])('should keep both bindings when %s differs', (_field, otherFilter) => {
+    channel.on('postgres_changes', pgFilter, vi.fn())
+    channel.on('postgres_changes', otherFilter, vi.fn())
+
+    expect(channel.bindings.postgres_changes.length).toBe(2)
+  })
+
+  test('should treat an absent optional value and an explicit undefined as the same filter', () => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'users', filter: undefined },
+      vi.fn()
+    )
+
+    expect(channel.bindings.postgres_changes.length).toBe(1)
+  })
+
+  test('should not deduplicate broadcast or presence bindings', () => {
+    const broadcastCallback1 = vi.fn()
+    const broadcastCallback2 = vi.fn()
+
+    channel.on('broadcast', { event: 'cursor' }, broadcastCallback1)
+    channel.on('broadcast', { event: 'cursor' }, broadcastCallback2)
+    channel.on('presence', { event: 'sync' }, vi.fn())
+    channel.on('presence', { event: 'sync' }, vi.fn())
+
+    expect(channel.bindings.broadcast.length).toBe(2)
+    expect(channel.bindings.presence.length).toBe(2)
+  })
+})
+
+describe('postgres_changes_options (wait for subscription confirmation)', () => {
+  test('is omitted from the join payload when not configured', () => {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    channel.subscribe()
+
+    expect(channel.joinPush.payload().config).not.toHaveProperty('postgres_changes_options')
+  })
+
+  test('is forwarded to the join payload when configured', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait', {
+      config: { postgres_changes_options: { wait: true, timeout: 20000 } },
+    })
+    waitingChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    waitingChannel.subscribe()
+
+    expect(waitingChannel.joinPush.payload().config.postgres_changes_options).toEqual({
+      wait: true,
+      timeout: 20000,
+    })
+
+    waitingChannel.unsubscribe()
+  })
+
+  test('extends the join push timeout past the configured wait timeout', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait-timeout', {
+      config: { postgres_changes_options: { wait: true, timeout: 20000 } },
+    })
+    waitingChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    waitingChannel.subscribe()
+
+    expect(waitingChannel.joinPush.timeout).toBe(20000 + POSTGRES_CHANGES_WAIT_ERROR_GRACE)
+
+    waitingChannel.unsubscribe()
+  })
+
+  test('defaults the wait timeout to 15000ms when wait is true but no timeout is given', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait-default-timeout', {
+      config: { postgres_changes_options: { wait: true } },
+    })
+    waitingChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    waitingChannel.subscribe()
+
+    expect(waitingChannel.joinPush.timeout).toBe(15000 + POSTGRES_CHANGES_WAIT_ERROR_GRACE)
+
+    waitingChannel.unsubscribe()
+  })
+
+  test('does not extend the join push timeout when there are no postgres_changes bindings', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait-no-bindings', {
+      config: { postgres_changes_options: { wait: true, timeout: 20000 } },
+    })
+
+    waitingChannel.subscribe()
+
+    expect(waitingChannel.joinPush.timeout).toBe(defaultTimeout)
+
+    waitingChannel.unsubscribe()
+  })
+
+  test('does not extend the join push timeout when wait is false', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait-disabled', {
+      config: { postgres_changes_options: { wait: false, timeout: 20000 } },
+    })
+    waitingChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    waitingChannel.subscribe()
+
+    expect(waitingChannel.joinPush.timeout).toBe(defaultTimeout)
+
+    waitingChannel.unsubscribe()
+  })
+
+  test('does not shrink an explicitly larger subscribe() timeout', () => {
+    const waitingChannel = testSetup.client.channel('test-postgres-wait-larger-timeout', {
+      config: { postgres_changes_options: { wait: true, timeout: 5000 } },
+    })
+    waitingChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, vi.fn())
+
+    waitingChannel.subscribe(undefined, 30000)
+
+    expect(waitingChannel.joinPush.timeout).toBe(30000)
+
+    waitingChannel.unsubscribe()
+  })
+
+  describe('subscribe() callback behavior', () => {
+    test('reports SUBSCRIBED only once the server replies ok', async () => {
+      const waitingChannel = testSetup.client.channel('test-wait-subscribed', {
+        config: { postgres_changes_options: { wait: true, timeout: 5000 } },
+      })
+      waitingChannel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'users' },
+        vi.fn()
+      )
+
+      const statuses: string[] = []
+      waitingChannel.subscribe((status) => statuses.push(status))
+
+      await vi.advanceTimersByTimeAsync(4000)
+      expect(statuses).toEqual([])
+
+      testSetup.mockServer.emit(
+        'message',
+        phxJoinReply(waitingChannel, {
+          postgres_changes: [{ event: '*', schema: 'public', table: 'users', id: 'srv-1' }],
+        })
+      )
+
+      await waitForChannelSubscribed(waitingChannel)
+      expect(statuses).toEqual(['SUBSCRIBED'])
+
+      waitingChannel.unsubscribe()
+    })
+
+    test("surfaces the server's timeout rejection as CHANNEL_ERROR before the client gives up", async () => {
+      const waitTimeout = 5000
+      const waitingChannel = testSetup.client.channel('test-wait-server-timeout', {
+        config: { postgres_changes_options: { wait: true, timeout: waitTimeout } },
+      })
+      waitingChannel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'users' },
+        vi.fn()
+      )
+
+      const seen: { status: string; message?: string }[] = []
+      waitingChannel.subscribe((status, err) => seen.push({ status, message: err?.message }))
+
+      await vi.advanceTimersByTimeAsync(waitTimeout + 5000)
+
+      expect(seen).toEqual([])
+
+      testSetup.mockServer.emit(
+        'message',
+        phxJoinReply(
+          waitingChannel,
+          {
+            reason: `PostgresChangesSubscribeTimeout: Timed out after ${waitTimeout}ms waiting for the postgres_changes subscription`,
+          },
+          'error'
+        )
+      )
+
+      await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0))
+
+      expect(seen[0].status).toBe('CHANNEL_ERROR')
+      expect(seen[0].message).toContain('PostgresChangesSubscribeTimeout')
+
+      waitingChannel.unsubscribe()
+    })
+
+    test('reports TIMED_OUT only when the server never replies at all', async () => {
+      const waitingChannel = testSetup.client.channel('test-wait-no-reply', {
+        config: { postgres_changes_options: { wait: true, timeout: 5000 } },
+      })
+      waitingChannel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'users' },
+        vi.fn()
+      )
+
+      const statuses: string[] = []
+      waitingChannel.subscribe((status) => statuses.push(status))
+
+      await vi.advanceTimersByTimeAsync(5000 + POSTGRES_CHANGES_WAIT_ERROR_GRACE - 1)
+      expect(statuses).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(10)
+      expect(statuses).toContain('TIMED_OUT')
+
+      waitingChannel.unsubscribe()
+    })
   })
 })

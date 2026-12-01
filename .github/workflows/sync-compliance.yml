@@ -1,0 +1,18 @@
+name: Sync SDK Compliance Matrix
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@969c8268cf65c89590b9296ca8352a9a70d8a0dc # capability-matrix/v2.0.0
+    with:
+      base-branch: master
+    secrets:
+      client-id: ${{ secrets.APP_CLIENT_ID }}
+      private-key: ${{ secrets.PRIVATE_KEY }}

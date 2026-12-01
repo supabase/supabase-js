@@ -3,14 +3,14 @@ import * as fsp from 'fs/promises'
 import * as fs from 'fs'
 import * as path from 'path'
 import assert from 'assert'
-import ReadableStream from 'node:stream'
-import { StorageApiError, StorageError } from '../src/lib/errors'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import { StorageApiError, StorageError } from '../src/lib/common/errors'
 import BlobDownloadBuilder from '../src/packages/BlobDownloadBuilder'
 import StreamDownloadBuilder from '../src/packages/StreamDownloadBuilder'
 
 // Supabase CLI local development defaults
 const URL = 'http://127.0.0.1:54321/storage/v1'
-// service_role key - bypasses RLS for testing
+// secret key - bypasses RLS for testing
 const KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU'
 
@@ -90,6 +90,7 @@ describe('Object API', () => {
 
       expect(res.error).toBeNull()
       expect(res.data?.signedUrl).toContain(`${URL}/object/sign/${bucketName}/${uploadPath}`)
+      expect(res.data?.signedUrl).not.toMatch(/&$/)
 
       // throws when .throwOnError is enabled
       await expect(
@@ -119,7 +120,18 @@ describe('Object API', () => {
       })
 
       expect(res.error).toBeNull()
-      expect(res.data?.signedUrl).toContain(`${URL}/render/image/sign/${bucketName}/${uploadPath}`)
+      expect(res.data?.signedUrl).toContain(`/${bucketName}/${uploadPath}`)
+      expect(res.data?.signedUrl).toContain('token=')
+    })
+
+    test('sign url with empty transform object uses object endpoint', async () => {
+      await storage.from(bucketName).upload(uploadPath, file)
+      const res = await storage.from(bucketName).createSignedUrl(uploadPath, 2000, {
+        transform: {},
+      })
+
+      expect(res.error).toBeNull()
+      expect(res.data?.signedUrl).toContain(`${URL}/object/sign/${bucketName}/${uploadPath}`)
     })
 
     test('sign url with custom filename for download', async () => {
@@ -132,6 +144,62 @@ describe('Object API', () => {
       expect(res.data?.signedUrl).toContain(`${URL}/object/sign/${bucketName}/${uploadPath}`)
       expect(res.data?.signedUrl).toContain(`&download=test.jpg`)
     })
+
+    test('sign urls without querystring', async () => {
+      await storage.from(bucketName).upload(uploadPath, file)
+      const res = await storage.from(bucketName).createSignedUrls([uploadPath], 2000)
+
+      expect(res.error).toBeNull()
+      expect(res.data).toHaveLength(1)
+      expect(res.data?.[0].error).toBeNull()
+      expect(res.data?.[0].signedUrl).toContain(`${URL}/object/sign/${bucketName}/${uploadPath}`)
+      expect(res.data?.[0].signedUrl).not.toMatch(/&$/)
+    })
+
+    it('will append a versionId parameter to getPublicUrl', () => {
+      const versionId = 'test-version-id'
+      const res = storage.from(bucketName).getPublicUrl(uploadPath, {
+        versionId,
+      })
+
+      assert(res.data)
+
+      const parsedUrl = global.URL.parse(res.data.publicUrl)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('versionId', versionId))
+    })
+
+    it('createSignedUrl sends versionId in the request body', async () => {
+      const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+      expect(uploadRes.error).toBeNull()
+
+      // The server resolves the version before signing, so the id must belong to a real version.
+      const infoRes = await storage.from(bucketName).info(uploadPath)
+      expect(infoRes.error).toBeNull()
+      assert(infoRes.data?.version)
+      const versionId = infoRes.data.version
+
+      const originalFetch = global.fetch
+      const mockFetch = jest.fn(originalFetch)
+      global.fetch = mockFetch
+
+      try {
+        const res = await storage.from(bucketName).createSignedUrl(uploadPath, 60000, {
+          versionId,
+        })
+
+        expect(res.error).toBeNull()
+        assert(res.data)
+        expect(mockFetch).toHaveBeenCalledWith(
+          expect.stringContaining('/object/sign/'),
+          expect.objectContaining({
+            body: expect.stringContaining(`"versionId":"${versionId}"`),
+          })
+        )
+      } finally {
+        global.fetch = originalFetch
+      }
+    })
   })
 
   describe('Upload files', () => {
@@ -139,7 +207,7 @@ describe('Object API', () => {
       const bucketName = await newBucket()
       const formData = new FormData()
       // FormData needs a proper file field, not 'file'
-      formData.append('', new Blob([file]), 'file.txt')
+      formData.append('', new Blob([file.buffer as ArrayBuffer]), 'file.txt')
 
       const res = await storage.from(bucketName).upload(uploadPath, formData)
       expect(res.error).toBeNull()
@@ -153,13 +221,13 @@ describe('Object API', () => {
     })
 
     test('uploading using array buffer', async () => {
-      const res = await storage.from(bucketName).upload(uploadPath, file.buffer)
+      const res = await storage.from(bucketName).upload(uploadPath, file.buffer as ArrayBuffer)
       expect(res.error).toBeNull()
       expect(res.data?.path).toEqual(uploadPath)
     })
 
     test('uploading using blob', async () => {
-      const fileBlob = new Blob([file])
+      const fileBlob = new Blob([file.buffer as ArrayBuffer])
       const res = await storage.from(bucketName).upload(uploadPath, fileBlob)
       expect(res.error).toBeNull()
       expect(res.data?.path).toEqual(uploadPath)
@@ -337,8 +405,18 @@ describe('Object API', () => {
       expect(res.data).toEqual([
         expect.objectContaining({
           name: uploadPath.replace('testpath/', ''),
+          id: expect.any(String), // Files should have non-null id
+          metadata: expect.any(Object), // Files should have metadata
         }),
       ])
+      assert(res.data)
+
+      // Verify files have non-null required fields
+      const fileObj = res.data[0]
+      expect(fileObj.id).not.toBeNull()
+      expect(fileObj.metadata).not.toBeNull()
+      expect(fileObj.updated_at).not.toBeNull()
+      expect(fileObj.created_at).not.toBeNull()
     })
 
     test('list objects V2', async () => {
@@ -366,7 +444,7 @@ describe('Object API', () => {
         expect.objectContaining({
           hasNext: false,
           folders: expect.arrayContaining([
-            expect.objectContaining({ key: 'testpath', name: 'testpath/' }),
+            expect.objectContaining({ id: null, name: 'testpath/' }),
           ]),
           objects: [],
         })
@@ -403,13 +481,14 @@ describe('Object API', () => {
         let hasNext = true
         let pages = 0
         while (hasNext) {
-          const res = await storage.from(bucketName).listV2({
+          const options = {
             prefix: 'testpath/',
             with_delimiter: true,
             limit: 2,
-            cursor,
-            sortBy,
-          })
+            ...(cursor ? { cursor } : {}),
+            ...(sortBy ? { sortBy } : {}),
+          }
+          const res = await storage.from(bucketName).listV2(options)
 
           expect(res.error).toBeNull()
           expect(res.data?.objects).toHaveLength(2)
@@ -479,6 +558,108 @@ describe('Object API', () => {
       expect(res.data?.path).toEqual(`${newBucketName}/${newPath}`)
     })
 
+    describe.each(['Buffer', 'Blob'] as const)('%s content encoding', (kind) => {
+      test.each(['upload', 'update', 'signed'] as const)(
+        '%s persists encoding and downloads decoded bytes',
+        async (operation) => {
+          const files = storage.from(bucketName)
+          const bytes = Buffer.from('encoded upload payload')
+          const compressedBytes = gzipSync(bytes)
+          const body =
+            kind === 'Blob' ? new Blob([compressedBytes], { type: 'text/plain' }) : compressedBytes
+          const options = {
+            contentType: 'text/plain',
+            contentEncoding: 'gzip',
+            cacheControl: '7200',
+            metadata: { source: 'encoding-test' },
+          }
+
+          if (operation === 'update') {
+            const original = await files.upload(uploadPath, bytes)
+            expect(original.error).toBeNull()
+          }
+
+          if (operation === 'signed') {
+            const signed = await files.createSignedUploadUrl(uploadPath)
+            expect(signed.error).toBeNull()
+            assert(signed.data)
+            const uploaded = await files.uploadToSignedUrl(
+              uploadPath,
+              signed.data.token,
+              body,
+              options
+            )
+            expect(uploaded.error).toBeNull()
+          } else {
+            const uploaded = await files[operation](uploadPath, body, options)
+            expect(uploaded.error).toBeNull()
+          }
+
+          const info = await files.info(uploadPath)
+          expect(info.error).toBeNull()
+          expect(info.data).toEqual(
+            expect.objectContaining({
+              contentEncoding: 'gzip',
+              contentType: 'text/plain',
+              cacheControl: 'max-age=7200',
+              size: compressedBytes.length,
+              metadata: { source: 'encoding-test' },
+            })
+          )
+
+          const downloaded = await files.download(uploadPath)
+          expect(downloaded.error).toBeNull()
+          assert(downloaded.data)
+          // Native fetch decodes the Content-Encoding returned by Storage.
+          expect(Buffer.from(await downloaded.data.arrayBuffer())).toEqual(bytes)
+        }
+      )
+    })
+
+    test.each([
+      ['preserved', undefined, 'gzip', 'max-age=7200'],
+      [
+        'overridden',
+        { copyMetadata: false, metadata: { cacheControl: 'max-age=300' } },
+        'gzip',
+        'max-age=300',
+      ],
+      ['cleared', { copyMetadata: false, metadata: { contentEncoding: '' } }, null, 'max-age=7200'],
+    ] as const)(
+      'copy keeps the bytes with %s encoding metadata',
+      async (name, options, encoding, cacheControl) => {
+        const files = storage.from(bucketName)
+        const bytes = Buffer.from('encoded copy payload')
+        const compressedBytes = gzipSync(bytes)
+        const uploaded = await files.upload(uploadPath, compressedBytes, {
+          contentType: 'text/plain',
+          contentEncoding: 'gzip',
+          cacheControl: '7200',
+          metadata: { source: 'encoding-test' },
+        })
+        expect(uploaded.error).toBeNull()
+
+        const destination = `${uploadPath}-${name}`
+        const copied = await files.copy(uploadPath, destination, options)
+        expect(copied.error).toBeNull()
+
+        const info = await files.info(destination)
+        expect(info.error).toBeNull()
+        expect(info.data?.contentEncoding).toBe(encoding)
+        expect(info.data?.contentType).toBe('text/plain')
+        expect(info.data?.cacheControl).toBe(cacheControl)
+        expect(info.data?.size).toBe(compressedBytes.length)
+        expect(info.data?.metadata).toEqual(options ? null : { source: 'encoding-test' })
+
+        const downloaded = await files.download(destination)
+        expect(downloaded.error).toBeNull()
+        assert(downloaded.data)
+        const actualBytes = Buffer.from(await downloaded.data.arrayBuffer())
+        expect(actualBytes).toEqual(encoding ? bytes : compressedBytes)
+        if (!encoding) expect(gunzipSync(actualBytes)).toEqual(bytes)
+      }
+    )
+
     test('downloads an object', async () => {
       await storage.from(bucketName).upload(uploadPath, file)
 
@@ -521,10 +702,17 @@ describe('Object API', () => {
       expect(res.error).toBeNull()
       expect(res.data).toEqual([
         expect.objectContaining({
-          bucket_id: bucketName,
           name: uploadPath,
+          id: expect.any(String), // Verify it's a file, not a folder
         }),
       ])
+      assert(res.data)
+
+      // bucket_id may be present in remove() responses (deprecated field)
+      // If present, verify it matches
+      if (res.data[0].bucket_id) {
+        expect(res.data[0].bucket_id).toBe(bucketName)
+      }
     })
 
     test('get object info', async () => {
@@ -546,6 +734,20 @@ describe('Object API', () => {
           version: expect.any(String),
         })
       )
+      assert(res.data)
+
+      // Verify FileObjectV2 required fields
+      expect(res.data.id).toBeDefined()
+      expect(res.data.bucketId).toBeDefined()
+      expect(res.data.lastModified).toBeDefined() // Should have this
+      expect(res.data.size).toBeGreaterThan(0)
+      expect(res.data.contentType).toBeDefined()
+      expect(res.data.cacheControl).toBeDefined()
+      expect(res.data.etag).toBeDefined()
+
+      // Verify updated_at does NOT exist (API returns camelCase, but the raw type shouldn't have it)
+      // Note: The info() method uses Camelize so we check the camelCase version
+      expect(res.data).not.toHaveProperty('updatedAt')
 
       // throws when .throwOnError is enabled
       await expect(storage.from(bucketName).throwOnError().info('non-existent')).rejects.toThrow()
@@ -564,7 +766,7 @@ describe('Object API', () => {
       // should throw when .throwOnError is enabled
       await expect(
         storage.from(bucketName).throwOnError().exists('do-not-exists')
-      ).rejects.toThrowError()
+      ).rejects.toThrow()
     })
   })
 
@@ -580,6 +782,14 @@ describe('Object API', () => {
       expect(res.data.publicUrl).toEqual(
         `${URL}/render/image/public/${bucketName}/${uploadPath}?width=200&height=300&quality=70`
       )
+    })
+
+    it('gets public url with empty transform object does not use render endpoint', () => {
+      const res = storage.from(bucketName).getPublicUrl(uploadPath, {
+        transform: {},
+      })
+      expect(res.data.publicUrl).toContain(`${URL}/object/public/${bucketName}/${uploadPath}`)
+      expect(res.data.publicUrl).not.toContain('/render/image/')
     })
 
     it('will download an authenticated transformed file', async () => {
@@ -599,6 +809,19 @@ describe('Object API', () => {
       expect(res.error).toBeNull()
       expect(res.data?.size).toBeGreaterThan(0)
       expect(res.data?.type).toEqual('image/jpeg')
+    })
+
+    it('download with empty transform object does not use render endpoint', async () => {
+      const txtFile = await fsp.readFile(uploadFilePath('file.txt'))
+      const txtPath = `testpath/file-${Date.now()}.txt`
+      await storage.from(bucketName).upload(txtPath, txtFile)
+
+      const res = await storage.from(bucketName).download(txtPath, {
+        transform: {},
+      })
+
+      expect(res.error).toBeNull()
+      expect(res.data?.size).toBeGreaterThan(0)
     })
   })
 
@@ -663,6 +886,224 @@ describe('Object API', () => {
     expect(imageResp.headers.get('x-transformations')).toEqual(
       'height:200,width:200,resizing_type:fill,quality:60'
     )
+  })
+
+  it('will append a cacheNonce parameter', async () => {
+    const cacheNonce = Date.now().toString()
+    await storage.from(bucketName).upload(uploadPath, file)
+
+    // `createSignedUrl` with transform
+    {
+      const res = await storage.from(bucketName).createSignedUrl(uploadPath, 60000, {
+        transform: {
+          width: 200,
+          height: 200,
+          quality: 60,
+        },
+        cacheNonce,
+      })
+
+      expect(res.error).toBeNull()
+      assert(res.data)
+
+      const parsedUrl = global.URL.parse(res.data.signedUrl)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+    }
+
+    // `createSignedUrl` without transform
+    {
+      const res = await storage.from(bucketName).createSignedUrl(uploadPath, 60000, {
+        cacheNonce,
+      })
+
+      expect(res.error).toBeNull()
+      assert(res.data)
+
+      const parsedUrl = global.URL.parse(res.data.signedUrl)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+    }
+
+    // `getPublicUrl` with transform & download
+    {
+      const res = storage.from(bucketName).getPublicUrl(uploadPath, {
+        cacheNonce,
+        transform: {
+          width: 200,
+          height: 200,
+          quality: 60,
+        },
+        download: true,
+      })
+
+      assert(res.data)
+
+      const parsedUrl = global.URL.parse(res.data.publicUrl)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+    }
+
+    // `getPublicUrl` without transform
+    {
+      const res = storage.from(bucketName).getPublicUrl(uploadPath, {
+        cacheNonce,
+      })
+
+      assert(res.data)
+
+      const parsedUrl = global.URL.parse(res.data.publicUrl)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+    }
+
+    // `download` with cacheNonce
+    {
+      const res = await storage.from(bucketName).download(uploadPath, {
+        cacheNonce,
+      })
+
+      expect(res.error).toBeNull()
+      assert(res.data)
+    }
+
+    // `createSignedUrls` with cacheNonce
+    {
+      const res = await storage.from(bucketName).createSignedUrls([uploadPath], 60000, {
+        cacheNonce,
+      })
+
+      expect(res.error).toBeNull()
+      assert(res.data)
+      expect(res.data).toHaveLength(1)
+      expect(res.data[0].error).toBeNull()
+
+      const parsedUrl = global.URL.parse(res.data[0].signedUrl!)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+      assert(parsedUrl.searchParams.has('token'))
+    }
+
+    // `createSignedUrls` with download
+    {
+      const res = await storage.from(bucketName).createSignedUrls([uploadPath], 60000, {
+        cacheNonce,
+        download: true,
+      })
+
+      expect(res.error).toBeNull()
+      assert(res.data)
+      expect(res.data).toHaveLength(1)
+      expect(res.data[0].error).toBeNull()
+
+      const parsedUrl = global.URL.parse(res.data[0].signedUrl!)
+      assert(parsedUrl)
+      assert(parsedUrl.searchParams.has('cacheNonce', cacheNonce))
+      assert(parsedUrl.searchParams.has('token'))
+    }
+  })
+})
+
+describe('download with fetch parameters', () => {
+  let bucketName: string
+  let file: Buffer
+  let uploadPath: string
+  beforeEach(async () => {
+    bucketName = await newBucket()
+    file = await fsp.readFile(uploadFilePath('sadcat.jpg'))
+    uploadPath = `testpath/file-${Date.now()}.jpg`
+  })
+  it('download with abort signal', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const controller = new AbortController()
+    controller.abort() // Abort before download to prevent race condition
+
+    const { data, error } = await storage
+      .from(bucketName)
+      .download(uploadPath, {}, { signal: controller.signal })
+
+    expect(data).toBeNull()
+    expect(error).not.toBeNull()
+    expect(error?.message).toContain('abort')
+  })
+
+  it('download with cache control', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const originalFetch = global.fetch
+    const mockFetch = jest.fn(originalFetch)
+    global.fetch = mockFetch
+
+    try {
+      const { data, error } = await storage
+        .from(bucketName)
+        .download(uploadPath, {}, { cache: 'no-store' })
+
+      expect(error).toBeNull()
+      expect(data).not.toBeNull()
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining(uploadPath),
+        expect.objectContaining({ cache: 'no-store' })
+      )
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+
+  it('download with cacheNonce querystring', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const cacheNonce = Date.now().toString()
+    const originalFetch = global.fetch
+    const mockFetch = jest.fn(originalFetch)
+    global.fetch = mockFetch
+
+    try {
+      const { data, error } = await storage.from(bucketName).download(uploadPath, {
+        cacheNonce,
+      })
+
+      expect(error).toBeNull()
+      expect(data).not.toBeNull()
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining(`/${bucketName}/${uploadPath}?cacheNonce=${cacheNonce}`),
+        expect.objectContaining({ method: 'GET' })
+      )
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+
+  it('download with transform and fetch parameters', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const controller = new AbortController()
+
+    const { data, error } = await storage
+      .from(bucketName)
+      .download(
+        uploadPath,
+        { transform: { width: 100, height: 100 } },
+        { signal: controller.signal, cache: 'no-store' }
+      )
+
+    expect(error).toBeNull()
+    expect(data).not.toBeNull()
+  })
+
+  it('download without parameters (backward compatibility)', async () => {
+    const uploadRes = await storage.from(bucketName).upload(uploadPath, file)
+    expect(uploadRes.error).toBeNull()
+
+    const { data, error } = await storage.from(bucketName).download(uploadPath)
+
+    expect(error).toBeNull()
+    expect(data).not.toBeNull()
   })
 })
 
@@ -731,6 +1172,159 @@ describe('error handling', () => {
   })
 })
 
+describe('purgeCache', () => {
+  const PURGE_URL = 'http://localhost:8000/storage/v1'
+  const BUCKET = 'avatars'
+  const PATH = 'folder/avatar.png'
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('issues DELETE to /cdn/{bucket}/{path} and returns the server message', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { data, error } = await client.from(BUCKET).purgeCache(PATH)
+
+    expect(error).toBeNull()
+    expect(data?.message).toBe('success')
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/${PATH}`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('surfaces server errors via StorageApiError', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ statusCode: '403', error: 'Forbidden', message: 'Feature not enabled' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { data, error } = await client.from(BUCKET).purgeCache(PATH)
+
+    expect(data).toBeNull()
+    expect(error).toBeInstanceOf(StorageApiError)
+    expect(error?.message).toBe('Feature not enabled')
+  })
+
+  it('appends transformations query param when transformations option is true', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { data, error } = await client.from(BUCKET).purgeCache(PATH, { transformations: true })
+
+    expect(error).toBeNull()
+    expect(data?.message).toBe('success')
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/${PATH}?transformations=true`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('omits transformations query param when transformations option is not provided', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { data, error } = await client.from(BUCKET).purgeCache(PATH)
+
+    expect(error).toBeNull()
+    expect(data?.message).toBe('success')
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/${PATH}`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('forwards the AbortController signal to fetch', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const controller = new AbortController()
+    const { error } = await client
+      .from(BUCKET)
+      .purgeCache(PATH, undefined, { signal: controller.signal })
+
+    expect(error).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/${PATH}`,
+      expect.objectContaining({ method: 'DELETE', signal: controller.signal })
+    )
+  })
+
+  it('percent-encodes URL delimiters in the key while keeping path separators literal', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { error } = await client.from(BUCKET).purgeCache('folder/a?b#c.png')
+
+    expect(error).toBeNull()
+    // `?` and `#` are encoded so they can't be parsed as querystring/fragment,
+    // but `/` stays literal so the server still routes on the real path segments.
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/folder/a%3Fb%23c.png`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('appends the transformations query after an encoded key', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    global.fetch = fetchMock
+
+    const client = new StorageClient(PURGE_URL, { apikey: 'service-role-token' })
+    const { error } = await client.from(BUCKET).purgeCache('folder/a?b.png', {
+      transformations: true,
+    })
+
+    expect(error).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${PURGE_URL}/cdn/${BUCKET}/folder/a%3Fb.png?transformations=true`,
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+})
+
 describe('StorageFileApi Edge Cases', () => {
   let storage: StorageClient
 
@@ -773,7 +1367,7 @@ describe('StorageFileApi Edge Cases', () => {
     let mockPost: jest.SpyInstance
 
     beforeEach(() => {
-      const fetchLib = require('../src/lib/fetch')
+      const fetchLib = require('../src/lib/common/fetch')
       mockPut = jest.spyOn(fetchLib, 'put').mockResolvedValue({
         id: 'test-id',
         path: 'test-path',
@@ -809,7 +1403,30 @@ describe('StorageFileApi Edge Cases', () => {
 
       expect(mockPut).toHaveBeenCalled()
       const [, , body] = mockPut.mock.calls[0]
-      expect(body).toBe(testFormData)
+      expect(body.get('file')).toBe('test content')
+    })
+
+    test('uploadToSignedUrl uses default cacheControl when not provided', async () => {
+      const testBlob = new Blob(['test content'], { type: 'text/plain' })
+
+      await storage.from('test-bucket').uploadToSignedUrl('test-path', 'test-token', testBlob)
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body] = mockPut.mock.calls[0]
+      expect(body.get('cacheControl')).not.toBe('undefined')
+      expect(body.get('cacheControl')).toBe('3600')
+    })
+
+    test('uploadToSignedUrl respects custom cacheControl', async () => {
+      const testBlob = new Blob(['test content'], { type: 'text/plain' })
+
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', testBlob, { cacheControl: '7200' })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body] = mockPut.mock.calls[0]
+      expect(body.get('cacheControl')).toBe('7200')
     })
 
     test('upload with metadata', async () => {
@@ -832,7 +1449,7 @@ describe('StorageFileApi Edge Cases', () => {
 
       expect(mockPost).toHaveBeenCalled()
       const [, , body] = mockPost.mock.calls[0] as [null, null, FormData]
-      expect(body).toBe(testFormData)
+      expect(body.get('file')).toBe('test content')
       expect(body.get('metadata')).toBe(JSON.stringify(metadata))
     })
 
@@ -849,8 +1466,141 @@ describe('StorageFileApi Edge Cases', () => {
 
       expect(mockPost).toHaveBeenCalled()
       const [, , body, { headers }] = mockPost.mock.calls[0]
-      expect(body).toBe(testFormData)
+      expect(body.get('file')).toBe('test content')
       expect(headers[testHeaderKey]).toBe(testHeaderValue)
+    })
+
+    test('upload prefers file content type over existing content type header', async () => {
+      const clientWithContentType = new StorageClient('http://localhost:8000/storage/v1', {
+        apikey: 'test-token',
+        'Content-Type': 'application/json',
+      })
+
+      await clientWithContentType.from('test-bucket').upload('test-path', 'test content', {
+        contentType: 'image/png',
+      })
+
+      expect(mockPost).toHaveBeenCalled()
+      const [, , , { headers }] = mockPost.mock.calls[0]
+
+      expect(headers['content-type']).toBe('image/png')
+      expect(headers['Content-Type']).toBeUndefined()
+      expect(new Headers(headers).get('content-type')).toBe('image/png')
+    })
+
+    test('uploadToSignedUrl prefers file content type over existing content type header', async () => {
+      const clientWithContentType = new StorageClient('http://localhost:8000/storage/v1', {
+        apikey: 'test-token',
+        'Content-Type': 'application/json',
+      })
+
+      await clientWithContentType
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', 'test content', {
+          contentType: 'image/png',
+        })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , , { headers }] = mockPut.mock.calls[0]
+
+      expect(headers['content-type']).toBe('image/png')
+      expect(headers['Content-Type']).toBeUndefined()
+      expect(new Headers(headers).get('content-type')).toBe('image/png')
+    })
+
+    test('uploadToSignedUrl with metadata (Blob body)', async () => {
+      const testBlob = new Blob(['test content'], { type: 'text/plain' })
+      const metadata = { customKey: 'customValue', author: 'test' }
+
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', testBlob, { metadata })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body] = mockPut.mock.calls[0]
+      expect(body.constructor.name).toBe('FormData')
+      expect((body as FormData).get('metadata')).toBe(JSON.stringify(metadata))
+    })
+
+    test('uploadToSignedUrl with metadata (FormData body)', async () => {
+      const testFormData = new FormData()
+      testFormData.append('file', 'test content')
+      const metadata = { blah: 'abc213' }
+
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', testFormData, { metadata })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body] = mockPut.mock.calls[0] as [null, null, FormData]
+      expect(body.get('file')).toBe('test content')
+      expect(body.get('metadata')).toBe(JSON.stringify(metadata))
+    })
+
+    test('uploadToSignedUrl with metadata (raw body sends x-metadata header)', async () => {
+      const metadata = { blah: 'abc213' }
+
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', 'test content', { metadata })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , , { headers }] = mockPut.mock.calls[0]
+      expect(headers['x-metadata']).toBeDefined()
+      expect(Buffer.from(headers['x-metadata'], 'base64').toString('utf8')).toBe(
+        JSON.stringify(metadata)
+      )
+    })
+
+    test('uploadToSignedUrl passes headers', async () => {
+      const testFormData = new FormData()
+      testFormData.append('file', 'test content')
+
+      const testHeaderKey = 'x-test-header'
+      const testHeaderValue = 'abc123'
+
+      await storage.from('test-bucket').uploadToSignedUrl('test-path', 'test-token', testFormData, {
+        headers: { [testHeaderKey]: testHeaderValue },
+      })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body, { headers }] = mockPut.mock.calls[0]
+      expect(body.get('file')).toBe('test content')
+      expect(headers[testHeaderKey]).toBe(testHeaderValue)
+    })
+
+    test('uploadToSignedUrl does not duplicate cacheControl when caller FormData has one', async () => {
+      const testFormData = new FormData()
+      testFormData.append('cacheControl', '7200')
+      testFormData.append('file', 'test content')
+
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', testFormData, { cacheControl: '3600' })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , body] = mockPut.mock.calls[0] as [null, null, FormData]
+      expect(body.getAll('cacheControl')).toEqual(['7200'])
+    })
+
+    test('uploadToSignedUrl auto-sets duplex to half when raw body is a stream', async () => {
+      const fakeStream = { pipe: () => {} } as unknown as NodeJS.ReadableStream
+
+      await storage.from('test-bucket').uploadToSignedUrl('test-path', 'test-token', fakeStream)
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , , options] = mockPut.mock.calls[0]
+      expect(options.duplex).toBe('half')
+    })
+
+    test('uploadToSignedUrl forwards caller-provided duplex', async () => {
+      await storage
+        .from('test-bucket')
+        .uploadToSignedUrl('test-path', 'test-token', 'test content', { duplex: 'half' })
+
+      expect(mockPut).toHaveBeenCalled()
+      const [, , , options] = mockPut.mock.calls[0]
+      expect(options.duplex).toBe('half')
     })
   })
 })

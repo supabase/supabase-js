@@ -36,6 +36,13 @@ test('embedded select', async () => {
               "message": "Some message on channel without details",
               "username": "supabot",
             },
+            {
+              "channel_id": 3,
+              "data": null,
+              "id": 3,
+              "message": "Some message on channel without details",
+              "username": "supabot",
+            },
           ],
         },
         {
@@ -63,6 +70,7 @@ test('embedded select', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -119,6 +127,14 @@ test('embedded select with computed field explicit selection', async () => {
               "message": "Some message on channel without details",
               "username": "supabot",
             },
+            {
+              "blurb_message": "Som",
+              "channel_id": 3,
+              "data": null,
+              "id": 3,
+              "message": "Some message on channel without details",
+              "username": "supabot",
+            },
           ],
         },
         {
@@ -146,6 +162,7 @@ test('embedded select with computed field explicit selection', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -217,6 +234,7 @@ describe('embedded filters', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -291,6 +309,7 @@ describe('embedded filters', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -367,6 +386,7 @@ describe('embedded filters', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -411,85 +431,9 @@ describe('embedded transforms', () => {
                 "username": "supabot",
               },
               {
-                "channel_id": 2,
-                "data": null,
-                "id": 2,
-                "message": "Perfection is attained, not when there is nothing more to add, but when there is nothing left to take away.",
-                "username": "supabot",
-              },
-              {
-                "channel_id": 1,
-                "data": null,
-                "id": 1,
-                "message": "Hello World 👋",
-                "username": "supabot",
-              },
-            ],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-          {
-            "messages": [],
-          },
-        ],
-        "error": null,
-        "status": 200,
-        "statusText": "OK",
-      }
-    `)
-    let result: Exclude<typeof res.data, null>
-    const ExpectedSchema = z.array(
-      z.object({
-        messages: z.array(
-          z.object({
-            channel_id: z.number(),
-            data: z.unknown().nullable(),
-            id: z.number(),
-            message: z.string().nullable(),
-            username: z.string(),
-          })
-        ),
-      })
-    )
-    // TODO: older versions of zod require this trick for non optional unknown data type
-    // newer version of zod don't have this issue but require an upgrade of typescript minimal version
-    let expected: RequiredDeep<z.infer<typeof ExpectedSchema>>
-    expectType<TypeEqual<typeof result, typeof expected>>(true)
-    ExpectedSchema.parse(res.data)
-  })
-
-  test('embedded order on multiple columns', async () => {
-    const res = await postgrest
-      .from('users')
-      .select('messages(*)')
-      .order('channel_id' as any, { foreignTable: 'messages', ascending: false })
-      .order('username', { foreignTable: 'messages', ascending: false })
-    expect(res).toMatchInlineSnapshot(`
-      {
-        "count": null,
-        "data": [
-          {
-            "messages": [
-              {
                 "channel_id": 3,
                 "data": null,
-                "id": 4,
+                "id": 3,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
@@ -534,6 +478,98 @@ describe('embedded transforms', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
+      }
+    `)
+    let result: Exclude<typeof res.data, null>
+    const ExpectedSchema = z.array(
+      z.object({
+        messages: z.array(
+          z.object({
+            channel_id: z.number(),
+            data: z.unknown().nullable(),
+            id: z.number(),
+            message: z.string().nullable(),
+            username: z.string(),
+          })
+        ),
+      })
+    )
+    // TODO: older versions of zod require this trick for non optional unknown data type
+    // newer version of zod don't have this issue but require an upgrade of typescript minimal version
+    let expected: RequiredDeep<z.infer<typeof ExpectedSchema>>
+    expectType<TypeEqual<typeof result, typeof expected>>(true)
+    ExpectedSchema.parse(res.data)
+  })
+
+  test('embedded order on multiple columns', async () => {
+    const res = await postgrest
+      .from('users')
+      .select('messages(*)')
+      .order('channel_id' as any, { foreignTable: 'messages', ascending: false })
+      .order('username', { foreignTable: 'messages', ascending: false })
+    expect(res).toMatchInlineSnapshot(`
+      {
+        "count": null,
+        "data": [
+          {
+            "messages": [
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 4,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
+              {
+                "channel_id": 2,
+                "data": null,
+                "id": 2,
+                "message": "Perfection is attained, not when there is nothing more to add, but when there is nothing left to take away.",
+                "username": "supabot",
+              },
+              {
+                "channel_id": 1,
+                "data": null,
+                "id": 1,
+                "message": "Hello World 👋",
+                "username": "supabot",
+              },
+            ],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+          {
+            "messages": [],
+          },
+        ],
+        "error": null,
+        "status": 200,
+        "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -602,6 +638,7 @@ describe('embedded transforms', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -670,6 +707,7 @@ describe('embedded transforms', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>

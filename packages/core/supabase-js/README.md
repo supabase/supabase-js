@@ -44,7 +44,7 @@ Then you're able to import the library and establish the connection with the dat
 import { createClient } from '@supabase/supabase-js'
 
 // Create a single supabase client for interacting with your database
-const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key')
+const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key')
 ```
 
 ### UMD
@@ -66,7 +66,7 @@ Then you can use it from a global `supabase` variable:
 ```html
 <script>
   const { createClient } = supabase
-  const _supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key')
+  const _supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key')
 
   console.log('Supabase Instance: ', _supabase)
   // ...
@@ -80,7 +80,7 @@ You can use `<script type="module">` to import supabase-js from CDNs, like:
 ```html
 <script type="module">
   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
-  const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key')
+  const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key')
 
   console.log('Supabase Instance: ', supabase)
   // ...
@@ -97,16 +97,82 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 ### Custom `fetch` implementation
 
-`supabase-js` uses the [`cross-fetch`](https://www.npmjs.com/package/cross-fetch) library to make HTTP requests, but an alternative `fetch` implementation can be provided as an option. This is most useful in environments where `cross-fetch` is not compatible, for instance Cloudflare Workers:
+`supabase-js` uses the runtime's global `fetch` to make HTTP requests, but an alternative `fetch` implementation can be provided as an option. This is useful in environments where the global `fetch` is unavailable or where you want to customize request behavior:
 
 ```js
 import { createClient } from '@supabase/supabase-js'
 
 // Provide a custom `fetch` implementation as an option
-const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key', {
+const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key', {
   global: {
     fetch: (...args) => fetch(...args),
   },
+})
+```
+
+### Identifying a library built on supabase-js
+
+A library that creates clients for its users can append parameters to the `X-Client-Info` header with `global.clientInfo`, without replacing the SDK's own value:
+
+```js
+const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key', {
+  global: { clientInfo: { via: 'my-library/1.2.0' } },
+})
+// X-Client-Info: supabase-js/<version>; runtime=node; ...; via=my-library/1.2.0
+```
+
+The key and value rules are defined in the [spec](https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs/client/observability/client_info.md). `createClient` throws on an invalid entry. Realtime socket connections are not covered.
+
+### Distributed Tracing with OpenTelemetry
+
+The Supabase JS SDK can attach W3C/OpenTelemetry trace context headers (`traceparent`, `tracestate`, `baggage`) to outgoing requests, enabling end-to-end request tracing from your client application through Supabase services.
+
+Trace propagation is **opt-in** and disabled by default. When enabled, headers are only attached to requests targeting Supabase domains (`*.supabase.co`, `*.supabase.in`, `localhost`).
+
+#### Enable trace propagation
+
+Opting in takes two steps: install `@opentelemetry/api`, and load the tracing runtime by importing the `@supabase/supabase-js/tracing` subpath once at your application entry point. The main bundle contains no OpenTelemetry code — the subpath import is what wires it up.
+
+```js
+import '@supabase/supabase-js/tracing'
+import { createClient } from '@supabase/supabase-js'
+import { trace } from '@opentelemetry/api'
+
+const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key', {
+  tracePropagation: true,
+})
+
+const tracer = trace.getTracer('my-app')
+await tracer.startActiveSpan('fetch-users', async (span) => {
+  // This request now includes the active trace context.
+  const { data, error } = await supabase.from('users').select('*')
+  span.end()
+})
+```
+
+The subpath imports `@opentelemetry/api` directly, so module resolution fails loudly if it is not installed. If `tracePropagation` is enabled without the subpath import, the SDK logs a one-time warning and sends requests without trace headers; if no active context exists at request time, it silently no-ops.
+
+Trace propagation is not available via the CDN/UMD build (`https://cdn.jsdelivr.net/.../supabase.js`) — there is no way to load the tracing runtime there.
+
+#### Advanced configuration
+
+```typescript
+interface TracePropagationOptions {
+  // Enable trace propagation (default: false).
+  enabled?: boolean
+
+  // Respect upstream sampling decisions (default: true).
+  // When true, non-sampled requests carry only `traceparent` (flag preserved,
+  // so nothing is recorded downstream) — Supabase logs still get a trace_id,
+  // while `tracestate` and `baggage` are withheld.
+  respectSamplingDecision?: boolean
+}
+```
+
+```js
+// Always propagate the full trace context, even for non-sampled traces.
+const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key', {
+  tracePropagation: { enabled: true, respectSamplingDecision: false },
 })
 ```
 
@@ -125,6 +191,12 @@ When a Node.js version reaches end-of-life and is no longer in Active LTS or Mai
 > Node.js 18 reached end-of-life on April 30, 2025. As announced in [our deprecation notice](https://github.com/orgs/supabase/discussions/37217), support for Node.js 18 was dropped in version `2.79.0`.
 >
 > If you must use Node.js 18, please use version `2.78.0`, which is the last version that supported Node.js 18.
+
+> ⚠️ **Node.js 20 Deprecation Notice**
+>
+> Node.js 20 reached end-of-life on April 30, 2026. As announced in [our deprecation notice](https://github.com/orgs/supabase/discussions/45715), support for Node.js 20 was dropped in version `2.110.0`.
+>
+> If you must use Node.js 20, please use version `2.109.0`, which is the last version that supported Node.js 20.
 
 ### Deno
 
@@ -152,6 +224,91 @@ We support Cloudflare Workers runtime environments. Cloudflare Workers provides 
 
 - **Experimental features**: Features marked as experimental may be removed or changed without notice
 
+## Supabase Service Compatibility
+
+`@supabase/supabase-js` only guarantees compatibility with the latest release of
+each Supabase service, unless a minimum supported version is explicitly listed
+below.
+
+Older service releases are supported on a best-effort basis, but compatibility
+is not guaranteed.
+
+If you self-host Supabase, we recommend upgrading your services to their latest
+releases when upgrading the SDK.
+
+| Service   | SDK package                                                                                                | Server releases                                                            | Lowest supported version |
+| --------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------ |
+| Auth      | [`@supabase/auth-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/auth-js)           | [supabase/auth](https://github.com/supabase/auth/releases)                 | Latest release           |
+| Storage   | [`@supabase/storage-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/storage-js)     | [supabase/storage](https://github.com/supabase/storage/releases)           | Latest release           |
+| Functions | [`@supabase/functions-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/functions-js) | [supabase/edge-runtime](https://github.com/supabase/edge-runtime/releases) | Latest release           |
+| PostgREST | [`@supabase/postgrest-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/postgrest-js) | [PostgREST/postgrest](https://github.com/PostgREST/postgrest/releases)     | v12                      |
+| Realtime  | [`@supabase/realtime-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/realtime-js)   | [supabase/realtime](https://github.com/supabase/realtime/releases)         | Latest release           |
+
+Where a lowest supported version is listed, some features still need a newer
+server version. Those requirements are noted in the API reference for the
+feature.
+
+## Known Build Warnings
+
+### `UNUSED_EXTERNAL_IMPORT` in Vite / Rollup / Nuxt
+
+When bundling your app, you may see warnings like:
+
+```
+"PostgrestError" is imported from external module "@supabase/postgrest-js" but never used in "...supabase-js/dist/index.mjs".
+"FunctionRegion", "FunctionsError", "FunctionsFetchError", "FunctionsHttpError" and "FunctionsRelayError" are imported from external module "@supabase/functions-js" but never used in "...".
+```
+
+**This is a false positive — your bundle is fine.** Here is why it happens:
+
+`@supabase/supabase-js` re-exports `PostgrestError`, `FunctionsError`, and related symbols so you can import them directly from `@supabase/supabase-js`. However, our build tool merges all imports from the same package into a single import statement in the built output:
+
+```js
+// dist/index.mjs (simplified)
+import { PostgrestClient, PostgrestError } from '@supabase/postgrest-js'
+//       ^ used internally    ^ re-exported for you
+```
+
+Your bundler checks which names from that import are used _in the code body_, and flags `PostgrestError` as unused because it only appears in an `export` statement — not called or assigned. The export itself is the usage, but downstream bundlers don't track this correctly. This is a known Rollup/Vite limitation with re-exported external imports.
+
+**Nothing is broken.** Tree-shaking and bundle size are unaffected.
+
+To suppress the warning:
+
+**Vite / Rollup (`vite.config.js` or `rollup.config.js`):**
+
+```js
+export default {
+  build: {
+    rollupOptions: {
+      onwarn(warning, warn) {
+        if (warning.code === 'UNUSED_EXTERNAL_IMPORT' && warning.exporter?.includes('@supabase/'))
+          return
+        warn(warning)
+      },
+    },
+  },
+}
+```
+
+**Nuxt (`nuxt.config.ts`):**
+
+```ts
+export default defineNuxtConfig({
+  vite: {
+    build: {
+      rollupOptions: {
+        onwarn(warning, warn) {
+          if (warning.code === 'UNUSED_EXTERNAL_IMPORT' && warning.exporter?.includes('@supabase/'))
+            return
+          warn(warning)
+        },
+      },
+    },
+  },
+})
+```
+
 ## Contributing
 
 We welcome contributions! Please see our [Contributing Guide](../../../CONTRIBUTING.md) for details on how to get started.
@@ -162,10 +319,10 @@ For major changes or if you're unsure about something, please open an issue firs
 
 ```bash
 # From the monorepo root
-npx nx build supabase-js
+pnpm nx build supabase-js
 
 # Or with watch mode for development
-npx nx build supabase-js --watch
+pnpm nx build supabase-js --watch
 ```
 
 ### Testing

@@ -47,6 +47,13 @@ describe('embeded functions select', () => {
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
             ],
             "id": 3,
           },
@@ -54,6 +61,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -111,6 +119,10 @@ describe('embeded functions select', () => {
                 "id": 4,
                 "message": "Some message on channel without details",
               },
+              {
+                "id": 3,
+                "message": "Some message on channel without details",
+              },
             ],
             "id": 3,
           },
@@ -118,6 +130,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -167,6 +180,13 @@ describe('embeded functions select', () => {
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
             ],
             "username": "supabot",
           },
@@ -202,6 +222,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -247,6 +268,10 @@ describe('embeded functions select', () => {
                 "id": 4,
                 "message": "Some message on channel without details",
               },
+              {
+                "id": 3,
+                "message": "Some message on channel without details",
+              },
             ],
             "username": "supabot",
           },
@@ -282,6 +307,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -327,6 +353,11 @@ describe('embeded functions select', () => {
                 "id": 4,
                 "message": "Some message on channel without details",
               },
+              {
+                "blurb_message": "Som",
+                "id": 3,
+                "message": "Some message on channel without details",
+              },
             ],
             "username": "supabot",
           },
@@ -362,6 +393,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -430,6 +462,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -518,6 +551,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -557,6 +591,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -639,6 +674,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -700,6 +736,14 @@ describe('embeded functions select', () => {
                 "id": 4,
                 "message": "Some message on channel without details",
               },
+              {
+                "channels": {
+                  "id": 3,
+                  "slug": "other",
+                },
+                "id": 3,
+                "message": "Some message on channel without details",
+              },
             ],
             "id": 3,
           },
@@ -707,6 +751,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -760,6 +805,13 @@ describe('embeded functions select', () => {
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
             ],
             "username": "supabot",
           },
@@ -795,6 +847,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -849,6 +902,13 @@ describe('embeded functions select', () => {
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
             ],
             "username": "supabot",
           },
@@ -880,12 +940,13 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
     const ExpectedSchema = z.array(
       z.object({
-        username: z.string().nullable(),
+        username: z.string(),
         active_user_messages: z.array(
           z.object({
             channel_id: z.number(),
@@ -921,6 +982,13 @@ describe('embeded functions select', () => {
                 "username": "supabot",
               },
               {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
+              {
                 "channel_id": 2,
                 "data": null,
                 "id": 2,
@@ -969,6 +1037,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -977,11 +1046,11 @@ describe('embeded functions select', () => {
         username: z.string(),
         recent_messages: z.array(
           z.object({
-            channel_id: z.number().nullable(),
+            channel_id: z.number(),
             data: z.unknown().nullable(),
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
-            username: z.string().nullable(),
+            username: z.string(),
           })
         ),
       })
@@ -1006,6 +1075,13 @@ describe('embeded functions select', () => {
                 "channel_id": 3,
                 "data": null,
                 "id": 4,
+                "message": "Some message on channel without details",
+                "username": "supabot",
+              },
+              {
+                "channel_id": 3,
+                "data": null,
+                "id": 3,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
@@ -1054,19 +1130,20 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
     const ExpectedSchema = z.array(
       z.object({
-        username: z.string().nullable(),
+        username: z.string(),
         recent_messages: z.array(
           z.object({
-            channel_id: z.number().nullable(),
+            channel_id: z.number(),
             data: z.unknown().nullable(),
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
-            username: z.string().nullable(),
+            username: z.string(),
           })
         ),
       })
@@ -1102,6 +1179,11 @@ describe('embeded functions select', () => {
                 "id": 4,
                 "message": "Some message on channel without details",
               },
+              {
+                "blurb_message": "Som",
+                "id": 3,
+                "message": "Some message on channel without details",
+              },
             ],
             "username": "supabot",
           },
@@ -1137,6 +1219,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1172,6 +1255,7 @@ describe('embeded functions select', () => {
         },
         "status": 400,
         "statusText": "Bad Request",
+        "success": false,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1208,10 +1292,18 @@ describe('embeded functions select', () => {
               "username": "supabot",
             },
           },
+          {
+            "id": 3,
+            "user": {
+              "status": "ONLINE",
+              "username": "supabot",
+            },
+          },
         ],
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1246,6 +1338,7 @@ describe('embeded functions select', () => {
         },
         "status": 400,
         "statusText": "Bad Request",
+        "success": false,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1321,6 +1414,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1386,6 +1480,7 @@ describe('embeded functions select', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     let result: Exclude<typeof res.data, null>
@@ -1449,6 +1544,7 @@ describe('embeded functions select', () => {
         },
         "status": 404,
         "statusText": "Not Found",
+        "success": false,
       }
     `)
     let result_rpc: Exclude<typeof use_rpc_call.data, null>
@@ -1504,6 +1600,7 @@ describe('embeded functions select', () => {
         },
         "status": 404,
         "statusText": "Not Found",
+        "success": false,
       }
     `)
     let result_rpc: Exclude<typeof use_rpc_call.data, null>
@@ -1515,5 +1612,36 @@ describe('embeded functions select', () => {
         } & 'the function public.days_since_event with parameter or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache'
       >
     >(true)
+  })
+
+  // The two tests below are type-only. They cover the scalar computed field contract declared by
+  // hand in types.override.ts — PostgREST does not expose scalar computed fields in its schema
+  // cache, so pg-meta cannot emit these entries and there is no live function to call. The query
+  // builder is deliberately left un-awaited: it is lazy (PostgrestBuilder only fetches in then()),
+  // so no request is made, and the assertions read the resolved type via Awaited<>.
+  test('scalar_computed_count - non-SETOF non-nullable scalar returns number (not null)', () => {
+    const query = postgrest.from('users').select('username, scalar_computed_count()')
+    let result: Exclude<Awaited<typeof query>['data'], null>
+    const ExpectedSchema = z.array(
+      z.object({
+        username: z.string(),
+        scalar_computed_count: z.number(),
+      })
+    )
+    let expected: z.infer<typeof ExpectedSchema>
+    expectType<TypeEqual<typeof result, typeof expected>>(true)
+  })
+
+  test('scalar_computed_ids - SETOF scalar returns string[] (not null)', () => {
+    const query = postgrest.from('users').select('username, scalar_computed_ids()')
+    let result: Exclude<Awaited<typeof query>['data'], null>
+    const ExpectedSchema = z.array(
+      z.object({
+        username: z.string(),
+        scalar_computed_ids: z.array(z.string()),
+      })
+    )
+    let expected: z.infer<typeof ExpectedSchema>
+    expectType<TypeEqual<typeof result, typeof expected>>(true)
   })
 })

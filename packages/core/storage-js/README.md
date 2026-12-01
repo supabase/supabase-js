@@ -32,12 +32,26 @@
 
 ## Requirements
 
-- **Node.js 20 or later** (Node.js 18 support dropped as of October 31, 2025)
+- **Node.js 22 or later** (Node.js 20 support dropped in v2.110.0)
 - For browser support, all modern browsers are supported
 
 > ⚠️ **Node.js 18 Deprecation Notice**
 >
 > Node.js 18 reached end-of-life on April 30, 2025. As announced in [our deprecation notice](https://github.com/orgs/supabase/discussions/37217), support for Node.js 18 was dropped on October 31, 2025.
+
+> ⚠️ **Node.js 20 Deprecation Notice**
+>
+> Node.js 20 reached end-of-life on April 30, 2026. As announced in [our deprecation notice](https://github.com/orgs/supabase/discussions/45715), support for Node.js 20 was dropped in v2.110.0.
+
+## Supabase Service Compatibility
+
+`@supabase/storage-js` only guarantees compatibility with the
+[latest Supabase Storage release](https://github.com/supabase/storage/releases).
+Older Supabase Storage releases are supported on a best-effort basis, but
+compatibility is not guaranteed.
+
+If you self-host Supabase Storage, we recommend upgrading to the latest
+release when upgrading this SDK.
 
 ## Features
 
@@ -47,6 +61,7 @@
 - **Image Transformations**: On-the-fly image resizing and optimization
 - **Vector Embeddings**: Store and query high-dimensional embeddings with similarity search
 - **Analytics Buckets**: Iceberg table-based buckets optimized for analytical queries and data processing
+- **Lifecycle**: Expire previous versions of objects after a number of days
 
 ## Quick Start Guide
 
@@ -67,7 +82,7 @@ If you're already using `@supabase/supabase-js`, access storage through the clie
 ```js
 import { createClient } from '@supabase/supabase-js'
 
-// Use publishable/anon key for frontend applications
+// Use publishable key for frontend applications
 const supabase = createClient('https://<project_ref>.supabase.co', '<your-publishable-key>')
 
 // Access storage
@@ -223,6 +238,27 @@ await storageClient.analytics.deleteBucket('analytics-data')
     sortOrder: 'desc',
     search: 'prod',
   })
+  ```
+
+- Manage a bucket's lifecycle policy. Rules expire **previous versions** of objects after a number of days, so versioning needs to be enabled or the policy has nothing to act on. This is Standard buckets only, and the project must have lifecycle enabled.
+
+  ```js
+  // Replaces every existing rule
+  const { data, error } = await storageClient.updateBucketLifecycle('test_bucket', {
+    rules: [
+      {
+        id: 'expire-old-versions',
+        status: 'Enabled',
+        filter: {},
+        noncurrentVersionExpiration: { noncurrentDays: 30 },
+      },
+    ],
+  })
+
+  // Fails with NoSuchLifecycleConfiguration when the bucket has no policy
+  const { data: config, error: configError } = await storageClient.getBucketLifecycle('test_bucket')
+
+  await storageClient.deleteBucketLifecycle('test_bucket')
   ```
 
 #### Handling Files
@@ -751,7 +787,7 @@ const { data, error } = await index.queryVectors({
 })
 
 if (data) {
-  data.matches.forEach((match) => {
+  data.vectors.forEach((match) => {
     console.log(`${match.key}: distance=${match.distance}`)
     console.log('Metadata:', match.metadata)
   })
@@ -970,10 +1006,35 @@ const { data, error } = await index.queryVectors({
 })
 
 // Results ordered by similarity
-data?.matches.forEach((match) => {
+data?.vectors.forEach((match) => {
   console.log(`${match.key}: distance=${match.distance}`)
 })
 ```
+
+S3 vector buckets support deep queries with `topK` up to 10,000, returning at most 100 vectors per response. Pass the response's `nextToken` with the same query to retrieve the next page:
+
+```typescript
+const query = {
+  queryVector: { float32: embedding },
+  topK: 1000,
+  returnDistance: true,
+}
+
+let nextToken: string | undefined
+
+do {
+  const { data, error } = await index.queryVectors({ ...query, nextToken })
+  if (error) throw error
+
+  for (const vector of data.vectors) {
+    console.log(`${vector.key}: distance=${vector.distance}`)
+  }
+
+  nextToken = data.nextToken
+} while (nextToken)
+```
+
+The pgvector backend supports `topK` up to 100 and does not support `nextToken` pagination.
 
 **Filter Syntax:**
 The `filter` parameter accepts arbitrary JSON for metadata filtering. Non-filterable keys (configured at index creation) cannot be used in filters but can still be returned.
@@ -1159,38 +1220,32 @@ This package is part of the [Supabase JavaScript monorepo](https://github.com/su
 
 ```bash
 # Build the package
-npx nx build storage-js
+pnpm nx build storage-js
 
 # Watch mode for development
-npx nx build storage-js --watch
+pnpm nx build storage-js --watch
 
 # Generate documentation
-npx nx docs storage-js
+pnpm nx docs storage-js
 ```
 
 ### Testing
 
-**Important:** The storage-js tests require a local test infrastructure running in Docker. This is **NOT** the same as a regular Supabase instance - it's a specialized test setup with its own storage API, database, and Kong gateway.
+**Important:** The storage-js tests require a local Supabase stack running via the Supabase CLI. Docker must be running since the Supabase CLI uses it internally.
 
 #### Prerequisites
 
-1. **Docker** must be installed and running
-2. **Port availability** - The following ports must be free:
-   - 5432 (PostgreSQL database)
-   - 5050 (Storage API - sometimes 5000 conflicts macOS AirPlay conflict)
-   - 8000 (Kong API Gateway)
-   - 50020 (imgproxy for image transformations)
-
-**Note:** If port 5000 conflicts with macOS AirPlay Receiver, the docker-compose.yml has been configured to use port 5050 instead.
+1. **Docker** must be installed and running (used by Supabase CLI internally)
+2. **Supabase CLI** — installed automatically via `pnpm exec supabase`
 
 #### Test Scripts Overview
 
-| Script         | Description                       | What it does                                                      |
-| -------------- | --------------------------------- | ----------------------------------------------------------------- |
-| `test:storage` | **Complete test workflow**        | Runs the full test cycle: clean → start infra → run tests → clean |
-| `test:suite`   | **Jest tests only**               | Runs Jest tests with coverage (requires infra to be running)      |
-| `test:infra`   | **Start test infrastructure**     | Starts Docker containers for storage API, database, and Kong      |
-| `test:clean`   | **Stop and clean infrastructure** | Stops all Docker containers and removes them                      |
+| Script            | Description                       | What it does                                                      |
+| ----------------- | --------------------------------- | ----------------------------------------------------------------- |
+| `test:storage`    | **Complete test workflow**        | Runs the full test cycle: clean → start infra → run tests → clean |
+| `test:suite`      | **Jest tests only**               | Runs Jest tests with coverage (requires infra to be running)      |
+| `test:infra`      | **Start test infrastructure**     | Starts Supabase CLI stack (PostgreSQL, Storage API, Kong, etc.)   |
+| `test:clean-post` | **Stop and clean infrastructure** | Stops the Supabase CLI stack                                      |
 
 #### Running Tests
 
@@ -1200,7 +1255,7 @@ This handles everything automatically - starting infrastructure, running tests, 
 
 ```bash
 # From monorepo root
-npx nx test:storage storage-js
+pnpm nx test:storage storage-js
 ```
 
 This command will:
@@ -1218,14 +1273,14 @@ Useful for development when you want to run tests multiple times without restart
 ```bash
 # Step 1: Start the test infrastructure
 # From root
-npx nx test:infra storage-js
+pnpm nx test:infra storage-js
 # This starts: PostgreSQL, Storage API, Kong Gateway, and imgproxy
 
 # Step 2: Run tests (can run multiple times)
-npx nx test:suite storage-js
+pnpm nx test:suite storage-js
 
 # Step 3: When done, clean up the infrastructure
-npx nx test:clean storage-js
+pnpm nx test:clean-post storage-js
 ```
 
 ##### Option 3: Development Mode
@@ -1234,59 +1289,32 @@ For actively developing and debugging tests:
 
 ```bash
 # Start infrastructure once (from root)
-npx nx test:infra storage-js
+pnpm nx test:infra storage-js
 
 # Run tests in watch mode
-npx nx test:suite storage-js --watch
+pnpm nx test:suite storage-js --watch
 
 # Clean up when done
-npx nx test:clean storage-js
+pnpm nx test:clean-post storage-js
 ```
 
 #### Test Infrastructure Details
 
-The test infrastructure (`infra/docker-compose.yml`) includes:
-
-- **PostgreSQL Database** (port 5432)
-  - Initialized with storage schema and test data
-  - Contains bucket configurations and permissions
-
-- **Storage API** (port 5050, internal 5000)
-  - Supabase Storage service for handling file operations
-  - Configured with test authentication keys
-
-- **Kong Gateway** (port 8000)
-  - API gateway that routes requests to storage service
-  - Handles authentication and CORS
-
-- **imgproxy** (port 50020)
-  - Image transformation service for on-the-fly image processing
+The test infrastructure is managed via the Supabase CLI (`pnpm exec supabase start --workdir test`), which starts a local Supabase stack defined by the config in `test/`. This includes PostgreSQL, the Storage API, Kong Gateway, and supporting services.
 
 #### Common Issues and Solutions
 
-| Issue                             | Solution                                                                                                                               |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Port 5000 already in use          | macOS AirPlay uses this port. Either disable AirPlay Receiver in System Settings or use the modified docker-compose.yml with port 5050 |
-| Port 5432 already in use          | Another PostgreSQL instance is running. Stop it or modify the port in docker-compose.yml                                               |
-| "request failed, reason:" errors  | Infrastructure isn't running. Run `npx nx test:infra storage-js` first                                                                 |
-| Tests fail with connection errors | Ensure Docker is running and healthy                                                                                                   |
-| "Container name already exists"   | Run `npx nx test:clean storage-js` to remove existing containers                                                                       |
+| Issue                             | Solution                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Port conflicts                    | Another service is using a required port. Run `pnpm nx test:clean-post storage-js` then try again |
+| "request failed, reason:" errors  | Infrastructure isn't running. Run `pnpm nx test:infra storage-js` first                           |
+| Tests fail with connection errors | Ensure Docker is running (Supabase CLI requires Docker)                                           |
+| Stack already running             | Run `pnpm nx test:clean-post storage-js` to stop it before restarting                             |
 
 #### Understanding Test Failures
 
 - **StorageUnknownError with "request failed"**: Infrastructure not running
-- **Port binding errors**: Ports are already in use by other services
-- **Snapshot failures**: Expected test data has changed - review and update snapshots if needed
-
-#### What About Supabase CLI?
-
-**No**, you don't need `supabase start` or a regular Supabase instance for these tests. The storage-js tests use their own specialized Docker setup that's lighter and focused specifically on testing the storage SDK. This test infrastructure:
-
-- Is completely independent from any Supabase CLI projects
-- Uses fixed test authentication keys
-- Has predictable test data and bucket configurations
-- Runs faster than a full Supabase stack
-- Doesn't interfere with your local Supabase development projects
+- **Snapshot failures**: Expected test data has changed — review and update snapshots if needed
 
 ### Contributing
 

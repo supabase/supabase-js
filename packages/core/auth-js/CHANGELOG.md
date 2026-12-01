@@ -1,3 +1,554 @@
+## 2.120.0 (2026-11-30)
+
+### 🩹 Fixes
+
+- **auth:** add missing colon to Resources line in SIWS message ([#2790](https://github.com/supabase/supabase-js/pull/2790))
+
+### ❤️ Thank You
+
+- Ngo Quoc Viet @NgoQuocViet2001
+- Yann Braga
+
+## 2.119.2 (2026-11-19)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.119.1 (2026-11-18)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.119.0 (2026-11-04)
+
+### 🩹 Fixes
+
+- **auth:** `global` sign out cleared the local session when the server failed to log out ([#2786](https://github.com/supabase/supabase-js/pull/2786))
+- **auth:** `deleteUser` miscast empty object to `User` ([#2773](https://github.com/supabase/supabase-js/pull/2773))
+
+### ❤️ Thank You
+
+- Christian Melchior
+
+## 2.118.0 (2026-10-15)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.117.3 (2026-10-07)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.117.2 (2026-09-25)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.117.1 (2026-09-23)
+
+### 🩹 Fixes
+
+- **auth:** return stored session when a refresh loses to another tab ([#2698](https://github.com/supabase/supabase-js/pull/2698))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.117.0 (2026-09-22)
+
+### 🚀 Features
+
+- **auth:** enable passkey API by default and deprecate experimental passkey opt-in ([#2695](https://github.com/supabase/supabase-js/pull/2695))
+- **auth:** forward options.mediation to navigator.credentials.get in signInWithPasskey ([#2675](https://github.com/supabase/supabase-js/pull/2675))
+
+### ❤️ Thank You
+
+- fadymak
+- James Argarin
+- Katerina Skroumpelou
+
+## 2.116.0 (2026-09-07)
+
+### 🚀 Features
+
+- **auth:** add MFA recovery codes API ([#2676](https://github.com/supabase/supabase-js/pull/2676))
+
+### 🩹 Fixes
+
+- **auth:** silence commit-guard-discarded refresh in initial session ([#2668](https://github.com/supabase/supabase-js/pull/2668))
+
+### ❤️ Thank You
+
+- fadymak
+- Katerina Skroumpelou @mandarini
+
+## 2.115.0 (2026-09-03)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.114.0 (2026-09-02)
+
+### 🩹 Fixes
+
+- **auth:** unenroll the unverified factor after a failed registration ([#2641](https://github.com/supabase/supabase-js/pull/2641))
+
+### ❤️ Thank You
+
+- Miodrag Obradovic @Kjubikstronk
+
+## 2.113.0 (2026-09-02)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.112.4 (2026-08-24)
+
+### 🩹 Fixes
+
+- **auth:** warn on deprecated lock option and prevent unhandled refresh rejection ([#2627](https://github.com/supabase/supabase-js/pull/2627))
+- **auth:** convert stolen-lock AbortError when acquireTimeout is 0 ([#2616](https://github.com/supabase/supabase-js/pull/2616))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+- mmustafasenoglu @mmustafasenoglu
+
+## 2.112.3 (2026-08-11)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.112.2 (2026-08-06)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.112.1 (2026-08-05)
+
+### 🩹 Fixes
+
+- **auth:** preserve 5xx error message ([#2587](https://github.com/supabase/supabase-js/pull/2587))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.112.0 (2026-08-03)
+
+### 🩹 Fixes
+
+- **auth:** accept uppercase UUIDs in validateUUID ([#2467](https://github.com/supabase/supabase-js/pull/2467))
+
+### ❤️ Thank You
+
+- Anubhav Anand @i-anubhav-anand
+
+## 2.111.0 (2026-07-28)
+
+### 🚀 Features
+
+- **auth:** store PKCE verifiers in per-flow slots to survive overlapping flows ([#2569](https://github.com/supabase/supabase-js/pull/2569))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.110.9 (2026-07-27)
+
+### 🩹 Fixes
+
+- **auth:** downgrade stale refresh token console noise ([#2559](https://github.com/supabase/supabase-js/pull/2559))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.110.8 (2026-07-21)
+
+### 🩹 Fixes
+
+- **auth:** downgrade aborted/transient fetch failures from console.error to warn ([#2544](https://github.com/supabase/supabase-js/pull/2544))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.110.7 (2026-07-16)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.110.6 (2026-07-15)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.110.5 (2026-07-14)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.110.4 (2026-07-14)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.110.3 (2026-07-13)
+
+### 🩹 Fixes
+
+- **auth:** preserve pkce verifier ([#2513](https://github.com/supabase/supabase-js/pull/2513))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.110.2 (2026-07-09)
+
+### 🩹 Fixes
+
+- **auth:** clear local session on signout failures ([#2504](https://github.com/supabase/supabase-js/pull/2504))
+
+### ❤️ Thank You
+
+- Luc Peng
+
+## 2.110.1 (2026-07-07)
+
+### 🩹 Fixes
+
+- **auth:** defer init-time notifications until initializePromise resolves ([#2498](https://github.com/supabase/supabase-js/pull/2498))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.110.0 (2026-06-30)
+
+### 🚀 Features
+
+- **repo:** drop Node.js 20 support ([#2482](https://github.com/supabase/supabase-js/pull/2482))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.109.0 (2026-06-30)
+
+### 🚀 Features
+
+- **auth:** add custom_claims_allowlist to custom providers admin API ([#2473](https://github.com/supabase/supabase-js/pull/2473))
+
+### ❤️ Thank You
+
+- Cemal Kılıç @cemalkilic
+- Claude Opus 4.8 (1M context)
+
+## 2.108.2 (2026-06-15)
+
+### 🩹 Fixes
+
+- **auth:** preserve valid session on refresh failure and cooldown repeat failures ([#2436](https://github.com/supabase/supabase-js/pull/2436))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.108.0 (2026-06-08)
+
+### 🚀 Features
+
+- **auth:** auth.resend() consistent confirmation flow ([#2144](https://github.com/supabase/supabase-js/pull/2144))
+
+### 🩹 Fixes
+
+- **auth:** do not console.error AuthApiError already returned through contract ([#2428](https://github.com/supabase/supabase-js/pull/2428))
+
+### ❤️ Thank You
+
+- Lawrence Li @weilirs
+- MaitreyeeDeshmukh
+
+## 2.107.0 (2026-06-02)
+
+### 🚀 Features
+
+- **auth:** remove navigator.locks-based mutex; introduce commit guard + dispose() ([#2392](https://github.com/supabase/supabase-js/pull/2392))
+
+### 🩹 Fixes
+
+- **auth): revert fix(auth:** encode client-id in oauth requests ([#2383](https://github.com/supabase/supabase-js/pull/2383), [#2417](https://github.com/supabase/supabase-js/pull/2417))
+- **auth:** recognize ?error= redirects in implicit grant gate ([#2407](https://github.com/supabase/supabase-js/pull/2407))
+- **auth:** return AuthInvalidJwtError from getClaims for expired JWT ([#2395](https://github.com/supabase/supabase-js/pull/2395))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+- Omar Al Matar @Bewinxed
+
+## 2.106.2 (2026-05-25)
+
+### 🩹 Fixes
+
+- **auth:** restore signup user response ([#2391](https://github.com/supabase/supabase-js/pull/2391))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.106.1 (2026-05-20)
+
+### 🩹 Fixes
+
+- **auth:** encode client-id in oauth requests ([#2383](https://github.com/supabase/supabase-js/pull/2383))
+
+### ❤️ Thank You
+
+- Etienne Stalmans @staaldraad
+
+## 2.106.0 (2026-05-18)
+
+### 🩹 Fixes
+
+- **auth:** return null user and session for email_change single-confirmation verifyOtp ([#2378](https://github.com/supabase/supabase-js/pull/2378))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.105.4 (2026-05-08)
+
+### 🩹 Fixes
+
+- **auth:** return null from getItemAsync on JSON parse failure ([#2336](https://github.com/supabase/supabase-js/pull/2336))
+
+## 2.105.2 (2026-05-04)
+
+### 🩹 Fixes
+
+- **auth:** add toJSON to WebAuthnError for correct JSON serialization ([#2317](https://github.com/supabase/supabase-js/pull/2317))
+- **misc:** reduce any usage across packages ([#2314](https://github.com/supabase/supabase-js/pull/2314))
+- **misc:** widen enum-like unions with (string & {}) for forward compat ([#2303](https://github.com/supabase/supabase-js/pull/2303))
+
+## 2.105.1 (2026-04-28)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.105.0 (2026-04-27)
+
+### 🚀 Features
+
+- **auth:** add passkey support with WebAuthn registration, authentication, and management ([#2283](https://github.com/supabase/supabase-js/pull/2283))
+
+## 2.104.1 (2026-04-23)
+
+### 🩹 Fixes
+
+- **auth:** emit PASSWORD_RECOVERY event for PKCE recovery flows ([#2272](https://github.com/supabase/supabase-js/pull/2272))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.104.0 (2026-04-20)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.103.3 (2026-04-16)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.103.2 (2026-04-15)
+
+### 🩹 Fixes
+
+- **misc:** add explicit return types to toJSON methods for JSR compat ([#2252](https://github.com/supabase/supabase-js/pull/2252))
+- **auth:** remove Prettify wrapper from exported types for TypeDoc expansion ([#2250](https://github.com/supabase/supabase-js/pull/2250))
+- **auth:** include Cloudflare error codes in NETWORK_ERROR_CODES ([#2239](https://github.com/supabase/supabase-js/pull/2239))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+- Vansh Sharma @Vansh1811
+
+## 2.103.1 (2026-04-15)
+
+### 🩹 Fixes
+
+- **auth:** add toJSON to AuthError for correct JSON serialization ([#2238](https://github.com/supabase/supabase-js/pull/2238))
+
+### ❤️ Thank You
+
+- oniani1
+
+## 2.103.0 (2026-04-09)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.102.1 (2026-04-07)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.102.0 (2026-04-07)
+
+### 🩹 Fixes
+
+- **auth:** downgrade console.error to console.warn for missing session ([#2214](https://github.com/supabase/supabase-js/pull/2214))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.101.1 (2026-03-31)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.101.0 (2026-03-30)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.100.1 (2026-03-26)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.100.0 (2026-03-23)
+
+### 🩹 Fixes
+
+- **auth:** guard navigator lock steal against cascade when lock is stolen by another request ([#2178](https://github.com/supabase/supabase-js/pull/2178))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.99.2 (2026-03-16)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.99.1 (2026-03-11)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.99.0 (2026-03-09)
+
+### 🚀 Features
+
+- **auth:** add custom OIDC/OAuth provider admin CRUD methods ([#2133](https://github.com/supabase/supabase-js/pull/2133))
+
+### ❤️ Thank You
+
+- Cemal Kılıç @cemalkilic
+
+## 2.98.0 (2026-02-26)
+
+### 🚀 Features
+
+- **auth:** add currentPassword to UserAttributes type ([#2131](https://github.com/supabase/supabase-js/pull/2131))
+- **auth:** support custom providers via `custom:` prefix in Provider type ([#2134](https://github.com/supabase/supabase-js/pull/2134))
+- **auth:** add `token_endpoint_auth_method` to OAuth client create/update ([#2132](https://github.com/supabase/supabase-js/pull/2132))
+
+### 🩹 Fixes
+
+- **auth:** fixes userattributes type ([#2139](https://github.com/supabase/supabase-js/pull/2139))
+- **auth:** lower lockAcquireTimeout default to 5s and fix stale JSDoc ([#2125](https://github.com/supabase/supabase-js/pull/2125))
+- **auth:** recover from orphaned navigator locks via steal fallback ([#2106](https://github.com/supabase/supabase-js/pull/2106))
+
+### ❤️ Thank You
+
+- Cemal Kılıç @cemalkilic
+- Elliot Padfield @ElliotPadfield
+- Etienne Stalmans @staaldraad
+- Katerina Skroumpelou @mandarini
+
+## 2.97.0 (2026-02-18)
+
+### 🚀 Features
+
+- **auth:** add skipAutoInitialize option to prevent constructor auto-init ([#2123](https://github.com/supabase/supabase-js/pull/2123))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.96.0 (2026-02-17)
+
+### 🩹 Fixes
+
+- **auth:** resolve Firefox content script Promise.then() security errors in locks ([#2112](https://github.com/supabase/supabase-js/pull/2112))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.95.3 (2026-02-06)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.95.0 (2026-02-05)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.94.1 (2026-02-04)
+
+### 🩹 Fixes
+
+- **auth:** correct OAuth authorization types to match API responses ([#2088](https://github.com/supabase/supabase-js/pull/2088))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.94.0 (2026-02-03)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.93.3 (2026-01-29)
+
+### 🩹 Fixes
+
+- **auth:** add webauthn tests and fix fallback naming ([#1763](https://github.com/supabase/supabase-js/pull/1763))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.93.2 (2026-01-27)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.93.1 (2026-01-26)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
+## 2.93.0 (2026-01-26)
+
+### 🚀 Features
+
+- **auth:** add optional jwt parameter to getAuthenticatorAssuranceLevel ([#1940](https://github.com/supabase/supabase-js/pull/1940))
+
+### 🩹 Fixes
+
+- **auth:** clear local storage on signOut when session is already missing ([#2026](https://github.com/supabase/supabase-js/pull/2026))
+- **auth:** handle uncaught promise rejections during initialization ([#2032](https://github.com/supabase/supabase-js/pull/2032))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.91.1 (2026-01-23)
+
+### 🩹 Fixes
+
+- **auth:** restore SSR OAuth functionality broken in v2.91.0 ([#2039](https://github.com/supabase/supabase-js/pull/2039))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.91.0 (2026-01-20)
+
+### 🩹 Fixes
+
+- **auth:** clarify updateUserById applies changes directly ([#2031](https://github.com/supabase/supabase-js/pull/2031))
+- **auth:** defer subscriber notification in exchangeCodeForSession to prevent deadlock ([#2014](https://github.com/supabase/supabase-js/pull/2014))
+
+### ❤️ Thank You
+
+- Vaibhav @7ttp
+
+## 2.90.1 (2026-01-08)
+
+This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
+
 ## 2.90.0 (2026-01-07)
 
 ### 🩹 Fixes

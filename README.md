@@ -20,22 +20,11 @@
 <div align="center">
 
 [![Build](https://github.com/supabase/supabase-js/workflows/CI/badge.svg)](https://github.com/supabase/supabase-js/actions?query=branch%3Amaster)
-[![Package](https://img.shields.io/npm/v/@supabase/supabase-js)](https://www.npmjs.com/package/@supabase/postgrest-js)
-[![License: MIT](https://img.shields.io/npm/l/@supabase/supabase-js)](#license)
+[![Package](https://img.shields.io/npm/v/@supabase/supabase-js)](https://www.npmjs.com/package/@supabase/supabase-js)
+[![License: MIT](https://img.shields.io/npm/l/@supabase/supabase-js)](#-license)
 [![pkg.pr.new](https://pkg.pr.new/badge/supabase/supabase-js)](https://pkg.pr.new/~/supabase/supabase-js)
 
 </div>
-
-> **For contributors: Repository Structure Changed**
->
-> This repository has been restructured as a monorepo. All libraries, including `supabase-js` itself, have moved to `packages/core/`:
->
-> | What You're Looking For | Where It Is Now              |
-> | ----------------------- | ---------------------------- |
-> | Main supabase-js code   | `packages/core/supabase-js/` |
-> | Other libraries         | `packages/core/*/`           |
->
-> Read the **[Migration Guide](./docs/MIGRATION.md)** to learn more.
 
 ## 📦 Libraries
 
@@ -66,6 +55,12 @@ When a Node.js version reaches end-of-life and is no longer in Active LTS or Mai
 >
 > If you must use Node.js 18, please use version `2.78.0`, which is the last version that supported Node.js 18.
 
+> ⚠️ **Node.js 20 Deprecation Notice**
+>
+> Node.js 20 reached end-of-life on April 30, 2026. As announced in [our deprecation notice](https://github.com/orgs/supabase/discussions/45715), support for Node.js 20 was dropped in version `2.110.0`.
+>
+> If you must use Node.js 20, please use version `2.109.0`, which is the last version that supported Node.js 20.
+
 ### Deno
 
 We support Deno versions that are currently receiving active development and security updates. We follow the [official Deno release schedule](https://docs.deno.com/runtime/fundamentals/stability_and_releases/) and only support versions from the `stable` and `lts` release channels.
@@ -91,6 +86,31 @@ We support Cloudflare Workers runtime environments. Cloudflare Workers provides 
 ### Important Notes
 
 - **Experimental features**: Features marked as experimental may be removed or changed without notice
+- **Build warnings**: If you see `UNUSED_EXTERNAL_IMPORT` warnings from Vite/Nuxt, see the [supabase-js README](./packages/core/supabase-js/README.md#known-build-warnings) — these are false positives
+
+## Supabase Service Compatibility
+
+The Supabase JavaScript SDK only guarantees compatibility with the latest
+release of each Supabase service, unless a minimum supported version is
+explicitly listed below.
+
+Older service releases are supported on a best-effort basis, but compatibility
+is not guaranteed.
+
+If you self-host Supabase, we recommend upgrading your services to their latest
+releases when upgrading the SDK.
+
+| Service   | SDK package                                              | Server releases                                                            | Lowest supported version |
+| --------- | -------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------ |
+| Auth      | [`@supabase/auth-js`](./packages/core/auth-js)           | [supabase/auth](https://github.com/supabase/auth/releases)                 | Latest release           |
+| Storage   | [`@supabase/storage-js`](./packages/core/storage-js)     | [supabase/storage](https://github.com/supabase/storage/releases)           | Latest release           |
+| Functions | [`@supabase/functions-js`](./packages/core/functions-js) | [supabase/edge-runtime](https://github.com/supabase/edge-runtime/releases) | Latest release           |
+| PostgREST | [`@supabase/postgrest-js`](./packages/core/postgrest-js) | [PostgREST/postgrest](https://github.com/PostgREST/postgrest/releases)     | v12                      |
+| Realtime  | [`@supabase/realtime-js`](./packages/core/realtime-js)   | [supabase/realtime](https://github.com/supabase/realtime/releases)         | Latest release           |
+
+Where a lowest supported version is listed, some features still need a newer
+server version. Those requirements are noted in the API reference for the
+feature.
 
 ## 🚀 Quick Start
 
@@ -111,8 +131,8 @@ We welcome contributions! Please see our [Contributing Guide](./CONTRIBUTING.md)
 1. **Fork the repository**
 2. **Create a feature branch** (`git checkout -b feature/amazing-feature`)
 3. **Make your changes** and add tests
-4. **Run tests** (`npx nx affected --target=test`)
-5. **Commit your changes** (`npm run commit`)
+4. **Run tests** (`pnpm nx affected --target=test`)
+5. **Commit your changes** (`pnpm commit`)
 6. **Push to your branch** (`git push origin feature/amazing-feature`)
 7. **Open a Pull Request**
 
@@ -121,8 +141,8 @@ We welcome contributions! Please see our [Contributing Guide](./CONTRIBUTING.md)
 - Follow [conventional commits](https://www.conventionalcommits.org/) for commit messages
 - Add tests for new functionality
 - Update documentation for API changes
-- Run `npx nx format` before committing
-- Ensure all tests pass with `npx nx affected --target=test`
+- Run `pnpm nx format` before committing
+- Ensure all tests pass with `pnpm nx affected --target=test`
 
 ## 🧪 Testing
 
@@ -143,8 +163,9 @@ Testing varies per package. See the top-level [TESTING.md](docs/TESTING.md) for 
 
 - **[Contributing](./CONTRIBUTING.md)** - Development guidelines
 - **[Release Workflows](./docs/RELEASE.md)** - Release and publishing process
-- **[Migration Guide](./docs/MIGRATION.md)** - Migrating to the monorepo structure
-- **[Security Policy](./docs/SECURITY.md)** - Security guidelines and reporting
+- **[Migration Guide](./docs/MIGRATION.md)** - Cross-cutting migration notes (per-package migrations live alongside each package under `packages/core/<package>/migrations/`)
+- **[Security Policy](https://github.com/supabase/supabase-js/security/policy)** - Vulnerability reporting and disclosure policy
+- **[Securing your npm installs](https://supabase.com/docs/guides/security/npm-security)** - Consumer-side guide to defending your install against npm supply-chain attacks
 
 ## 🔐 Verifying provenance attestations
 
@@ -170,6 +191,8 @@ audited 1 package in 0s
 ```
 
 Because provenance attestations are a new capability, security features may evolve over time. Ensure you are using the latest npm CLI to verify attestation signatures reliably. This may require updating npm beyond the version bundled with Node.js.
+
+For a broader checklist — minimum release age, lockfile hygiene, blocking exotic transitive deps, lifecycle script controls, and what to do if you suspect a compromise — see [Securing your npm installs](https://supabase.com/docs/guides/security/npm-security).
 
 ## 📄 License
 

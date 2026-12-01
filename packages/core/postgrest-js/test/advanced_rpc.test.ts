@@ -22,22 +22,20 @@ const UserProfileSchema = z.object({
 })
 
 const RecentMessagesSchema = z.object({
-  channel_id: z.number().nullable(),
+  channel_id: z.number(),
   data: z.unknown().nullable(),
-  id: z.number().nullable(),
+  id: z.number(),
   message: z.string().nullable(),
-  username: z.string().nullable(),
+  username: z.string(),
 })
 
 const SelectWithUsersSchema = z.object({
-  channel_id: z.number().nullable(),
+  channel_id: z.number(),
   message: z.string().nullable(),
-  users: z
-    .object({
-      catchphrase: z.unknown(),
-      username: z.string(),
-    })
-    .nullable(),
+  users: z.object({
+    catchphrase: z.unknown(),
+    username: z.string(),
+  }),
 })
 
 const SelectWithUsersProfileSchema = z.object({
@@ -83,6 +81,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -138,6 +137,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -166,6 +166,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     UserProfileSchema.parse(res.data)
@@ -217,6 +218,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -272,6 +274,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -327,6 +330,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -381,6 +385,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     RecentMessagesSchema.array().parse(res.data)
@@ -429,6 +434,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     RecentMessagesSchema.array().parse(res.data)
@@ -483,6 +489,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     SelectWithUsersSchema.array().parse(res.data)
@@ -517,6 +524,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     SelectWithUsersProfileSchema.parse(res.data)
@@ -534,6 +542,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 204,
         "statusText": "No Content",
+        "success": true,
       }
     `)
   })
@@ -558,6 +567,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -582,6 +592,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -598,6 +609,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 204,
         "statusText": "No Content",
+        "success": true,
       }
     `)
   })
@@ -616,6 +628,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -634,6 +647,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -657,6 +671,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     UserProfileSchema.array().parse(res.data)
@@ -686,6 +701,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -741,6 +757,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -760,6 +777,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -776,6 +794,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -800,6 +819,7 @@ describe('advanced rpc', () => {
         },
         "status": 404,
         "statusText": "Not Found",
+        "success": false,
       }
     `)
   })
@@ -818,6 +838,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -836,6 +857,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -854,6 +876,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -870,6 +893,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -888,6 +912,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -906,6 +931,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -927,6 +953,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -950,6 +977,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -968,6 +996,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -989,6 +1018,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -1012,6 +1042,7 @@ describe('advanced rpc', () => {
         },
         "status": 300,
         "statusText": "Multiple Choices",
+        "success": false,
       }
     `)
   })
@@ -1030,6 +1061,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -1049,6 +1081,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
   })
@@ -1065,11 +1098,12 @@ describe('advanced rpc', () => {
         "error": {
           "code": "PGRST202",
           "details": "Searched for the function public.blurb_message without parameters or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
-          "hint": "Perhaps you meant to call the function public.get_messages",
+          "hint": null,
           "message": "Could not find the function public.blurb_message without parameters in the schema cache",
         },
         "status": 404,
         "statusText": "Not Found",
+        "success": false,
       }
     `)
   })
@@ -1083,6 +1117,7 @@ describe('advanced rpc', () => {
         message: null,
         username: 'test',
         blurb_message: null,
+        function_returning_single_row: null,
       },
     })
     let result: Exclude<typeof res.data, null>
@@ -1095,11 +1130,12 @@ describe('advanced rpc', () => {
         "error": {
           "code": "PGRST202",
           "details": "Searched for the function public.blurb_message with parameter  or with a single unnamed json/jsonb parameter, but no matches were found in the schema cache.",
-          "hint": "Perhaps you meant to call the function public.get_messages",
+          "hint": null,
           "message": "Could not find the function public.blurb_message() in the schema cache",
         },
         "status": 404,
         "statusText": "Not Found",
+        "success": false,
       }
     `)
   })
@@ -1122,6 +1158,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     FunctionReturningRowSchema.parse(res.data)
@@ -1227,6 +1264,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -1258,6 +1296,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     ExpectedSchema.parse(res.data)
@@ -1286,6 +1325,7 @@ describe('advanced rpc', () => {
         "error": null,
         "status": 200,
         "statusText": "OK",
+        "success": true,
       }
     `)
     UserProfileSchema.parse(res.data)
@@ -1295,7 +1335,7 @@ describe('advanced rpc', () => {
 test('should be able to filter before and after select rpc', async () => {
   const res = await postgrest
     .rpc('get_user_profile', {
-      // @ts-expect-error Type '{ username: string; }' is missing the following properties from type '{ age_range: unknown; catchphrase: unknown; data: unknown; status: "ONLINE" | "OFFLINE" | null; username: string; }': age_range, catchphrase, data, status
+      // @ts-expect-error Type '{ username: string; }' is missing the following properties from type
       user_row: { username: 'supabot' },
     })
     .select('id, username, users(username, catchphrase)')
@@ -1308,6 +1348,7 @@ test('should be able to filter before and after select rpc', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   const res2 = await postgrest
@@ -1326,6 +1367,7 @@ test('should be able to filter before and after select rpc', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   const res3 = await postgrest
@@ -1350,6 +1392,7 @@ test('should be able to filter before and after select rpc', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
 })
@@ -1384,6 +1427,7 @@ test('RPC call with subselect and computed field', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
