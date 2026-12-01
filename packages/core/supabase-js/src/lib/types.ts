@@ -234,6 +234,13 @@ export type SupabaseClientOptions<SchemaName> = {
      */
     lockAcquireTimeout?: SupabaseAuthClientOptions['lockAcquireTimeout']
     /**
+     * Wraps the network part of a token refresh, so several clients that hold
+     * the same refresh token (for example one client per server request) can
+     * share one `/token` request and its result. Only share a result between
+     * callers that passed the same refresh token.
+     */
+    refreshCoordinator?: SupabaseAuthClientOptions['refreshCoordinator']
+    /**
      * If true, skips automatic initialization in the auth client constructor.
      * Useful for SSR contexts where initialization timing must be controlled to
      * prevent race conditions with HTTP response generation.
