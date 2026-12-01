@@ -919,15 +919,20 @@ export default class RealtimeChannel {
     callback: (payload: any) => void
   ): RealtimeChannel {
     const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
+    const presenceEnabledAtJoin =
+      (this.joinPush.payload() as { config?: { presence?: { enabled?: boolean } } })?.config
+        ?.presence?.enabled === true
     const typeCheck =
-      type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
+      (type === REALTIME_LISTEN_TYPES.PRESENCE && !presenceEnabledAtJoin) ||
+      type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
     if (stateCheck && typeCheck) {
-      this.socket.log(
-        'channel',
-        `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`
-      )
-      throw new Error(`cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`)
+      const message =
+        type === REALTIME_LISTEN_TYPES.PRESENCE
+          ? `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`. Pass \`config: { presence: { enabled: true } }\` when creating the channel to enable presence before subscribing.`
+          : `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`
+      this.socket.log('channel', message)
+      throw new Error(message)
     }
     return this._on(type, filter, callback)
   }
