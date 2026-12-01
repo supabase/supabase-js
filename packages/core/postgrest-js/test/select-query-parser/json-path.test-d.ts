@@ -1,5 +1,6 @@
 import { expectType, TypeEqual } from '../types'
 import { JsonPathToType } from '../../src/select-query-parser/utils'
+import { PostgrestClient } from '../../src/index'
 
 // Test JsonPathToType with non-nullable JSON
 {
@@ -57,4 +58,33 @@ import { JsonPathToType } from '../../src/select-query-parser/utils'
 
   type result = JsonPathToType<Data, 'missing'>
   expectType<TypeEqual<result, never>>(true)
+}
+
+// ->> on an untyped record stays `string` on a non-null column, since `unknown` can't carry null
+{
+  type Database = {
+    public: {
+      Tables: {
+        t: {
+          Row: { id: number; meta: Record<string, unknown> }
+          Insert: { id?: number; meta: Record<string, unknown> }
+          Update: { id?: number; meta?: Record<string, unknown> }
+          Relationships: []
+        }
+      }
+      Views: {}
+      Functions: {}
+      Enums: {}
+      CompositeTypes: {}
+    }
+  }
+  const result = await new PostgrestClient<Database>('http://localhost')
+    .from('t')
+    .select('text:meta->>key, json:meta->key')
+    .single()
+  if (result.error) {
+    throw new Error(result.error.message)
+  }
+  expectType<TypeEqual<typeof result.data.text, string>>(true)
+  expectType<TypeEqual<typeof result.data.json, unknown>>(true)
 }

@@ -668,14 +668,6 @@ export type JsonPathToType<T, Path extends string> = Path extends ''
         ? T[Path]
         : never
 
-export type IsStringUnion<T> = string extends T
-  ? false
-  : T extends string
-    ? [T] extends [never]
-      ? false
-      : true
-    : false
-
 type MatchingFunctionBySetofFrom<
   Fn extends GenericFunction,
   TableName extends string,
