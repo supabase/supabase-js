@@ -1086,6 +1086,12 @@ export default class GoTrueClient {
       const user: User | null = data.user
 
       if (data.session) {
+        // No confirmation link is sent when a session comes back at once, so
+        // nothing will ever spend this flow's verifier. A pending flow (no
+        // session) keeps it for the confirmation link.
+        if (flowId) {
+          await removePKCEVerifier(this.storage, this.storageKey, flowId)
+        }
         await this._saveSession(data.session)
         await this._notifyAllSubscribers('SIGNED_IN', session)
       }
