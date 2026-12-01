@@ -1182,7 +1182,9 @@ features:
     symbols:
       - FunctionsClient.invoke
       - FunctionInvokeOptions
-# Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
 supporting_symbols:
+  # Structural type for the public surface of SupabaseClient.
+  - SupabaseClientLike
+  # Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
