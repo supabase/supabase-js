@@ -308,19 +308,23 @@ type ResolveJsonPathType<
   ? JsonPathToType<Value, Path> extends never
     ? // Always fallback if JsonPathToType returns never
       TypeScriptTypes<CastType>
-    : JsonPathToType<Value, Path> extends infer PathResult
-      ? PathResult extends string
-        ? // Use the result if it's a string as we know that even with the string accessor ->> it's a valid type
-          PathResult
-        : IsStringUnion<PathResult> extends true
-          ? // Use the result if it's a union of strings
+    : CastType extends 'text' | 'json'
+      ? JsonPathToType<Value, Path> extends infer PathResult
+        ? PathResult extends string
+          ? // Use the result if it's a string as we know that even with the string accessor ->> it's a valid type
             PathResult
-          : CastType extends 'json'
-            ? // If the type is not a string, ensure it was accessed with json accessor ->
+          : IsStringUnion<PathResult> extends true
+            ? // Use the result if it's a union of strings
               PathResult
-            : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-              TypeScriptTypes<CastType>
-      : TypeScriptTypes<CastType>
+            : CastType extends 'json'
+              ? // If the type is not a string, ensure it was accessed with json accessor ->
+                PathResult
+              : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
+                TypeScriptTypes<CastType>
+        : TypeScriptTypes<CastType>
+      : // The accessors only produce `text` (->>) or `json` (->), so any other type
+        // comes from an explicit `::type` cast, which decides the result type
+        TypeScriptTypes<CastType>
   : // No json path, use regular type casting
     TypeScriptTypes<CastType>
 
