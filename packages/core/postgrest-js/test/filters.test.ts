@@ -21,6 +21,15 @@ test('not', async () => {
         {
           "status": "ONLINE",
         },
+        {
+          "status": "ONLINE",
+        },
+        {
+          "status": "ONLINE",
+        },
+        {
+          "status": "ONLINE",
+        },
       ],
       "error": null,
       "status": 200,
@@ -88,6 +97,15 @@ test('neq', async () => {
         },
         {
           "username": "jsonuser",
+        },
+        {
+          "username": "jsonusernull",
+        },
+        {
+          "username": "jsonuserobj",
+        },
+        {
+          "username": "jsonusermissing",
         },
         {
           "username": "dragarcia",
@@ -366,6 +384,15 @@ test('in', async () => {
         {
           "status": "ONLINE",
         },
+        {
+          "status": "ONLINE",
+        },
+        {
+          "status": "ONLINE",
+        },
+        {
+          "status": "ONLINE",
+        },
       ],
       "error": null,
       "status": 200,
@@ -412,17 +439,29 @@ test('contains with json', async () => {
   const res = await postgrest
     .from('users')
     .select('data')
-    .contains('data', { foo: { baz: 'string value' } })
+    .contains('data', { fooRecord: { baz: 'string value' } })
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
       "data": [
         {
           "data": {
-            "foo": {
+            "foo": "string value",
+            "fooRecord": {
               "bar": {
                 "nested": "value",
               },
+              "baz": "string value",
+            },
+          },
+        },
+        {
+          "data": {
+            "bar": null,
+            "en": "ONE",
+            "foo": "string value",
+            "fooRecord": {
+              "bar": null,
               "baz": "string value",
             },
           },
@@ -569,6 +608,15 @@ test('rangeGte', async () => {
         {
           "age_range": "[20,30)",
         },
+        {
+          "age_range": "[20,30)",
+        },
+        {
+          "age_range": "[20,30)",
+        },
+        {
+          "age_range": "[20,30)",
+        },
       ],
       "error": null,
       "status": 200,
@@ -626,6 +674,15 @@ test('overlaps', async () => {
     {
       "count": null,
       "data": [
+        {
+          "age_range": "[20,30)",
+        },
+        {
+          "age_range": "[20,30)",
+        },
+        {
+          "age_range": "[20,30)",
+        },
         {
           "age_range": "[20,30)",
         },

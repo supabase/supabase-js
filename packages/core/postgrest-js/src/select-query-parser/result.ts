@@ -19,7 +19,6 @@ import {
   GetFieldNodeResultName,
   IsAny,
   IsRelationNullable,
-  IsStringUnion,
   JsonPathToType,
   ResolveRelationship,
   SelectQueryError,
@@ -305,24 +304,38 @@ type ResolveJsonPathType<
   Path extends string | undefined,
   CastType extends PostgreSQLTypes,
 > = Path extends string
-  ? JsonPathToType<Value, Path> extends never
-    ? // Always fallback if JsonPathToType returns never
-      TypeScriptTypes<CastType>
-    : JsonPathToType<Value, Path> extends infer PathResult
-      ? PathResult extends string
-        ? // Use the result if it's a string as we know that even with the string accessor ->> it's a valid type
-          PathResult
-        : IsStringUnion<PathResult> extends true
-          ? // Use the result if it's a union of strings
-            PathResult
-          : CastType extends 'json'
-            ? // If the type is not a string, ensure it was accessed with json accessor ->
-              PathResult
-            : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-              TypeScriptTypes<CastType>
-      : TypeScriptTypes<CastType>
+  ? JsonPathToType<Value, Path> extends infer PathResult
+    ? [PathResult] extends [never]
+      ? // Always fallback if JsonPathToType returns never
+        TypeScriptTypes<CastType>
+      : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
+          // `unknown` and `any` already absorb null, so they get nothing added.
+          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType>
+          | (unknown extends PathResult ? never : null extends PathResult ? null : never)
+    : TypeScriptTypes<CastType>
   : // No json path, use regular type casting
     TypeScriptTypes<CastType>
+
+type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
+  never,
+]
+  ? never
+  : [PathResult] extends [string]
+    ? CastType extends 'json' | 'jsonb'
+      ? PathResult
+      : TypeScriptTypes<CastType> extends infer CastResult
+        ? [unknown] extends [CastResult]
+          ? // Unmapped targets such as a database enum keep the declared labels
+            PathResult
+          : [CastResult] extends [string]
+            ? PathResult
+            : CastResult
+        : never
+    : CastType extends 'json'
+      ? // If the type is not a string, ensure it was accessed with json accessor ->
+        PathResult
+      : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
+        TypeScriptTypes<CastType>
 
 /**
  * Processes a simple field (without embedded resources).
