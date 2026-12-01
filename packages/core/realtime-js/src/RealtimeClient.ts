@@ -142,6 +142,22 @@ const WORKER_SCRIPT = `
   });`
 
 export default class RealtimeClient {
+  /**
+   * Removes every channel and disconnects when the scope exits, for use with
+   * `await using`. Calls `removeAllChannels()`, which also disconnects the
+   * socket.
+   *
+   * Only defined where the runtime provides `Symbol.asyncDispose`.
+   *
+   * @example
+   * ```ts
+   * await using client = new RealtimeClient(url, { params: { apikey } })
+   * ```
+   *
+   * @category Realtime
+   */
+  declare [Symbol.asyncDispose]: () => Promise<void>
+
   /** @internal */
   socketAdapter: SocketAdapter
   channels: RealtimeChannel[] = new Array()
@@ -886,4 +902,16 @@ export default class RealtimeClient {
       this.connect()
     }
   }
+}
+
+// Installed only where the runtime provides `Symbol.asyncDispose`, so older
+// runtimes don't get a method under the key "undefined".
+if (typeof Symbol === 'function' && typeof Symbol.asyncDispose === 'symbol') {
+  Object.defineProperty(RealtimeClient.prototype, Symbol.asyncDispose, {
+    async value(this: RealtimeClient): Promise<void> {
+      await this.removeAllChannels()
+    },
+    writable: true,
+    configurable: true,
+  })
 }
