@@ -162,6 +162,42 @@ export type GoTrueClientOptions = {
   lockAcquireTimeout?: number
 
   /**
+   * Wraps the network part of a token refresh, so several clients that hold
+   * the same refresh token can share one `/token` request and its result.
+   *
+   * A client deduplicates concurrent refreshes only within itself. Server code
+   * usually creates a client per request, so parallel requests that arrive
+   * with the same expired session each send their own refresh. A coordinator
+   * shared across those clients (for example a process-wide map of in-flight
+   * refreshes keyed by refresh token) lets them wait for one request instead.
+   *
+   * The client calls `coordinator(refreshToken, refresh)` where it would call
+   * `refresh()` itself. `refresh` sends the request, with the usual retries,
+   * and resolves to the result. Return its result, or the result of another
+   * client's `refresh` for the same refresh token. Only share a result between
+   * callers that passed the same `refreshToken`. Each client then saves the
+   * session and emits `TOKEN_REFRESHED` as usual.
+   *
+   * @example Share in-flight refreshes within a process
+   * ```ts
+   * const inFlight = new Map<string, Promise<AuthResponse>>()
+   *
+   * const refreshCoordinator = (refreshToken: string, refresh: () => Promise<AuthResponse>) => {
+   *   let pending = inFlight.get(refreshToken)
+   *   if (!pending) {
+   *     pending = refresh().finally(() => inFlight.delete(refreshToken))
+   *     inFlight.set(refreshToken, pending)
+   *   }
+   *   return pending
+   * }
+   * ```
+   */
+  refreshCoordinator?: (
+    refreshToken: string,
+    refresh: () => Promise<AuthResponse>
+  ) => Promise<AuthResponse>
+
+  /**
    * If true, skips automatic initialization in constructor. Useful for SSR
    * contexts where initialization timing must be controlled to prevent race
    * conditions with HTTP response generation.
