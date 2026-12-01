@@ -23,7 +23,7 @@ import {
   DEFAULT_REALTIME_OPTIONS,
   DEFAULT_TRACE_PROPAGATION_OPTIONS,
 } from './lib/constants'
-import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
+import { checkApiKeyFormat, fetchWithAuth, fetchWithTracing, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
@@ -348,10 +348,12 @@ export default class SupabaseClient<
     this.headers = settings.global.headers ?? {}
 
     if (!settings.accessToken) {
+      // Auth sets its own `apikey` and `Authorization` headers, so it only gets the
+      // trace headers, and only when trace propagation is enabled.
       this.auth = this._initSupabaseAuthClient(
         settings.auth ?? {},
         this.headers,
-        settings.global.fetch
+        fetchWithTracing(supabaseUrl, settings.global.fetch, settings.tracePropagation)
       )
     } else {
       this.accessToken = settings.accessToken
