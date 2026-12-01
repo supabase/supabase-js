@@ -1,7 +1,12 @@
 import { StorageApiError, StorageError } from '../lib/common/errors'
 import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
-import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
+import {
+  encodeSignPath,
+  encodeStoragePath,
+  normalizeSignedPath,
+  recursiveToCamel,
+} from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   FileObject,
@@ -393,7 +398,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         { headers }
       )
 
-      const url = new URL(this.url + data.url)
+      const url = new URL(this.url + normalizeSignedPath(data.url))
 
       const token = url.searchParams.get('token')
 
@@ -723,7 +728,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       let data = await post(
         this.fetch,
-        this._getRequestUrl('object/sign', path),
+        this._getRequestUrl('object/sign', path, { encodeKey: encodeSignPath }),
         {
           expiresIn,
           ...(hasTransform ? { transform: options!.transform } : {}),
@@ -740,9 +745,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       // `data.signedURL` contains a `token` query parameter, so append extra params with `&`
       // only when we actually have something to add.
-      const signedUrl = encodeURI(
-        `${this.url}${data.signedURL}${queryString ? `&${queryString}` : ''}`
-      )
+      const signedUrl = `${this.url}${normalizeSignedPath(data.signedURL)}${queryString ? `&${queryString}` : ''}`
 
       return { signedUrl }
     })
@@ -833,7 +836,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
           ...datum,
           signedUrl: datum.signedURL
-            ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
+            ? `${this.url}${normalizeSignedPath(datum.signedURL)}${queryString ? `&${queryString}` : ''}`
             : null,
         })
       )
@@ -1109,7 +1112,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       versionId?: string
     }
   ): { data: { publicUrl: string } } {
-    const _path = this._getFinalPath(path)
+    const _path = encodeStoragePath(this._getFinalPath(path))
 
     const query = new URLSearchParams()
     if (options?.download) query.set('download', options.download === true ? '' : options.download)
@@ -1127,8 +1130,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     return {
       data: {
         publicUrl:
-          encodeURI(`${this.url}/${renderPath}/public/${_path}`) +
-          (queryString ? `?${queryString}` : ''),
+          `${this.url}/${renderPath}/public/${_path}` + (queryString ? `?${queryString}` : ''),
       },
     }
   }
@@ -1563,23 +1565,46 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   private _getRequestUrl(
     route: string,
     path: string,
-    { encodePath = false, queryString = '' }: { encodePath?: boolean; queryString?: string } = {}
+    {
+      encodePath = false,
+      encodeKey = encodeStoragePath,
+      queryString = '',
+    }: {
+      encodePath?: boolean
+      encodeKey?: (path: string) => string
+      queryString?: string
+    } = {}
   ) {
-    const finalPath = this._getFinalPath(path)
-    // Preserve each endpoint's existing encoding, including pre-encoded bucket
-    // names. The bucket is configured by the caller, independently of the key.
-    const bucket = encodePath ? encodeStoragePath(String(this.bucketId)) : this.bucketId
-    const url = `${this.url}/${route}/${encodePath ? encodeStoragePath(finalPath) : finalPath}${queryString ? `?${queryString}` : ''}`
     const routeUrl = new URL(`${this.url}/${route}/`)
-    const requestUrl = validateStorageUrl(url, routeUrl)
-    const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)
-    // Nested bucket arguments are existing shorthand for object folders. Keep
-    // paths within the actual bucket, rather than requiring that folder prefix.
-    if (bucketUrl.pathname.startsWith(routeUrl.pathname)) {
-      const bucketSegment = bucketUrl.pathname.slice(routeUrl.pathname.length).split('/')[0]
-      if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
+    const validateRequestUrl = (finalPath: string, bucket: string) => {
+      const url = `${this.url}/${route}/${finalPath}${queryString ? `?${queryString}` : ''}`
+      const requestUrl = validateStorageUrl(url, routeUrl)
+      const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)
+      // Nested bucket arguments are existing shorthand for object folders. Keep
+      // paths within the actual bucket, rather than requiring that folder prefix.
+      if (bucketUrl.pathname.startsWith(routeUrl.pathname)) {
+        const bucketSegment = bucketUrl.pathname.slice(routeUrl.pathname.length).split('/')[0]
+        if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
+      }
+      return validateStorageUrl(requestUrl, bucketUrl)
     }
-    return validateStorageUrl(requestUrl, bucketUrl)
+
+    // Validate the original path before encoding, so encoded traversal and
+    // stripped control characters still fail before any request is sent.
+    const finalPath = this._getFinalPath(path)
+    const bucket = String(this.bucketId)
+    const requestUrl = validateRequestUrl(
+      encodePath ? encodeStoragePath(finalPath) : finalPath,
+      encodePath ? encodeStoragePath(bucket) : bucket
+    )
+    if (encodePath) return requestUrl
+
+    const [bucketId, ...folders] = bucket.split('/')
+    const encodedBucket = [bucketId, ...folders.map(encodeKey)].join('/')
+    return validateRequestUrl(
+      `${encodedBucket}/${encodeKey(path.replace(/^\/+/, ''))}`,
+      encodedBucket
+    )
   }
 
   private _getFinalPath(path: string) {
