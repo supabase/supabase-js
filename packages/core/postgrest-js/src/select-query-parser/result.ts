@@ -310,8 +310,9 @@ type ResolveJsonPathType<
         TypeScriptTypes<CastType>
       : // Resolve the non-null part as a whole (not per union member) so that `->>` keeps
           // string unions intact, then re-add null since PostgREST returns null for it.
+          // `unknown`/`any` values stay as before so untyped records do not become nullable.
           | ResolveJsonPathValue<Exclude<PathResult, null>, CastType>
-          | (null extends PathResult ? null : never)
+          | (unknown extends PathResult ? never : null extends PathResult ? null : never)
     : TypeScriptTypes<CastType>
   : // No json path, use regular type casting
     TypeScriptTypes<CastType>

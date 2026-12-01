@@ -439,11 +439,34 @@ test('contains with json', async () => {
   const res = await postgrest
     .from('users')
     .select('data')
-    .contains('data', { foo: { baz: 'string value' } })
+    .contains('data', { fooRecord: { baz: 'string value' } })
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
-      "data": [],
+      "data": [
+        {
+          "data": {
+            "foo": "string value",
+            "fooRecord": {
+              "bar": {
+                "nested": "value",
+              },
+              "baz": "string value",
+            },
+          },
+        },
+        {
+          "data": {
+            "bar": null,
+            "en": "ONE",
+            "foo": "string value",
+            "fooRecord": {
+              "bar": null,
+              "baz": "string value",
+            },
+          },
+        },
+      ],
       "error": null,
       "status": 200,
       "statusText": "OK",
