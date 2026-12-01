@@ -298,6 +298,31 @@ export function isAuthRetryableFetchError(error: unknown): error is AuthRetryabl
 }
 
 /**
+ * Returned when a request is cancelled through the `signal` passed in a
+ * method's options. The request is not retried, and the stored session is
+ * left as it was.
+ *
+ * @example
+ * ```ts
+ * import { isAuthAbortedError } from '@supabase/auth-js'
+ *
+ * const { error } = await supabase.auth.getUser(jwt, { signal: AbortSignal.timeout(2000) })
+ * if (isAuthAbortedError(error)) {
+ *   // the call was cancelled or timed out on the caller's side
+ * }
+ * ```
+ */
+export class AuthAbortedError extends CustomAuthError {
+  constructor(message: string) {
+    super(message, 'AuthAbortedError', 0, undefined)
+  }
+}
+
+export function isAuthAbortedError(error: unknown): error is AuthAbortedError {
+  return isAuthError(error) && error.name === 'AuthAbortedError'
+}
+
+/**
  * Returned when the server rotated a refresh token successfully but the
  * client chose not to persist the rotated tokens because the local session
  * changed mid-flight. Usually means a concurrent `signOut` cleared storage
