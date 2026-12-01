@@ -1,8 +1,9 @@
-import { expectError, expectType } from 'tsd'
+import { expectAssignable, expectError, expectType } from 'tsd'
 import {
   PostgrestQueryBuilderOptions,
   PostgrestSingleResponse,
   SupabaseClient,
+  SupabaseClientLike,
   createClient,
   DatabaseWithoutInternals,
 } from '../../src/index'
@@ -322,4 +323,39 @@ const supabase = createClient<Database>(URL, KEY)
   expectType<typeof withOptions>(supabase.from('users').select())
   expectError(supabase.from('users', { retry: 'never' }))
   expectError(supabase.from('users', { unknownOption: true }))
+}
+
+// `SupabaseClientLike` accepts a client whose class identity differs
+{
+  expectAssignable<SupabaseClientLike<Database>>(supabase)
+
+  // Stands in for `SupabaseClient` from another copy of the package: the same
+  // public surface, but a different class with its own `protected` member.
+  class OtherCopyClient {
+    protected rest: unknown
+  }
+  const fromOtherCopy = {} as OtherCopyClient & SupabaseClientLike<Database>
+
+  expectError<SupabaseClient<Database>>(fromOtherCopy)
+  expectAssignable<SupabaseClientLike<Database>>(fromOtherCopy)
+
+  const accept = (client: SupabaseClientLike<Database>) => client
+  const accepted = accept(fromOtherCopy)
+
+  // Generated types still flow through the structural type.
+  const direct = await supabase.from('users').select('username').single()
+  expectType<typeof direct>(await accepted.from('users').select('username').single())
+  expectType<SupabaseClientLike<Database>['rpc']>(supabase.rpc)
+  expectType<SupabaseClient<Database>['auth']>(accepted.auth)
+  expectType<SupabaseClient<Database>['realtime']>(accepted.realtime)
+  expectType<SupabaseClient<Database>['storage']>(accepted.storage)
+  expectType<SupabaseClient<Database>['functions']>(accepted.functions)
+
+  // A custom schema keeps its tables.
+  const personal = {} as SupabaseClientLike<Database, 'personal'>
+  expectAssignable<SupabaseClientLike<Database, 'personal'>>(
+    createClient<Database, 'personal'>(URL, KEY, { db: { schema: 'personal' } })
+  )
+  personal.from('users').select('username')
+  expectError(personal.from('channels'))
 }
