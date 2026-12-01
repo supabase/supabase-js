@@ -2177,8 +2177,10 @@ export interface GoTrueAdminMFAApi {
   listFactors(params: AuthMFAAdminListFactorsParams): Promise<AuthMFAAdminListFactorsResponse>
 
   /**
-   * Deletes a factor on a user. This will log the user out of all active
-   * sessions if the deleted factor was verified.
+   * Deletes a factor on a user.
+   *
+   * Sessions that reached `aal2` by verifying the deleted factor are
+   * downgraded to `aal1`.
    *
    * @see {@link GoTrueMFAApi#unenroll}
    *
