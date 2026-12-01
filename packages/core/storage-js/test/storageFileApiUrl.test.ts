@@ -228,6 +228,9 @@ const safeInputs = [
   ['uploads/..', 'uploads/photo.jpg'],
   ['uploads/?query=1', 'photo.jpg'],
   ['uploads/#fragment', 'photo.jpg'],
+  ['uploads/draft?2026', 'book.txt'],
+  ['my%20bucket/draft?2026', 'book.txt'],
+  ['uploads/draft &+=@2026', 'book.txt'],
   ['uploads', 'folder/photo.jpg'],
   ['my%20bucket', 'folder/photo.jpg'],
   ['my%2Fbucket', 'folder/photo.jpg'],
@@ -257,13 +260,14 @@ describe.each(operations)(
         expect(fetchMock).toHaveBeenCalledTimes(1)
 
         const cleanPath = cleanUploadPath ? path.replace(/^\/|\/$/g, '').replace(/\/+/g, '/') : path
-        const key = cleanPath.replace(/^\/+/, '')
+        const [bucketId, ...prefix] = bucket.split('/')
+        const key = [...prefix, cleanPath.replace(/^\/+/, '')].join('/')
         const encodedKey =
           name === 'sign download'
             ? encodeURI(key).replace(/\?/g, '%3F').replace(/#/g, '%23')
             : key.split('/').map(encodeURIComponent).join('/')
         const expected = new URL(
-          `${base}/${route}/${bucket}/${encodedKey}${queryString ? `?${queryString}` : ''}`
+          `${base}/${route}/${bucketId}/${encodedKey}${queryString ? `?${queryString}` : ''}`
         )
         if (uploadToken) expected.searchParams.set('token', uploadToken)
         expect(new Request(...fetchMock.mock.calls[0]).url).toBe(expected.href)

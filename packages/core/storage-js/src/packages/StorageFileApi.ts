@@ -1575,26 +1575,36 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       queryString?: string
     } = {}
   ) {
-    const finalPath = this._getFinalPath(path)
-    const bucket = encodePath ? encodeStoragePath(String(this.bucketId)) : this.bucketId
-    const url = `${this.url}/${route}/${encodePath ? encodeStoragePath(finalPath) : finalPath}${queryString ? `?${queryString}` : ''}`
     const routeUrl = new URL(`${this.url}/${route}/`)
-    const requestUrl = validateStorageUrl(url, routeUrl)
-    const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)
-    // Nested bucket arguments are existing shorthand for object folders. Keep
-    // paths within the actual bucket, rather than requiring that folder prefix.
-    if (bucketUrl.pathname.startsWith(routeUrl.pathname)) {
-      const bucketSegment = bucketUrl.pathname.slice(routeUrl.pathname.length).split('/')[0]
-      if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
+    const validateRequestUrl = (finalPath: string, bucket: string) => {
+      const url = `${this.url}/${route}/${finalPath}${queryString ? `?${queryString}` : ''}`
+      const requestUrl = validateStorageUrl(url, routeUrl)
+      const bucketUrl = new URL(`${this.url}/${route}/${bucket}/`)
+      // Nested bucket arguments are existing shorthand for object folders. Keep
+      // paths within the actual bucket, rather than requiring that folder prefix.
+      if (bucketUrl.pathname.startsWith(routeUrl.pathname)) {
+        const bucketSegment = bucketUrl.pathname.slice(routeUrl.pathname.length).split('/')[0]
+        if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
+      }
+      return validateStorageUrl(requestUrl, bucketUrl)
     }
-    validateStorageUrl(requestUrl, bucketUrl)
-    if (encodePath) return requestUrl
 
     // Validate the original path before encoding, so encoded traversal and
     // stripped control characters still fail before any request is sent.
-    const encodedPath = `${this.bucketId}/${encodeKey(path.replace(/^\/+/, ''))}`
-    const encodedUrl = `${this.url}/${route}/${encodedPath}${queryString ? `?${queryString}` : ''}`
-    return validateStorageUrl(validateStorageUrl(encodedUrl, routeUrl), bucketUrl)
+    const finalPath = this._getFinalPath(path)
+    const bucket = String(this.bucketId)
+    const requestUrl = validateRequestUrl(
+      encodePath ? encodeStoragePath(finalPath) : finalPath,
+      encodePath ? encodeStoragePath(bucket) : bucket
+    )
+    if (encodePath) return requestUrl
+
+    const [bucketId, ...folders] = bucket.split('/')
+    const encodedBucket = [bucketId, ...folders.map(encodeKey)].join('/')
+    return validateRequestUrl(
+      `${encodedBucket}/${encodeKey(path.replace(/^\/+/, ''))}`,
+      encodedBucket
+    )
   }
 
   private _getFinalPath(path: string) {
