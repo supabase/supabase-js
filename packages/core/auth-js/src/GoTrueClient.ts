@@ -6420,6 +6420,32 @@ export default class GoTrueClient {
     }
   }
 
+  private async _runWithAccessToken<T>(
+    jwt: string | undefined,
+    fn: (accessToken: string) => Promise<T>
+  ): Promise<T> {
+    if (jwt) {
+      return await fn(jwt)
+    }
+
+    return await this._useSession(async (result) => {
+      const {
+        data: { session },
+        error: sessionError,
+      } = result
+
+      if (sessionError) {
+        return this._returnResult({ data: null, error: sessionError }) as T
+      }
+
+      if (!session) {
+        return this._returnResult({ data: null, error: new AuthSessionMissingError() }) as T
+      }
+
+      return await fn(session.access_token)
+    })
+  }
+
   /**
    * Retrieves details about an OAuth authorization request.
    * Only relevant when the [OAuth 2.1 server](/docs/guides/auth/oauth-server) is enabled in Supabase Auth.
@@ -6429,30 +6455,18 @@ export default class GoTrueClient {
    * should handle the redirect manually if needed.
    */
   private async _getAuthorizationDetails(
-    authorizationId: string
+    authorizationId: string,
+    options?: { jwt?: string }
   ): Promise<AuthOAuthAuthorizationDetailsResponse> {
     try {
-      return await this._useSession(async (result) => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = result
-
-        if (sessionError) {
-          return this._returnResult({ data: null, error: sessionError })
-        }
-
-        if (!session) {
-          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
-        }
-
+      return await this._runWithAccessToken(options?.jwt, async (accessToken) => {
         return await _request(
           this.fetch,
           'GET',
           `${this.url}/oauth/authorizations/${authorizationId}`,
           {
             headers: this.headers,
-            jwt: session.access_token,
+            jwt: accessToken,
             xform: (data: any) => ({ data, error: null }),
           }
         )
@@ -6472,30 +6486,17 @@ export default class GoTrueClient {
    */
   private async _approveAuthorization(
     authorizationId: string,
-    options?: { skipBrowserRedirect?: boolean }
+    options?: { skipBrowserRedirect?: boolean; jwt?: string }
   ): Promise<AuthOAuthConsentResponse> {
     try {
-      return await this._useSession(async (result) => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = result
-
-        if (sessionError) {
-          return this._returnResult({ data: null, error: sessionError })
-        }
-
-        if (!session) {
-          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
-        }
-
+      return await this._runWithAccessToken(options?.jwt, async (accessToken) => {
         const response = await _request(
           this.fetch,
           'POST',
           `${this.url}/oauth/authorizations/${authorizationId}/consent`,
           {
             headers: this.headers,
-            jwt: session.access_token,
+            jwt: accessToken,
             body: { action: 'approve' },
             xform: (data: any) => ({ data, error: null }),
           }
@@ -6525,30 +6526,17 @@ export default class GoTrueClient {
    */
   private async _denyAuthorization(
     authorizationId: string,
-    options?: { skipBrowserRedirect?: boolean }
+    options?: { skipBrowserRedirect?: boolean; jwt?: string }
   ): Promise<AuthOAuthConsentResponse> {
     try {
-      return await this._useSession(async (result) => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = result
-
-        if (sessionError) {
-          return this._returnResult({ data: null, error: sessionError })
-        }
-
-        if (!session) {
-          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
-        }
-
+      return await this._runWithAccessToken(options?.jwt, async (accessToken) => {
         const response = await _request(
           this.fetch,
           'POST',
           `${this.url}/oauth/authorizations/${authorizationId}/consent`,
           {
             headers: this.headers,
-            jwt: session.access_token,
+            jwt: accessToken,
             body: { action: 'deny' },
             xform: (data: any) => ({ data, error: null }),
           }
@@ -6576,25 +6564,12 @@ export default class GoTrueClient {
    * Lists all OAuth grants that the authenticated user has authorized.
    * Only relevant when the [OAuth 2.1 server](/docs/guides/auth/oauth-server) is enabled in Supabase Auth.
    */
-  private async _listOAuthGrants(): Promise<AuthOAuthGrantsResponse> {
+  private async _listOAuthGrants(options?: { jwt?: string }): Promise<AuthOAuthGrantsResponse> {
     try {
-      return await this._useSession(async (result) => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = result
-
-        if (sessionError) {
-          return this._returnResult({ data: null, error: sessionError })
-        }
-
-        if (!session) {
-          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
-        }
-
+      return await this._runWithAccessToken(options?.jwt, async (accessToken) => {
         return await _request(this.fetch, 'GET', `${this.url}/user/oauth/grants`, {
           headers: this.headers,
-          jwt: session.access_token,
+          jwt: accessToken,
           xform: (data: any) => ({ data, error: null }),
         })
       })
@@ -6613,25 +6588,13 @@ export default class GoTrueClient {
    */
   private async _revokeOAuthGrant(options: {
     clientId: string
+    jwt?: string
   }): Promise<AuthOAuthRevokeGrantResponse> {
     try {
-      return await this._useSession(async (result) => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = result
-
-        if (sessionError) {
-          return this._returnResult({ data: null, error: sessionError })
-        }
-
-        if (!session) {
-          return this._returnResult({ data: null, error: new AuthSessionMissingError() })
-        }
-
+      return await this._runWithAccessToken(options.jwt, async (accessToken) => {
         await _request(this.fetch, 'DELETE', `${this.url}/user/oauth/grants`, {
           headers: this.headers,
-          jwt: session.access_token,
+          jwt: accessToken,
           query: { client_id: options.clientId },
           noResolveJson: true,
         })
