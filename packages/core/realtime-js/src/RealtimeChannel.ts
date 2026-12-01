@@ -317,6 +317,7 @@ export default class RealtimeChannel {
   presence: RealtimePresence
   /** @internal */
   channelAdapter: ChannelAdapter
+  private _presenceEnabledAtJoin = false
 
   get state() {
     return this.channelAdapter.state
@@ -456,11 +457,16 @@ export default class RealtimeChannel {
         accessTokenPayload.access_token = this.socket.accessTokenValue
       }
 
+      this._presenceEnabledAtJoin = presence_enabled
+
       this._onError((reason: unknown) => {
         callback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, normalizeChannelError(reason))
       })
 
-      this._onClose(() => callback?.(REALTIME_SUBSCRIBE_STATES.CLOSED))
+      this._onClose(() => {
+        this._presenceEnabledAtJoin = false
+        callback?.(REALTIME_SUBSCRIBE_STATES.CLOSED)
+      })
 
       this.updateJoinPayload({ ...{ config }, ...accessTokenPayload })
 
@@ -919,11 +925,8 @@ export default class RealtimeChannel {
     callback: (payload: any) => void
   ): RealtimeChannel {
     const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
-    const presenceEnabledAtJoin =
-      (this.joinPush.payload() as { config?: { presence?: { enabled?: boolean } } })?.config
-        ?.presence?.enabled === true
     const typeCheck =
-      (type === REALTIME_LISTEN_TYPES.PRESENCE && !presenceEnabledAtJoin) ||
+      (type === REALTIME_LISTEN_TYPES.PRESENCE && !this._presenceEnabledAtJoin) ||
       type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
     if (stateCheck && typeCheck) {
