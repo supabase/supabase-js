@@ -1553,10 +1553,12 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   }
 
   toBase64(data: string) {
-    if (typeof Buffer !== 'undefined') {
-      return Buffer.from(data).toString('base64')
+    const bytes = new TextEncoder().encode(data)
+    let binary = ''
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i])
     }
-    return btoa(data)
+    return btoa(binary)
   }
 
   /** Builds a request URL and checks that it stays within the intended Storage route and bucket. */
