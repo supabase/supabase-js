@@ -113,7 +113,7 @@ import { PostgrestClient } from '../../src/index'
   const result = await new PostgrestClient<Database>('http://localhost')
     .from('items')
     .select(
-      'quantity:metadata->>quantity::int4, kind:metadata->>kind, varchar_kind:metadata->>kind::varchar, enum_kind:metadata->>kind::item_kind, nullable_quantity:extra->>quantity::int4'
+      'quantity:metadata->>quantity::int4, kind:metadata->>kind, varchar_kind:metadata->>kind::varchar, enum_kind:metadata->>kind::item_kind, jsonb_kind:metadata->kind::jsonb, int_quantity:metadata->>quantity::int, bigint_quantity:metadata->>quantity::bigint, bool_flag:metadata->>quantity::boolean, nullable_quantity:extra->>quantity::int4'
     )
     .single()
   if (result.error) {
@@ -123,5 +123,9 @@ import { PostgrestClient } from '../../src/index'
   expectType<TypeEqual<typeof result.data.kind, 'A' | 'B'>>(true)
   expectType<TypeEqual<typeof result.data.varchar_kind, 'A' | 'B'>>(true)
   expectType<TypeEqual<typeof result.data.enum_kind, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.jsonb_kind, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.int_quantity, number>>(true)
+  expectType<TypeEqual<typeof result.data.bigint_quantity, number>>(true)
+  expectType<TypeEqual<typeof result.data.bool_flag, boolean>>(true)
   expectType<TypeEqual<typeof result.data.nullable_quantity, number | null>>(true)
 }

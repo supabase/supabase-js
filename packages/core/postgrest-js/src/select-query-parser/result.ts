@@ -321,17 +321,15 @@ type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathR
 ]
   ? never
   : [PathResult] extends [string]
-    ? CastType extends 'json'
+    ? CastType extends 'json' | 'jsonb'
       ? PathResult
       : TypeScriptTypes<CastType> extends infer CastResult
         ? [unknown] extends [CastResult]
-          ? // Unknown cast targets (e.g. a database enum) keep the declared string type
+          ? // Unmapped targets such as a database enum keep the declared labels
             PathResult
           : [CastResult] extends [string]
-            ? // Text-like casts (implicit ->> text, varchar, ...) keep the narrower declared type
-              PathResult
-            : // A non-string cast like ->>quantity::int4 decides the runtime type
-              CastResult
+            ? PathResult
+            : CastResult
         : never
     : CastType extends 'json'
       ? // If the type is not a string, ensure it was accessed with json accessor ->
