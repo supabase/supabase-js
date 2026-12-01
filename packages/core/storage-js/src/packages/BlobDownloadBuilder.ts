@@ -6,10 +6,13 @@ export default class BlobDownloadBuilder implements Promise<DownloadResult<Blob>
   readonly [Symbol.toStringTag]: string = 'BlobDownloadBuilder'
   private promise: Promise<DownloadResult<Blob>> | null = null
 
-  constructor(
-    private downloadFn: () => Promise<Response>,
-    private shouldThrowOnError: boolean
-  ) {}
+  private downloadFn: () => Promise<Response>
+  private shouldThrowOnError: boolean
+
+  constructor(downloadFn: () => Promise<Response>, shouldThrowOnError: boolean) {
+    this.downloadFn = downloadFn
+    this.shouldThrowOnError = shouldThrowOnError
+  }
 
   asStream(): StreamDownloadBuilder {
     return new StreamDownloadBuilder(this.downloadFn, this.shouldThrowOnError)
