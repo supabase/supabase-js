@@ -431,6 +431,25 @@ export default class SupabaseClient<
       })
       this._realtime = realtime
       if (accessToken) {
+        let authBootstrapSuperseded = false
+        const hasOwnSetAuth = Object.prototype.hasOwnProperty.call(realtime, 'setAuth')
+        const originalSetAuth = realtime.setAuth
+        const restoreSetAuth = () => {
+          if (realtime.setAuth === trackedSetAuth) {
+            if (hasOwnSetAuth) {
+              realtime.setAuth = originalSetAuth
+            } else {
+              delete (realtime as Partial<RealtimeClient>).setAuth
+            }
+          }
+        }
+        const trackedSetAuth: RealtimeClient['setAuth'] = (...args) => {
+          authBootstrapSuperseded = true
+          restoreSetAuth()
+          return originalSetAuth.apply(realtime, args)
+        }
+        realtime.setAuth = trackedSetAuth
+
         let initialTokenPromise: Promise<string | null>
         try {
           // Wrap Promise to avoid Firefox extension cross-context Promise access errors
@@ -440,9 +459,16 @@ export default class SupabaseClient<
         }
         this._initialRealtimeTokenPromise = initialTokenPromise
         initialTokenPromise
-          .then((token) => realtime.setAuth(token))
+          .then((token) => {
+            restoreSetAuth()
+            if (authBootstrapSuperseded) {
+              return
+            }
+            return realtime.setAuth(token)
+          })
           .catch((e) => console.warn('Failed to set initial Realtime auth token:', e))
           .finally(() => {
+            restoreSetAuth()
             if (this._initialRealtimeTokenPromise === initialTokenPromise) {
               this._initialRealtimeTokenPromise = undefined
             }

@@ -645,6 +645,33 @@ describe('SupabaseClient', () => {
         realtime.disconnect()
       })
 
+      test('does not let pending initial accessToken bootstrap overwrite a newer setAuth() token', async () => {
+        let resolveBootstrapToken!: (token: string | null) => void
+        const accessToken = jest.fn(
+          () =>
+            new Promise<string | null>((resolve) => {
+              resolveBootstrapToken = resolve
+            })
+        )
+
+        const client = createClient(URL, KEY, { accessToken })
+        const realtime = client.realtime
+        const setAuthSpy = jest.spyOn(realtime, 'setAuth')
+
+        await realtime.setAuth('manual-token')
+        expect(realtime.accessTokenValue).toBe('manual-token')
+
+        resolveBootstrapToken('stale-bootstrap-token')
+        await new Promise((resolve) => setTimeout(resolve, 0))
+
+        expect(realtime.accessTokenValue).toBe('manual-token')
+        expect(setAuthSpy).toHaveBeenCalledTimes(1)
+        expect(setAuthSpy).not.toHaveBeenCalledWith('stale-bootstrap-token')
+
+        setAuthSpy.mockRestore()
+        realtime.disconnect()
+      })
+
       test('should automatically populate token in channels when using custom JWT', async () => {
         const customToken = 'custom-channel-token'
         const customAccessTokenFn = jest.fn().mockResolvedValue(customToken)

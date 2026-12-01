@@ -318,6 +318,7 @@ export default class RealtimeChannel {
   /** @internal */
   channelAdapter: ChannelAdapter
   private _pendingSubscribe = false
+  private _pendingSubscribeGeneration = 0
   private _pendingSends: Array<{
     run: () => void
     cancel: () => void
@@ -439,8 +440,12 @@ export default class RealtimeChannel {
     }
     if (this.channelAdapter.isClosed() && !this._pendingSubscribe) {
       if (!this.joinedOnce && !this.socket.accessTokenValue && this.socket._hasPendingAuth()) {
+        const generation = ++this._pendingSubscribeGeneration
         this._pendingSubscribe = true
         this.socket._waitForAuthIfNeeded().then(() => {
+          if (generation !== this._pendingSubscribeGeneration) {
+            return
+          }
           if (!this._pendingSubscribe || !this.channelAdapter.isClosed()) {
             this._pendingSubscribe = false
             this._cancelPendingSends()
@@ -1303,6 +1308,7 @@ export default class RealtimeChannel {
    * @category Realtime
    */
   async unsubscribe(timeout = this.timeout) {
+    this._pendingSubscribeGeneration++
     this._pendingSubscribe = false
     this._cancelPendingSends()
     return new Promise<RealtimeChannelSendResponse>((resolve) => {
@@ -1320,6 +1326,7 @@ export default class RealtimeChannel {
    * @category Realtime
    */
   teardown() {
+    this._pendingSubscribeGeneration++
     this._pendingSubscribe = false
     this._cancelPendingSends()
     this.channelAdapter.teardown()

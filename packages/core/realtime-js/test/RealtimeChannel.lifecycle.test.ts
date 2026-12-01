@@ -2,7 +2,10 @@ import assert from 'assert'
 import { randomUUID } from 'crypto'
 import { describe, beforeEach, afterEach, test, vi, expect } from 'vitest'
 import RealtimeClient from '../src/RealtimeClient'
-import RealtimeChannel, { REALTIME_LISTEN_TYPES } from '../src/RealtimeChannel'
+import RealtimeChannel, {
+  REALTIME_LISTEN_TYPES,
+  REALTIME_SUBSCRIBE_STATES,
+} from '../src/RealtimeChannel'
 import { WebSocket } from 'mock-socket'
 import { CHANNEL_STATES, CONNECTION_STATE } from '../src/lib/constants'
 import {
@@ -860,6 +863,100 @@ describe('Channel Lifecycle Management', () => {
       const source = testSetup.client.channel('copy-source')
 
       expect(() => target.copyBindings(source)).toThrow('cannot copy bindings into joined channel')
+    })
+
+    test('does not let stale subscribe() auth waiter join after unsubscribe() and re-subscribe()', async () => {
+      testSetup.cleanup()
+      let resolveToken!: (token: string | null) => void
+      const accessToken = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            resolveToken = resolve
+          })
+      )
+      testSetup = setupRealtimeTest({
+        useFakeTimers: true,
+        timeout: defaultTimeout,
+        accessToken,
+      })
+
+      testSetup.connect()
+      await testSetup.socketConnected()
+
+      const joinChannel = testSetup.client.channel('resubscribe-topic', {
+        config: { private: true },
+      })
+      const pushSpy = vi.spyOn(joinChannel.channelAdapter, 'push')
+      const cb1 = vi.fn()
+      const cb2 = vi.fn()
+
+      joinChannel.subscribe(cb1)
+      await joinChannel.unsubscribe()
+      joinChannel.subscribe(cb2)
+      const trackPromise = joinChannel.track({ user: 'alice' })
+
+      resolveToken('fresh-jwt')
+      await vi.waitFor(() =>
+        expect(testSetup.emitters.message).toHaveBeenCalledWith(
+          'realtime:resubscribe-topic',
+          'phx_join',
+          expect.objectContaining({ access_token: 'fresh-jwt' })
+        )
+      )
+
+      // Unsubscribe removed this channel from Phoenix socket.channels, so push replies time out;
+      // firing the join timeout confirms cb2 (not stale cb1) owns the subscription and flushed track().
+      await vi.advanceTimersByTimeAsync(defaultTimeout)
+
+      await expect(trackPromise).resolves.toBe('timed out')
+      expect(pushSpy).toHaveBeenCalledWith(
+        'presence',
+        expect.objectContaining({ type: 'presence', event: 'track' }),
+        expect.any(Number)
+      )
+      expect(cb1).not.toHaveBeenCalled()
+      expect(cb2).toHaveBeenCalledWith(REALTIME_SUBSCRIBE_STATES.TIMED_OUT)
+      const joinCalls = testSetup.emitters.message.mock.calls.filter(
+        (call) => call[1] === 'phx_join'
+      )
+      expect(joinCalls).toHaveLength(1)
+    })
+
+    test('does not let stale subscribe() auth waiter join after teardown()', async () => {
+      testSetup.cleanup()
+      let resolveToken!: (token: string | null) => void
+      const accessToken = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            resolveToken = resolve
+          })
+      )
+      testSetup = setupRealtimeTest({
+        useFakeTimers: true,
+        timeout: defaultTimeout,
+        accessToken,
+      })
+
+      testSetup.connect()
+      await testSetup.socketConnected()
+
+      const joinChannel = testSetup.client.channel('teardown-topic', {
+        config: { private: true },
+      })
+      const cb1 = vi.fn()
+
+      joinChannel.subscribe(cb1)
+      joinChannel.teardown()
+
+      resolveToken('fresh-jwt')
+      await vi.advanceTimersByTimeAsync(20)
+
+      expect(cb1).not.toHaveBeenCalled()
+      expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+        'realtime:teardown-topic',
+        'phx_join',
+        expect.anything()
+      )
     })
   })
 
