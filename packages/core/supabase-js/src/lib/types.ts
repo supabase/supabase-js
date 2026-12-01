@@ -234,6 +234,16 @@ export type SupabaseClientOptions<SchemaName> = {
      */
     lockAcquireTimeout?: SupabaseAuthClientOptions['lockAcquireTimeout']
     /**
+     * Limits how long a token refresh keeps retrying after a network error or
+     * a 5xx response. A retry starts only while the time since the first
+     * attempt plus the next backoff stays below `maxElapsedMs`; `0` makes a
+     * single attempt. When the budget runs out the refresh returns an
+     * `AuthRetryableFetchError` and the stored session is kept.
+     *
+     * @default { maxElapsedMs: 30000 }
+     */
+    refreshRetry?: SupabaseAuthClientOptions['refreshRetry']
+    /**
      * If true, skips automatic initialization in the auth client constructor.
      * Useful for SSR contexts where initialization timing must be controlled to
      * prevent race conditions with HTTP response generation.
