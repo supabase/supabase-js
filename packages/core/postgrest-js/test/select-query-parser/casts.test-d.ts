@@ -1,0 +1,72 @@
+import { expectType, TypeEqual } from '../types'
+import { PostgrestClient } from '../../src/index'
+import type { Json } from '../../src/select-query-parser/types'
+
+type Database = {
+  public: {
+    Tables: {
+      items: {
+        Row: {
+          data: { quantity: string; payload: string; kind: 'A' | 'B'; count: number }
+          extra: { quantity: string } | null
+          quantity: string | null
+          flag: string
+          amount: number
+        }
+        Insert: {}
+        Update: {}
+        Relationships: []
+      }
+    }
+    Views: {}
+    Functions: {}
+    Enums: {}
+    CompositeTypes: {}
+  }
+}
+
+const client = new PostgrestClient<Database>('http://localhost')
+
+// An explicit cast is applied on top of the `->` / `->>` accessor
+{
+  const result = await client
+    .from('items')
+    .select(
+      'text_jsonb:data->>quantity::jsonb, text_json:data->>payload::json, json_text:data->kind::text, json_jsonb:data->kind::jsonb, json_kind:data->kind, json_int:data->count::int4, nullable_text_json:extra->>quantity::json'
+    )
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.text_jsonb, Json>>(true)
+  expectType<TypeEqual<typeof result.data.text_json, Json>>(true)
+  expectType<TypeEqual<typeof result.data.json_text, string>>(true)
+  expectType<TypeEqual<typeof result.data.json_jsonb, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.json_kind, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.json_int, number>>(true)
+  expectType<TypeEqual<typeof result.data.nullable_text_json, Json>>(true)
+}
+
+// An aggregate input cast is not the aggregate's output type
+{
+  const result = await client
+    .from('items')
+    .select(
+      'flag_count:flag::bool.count(), avg_int:amount.avg()::int, avg_text:amount::int.avg()::text'
+    )
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.flag_count, number>>(true)
+  expectType<TypeEqual<typeof result.data.avg_int, number>>(true)
+  expectType<TypeEqual<typeof result.data.avg_text, string>>(true)
+}
+
+// A plain cast keeps the column nullability
+{
+  const result = await client
+    .from('items')
+    .select('int4:quantity::int4, integer:quantity::integer, text:flag::text')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.int4, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.integer, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.text, string>>(true)
+}

@@ -242,6 +242,7 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                   name: Name
                   alias: PropertyName
                   castType: PropertyType
+                  jsonAccessor: PropertyType extends 'text' ? '->>' : '->'
                   jsonPath: JsonPathToAccessor<
                     PathAndRest extends `${infer Path},${string}` ? Path : PathAndRest
                   >
@@ -278,7 +279,8 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                         Remainder,
                       ]
                     : ParseFieldTypeCast<Remainder>
-                  : [Field & { aggregateFunction: AggregateFunction }, Remainder]
+                  : // An input cast only changes what the aggregate reads, not what it returns.
+                    [Omit<Field, 'castType'> & { aggregateFunction: AggregateFunction }, Remainder]
                 : ParseFieldAggregation<Remainder>
               : [Field, Remainder]
             : Parsed
@@ -421,6 +423,7 @@ export namespace Ast {
     innerJoin?: true
     castType?: string
     jsonPath?: string
+    jsonAccessor?: '->' | '->>'
     aggregateFunction?: Token.AggregateFunction
     children?: Node[]
   }

@@ -303,6 +303,7 @@ type ResolveJsonPathType<
   Value,
   Path extends string | undefined,
   CastType extends PostgreSQLTypes,
+  Accessor extends '->' | '->>' | undefined = undefined,
 > = Path extends string
   ? JsonPathToType<Value, Path> extends infer PathResult
     ? [PathResult] extends [never]
@@ -310,32 +311,44 @@ type ResolveJsonPathType<
         TypeScriptTypes<CastType>
       : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
           // `unknown` and `any` already absorb null, so they get nothing added.
-          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType>
+          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
           | (unknown extends PathResult ? never : null extends PathResult ? null : never)
     : TypeScriptTypes<CastType>
   : // No json path, use regular type casting
     TypeScriptTypes<CastType>
 
-type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
-  never,
-]
+type ResolveJsonPathValue<
+  PathResult,
+  CastType extends PostgreSQLTypes,
+  Accessor extends '->' | '->>' | undefined,
+> = [PathResult] extends [never]
   ? never
-  : [PathResult] extends [string]
+  : // `->>` yields text, so a JSON cast parses it instead of keeping the declared type.
+    Accessor extends '->>'
     ? CastType extends 'json' | 'jsonb'
-      ? PathResult
-      : TypeScriptTypes<CastType> extends infer CastResult
-        ? [unknown] extends [CastResult]
-          ? // Unmapped targets such as a database enum keep the declared labels
+      ? TypeScriptTypes<CastType>
+      : ResolveJsonPathValue<PathResult, CastType, undefined>
+    : // `->` yields JSON, so a text cast returns its serialized (quoted) form.
+      Accessor extends '->'
+      ? CastType extends 'text' | 'varchar' | 'char' | 'bpchar' | 'character varying'
+        ? string
+        : ResolveJsonPathValue<PathResult, CastType, undefined>
+      : [PathResult] extends [string]
+        ? CastType extends 'json' | 'jsonb'
+          ? PathResult
+          : TypeScriptTypes<CastType> extends infer CastResult
+            ? [unknown] extends [CastResult]
+              ? // Unmapped targets such as a database enum keep the declared labels
+                PathResult
+              : [CastResult] extends [string]
+                ? PathResult
+                : CastResult
+            : never
+        : CastType extends 'json'
+          ? // If the type is not a string, ensure it was accessed with json accessor ->
             PathResult
-          : [CastResult] extends [string]
-            ? PathResult
-            : CastResult
-        : never
-    : CastType extends 'json'
-      ? // If the type is not a string, ensure it was accessed with json accessor ->
-        PathResult
-      : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-        TypeScriptTypes<CastType>
+          : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
+            TypeScriptTypes<CastType>
 
 /**
  * Processes a simple field (without embedded resources).
@@ -360,7 +373,20 @@ type ProcessSimpleField<
     : {
         // Aliases override the property name in the result
         [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? ResolveJsonPathType<Row[Field['name']], Field['jsonPath'], Field['castType']>
+          ? Field['jsonPath'] extends string
+            ? ResolveJsonPathType<
+                Row[Field['name']],
+                Field['jsonPath'],
+                Field['castType'],
+                Field['jsonAccessor']
+              >
+            : // A cast keeps NULL as NULL.
+                | TypeScriptTypes<Field['castType']>
+                | (unknown extends Row[Field['name']]
+                    ? never
+                    : null extends Row[Field['name']]
+                      ? null
+                      : never)
           : Row[Field['name']]
       }
   : SelectQueryError<`column '${Field['name']}' does not exist on '${RelationName}'.`>
