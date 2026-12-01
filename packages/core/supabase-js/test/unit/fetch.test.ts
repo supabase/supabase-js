@@ -2,6 +2,7 @@ import {
   resolveFetch,
   resolveHeadersConstructor,
   fetchWithAuth,
+  fetchWithTracing,
   checkApiKeyFormat,
   _resetTracingRuntimeWarning,
   _resetNonW3CPropagatorWarning,
@@ -777,5 +778,98 @@ describe('fetch module', () => {
         warnSpy.mockRestore()
       })
     })
+  })
+})
+
+describe('fetchWithTracing', () => {
+  // Captured before the fetch module tests delete the globals.
+  const NodeHeaders = Headers
+  const SAMPLED_TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
+  beforeEach(() => {
+    ;(global as any).Headers = NodeHeaders
+    registerTraceContextExtractor(() => ({
+      traceparent: SAMPLED_TRACEPARENT,
+      tracestate: 'vendor=1',
+      baggage: 'k=v',
+    }))
+  })
+
+  afterEach(() => {
+    _unregisterTraceContextExtractor()
+    _resetTracingRuntimeWarning()
+    _resetNonW3CPropagatorWarning()
+  })
+
+  const sentHeaders = (fetchMock: jest.Mock) =>
+    new NodeHeaders((fetchMock.mock.calls[0][1] as RequestInit | undefined)?.headers)
+
+  test('returns the custom fetch unchanged when trace propagation is disabled', () => {
+    const customFetch = jest.fn()
+
+    expect(fetchWithTracing('https://myproject.supabase.co', customFetch)).toBe(customFetch)
+    expect(fetchWithTracing('https://myproject.supabase.co', customFetch, { enabled: false })).toBe(
+      customFetch
+    )
+    expect(fetchWithTracing('https://myproject.supabase.co', undefined)).toBeUndefined()
+  })
+
+  test('adds trace headers to Supabase requests and keeps the other headers', async () => {
+    const customFetch = jest.fn().mockResolvedValue({ ok: true })
+    const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
+      enabled: true,
+    })!
+
+    await tracedFetch('https://myproject.supabase.co/auth/v1/user', {
+      method: 'GET',
+      headers: { apikey: 'key', Authorization: 'Bearer token' },
+    })
+
+    const headers = sentHeaders(customFetch)
+    expect(headers.get('traceparent')).toBe(SAMPLED_TRACEPARENT)
+    expect(headers.get('tracestate')).toBe('vendor=1')
+    expect(headers.get('baggage')).toBe('k=v')
+    expect(headers.get('apikey')).toBe('key')
+    expect(headers.get('Authorization')).toBe('Bearer token')
+    expect(customFetch.mock.calls[0][1].method).toBe('GET')
+  })
+
+  test('does not add apikey or Authorization headers', async () => {
+    const customFetch = jest.fn().mockResolvedValue({ ok: true })
+    const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
+      enabled: true,
+    })!
+
+    await tracedFetch('https://myproject.supabase.co/auth/v1/token')
+
+    const headers = sentHeaders(customFetch)
+    expect(headers.get('traceparent')).toBe(SAMPLED_TRACEPARENT)
+    expect(headers.has('apikey')).toBe(false)
+    expect(headers.has('Authorization')).toBe(false)
+  })
+
+  test('leaves requests to other hosts untouched', async () => {
+    const customFetch = jest.fn().mockResolvedValue({ ok: true })
+    const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
+      enabled: true,
+    })!
+    const init = { headers: { 'X-Custom': '1' } }
+
+    await tracedFetch('https://example.com/.well-known/jwks.json', init)
+
+    expect(customFetch).toHaveBeenCalledWith('https://example.com/.well-known/jwks.json', init)
+  })
+
+  test('keeps trace headers the caller already set', async () => {
+    const customFetch = jest.fn().mockResolvedValue({ ok: true })
+    const tracedFetch = fetchWithTracing('https://myproject.supabase.co', customFetch, {
+      enabled: true,
+    })!
+
+    await tracedFetch('https://myproject.supabase.co/auth/v1/user', {
+      headers: { traceparent: 'caller' },
+    })
+
+    expect(sentHeaders(customFetch).get('traceparent')).toBe('caller')
   })
 })
