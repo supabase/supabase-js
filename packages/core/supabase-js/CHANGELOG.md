@@ -1,3 +1,41 @@
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### ❤️ Thank You
+
+- Yann Braga
+
+## 2.119.2 (2026-11-19)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.119.1 (2026-11-18)
+
+### 🩹 Fixes
+
+- **supabase:** report runtime, platform and framework in X-Client-Info per the header spec ([#2837](https://github.com/supabase/supabase-js/pull/2837))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.119.0 (2026-11-04)
+
+### 🚀 Features
+
+- **postgrest:** expose query builder options to .from method - custom fetch per request ([#1570](https://github.com/supabase/supabase-js/pull/1570))
+
+### ❤️ Thank You
+
+- 7vignesh
+- 7vignesh <vigneshgopikrishnan7@gmail.com> and stenlan @stenlan
+- Katerina Skroumpelou
+- stenlan @stenlan
+- Vignesh
+
 ## 2.118.0 (2026-10-15)
 
 ### 🚀 Features
@@ -228,7 +266,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -266,7 +303,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 
