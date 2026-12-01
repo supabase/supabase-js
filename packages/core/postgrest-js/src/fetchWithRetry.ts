@@ -28,6 +28,15 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+function getAbortReason(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) {
+    return signal.reason
+  }
+  const err = new Error('The operation was aborted')
+  err.name = 'AbortError'
+  return err
+}
+
 /**
  * Check if a request should be retried based on method and status code.
  */
@@ -102,15 +111,15 @@ export async function fetchWithRetry(
       // is too narrow here; narrow at the use site with optional chaining.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (fetchError: any) {
-      // Never retry aborted requests. `AbortSignal.timeout()` rejects with
-      // `TimeoutError` rather than `AbortError`, so it needs its own check.
-      // Gated on `request.signal?.aborted` because `TimeoutError`, unlike
-      // `AbortError`, isn't exclusive to aborts: a custom fetch implementation
-      // may throw it for an unrelated, retryable timeout of its own.
+      // Never retry aborted requests. Checking `request.signal?.aborted` handles
+      // default `AbortError`, `AbortSignal.timeout()` (`TimeoutError`), and custom
+      // `AbortController.abort(reason)` rejections, while keeping unrelated
+      // `TimeoutError` throws from custom fetch implementations retryable when
+      // `request.signal` is not aborted.
       if (
+        request.signal?.aborted ||
         fetchError?.name === 'AbortError' ||
-        fetchError?.code === 'ABORT_ERR' ||
-        (fetchError?.name === 'TimeoutError' && request.signal?.aborted)
+        fetchError?.code === 'ABORT_ERR'
       ) {
         throw fetchError
       }
@@ -125,6 +134,9 @@ export async function fetchWithRetry(
         const delay = getRetryDelay(attemptCount)
         attemptCount++
         await sleep(delay, request.signal)
+        if (request.signal?.aborted) {
+          throw getAbortReason(request.signal)
+        }
         continue
       }
 
@@ -142,6 +154,9 @@ export async function fetchWithRetry(
       await res.text()
       attemptCount++
       await sleep(delay, request.signal)
+      if (request.signal?.aborted) {
+        throw getAbortReason(request.signal)
+      }
       continue
     }
 
