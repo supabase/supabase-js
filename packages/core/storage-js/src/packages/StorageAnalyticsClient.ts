@@ -384,7 +384,6 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
     // Note: IcebergRestCatalog from iceberg-js automatically adds /v1/ prefix to API paths
     // so we should NOT append /v1 here (it would cause double /v1/v1/ in the URL)
     const url = this.url
-    const headers = this.headers
     const fetch = this.fetch
     const shouldThrowOnError = this.shouldThrowOnError
 
@@ -399,7 +398,7 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
                 catalogName: bucketName, // Maps to the warehouse parameter in Supabase's implementation
                 auth: {
                   type: 'custom',
-                  getHeaders: async () => headers,
+                  getHeaders: async () => this.headers,
                 },
                 fetch,
               })
