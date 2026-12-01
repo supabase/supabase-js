@@ -211,6 +211,7 @@ const DEFAULT_OPTIONS: Omit<
   hasCustomAuthorizationHeader: false,
   throwOnError: false,
   lockAcquireTimeout: 5000, // 5 seconds. Only used when a custom `lock` is supplied. TODO(v3): remove.
+  refreshRetry: { maxElapsedMs: AUTO_REFRESH_TICK_DURATION_MS },
   skipAutoInitialize: false,
   experimental: {},
 }
@@ -379,6 +380,10 @@ export default class GoTrueClient {
    */
   protected lockAcquireTimeout: number
   /**
+   * Time budget in milliseconds for starting token refresh retries.
+   */
+  protected refreshRetryMaxElapsedMs: number
+  /**
    * Opt-in flags for experimental features. Defaults to an empty object.
    * See `GoTrueClientOptions.experimental`.
    */
@@ -456,6 +461,12 @@ export default class GoTrueClient {
     // (including supabase-js tests) read it off the client to verify option
     // flow-through.
     this.lockAcquireTimeout = settings.lockAcquireTimeout
+
+    const maxElapsedMs = settings.refreshRetry?.maxElapsedMs
+    this.refreshRetryMaxElapsedMs =
+      typeof maxElapsedMs === 'number' && maxElapsedMs >= 0
+        ? maxElapsedMs
+        : AUTO_REFRESH_TICK_DURATION_MS
 
     // TODO(v3): remove. Legacy opt-in path preserved for backwards
     // compatibility with callers passing a custom `lock` (typically React
@@ -4860,8 +4871,8 @@ export default class GoTrueClient {
           return (
             error &&
             isAuthRetryableFetchError(error) &&
-            // retryable only if the request can be sent before the backoff overflows the tick duration
-            Date.now() + nextBackOffInterval - startedAt < AUTO_REFRESH_TICK_DURATION_MS
+            // retryable only if the request can be sent before the backoff overflows the retry budget
+            Date.now() + nextBackOffInterval - startedAt < this.refreshRetryMaxElapsedMs
           )
         }
       )
