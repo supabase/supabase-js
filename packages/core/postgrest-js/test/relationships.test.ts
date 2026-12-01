@@ -431,13 +431,10 @@ test('select JSON object accessor on non-object fields (->)', async () => {
     }
   `)
   let result: Exclude<typeof res.data, null>
-  const ExpectedSchema = z.object({
-    baz: z.null(),
-    bar: z.null(),
-  })
-  let expected: z.infer<typeof ExpectedSchema>
+  // Paths into a non-object value are invalid for the declared type, so they keep the generic fallback
+  let expected: { bar: Json; baz: string }
   expectType<TypeEqual<typeof result, typeof expected>>(true)
-  ExpectedSchema.parse(res.data)
+  z.object({ baz: z.null(), bar: z.null() }).parse(res.data)
 })
 
 test('select JSON string accessor on non-object fields (->>)', async () => {
@@ -457,6 +454,7 @@ test('select JSON string accessor on non-object fields (->>)', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -496,6 +494,7 @@ test('select JSON object accessor on object fields (->)', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -536,6 +535,7 @@ test('select JSON string accessor on object fields (->>)', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -567,6 +567,7 @@ test('select JSON accessor with null fields', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -602,6 +603,7 @@ test('select JSON accessor with null nested object fields', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -635,6 +637,7 @@ test('select JSON accessor with missing properties', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -648,7 +651,13 @@ test('select JSON accessor with missing properties', async () => {
       })
       .nullable(),
   })
-  let expected: z.infer<typeof ExpectedSchema>
+  // Keys absent from the declared type keep the generic fallback
+  let expected: {
+    baz: number | null
+    field: Json
+    missing: string
+    bar: { baz: number } | null
+  }
   expectType<TypeEqual<typeof result, typeof expected>>(true)
   ExpectedSchema.parse(res.data)
 })
@@ -671,6 +680,7 @@ test('select JSON accessor with null data field', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -709,6 +719,7 @@ test('select JSON accessor on required (non-nullable) field - direct accessor', 
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -743,6 +754,7 @@ test('select JSON accessor on required (non-nullable) field - string accessor', 
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -777,6 +789,7 @@ test('select JSON accessor on required (non-nullable) field - nested paths', asy
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let result: Exclude<typeof res.data, null>
@@ -815,6 +828,7 @@ test('select JSON accessor - compare nullable vs required fields', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   expect(resRequired).toMatchInlineSnapshot(`
@@ -826,6 +840,7 @@ test('select JSON accessor - compare nullable vs required fields', async () => {
       "error": null,
       "status": 200,
       "statusText": "OK",
+      "success": true,
     }
   `)
   let resultNullable: Exclude<typeof resNullable.data, null>

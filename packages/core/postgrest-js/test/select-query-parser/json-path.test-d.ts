@@ -48,3 +48,13 @@ import { JsonPathToType } from '../../src/select-query-parser/utils'
   type result = JsonPathToType<Data, 'key'>
   expectType<TypeEqual<result, string | null>>(true)
 }
+
+// Test JsonPathToType keeps never for a missing key on nullable JSON, so callers can fall back
+{
+  type Data = {
+    key: string
+  } | null
+
+  type result = JsonPathToType<Data, 'missing'>
+  expectType<TypeEqual<result, never>>(true)
+}

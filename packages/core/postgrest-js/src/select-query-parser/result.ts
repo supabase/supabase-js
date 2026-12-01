@@ -19,7 +19,6 @@ import {
   GetFieldNodeResultName,
   IsAny,
   IsRelationNullable,
-  IsStringUnion,
   JsonPathToType,
   ResolveRelationship,
   SelectQueryError,
@@ -305,27 +304,30 @@ type ResolveJsonPathType<
   Path extends string | undefined,
   CastType extends PostgreSQLTypes,
 > = Path extends string
-  ? JsonPathToType<Value, Path> extends never
-    ? // Always fallback if JsonPathToType returns never
-      TypeScriptTypes<CastType>
-    : JsonPathToType<Value, Path> extends infer PathResult
-      ? PathResult extends string
-        ? // Use the result if it's a string as we know that even with the string accessor ->> it's a valid type
-          PathResult
-        : IsStringUnion<Exclude<PathResult, null>> extends true
-          ? // Use the result if it's a union of strings (even if nullable)
-            PathResult
-          : IsStringUnion<PathResult> extends true
-            ? // Use the result if it's a union of strings (non-nullable)
-              PathResult
-            : CastType extends 'json'
-              ? // If the type is not a string, ensure it was accessed with json accessor ->
-                PathResult
-              : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-                TypeScriptTypes<CastType>
-      : TypeScriptTypes<CastType>
+  ? JsonPathToType<Value, Path> extends infer PathResult
+    ? [PathResult] extends [never]
+      ? // Always fallback if JsonPathToType returns never
+        TypeScriptTypes<CastType>
+      : // Resolve the non-null part as a whole (not per union member) so that `->>` keeps
+          // string unions intact, then re-add null since PostgREST returns null for it.
+          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType>
+          | (null extends PathResult ? null : never)
+    : TypeScriptTypes<CastType>
   : // No json path, use regular type casting
     TypeScriptTypes<CastType>
+
+type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
+  never,
+]
+  ? never
+  : [PathResult] extends [string]
+    ? // Strings (and string unions) are valid for both -> and ->> accessors
+      PathResult
+    : CastType extends 'json'
+      ? // If the type is not a string, ensure it was accessed with json accessor ->
+        PathResult
+      : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
+        TypeScriptTypes<CastType>
 
 /**
  * Processes a simple field (without embedded resources).

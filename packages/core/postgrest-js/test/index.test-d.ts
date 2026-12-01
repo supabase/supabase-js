@@ -2,6 +2,7 @@ import { expectType, TypeEqual } from './types'
 import { PostgrestClient, PostgrestError } from '../src/index'
 import type { PostgrestFilterBuilder } from '../src/index'
 import { Prettify } from '../src/types/types'
+import { Json } from '../src/select-query-parser/types'
 import { Database } from './types.override'
 import { Database as DatabaseWithOptions } from './types.override-with-options-postgrest14'
 
@@ -251,8 +252,18 @@ type WithThrowOnError<T> =
   if (result.error) {
     throw new Error(result.error.message)
   }
-  expectType<Record<string, unknown> | null>(result.data.bar)
-  expectType<string | null>(result.data.baz)
+  expectType<TypeEqual<typeof result.data.bar, Record<string, unknown> | null>>(true)
+  expectType<TypeEqual<typeof result.data.baz, string | null>>(true)
+}
+
+// json accessor on a path the declared json type doesn't have keeps the generic fallback
+{
+  const result = await postgrest.from('users').select('data->foo->bar, data->foo->>baz').single()
+  if (result.error) {
+    throw new Error(result.error.message)
+  }
+  expectType<TypeEqual<typeof result.data.bar, Json>>(true)
+  expectType<TypeEqual<typeof result.data.baz, string>>(true)
 }
 
 // PostgrestBuilder's children retains class when using inherited methods
@@ -564,4 +575,12 @@ type WithThrowOnError<T> =
     }
     expectType<TypeEqual<typeof result.data, { id: number; message: string }[]>>(true)
   }
+}
+
+// json path filters on a nullable json column use the non-null path type
+{
+  postgrest.from('users').select().eq('data->en', 'ONE')
+  postgrest.from('users').select().eq('data->bar->baz', 1)
+  // @ts-expect-error Argument of type '"FOUR"' is not assignable to parameter
+  postgrest.from('users').select().eq('data->en', 'FOUR')
 }
