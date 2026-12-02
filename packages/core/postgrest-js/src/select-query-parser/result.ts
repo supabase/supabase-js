@@ -66,14 +66,22 @@ export type GetResult<
           : ParsedQuery
         : never
 
+// Every aggregate but count() returns NULL over no rows or only NULL inputs.
+type AggregateResult<Fn, T> = Fn extends AggregateFunctions
+  ? Fn extends 'count'
+    ? T
+    : T | null
+  : T
+
 type ProcessSimpleFieldWithoutSchema<Field extends Ast.FieldNode> =
   Field['aggregateFunction'] extends AggregateFunctions
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateResult<
+          Field['aggregateFunction'],
+          Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number
+        >
       }
     : {
         // Aliases override the property name in the result
@@ -102,7 +110,7 @@ type ProcessNodeWithoutSchema<Node extends Ast.Node> = Node extends Ast.StarNode
       : Node['target']['children'] extends Ast.FieldNode[]
         ? {
             [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['castType'] extends PostgreSQLTypes
-              ? TypeScriptTypes<P['castType']>
+              ? AggregateResult<P['aggregateFunction'], TypeScriptTypes<P['castType']>>
               : P['aggregateFunction'] extends 'count'
                 ? number
                 : any
@@ -411,9 +419,10 @@ type ProcessSimpleField<
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateResult<
+          Field['aggregateFunction'],
+          Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number
+        >
       }
     : {
         // Aliases override the property name in the result

@@ -81,12 +81,26 @@ const client = new PostgrestClient<Database>('http://localhost')
     )
     .single()
   if (result.error) throw new Error(result.error.message)
-  expectType<TypeEqual<typeof result.data.max_label, string>>(true)
-  expectType<TypeEqual<typeof result.data.min_date, string>>(true)
-  expectType<TypeEqual<typeof result.data.max_date, string>>(true)
+  expectType<TypeEqual<typeof result.data.max_label, string | null>>(true)
+  expectType<TypeEqual<typeof result.data.min_date, string | null>>(true)
+  expectType<TypeEqual<typeof result.data.max_date, string | null>>(true)
   expectType<TypeEqual<typeof result.data.flag_count, number>>(true)
-  expectType<TypeEqual<typeof result.data.avg_int, number>>(true)
-  expectType<TypeEqual<typeof result.data.avg_text, string>>(true)
+  expectType<TypeEqual<typeof result.data.avg_int, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.avg_text, string | null>>(true)
+}
+
+// Aggregates other than count() are null over no rows (#2928)
+{
+  const result = await client
+    .from('items')
+    .select('amount.sum(), avg:amount.avg(), min:amount.min(), max:amount.max(), n:amount.count()')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.sum, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.avg, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.min, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.max, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.n, number>>(true)
 }
 
 // A plain cast keeps the column nullability
@@ -109,8 +123,8 @@ const client = new PostgrestClient<Database>('http://localhost')
     .select('id, ...customers(total:credit::int.sum(), name_max:name::text.max(), n:id.count())')
     .single()
   if (result.error) throw new Error(result.error.message)
-  expectType<TypeEqual<typeof result.data.total, number>>(true)
-  expectType<TypeEqual<typeof result.data.name_max, string>>(true)
+  expectType<TypeEqual<typeof result.data.total, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.name_max, string | null>>(true)
   expectType<TypeEqual<typeof result.data.n, number>>(true)
 }
 
@@ -133,7 +147,7 @@ const client = new PostgrestClient<Database>('http://localhost')
     .select('id, ...customers(name:data->>name.max())')
     .single()
   if (result.error) throw new Error(result.error.message)
-  expectType<TypeEqual<typeof result.data.name, string>>(true)
+  expectType<TypeEqual<typeof result.data.name, string | null>>(true)
 }
 
 // A JSON cast of an unknown value is Json, and a missing key is null
