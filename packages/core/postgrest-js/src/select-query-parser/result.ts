@@ -330,9 +330,12 @@ type ResolveJsonPathType<
             | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
             | NullIfNullable<PathResult>
         : // An explicit cast of a missing (optional) key yields null. A path typed only as null
-            // still casts a present JSON null (e.g. `->x::text` gives 'null'), so it keeps the cast type.
+            // still casts a present JSON null under `->` (e.g. `->x::text` gives 'null').
             | ([Exclude<PathResult, null | undefined>] extends [never]
-                ? TypeScriptTypes<CastType>
+                ? Accessor extends '->'
+                  ? TypeScriptTypes<CastType>
+                  : // `->>` turns a JSON null into SQL NULL
+                    never
                 : ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>)
             | NullIfNullable<
                 Exclude<PathResult, undefined> | (undefined extends PathResult ? null : never)
@@ -373,7 +376,8 @@ type ResolveCastedPathValue<PathResult, CastType extends PostgreSQLTypes> = [Pat
       ? [unknown] extends [CastResult]
         ? // Unmapped targets such as a database enum keep the declared labels
           PathResult
-        : [CastResult] extends [string]
+        : // Text casts keep the declared string; others (date, uuid...) are reformatted by Postgres
+          CastType extends 'text' | 'varchar' | 'bpchar' | 'citext'
           ? PathResult
           : CastResult
       : never
