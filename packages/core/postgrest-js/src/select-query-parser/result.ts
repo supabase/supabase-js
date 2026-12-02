@@ -66,14 +66,22 @@ export type GetResult<
           : ParsedQuery
         : never
 
+// Every aggregate but count() returns NULL over no rows or only NULL inputs.
+type AggregateResult<Fn, T> = Fn extends AggregateFunctions
+  ? Fn extends 'count'
+    ? T
+    : T | null
+  : T
+
 type ProcessSimpleFieldWithoutSchema<Field extends Ast.FieldNode> =
   Field['aggregateFunction'] extends AggregateFunctions
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateResult<
+          Field['aggregateFunction'],
+          Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number
+        >
       }
     : {
         // Aliases override the property name in the result
@@ -102,8 +110,10 @@ type ProcessNodeWithoutSchema<Node extends Ast.Node> = Node extends Ast.StarNode
       : Node['target']['children'] extends Ast.FieldNode[]
         ? {
             [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['castType'] extends PostgreSQLTypes
-              ? TypeScriptTypes<P['castType']>
-              : any
+              ? AggregateResult<P['aggregateFunction'], TypeScriptTypes<P['castType']>>
+              : P['aggregateFunction'] extends 'count'
+                ? number
+                : any
           }
         : any
     : Node extends Ast.FieldNode
@@ -299,43 +309,99 @@ type ProcessFieldNode<
     ? ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
     : ProcessSimpleField<Row, RelationName, Field>
 
+// `unknown` and `any` already absorb null, so they get nothing added.
+type NullIfNullable<T> = unknown extends T ? never : null extends T ? null : never
+
+// The cast a bare accessor implies, so an explicit cast can be told apart from none.
+type IsImplicitAccessorCast<CastType, Accessor> = Accessor extends '->>'
+  ? CastType extends 'text'
+    ? true
+    : false
+  : Accessor extends '->'
+    ? CastType extends 'json'
+      ? true
+      : false
+    : false
+
 type ResolveJsonPathType<
   Value,
-  Path extends string | undefined,
+  Path extends string,
   CastType extends PostgreSQLTypes,
-> = Path extends string
-  ? JsonPathToType<Value, Path> extends infer PathResult
+  Accessor extends '->' | '->>' | undefined,
+> =
+  JsonPathToType<Value, Path> extends infer PathResult
     ? [PathResult] extends [never]
       ? // Always fallback if JsonPathToType returns never
         TypeScriptTypes<CastType>
-      : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
-          // `unknown` and `any` already absorb null, so they get nothing added.
-          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType>
-          | (unknown extends PathResult ? never : null extends PathResult ? null : never)
-    : TypeScriptTypes<CastType>
-  : // No json path, use regular type casting
-    TypeScriptTypes<CastType>
+      : IsImplicitAccessorCast<CastType, Accessor> extends true
+        ? // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
+            | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
+            | NullIfNullable<PathResult>
+        : // An explicit cast of a missing (optional) key yields null. A path typed only as null
+            // still casts a present JSON null under `->` (e.g. `->x::text` gives 'null').
+            | ([Exclude<PathResult, null | undefined>] extends [never]
+                ? Accessor extends '->'
+                  ? CastType extends 'json' | 'jsonb'
+                    ? never
+                    : TypeScriptTypes<CastType>
+                  : // `->>` turns a JSON null into SQL NULL
+                    never
+                : ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>)
+            | NullIfNullable<
+                Exclude<PathResult, undefined> | (undefined extends PathResult ? null : never)
+              >
+    : never
 
-type ResolveJsonPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
-  never,
-]
+type ResolveJsonPathValue<
+  PathResult,
+  CastType extends PostgreSQLTypes,
+  Accessor extends '->' | '->>' | undefined,
+> = [PathResult] extends [never]
   ? never
-  : [PathResult] extends [string]
+  : // `->>` yields text. Casting it to JSON parses any string member (or an unknown path) to
+    // arbitrary Json, while a declared type with no string member round-trips unchanged.
+    Accessor extends '->>'
     ? CastType extends 'json' | 'jsonb'
-      ? PathResult
-      : TypeScriptTypes<CastType> extends infer CastResult
-        ? [unknown] extends [CastResult]
-          ? // Unmapped targets such as a database enum keep the declared labels
-            PathResult
-          : [CastResult] extends [string]
-            ? PathResult
-            : CastResult
-        : never
-    : CastType extends 'json'
-      ? // If the type is not a string, ensure it was accessed with json accessor ->
-        PathResult
-      : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-        TypeScriptTypes<CastType>
+      ? [Extract<PathResult, string>] extends [never]
+        ? unknown extends PathResult
+          ? TypeScriptTypes<CastType>
+          : PathResult
+        : TypeScriptTypes<CastType>
+      : ResolveCastedPathValue<PathResult, CastType>
+    : // `->` yields JSON, so a string-typed cast (text, varchar, citext...) returns its
+      // serialized (quoted) form.
+      Accessor extends '->'
+      ? [TypeScriptTypes<CastType>] extends [string]
+        ? string
+        : ResolveCastedPathValue<PathResult, CastType>
+      : ResolveCastedPathValue<PathResult, CastType>
+
+// Applies the cast to the declared type of the path, regardless of the accessor.
+type ResolveCastedPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
+  string,
+]
+  ? CastType extends 'json' | 'jsonb'
+    ? PathResult
+    : TypeScriptTypes<CastType> extends infer CastResult
+      ? [unknown] extends [CastResult]
+        ? // Unmapped targets such as a database enum keep the declared labels
+          PathResult
+        : // Text casts keep the declared string; others (date, uuid...) are reformatted by Postgres
+          CastType extends 'text' | 'varchar' | 'bpchar' | 'citext'
+          ? PathResult
+          : CastResult
+      : never
+  : CastType extends 'json' | 'jsonb'
+    ? // A JSON cast keeps the declared type of a non-string value. Plain `->` parses to an
+      // implicit `json` cast and keeps `unknown`, while an explicit `jsonb` cast of an
+      // unknown value resolves to Json.
+      CastType extends 'jsonb'
+      ? unknown extends PathResult
+        ? TypeScriptTypes<CastType>
+        : PathResult
+      : PathResult
+    : // Any other cast of a non-string value uses the TypeScriptTypes result
+      TypeScriptTypes<CastType>
 
 /**
  * Processes a simple field (without embedded resources).
@@ -353,14 +419,23 @@ type ProcessSimpleField<
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateResult<
+          Field['aggregateFunction'],
+          Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number
+        >
       }
     : {
         // Aliases override the property name in the result
         [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? ResolveJsonPathType<Row[Field['name']], Field['jsonPath'], Field['castType']>
+          ? Field['jsonPath'] extends string
+            ? ResolveJsonPathType<
+                Row[Field['name']],
+                Field['jsonPath'],
+                Field['castType'],
+                Field['jsonAccessor']
+              >
+            : // A cast keeps NULL as NULL.
+                TypeScriptTypes<Field['castType']> | NullIfNullable<Row[Field['name']]>
           : Row[Field['name']]
       }
   : SelectQueryError<`column '${Field['name']}' does not exist on '${RelationName}'.`>
