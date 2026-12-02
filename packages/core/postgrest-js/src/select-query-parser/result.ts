@@ -329,8 +329,11 @@ type ResolveJsonPathType<
         ? // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
             | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
             | NullIfNullable<PathResult>
-        : // An explicit cast of a missing (optional) key yields null.
-            | ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>
+        : // An explicit cast of a missing (optional) key yields null. A path typed only as null
+            // still casts a present JSON null (e.g. `->x::text` gives 'null'), so it keeps the cast type.
+            | ([Exclude<PathResult, null | undefined>] extends [never]
+                ? TypeScriptTypes<CastType>
+                : ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>)
             | NullIfNullable<
                 Exclude<PathResult, undefined> | (undefined extends PathResult ? null : never)
               >
