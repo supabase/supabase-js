@@ -332,15 +332,15 @@ type ResolveJsonPathValue<
   Accessor extends '->' | '->>' | undefined,
 > = [PathResult] extends [never]
   ? never
-  : // `->>` yields text. Casting it to JSON parses a string or unknown path to Json, while a
-    // non-string declared type (number[], object...) round-trips through text unchanged.
+  : // `->>` yields text. Casting it to JSON parses any string member (or an unknown path) to
+    // arbitrary Json, while a declared type with no string member round-trips unchanged.
     Accessor extends '->>'
     ? CastType extends 'json' | 'jsonb'
-      ? [PathResult] extends [string]
-        ? TypeScriptTypes<CastType>
-        : unknown extends PathResult
+      ? [Extract<PathResult, string>] extends [never]
+        ? unknown extends PathResult
           ? TypeScriptTypes<CastType>
           : PathResult
+        : TypeScriptTypes<CastType>
       : ResolveCastedPathValue<PathResult, CastType>
     : // `->` yields JSON, so a string-typed cast (text, varchar, citext...) returns its
       // serialized (quoted) form.

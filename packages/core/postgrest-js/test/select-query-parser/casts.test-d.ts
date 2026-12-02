@@ -15,6 +15,7 @@ type Database = {
             scores: number[]
             meta: { a: number }
             opt_scores?: number[]
+            mixed: string | { a: number }
           }
           quantity: string | null
           flag: string
@@ -59,7 +60,7 @@ const client = new PostgrestClient<Database>('http://localhost')
   const result = await client
     .from('items')
     .select(
-      'scores_json:data->>scores::json, scores_jsonb:data->>scores::jsonb, meta_jsonb:data->>meta::jsonb, opt_json:data->>opt_scores::json'
+      'scores_json:data->>scores::json, scores_jsonb:data->>scores::jsonb, meta_jsonb:data->>meta::jsonb, opt_json:data->>opt_scores::json, mixed_jsonb:data->>mixed::jsonb'
     )
     .single()
   if (result.error) throw new Error(result.error.message)
@@ -67,6 +68,8 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.scores_jsonb, number[]>>(true)
   expectType<TypeEqual<typeof result.data.meta_jsonb, { a: number }>>(true)
   expectType<TypeEqual<typeof result.data.opt_json, number[] | null>>(true)
+  // A string member parses to arbitrary JSON
+  expectType<TypeEqual<typeof result.data.mixed_jsonb, Json>>(true)
 }
 
 // count() drops input casts; min/max/sum/avg keep them
