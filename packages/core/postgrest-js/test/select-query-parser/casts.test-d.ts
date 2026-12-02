@@ -120,12 +120,24 @@ const client = new PostgrestClient<Database>('http://localhost')
   const schemaless = new PostgrestClient('http://localhost')
   const result = await schemaless
     .from('orders')
-    .select('id, ...customers(total:credit::int.sum(), name_max:name::text.max(), n:id.count())')
+    .select(
+      'id, ...customers(total:credit::int.sum(), name_max:name::text.max(), n:id.count(), credit_int:credit::int)'
+    )
     .single()
   if (result.error) throw new Error(result.error.message)
   expectType<TypeEqual<typeof result.data.total, number | null>>(true)
   expectType<TypeEqual<typeof result.data.name_max, string | null>>(true)
   expectType<TypeEqual<typeof result.data.n, number>>(true)
+  expectType<TypeEqual<typeof result.data.credit_int, number>>(true)
+}
+
+// Top-level aggregates without a schema
+{
+  const schemaless = new PostgrestClient('http://localhost')
+  const result = await schemaless.from('orders').select('amount.sum(), count()').single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.sum, number | null>>(true)
+  expectType<TypeEqual<typeof result.data.count, number>>(true)
 }
 
 // An uncast min/max in a schema-less spread stays any
