@@ -608,20 +608,31 @@ export default class SupabaseClient<
    * Unsubscribes and removes Realtime channel from Realtime client.
    *
    * @param {RealtimeChannel} channel - The name of the Realtime channel.
+   * @param options - Optional settings for the removal.
+   * @param options.lingerMs - Keeps the channel joined for this many milliseconds before it leaves. If `channel()` is called for the same topic in that time, the removal is cancelled and the joined channel is returned. Defaults to `0`.
    *
    *
    * @category Realtime
    *
    * @remarks
    * - Removing a channel is a great way to maintain the performance of your project's Realtime service as well as your database if you're listening to Postgres changes. Supabase will automatically handle cleanup 30 seconds after a client is disconnected, but unused channels may cause degradation as more clients are simultaneously subscribed.
+   * - Pass `lingerMs` when a UI may subscribe to the same topic again right after it unsubscribes, for example a React effect under Strict Mode or inside `<Activity>`. The channel then stays joined instead of leaving and rejoining.
    *
    * @example Removes a channel
    * ```js
    * supabase.removeChannel(myChannel)
    * ```
+   *
+   * @example Removes a channel after a short delay
+   * ```js
+   * supabase.removeChannel(myChannel, { lingerMs: 1000 })
+   * ```
    */
-  removeChannel(channel: RealtimeChannel): Promise<RealtimeRemoveChannelResponse> {
-    return this.realtime.removeChannel(channel)
+  removeChannel(
+    channel: RealtimeChannel,
+    options?: { lingerMs?: number }
+  ): Promise<RealtimeRemoveChannelResponse> {
+    return this.realtime.removeChannel(channel, options)
   }
 
   /**
