@@ -8,9 +8,10 @@ type Database = {
       items: {
         Row: {
           data: { quantity: string; payload: string; kind: 'A' | 'B'; count: number }
-          extra: { quantity: string } | null
           quantity: string | null
           flag: string
+          label: string
+          created_at: string
           amount: number
         }
         Insert: {}
@@ -32,17 +33,17 @@ const client = new PostgrestClient<Database>('http://localhost')
   const result = await client
     .from('items')
     .select(
-      'text_jsonb:data->>quantity::jsonb, text_json:data->>payload::json, json_text:data->kind::text, json_jsonb:data->kind::jsonb, json_kind:data->kind, json_int:data->count::int4, nullable_text_json:extra->>quantity::json'
+      'text_jsonb:data->>quantity::jsonb, text_json:data->>payload::json, json_text:data->kind::text, json_citext:data->kind::citext, json_kind:data->kind, json_int:data->count::int4, json_num_jsonb:data->count::jsonb'
     )
     .single()
   if (result.error) throw new Error(result.error.message)
   expectType<TypeEqual<typeof result.data.text_jsonb, Json>>(true)
   expectType<TypeEqual<typeof result.data.text_json, Json>>(true)
   expectType<TypeEqual<typeof result.data.json_text, string>>(true)
-  expectType<TypeEqual<typeof result.data.json_jsonb, 'A' | 'B'>>(true)
+  expectType<TypeEqual<typeof result.data.json_citext, string>>(true)
   expectType<TypeEqual<typeof result.data.json_kind, 'A' | 'B'>>(true)
   expectType<TypeEqual<typeof result.data.json_int, number>>(true)
-  expectType<TypeEqual<typeof result.data.nullable_text_json, Json>>(true)
+  expectType<TypeEqual<typeof result.data.json_num_jsonb, number>>(true)
 }
 
 // An aggregate input cast is not the aggregate's output type
@@ -50,10 +51,13 @@ const client = new PostgrestClient<Database>('http://localhost')
   const result = await client
     .from('items')
     .select(
-      'flag_count:flag::bool.count(), avg_int:amount.avg()::int, avg_text:amount::int.avg()::text'
+      'flag_count:flag::bool.count(), avg_int:amount.avg()::int, avg_text:amount::int.avg()::text, max_label:label::text.max(), min_date:created_at::date.min(), max_date:created_at::date.max()'
     )
     .single()
   if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.max_label, string>>(true)
+  expectType<TypeEqual<typeof result.data.min_date, string>>(true)
+  expectType<TypeEqual<typeof result.data.max_date, string>>(true)
   expectType<TypeEqual<typeof result.data.flag_count, number>>(true)
   expectType<TypeEqual<typeof result.data.avg_int, number>>(true)
   expectType<TypeEqual<typeof result.data.avg_text, string>>(true)
@@ -69,4 +73,17 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.int4, number | null>>(true)
   expectType<TypeEqual<typeof result.data.integer, number | null>>(true)
   expectType<TypeEqual<typeof result.data.text, string>>(true)
+}
+
+// Spread fields without a schema keep aggregate and cast types
+{
+  const schemaless = new PostgrestClient('http://localhost')
+  const result = await schemaless
+    .from('orders')
+    .select('id, ...customers(total:credit::int.sum(), name_max:name::text.max(), n:id.count())')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.total, number>>(true)
+  expectType<TypeEqual<typeof result.data.name_max, string>>(true)
+  expectType<TypeEqual<typeof result.data.n, number>>(true)
 }

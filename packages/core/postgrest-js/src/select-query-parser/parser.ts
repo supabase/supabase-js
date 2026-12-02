@@ -279,8 +279,14 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                         Remainder,
                       ]
                     : ParseFieldTypeCast<Remainder>
-                  : // An input cast only changes what the aggregate reads, not what it returns.
-                    [Omit<Field, 'castType'> & { aggregateFunction: AggregateFunction }, Remainder]
+                  : // count() returns a number whatever it reads, so an input cast is dropped.
+                    // For min/max/sum/avg the input cast still determines the result type.
+                    AggregateFunction extends 'count'
+                    ? [
+                        Omit<Field, 'castType'> & { aggregateFunction: AggregateFunction },
+                        Remainder,
+                      ]
+                    : [Field & { aggregateFunction: AggregateFunction }, Remainder]
                 : ParseFieldAggregation<Remainder>
               : [Field, Remainder]
             : Parsed

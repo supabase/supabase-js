@@ -101,9 +101,7 @@ type ProcessNodeWithoutSchema<Node extends Ast.Node> = Node extends Ast.StarNode
       ? any
       : Node['target']['children'] extends Ast.FieldNode[]
         ? {
-            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['castType'] extends PostgreSQLTypes
-              ? TypeScriptTypes<P['castType']>
-              : any
+            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: ProcessSimpleFieldWithoutSchema<P>[GetFieldNodeResultName<P>]
           }
         : any
     : Node extends Ast.FieldNode
@@ -299,23 +297,23 @@ type ProcessFieldNode<
     ? ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
     : ProcessSimpleField<Row, RelationName, Field>
 
+// `unknown` and `any` already absorb null, so they get nothing added.
+type NullIfNullable<T> = unknown extends T ? never : null extends T ? null : never
+
 type ResolveJsonPathType<
   Value,
-  Path extends string | undefined,
+  Path extends string,
   CastType extends PostgreSQLTypes,
-  Accessor extends '->' | '->>' | undefined = undefined,
-> = Path extends string
-  ? JsonPathToType<Value, Path> extends infer PathResult
+  Accessor extends '->' | '->>' | undefined,
+> =
+  JsonPathToType<Value, Path> extends infer PathResult
     ? [PathResult] extends [never]
       ? // Always fallback if JsonPathToType returns never
         TypeScriptTypes<CastType>
       : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
-          // `unknown` and `any` already absorb null, so they get nothing added.
           | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
-          | (unknown extends PathResult ? never : null extends PathResult ? null : never)
-    : TypeScriptTypes<CastType>
-  : // No json path, use regular type casting
-    TypeScriptTypes<CastType>
+          | NullIfNullable<PathResult>
+    : never
 
 type ResolveJsonPathValue<
   PathResult,
@@ -327,28 +325,34 @@ type ResolveJsonPathValue<
     Accessor extends '->>'
     ? CastType extends 'json' | 'jsonb'
       ? TypeScriptTypes<CastType>
-      : ResolveJsonPathValue<PathResult, CastType, undefined>
-    : // `->` yields JSON, so a text cast returns its serialized (quoted) form.
+      : ResolveCastedPathValue<PathResult, CastType>
+    : // `->` yields JSON, so a string-typed cast (text, varchar, citext...) returns its
+      // serialized (quoted) form.
       Accessor extends '->'
-      ? CastType extends 'text' | 'varchar' | 'char' | 'bpchar' | 'character varying'
+      ? [TypeScriptTypes<CastType>] extends [string]
         ? string
-        : ResolveJsonPathValue<PathResult, CastType, undefined>
-      : [PathResult] extends [string]
-        ? CastType extends 'json' | 'jsonb'
+        : ResolveCastedPathValue<PathResult, CastType>
+      : ResolveCastedPathValue<PathResult, CastType>
+
+// Applies the cast to the declared type of the path, regardless of the accessor.
+type ResolveCastedPathValue<PathResult, CastType extends PostgreSQLTypes> = [PathResult] extends [
+  string,
+]
+  ? CastType extends 'json' | 'jsonb'
+    ? PathResult
+    : TypeScriptTypes<CastType> extends infer CastResult
+      ? [unknown] extends [CastResult]
+        ? // Unmapped targets such as a database enum keep the declared labels
+          PathResult
+        : [CastResult] extends [string]
           ? PathResult
-          : TypeScriptTypes<CastType> extends infer CastResult
-            ? [unknown] extends [CastResult]
-              ? // Unmapped targets such as a database enum keep the declared labels
-                PathResult
-              : [CastResult] extends [string]
-                ? PathResult
-                : CastResult
-            : never
-        : CastType extends 'json'
-          ? // If the type is not a string, ensure it was accessed with json accessor ->
-            PathResult
-          : // Otherwise it means non-string value accessed with string accessor ->> use the TypeScriptTypes result
-            TypeScriptTypes<CastType>
+          : CastResult
+      : never
+  : CastType extends 'json' | 'jsonb'
+    ? // A JSON cast keeps the declared type of a non-string value
+      PathResult
+    : // Any other cast of a non-string value uses the TypeScriptTypes result
+      TypeScriptTypes<CastType>
 
 /**
  * Processes a simple field (without embedded resources).
@@ -381,12 +385,7 @@ type ProcessSimpleField<
                 Field['jsonAccessor']
               >
             : // A cast keeps NULL as NULL.
-                | TypeScriptTypes<Field['castType']>
-                | (unknown extends Row[Field['name']]
-                    ? never
-                    : null extends Row[Field['name']]
-                      ? null
-                      : never)
+                TypeScriptTypes<Field['castType']> | NullIfNullable<Row[Field['name']]>
           : Row[Field['name']]
       }
   : SelectQueryError<`column '${Field['name']}' does not exist on '${RelationName}'.`>
