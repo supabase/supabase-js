@@ -333,7 +333,9 @@ type ResolveJsonPathType<
             // still casts a present JSON null under `->` (e.g. `->x::text` gives 'null').
             | ([Exclude<PathResult, null | undefined>] extends [never]
                 ? Accessor extends '->'
-                  ? TypeScriptTypes<CastType>
+                  ? CastType extends 'json' | 'jsonb'
+                    ? never
+                    : TypeScriptTypes<CastType>
                   : // `->>` turns a JSON null into SQL NULL
                     never
                 : ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>)

@@ -170,7 +170,15 @@ const client = new PostgrestClient<Database>('http://localhost')
     public: {
       Tables: {
         t: {
-          Row: { cfg: { size?: string; n?: number; deleted_at?: null; stamp?: `${string}Z` } }
+          Row: {
+            cfg: {
+              size?: string
+              n?: number
+              deleted_at?: null
+              stamp?: `${string}Z`
+              duration?: '60 seconds'
+            }
+          }
           Insert: {}
           Update: {}
           Relationships: []
@@ -186,7 +194,7 @@ const client = new PostgrestClient<Database>('http://localhost')
   const result = await optClient
     .from('t')
     .select(
-      'size:cfg->>size, n:cfg->n, n_jsonb:cfg->n::jsonb, deleted:cfg->deleted_at::text, deleted_jsonb:cfg->>deleted_at::jsonb, stamp:cfg->>stamp::timestamptz'
+      'size:cfg->>size, n:cfg->n, n_jsonb:cfg->n::jsonb, deleted:cfg->deleted_at::text, deleted_jsonb:cfg->>deleted_at::jsonb, stamp:cfg->>stamp::timestamptz, duration:cfg->>duration::interval, deleted_arrow_jsonb:cfg->deleted_at::jsonb'
     )
     .single()
   if (result.error) throw new Error(result.error.message)
@@ -196,4 +204,6 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.deleted, string | null>>(true)
   expectType<TypeEqual<typeof result.data.deleted_jsonb, null>>(true)
   expectType<TypeEqual<typeof result.data.stamp, string | null>>(true)
+  expectType<TypeEqual<typeof result.data.duration, string | null>>(true)
+  expectType<TypeEqual<typeof result.data.deleted_arrow_jsonb, null>>(true)
 }
