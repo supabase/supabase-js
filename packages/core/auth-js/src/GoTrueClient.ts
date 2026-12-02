@@ -203,6 +203,7 @@ const DEFAULT_OPTIONS: Omit<
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
   autoRefreshToken: true,
+  refreshOnRead: true,
   persistSession: true,
   detectSessionInUrl: true,
   headers: DEFAULT_HEADERS,
@@ -291,6 +292,7 @@ export default class GoTrueClient {
   }
 
   protected autoRefreshToken: boolean
+  protected refreshOnRead: boolean
   protected persistSession: boolean
   protected storage: SupportedStorage
   /**
@@ -436,6 +438,8 @@ export default class GoTrueClient {
 
     this.persistSession = settings.persistSession
     this.autoRefreshToken = settings.autoRefreshToken
+    // Only an explicit `false` turns it off; `createClient` passes `undefined` when unset.
+    this.refreshOnRead = settings.refreshOnRead !== false
     this.experimental = settings.experimental ?? {}
     this.admin = new GoTrueAdminApi({
       url: settings.url,
@@ -3078,6 +3082,14 @@ export default class GoTrueClient {
         return { data: { session: await this._hydrateSessionUser(currentSession) }, error: null }
       }
 
+      if (!this.refreshOnRead) {
+        // The client cannot write a refreshed session back (for example a
+        // server render with read-only cookies). Return the stored session
+        // as it is and leave refreshing to code that can persist the result.
+        this._debug('#__loadSession()', 'refreshOnRead is off, returning the stored session')
+        return { data: { session: await this._hydrateSessionUser(currentSession) }, error: null }
+      }
+
       const { data: session, error } = await this._callRefreshToken(currentSession.refresh_token)
       if (error) {
         // A failed refresh does not mean there is no session. Storage is the
@@ -4983,7 +4995,7 @@ export default class GoTrueClient {
       )
 
       if (expiresWithMargin) {
-        if (this.autoRefreshToken && currentSession.refresh_token) {
+        if (this.autoRefreshToken && this.refreshOnRead && currentSession.refresh_token) {
           const { error } = await this._callRefreshToken(currentSession.refresh_token)
 
           if (error) {

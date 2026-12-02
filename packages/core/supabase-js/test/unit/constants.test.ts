@@ -51,6 +51,8 @@ describe('constants', () => {
   test('DEFAULT_AUTH_OPTIONS should have correct default values', () => {
     expect(DEFAULT_AUTH_OPTIONS).toHaveProperty('autoRefreshToken')
     expect(DEFAULT_AUTH_OPTIONS.autoRefreshToken).toBe(true)
+    expect(DEFAULT_AUTH_OPTIONS).toHaveProperty('refreshOnRead')
+    expect(DEFAULT_AUTH_OPTIONS.refreshOnRead).toBe(true)
     expect(DEFAULT_AUTH_OPTIONS).toHaveProperty('persistSession')
     expect(DEFAULT_AUTH_OPTIONS.persistSession).toBe(true)
     expect(DEFAULT_AUTH_OPTIONS).toHaveProperty('detectSessionInUrl')

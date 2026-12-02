@@ -97,6 +97,7 @@ export const DEFAULT_DB_OPTIONS = {
 
 export const DEFAULT_AUTH_OPTIONS: SupabaseAuthClientOptions = {
   autoRefreshToken: true,
+  refreshOnRead: true,
   persistSession: true,
   detectSessionInUrl: true,
   flowType: 'implicit',
