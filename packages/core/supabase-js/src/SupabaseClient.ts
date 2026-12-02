@@ -24,6 +24,7 @@ import {
   DEFAULT_TRACE_PROPAGATION_OPTIONS,
 } from './lib/constants'
 import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
+import type { SupabaseRealtimeChannel } from './lib/realtime-types'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
@@ -586,8 +587,11 @@ export default class SupabaseClient<
    *
    * @category Realtime
    */
-  channel(name: string, opts: RealtimeChannelOptions = { config: {} }): RealtimeChannel {
-    return this.realtime.channel(name, opts)
+  channel(
+    name: string,
+    opts: RealtimeChannelOptions = { config: {} }
+  ): SupabaseRealtimeChannel<Database> {
+    return this.realtime.channel(name, opts) as SupabaseRealtimeChannel<Database>
   }
 
   /**
