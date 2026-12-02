@@ -38,6 +38,16 @@ export type RealtimeMessage = {
 }
 
 export type RealtimeRemoveChannelResponse = 'ok' | 'timed out' | 'error' | (string & {})
+
+/** A channel removal that waits for its `lingerMs` delay. */
+type PendingChannelRemoval = {
+  timer: ReturnType<typeof setTimeout>
+  promise: Promise<RealtimeRemoveChannelResponse>
+  settle: (
+    result: Promise<RealtimeRemoveChannelResponse> | RealtimeRemoveChannelResponse
+  ) => Promise<RealtimeRemoveChannelResponse>
+}
+
 export type HeartbeatStatus = 'sent' | 'ok' | 'error' | 'timeout' | 'disconnected' | (string & {})
 export type HeartbeatTimer = ReturnType<typeof setTimeout> | undefined
 
@@ -240,6 +250,7 @@ export default class RealtimeClient {
   private _pendingWorkerHeartbeatRef: string | null = null
   private _pendingDisconnectTimer: ReturnType<typeof setTimeout> | null = null
   private _disconnectOnEmptyChannelsAfterMs: number = 0
+  private _pendingChannelRemovals: Map<RealtimeChannel, PendingChannelRemoval> = new Map()
 
   /**
    * Initializes the Socket.
@@ -373,10 +384,53 @@ export default class RealtimeClient {
   /**
    * Unsubscribes, removes and tears down a single channel
    * @param channel A RealtimeChannel instance
+   * @param options Optional settings for the removal.
+   * @param options.lingerMs Keeps the channel joined for this many milliseconds before it leaves.
+   * If {@link RealtimeClient.channel} is called for the same topic in that time, the removal is
+   * cancelled, the joined channel is returned to the caller and the promise resolves with `'ok'`.
+   * This avoids a leave and rejoin when a UI unmounts and mounts the same subscription quickly,
+   * for example under React Strict Mode or `<Activity>`. Defaults to `0`, which leaves at once.
    *
    * @category Realtime
    */
-  async removeChannel(channel: RealtimeChannel): Promise<RealtimeRemoveChannelResponse> {
+  async removeChannel(
+    channel: RealtimeChannel,
+    options: { lingerMs?: number } = {}
+  ): Promise<RealtimeRemoveChannelResponse> {
+    const lingerMs = options.lingerMs ?? 0
+    const pending = this._pendingChannelRemovals.get(channel)
+
+    if (pending) {
+      if (lingerMs > 0) return pending.promise
+      this._takePendingChannelRemoval(channel)
+      return pending.settle(this._removeChannelNow(channel))
+    }
+
+    if (lingerMs <= 0) return this._removeChannelNow(channel)
+
+    let resolve!: (status: RealtimeRemoveChannelResponse) => void
+    const promise = new Promise<RealtimeRemoveChannelResponse>((r) => (resolve = r))
+    const settle = (
+      result: Promise<RealtimeRemoveChannelResponse> | RealtimeRemoveChannelResponse
+    ) => {
+      Promise.resolve(result).then(resolve, () => resolve('error'))
+      return promise
+    }
+    const timer = setTimeout(() => {
+      this._takePendingChannelRemoval(channel)
+      settle(this._removeChannelNow(channel))
+    }, lingerMs)
+
+    this._pendingChannelRemovals.set(channel, { timer, promise, settle })
+    this.log('channel', `removal of ${channel.topic} scheduled in ${lingerMs}ms`)
+
+    return promise
+  }
+
+  /** @internal */
+  private async _removeChannelNow(
+    channel: RealtimeChannel
+  ): Promise<RealtimeRemoveChannelResponse> {
     const status = await channel.unsubscribe()
 
     if (status === 'ok') {
@@ -393,8 +447,10 @@ export default class RealtimeClient {
    */
   async removeAllChannels(): Promise<RealtimeRemoveChannelResponse[]> {
     const promises = this.channels.map(async (channel) => {
+      const pending = this._takePendingChannelRemoval(channel)
       const result = await channel.unsubscribe()
       channel.teardown()
+      pending?.settle(result)
       return result
     })
 
@@ -479,6 +535,11 @@ export default class RealtimeClient {
 
       return chan
     } else {
+      const pending = this._takePendingChannelRemoval(exists)
+      if (pending) {
+        this.log('channel', `pending removal of ${exists.topic} cancelled - channel reused`)
+        pending.settle('ok')
+      }
       return exists
     }
   }
@@ -596,11 +657,27 @@ export default class RealtimeClient {
    * @internal
    */
   _remove(channel: RealtimeChannel) {
+    this._takePendingChannelRemoval(channel)?.settle('ok')
     this.channels = this.channels.filter((c) => c.topic !== channel.topic)
     if (this.channels.length === 0) {
       this.log('transport', 'no channels remaining, scheduling disconnect')
       this._schedulePendingDisconnect()
     }
+  }
+
+  /**
+   * Clears the timer of a removal scheduled with `lingerMs` and forgets it. Returns the
+   * pending removal, if there was one, so the caller can settle its promise.
+   *
+   * @internal
+   */
+  private _takePendingChannelRemoval(channel: RealtimeChannel): PendingChannelRemoval | undefined {
+    const pending = this._pendingChannelRemovals.get(channel)
+    if (pending) {
+      clearTimeout(pending.timer)
+      this._pendingChannelRemovals.delete(channel)
+    }
+    return pending
   }
 
   /** @internal */

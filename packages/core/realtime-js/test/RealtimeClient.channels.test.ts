@@ -138,6 +138,126 @@ describe('channel', () => {
   )
 })
 
+describe('removeChannel with lingerMs', () => {
+  beforeEach(() => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ useFakeTimers: true })
+  })
+
+  test('keeps the channel until lingerMs has passed, then leaves', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    vi.advanceTimersByTime(199)
+    expect(unsubscribeSpy).not.toHaveBeenCalled()
+    expect(testSetup.client.getChannels()).toEqual([channel])
+
+    vi.advanceTimersByTime(1)
+    expect(await removal).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+    expect(testSetup.client.getChannels().length).toBe(0)
+  })
+
+  test('channel() for the same topic cancels the removal and returns the same channel', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(reused).toBe(channel)
+    expect(await removal).toBe('ok')
+
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).not.toHaveBeenCalled()
+    expect(testSetup.client.getChannels()).toEqual([channel])
+  })
+
+  test('channel() for another topic does not cancel the removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    testSetup.client.channel('other')
+    vi.advanceTimersByTime(200)
+
+    expect(await removal).toBe('ok')
+    expect(testSetup.client.getChannels().map((c) => c.topic)).toEqual(['realtime:other'])
+  })
+
+  test('a second removeChannel without lingerMs leaves at once', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const lingering = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const immediate = testSetup.client.removeChannel(channel)
+
+    expect(await immediate).toBe('ok')
+    expect(await lingering).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+    expect(testSetup.client.getChannels().length).toBe(0)
+
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('a second removeChannel with lingerMs returns the pending removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const first = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const second = testSetup.client.removeChannel(channel, { lingerMs: 1000 })
+
+    vi.advanceTimersByTime(200)
+    expect(await first).toBe('ok')
+    expect(await second).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('removeAllChannels settles a pending removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    await testSetup.client.removeAllChannels()
+
+    expect(await removal).toBe('ok')
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('channel.unsubscribe() during the linger settles the removal', async () => {
+    testSetup.connect()
+    await testSetup.socketConnected()
+    const channel = testSetup.client.channel('topic').subscribe()
+    await waitForChannelSubscribed(channel)
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    await channel.unsubscribe()
+
+    expect(await removal).toBe('ok')
+    expect(testSetup.client.getChannels().length).toBe(0)
+  })
+
+  test('the channel does not schedule an empty-channels disconnect while it lingers', async () => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ useFakeTimers: true, disconnectOnEmptyChannelsAfterMs: 100 })
+    const disconnectSpy = vi.spyOn(testSetup.client, 'disconnect')
+
+    const channel = testSetup.client.channel('topic')
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    vi.advanceTimersByTime(150)
+    expect(disconnectSpy).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(50)
+    await removal
+    vi.advanceTimersByTime(100)
+    expect(disconnectSpy).toHaveBeenCalledOnce()
+  })
+})
+
 describe('deferred disconnect', () => {
   test('does not disconnect immediately when last channel removed via removeChannel', async () => {
     testSetup.cleanup()
