@@ -7,7 +7,15 @@ type Database = {
     Tables: {
       items: {
         Row: {
-          data: { quantity: string; payload: string; kind: 'A' | 'B'; count: number }
+          data: {
+            quantity: string
+            payload: string
+            kind: 'A' | 'B'
+            count: number
+            scores: number[]
+            meta: { a: number }
+            opt_scores?: number[]
+          }
           quantity: string | null
           flag: string
           label: string
@@ -44,6 +52,21 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.json_kind, 'A' | 'B'>>(true)
   expectType<TypeEqual<typeof result.data.json_int, number>>(true)
   expectType<TypeEqual<typeof result.data.json_num_jsonb, number>>(true)
+}
+
+// A JSON cast of a `->>` text value keeps a non-string declared type
+{
+  const result = await client
+    .from('items')
+    .select(
+      'scores_json:data->>scores::json, scores_jsonb:data->>scores::jsonb, meta_jsonb:data->>meta::jsonb, opt_json:data->>opt_scores::json'
+    )
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.scores_json, number[]>>(true)
+  expectType<TypeEqual<typeof result.data.scores_jsonb, number[]>>(true)
+  expectType<TypeEqual<typeof result.data.meta_jsonb, { a: number }>>(true)
+  expectType<TypeEqual<typeof result.data.opt_json, number[] | null>>(true)
 }
 
 // count() drops input casts; min/max/sum/avg keep them
@@ -97,6 +120,17 @@ const client = new PostgrestClient<Database>('http://localhost')
     .single()
   if (result.error) throw new Error(result.error.message)
   expectType<TypeEqual<typeof result.data.max, any>>(true)
+}
+
+// max over an uncast `->>` accessor in a schema-less spread is text
+{
+  const schemaless = new PostgrestClient('http://localhost')
+  const result = await schemaless
+    .from('orders')
+    .select('id, ...customers(name:data->>name.max())')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.name, string>>(true)
 }
 
 // A JSON cast of an unknown value is Json, and a missing key is null
