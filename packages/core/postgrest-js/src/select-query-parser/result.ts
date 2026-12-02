@@ -101,7 +101,11 @@ type ProcessNodeWithoutSchema<Node extends Ast.Node> = Node extends Ast.StarNode
       ? any
       : Node['target']['children'] extends Ast.FieldNode[]
         ? {
-            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: ProcessSimpleFieldWithoutSchema<P>[GetFieldNodeResultName<P>]
+            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['castType'] extends PostgreSQLTypes
+              ? TypeScriptTypes<P['castType']>
+              : P['aggregateFunction'] extends 'count'
+                ? number
+                : any
           }
         : any
     : Node extends Ast.FieldNode
@@ -297,8 +301,15 @@ type ProcessFieldNode<
     ? ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
     : ProcessSimpleField<Row, RelationName, Field>
 
-// `unknown` and `any` already absorb null, so they get nothing added.
-type NullIfNullable<T> = unknown extends T ? never : null extends T ? null : never
+// `unknown` and `any` already absorb null, so they get nothing added. A missing (optional) key
+// is returned as null by PostgREST, so `undefined` maps to null too.
+type NullIfNullable<T> = unknown extends T
+  ? never
+  : null extends T
+    ? null
+    : undefined extends T
+      ? null
+      : never
 
 type ResolveJsonPathType<
   Value,
@@ -311,7 +322,7 @@ type ResolveJsonPathType<
       ? // Always fallback if JsonPathToType returns never
         TypeScriptTypes<CastType>
       : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
-          | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
+          | ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>
           | NullIfNullable<PathResult>
     : never
 
@@ -349,8 +360,14 @@ type ResolveCastedPathValue<PathResult, CastType extends PostgreSQLTypes> = [Pat
           : CastResult
       : never
   : CastType extends 'json' | 'jsonb'
-    ? // A JSON cast keeps the declared type of a non-string value
-      PathResult
+    ? // A JSON cast keeps the declared type of a non-string value. Plain `->` parses to an
+      // implicit `json` cast and keeps `unknown`, while an explicit `jsonb` cast of an
+      // unknown/any value resolves to Json.
+      CastType extends 'jsonb'
+      ? unknown extends PathResult
+        ? TypeScriptTypes<CastType>
+        : PathResult
+      : PathResult
     : // Any other cast of a non-string value uses the TypeScriptTypes result
       TypeScriptTypes<CastType>
 

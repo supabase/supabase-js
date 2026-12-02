@@ -46,7 +46,7 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.json_num_jsonb, number>>(true)
 }
 
-// An aggregate input cast is not the aggregate's output type
+// count() drops input casts; min/max/sum/avg keep them
 {
   const result = await client
     .from('items')
@@ -86,4 +86,42 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.total, number>>(true)
   expectType<TypeEqual<typeof result.data.name_max, string>>(true)
   expectType<TypeEqual<typeof result.data.n, number>>(true)
+}
+
+// An uncast min/max in a schema-less spread stays any
+{
+  const schemaless = new PostgrestClient('http://localhost')
+  const result = await schemaless
+    .from('orders')
+    .select('id, ...customers(subscription_date.max())')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.max, any>>(true)
+}
+
+// A JSON cast of an unknown value is Json, and a missing key is null
+{
+  const dynamic = new PostgrestClient<{
+    public: {
+      Tables: {
+        docs: {
+          Row: { data: Record<string, unknown>; opt: { count?: number } }
+          Insert: {}
+          Update: {}
+          Relationships: []
+        }
+      }
+      Views: {}
+      Functions: {}
+      Enums: {}
+      CompositeTypes: {}
+    }
+  }>('http://localhost')
+  const result = await dynamic
+    .from('docs')
+    .select('unknown_jsonb:data->key::jsonb, missing:opt->count::jsonb')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.unknown_jsonb, Json>>(true)
+  expectType<TypeEqual<typeof result.data.missing, number | null>>(true)
 }
