@@ -301,15 +301,19 @@ type ProcessFieldNode<
     ? ProcessEmbeddedResource<ClientOptions, Schema, Relationships, Field, RelationName>
     : ProcessSimpleField<Row, RelationName, Field>
 
-// `unknown` and `any` already absorb null, so they get nothing added. A missing (optional) key
-// is returned as null by PostgREST, so `undefined` maps to null too.
-type NullIfNullable<T> = unknown extends T
-  ? never
-  : null extends T
-    ? null
-    : undefined extends T
-      ? null
-      : never
+// `unknown` and `any` already absorb null, so they get nothing added.
+type NullIfNullable<T> = unknown extends T ? never : null extends T ? null : never
+
+// The cast a bare accessor implies, so an explicit cast can be told apart from none.
+type IsImplicitAccessorCast<CastType, Accessor> = Accessor extends '->>'
+  ? CastType extends 'text'
+    ? true
+    : false
+  : Accessor extends '->'
+    ? CastType extends 'json'
+      ? true
+      : false
+    : false
 
 type ResolveJsonPathType<
   Value,
@@ -321,9 +325,15 @@ type ResolveJsonPathType<
     ? [PathResult] extends [never]
       ? // Always fallback if JsonPathToType returns never
         TypeScriptTypes<CastType>
-      : // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
-          | ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>
-          | NullIfNullable<PathResult>
+      : IsImplicitAccessorCast<CastType, Accessor> extends true
+        ? // Resolve the non-null part as a whole so `->>` keeps string unions, then re-add null.
+            | ResolveJsonPathValue<Exclude<PathResult, null>, CastType, Accessor>
+            | NullIfNullable<PathResult>
+        : // An explicit cast of a missing (optional) key yields null.
+            | ResolveJsonPathValue<Exclude<PathResult, null | undefined>, CastType, Accessor>
+            | NullIfNullable<
+                Exclude<PathResult, undefined> | (undefined extends PathResult ? null : never)
+              >
     : never
 
 type ResolveJsonPathValue<
