@@ -33,6 +33,7 @@
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"
   },
+  "sideEffects": false,
   "repository": {
     "type": "git",
     "url": "https://github.com/supabase/supabase-js.git",
