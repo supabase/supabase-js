@@ -6,6 +6,7 @@ import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   FileObject,
   FileOptions,
+  UploadProgressCallback,
   SearchOptions,
   FetchParameters,
   TransformOptions,
@@ -136,12 +137,18 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       }
 
       const cleanPath = this._removeEmptyFolders(path)
+      const progress = this._trackUploadProgress(options.onUploadProgress, fileBody)
       const data = await (method == 'PUT' ? put : post)(
         this.fetch,
         this._getRequestUrl('object', cleanPath),
         body as object,
-        { headers, ...(options?.duplex ? { duplex: options.duplex } : {}) }
+        {
+          headers,
+          ...(options?.duplex ? { duplex: options.duplex } : {}),
+          ...(progress && { onUploadProgress: progress.onUploadProgress }),
+        }
       )
+      progress?.complete()
 
       return { path: cleanPath, id: data.Id, fullPath: data.Key }
     })
@@ -320,10 +327,13 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         }
       }
 
+      const progress = this._trackUploadProgress(options.onUploadProgress, fileBody)
       const data = await put(this.fetch, url.toString(), body as object, {
         headers,
         ...(options?.duplex ? { duplex: options.duplex } : {}),
+        ...(progress && { onUploadProgress: progress.onUploadProgress }),
       })
+      progress?.complete()
 
       return { path: cleanPath, fullPath: data.Key }
     })
@@ -1584,6 +1594,42 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
   private _getFinalPath(path: string) {
     return `${this.bucketId}/${path.replace(/^\/+/, '')}`
+  }
+
+  /**
+   * Wraps the caller's progress callback so it is called once on completion when the transport
+   * reported no progress (the global fetch outside browsers, a custom fetch, or a stream body).
+   */
+  private _trackUploadProgress(
+    callback: UploadProgressCallback | undefined,
+    fileBody: FileBody
+  ): { onUploadProgress: UploadProgressCallback; complete: () => void } | undefined {
+    if (!callback) return undefined
+    let reported = false
+    const size =
+      typeof Blob !== 'undefined' && fileBody instanceof Blob
+        ? fileBody.size
+        : fileBody instanceof ArrayBuffer || ArrayBuffer.isView(fileBody)
+          ? fileBody.byteLength
+          : undefined
+    // An error thrown by the callback is logged, so it can't fail an upload that succeeded
+    // (the same as auth-js does for onAuthStateChange callbacks).
+    const report: UploadProgressCallback = (progress) => {
+      try {
+        callback(progress)
+      } catch (error) {
+        console.error(error)
+      }
+    }
+    return {
+      onUploadProgress: (progress) => {
+        reported = true
+        report(progress)
+      },
+      complete: () => {
+        if (!reported) report({ loaded: size ?? 0, total: size })
+      },
+    }
   }
 
   private _removeEmptyFolders(path: string) {
