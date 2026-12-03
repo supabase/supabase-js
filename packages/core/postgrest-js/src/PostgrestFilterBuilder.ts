@@ -1882,21 +1882,7 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  not(
-    column: string,
-    operator: string,
-    value: unknown
-  ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    any,
-    any,
-    RelationName,
-    Relationships,
-    Method,
-    ThrowOnError
-  > &
-    this {
+  not(column: string, operator: string, value: unknown): this {
     this.url.searchParams.append(column, `not.${operator}.${value}`)
     return this as any
   }
