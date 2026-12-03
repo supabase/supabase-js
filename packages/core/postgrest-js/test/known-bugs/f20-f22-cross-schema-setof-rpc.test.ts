@@ -8,6 +8,8 @@ import { postgrest, REST_URL } from './client'
 // The typegen (supabase/sdk packages/postgrest-typegen, rpc.ts) emits SetofOptions.to as the bare
 // relation name 'users', so rpc.ts resolves it against public.users. The cross-schema fallback from
 // #1900 only triggers for names absent from the calling schema, such as 'public.users' in its test.
+// Order of the fix: make the inference pass the schema-qualified test below first, and only then
+// change the typegen to emit 'personal.users'. Emitting it today would still leak computed fields.
 async function personalRows() {
   const res = await postgrest.schema('personal').from('users').select('*')
   if (res.error) throw res.error
@@ -30,7 +32,8 @@ test('F22: an rpc returning table rows drops computed fields without select()', 
   expectType<TypeEqual<typeof res.data, typeof expected>>(true)
 })
 
-// The output supabase/sdk's typegen should emit once it qualifies cross-schema relations.
+// The output supabase/sdk's typegen should emit once it qualifies cross-schema relations. This must
+// pass in postgrest-js before that typegen change ships; the plain F20 test turns green only after both.
 test('F20: a schema-qualified SetofOptions.to keeps computed fields out of *', async () => {
   type QualifiedDb = MergeDeep<
     Database,
