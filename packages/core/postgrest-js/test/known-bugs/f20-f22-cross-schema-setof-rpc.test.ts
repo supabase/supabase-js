@@ -1,5 +1,8 @@
+import { MergeDeep } from 'type-fest'
+import { PostgrestClient } from '../../src/index'
+import { Database } from '../types.generated'
 import { expectType, TypeEqual } from '../types'
-import { postgrest } from './client'
+import { postgrest, REST_URL } from './client'
 
 // public.get_personal_users() RETURNS SETOF personal.users.
 // The typegen (supabase/sdk packages/postgrest-typegen, rpc.ts) emits SetofOptions.to as the bare
@@ -22,6 +25,19 @@ test('F20: SetofOptions resolves the target in the function return schema', asyn
 test('F22: an rpc returning table rows drops computed fields without select()', async () => {
   const expected = await personalRows()
   const res = await postgrest.rpc('get_personal_users')
+  if (res.error) throw res.error
+  expect(res.data).toEqual(expected)
+  expectType<TypeEqual<typeof res.data, typeof expected>>(true)
+})
+
+// The output supabase/sdk's typegen should emit once it qualifies cross-schema relations.
+test('F20: a schema-qualified SetofOptions.to keeps computed fields out of *', async () => {
+  type QualifiedDb = MergeDeep<
+    Database,
+    { public: { Functions: { get_personal_users: { SetofOptions: { to: 'personal.users' } } } } }
+  >
+  const expected = await personalRows()
+  const res = await new PostgrestClient<QualifiedDb>(REST_URL).rpc('get_personal_users').select('*')
   if (res.error) throw res.error
   expect(res.data).toEqual(expected)
   expectType<TypeEqual<typeof res.data, typeof expected>>(true)
