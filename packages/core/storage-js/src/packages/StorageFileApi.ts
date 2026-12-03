@@ -1561,18 +1561,29 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   }
 
   /**
-   * Builds the full signed URL from the path the server returns. `URL` encodes what the path
-   * needs without encoding the escapes already in it, such as a `%3F` for a `?` in the key.
+   * Builds the full signed URL from the path the server returns. The path is encoded like
+   * `encodeURI` does, except that the escapes already in it, such as a `%3F` for a `?` in the
+   * key, are kept. The query the server returned is kept as it is.
    */
   private _toSignedUrl(
     signedPath: string,
-    options?: { download?: string | boolean; cacheNonce?: string }
+    options?: Pick<
+      NonNullable<Parameters<StorageFileApi['createSignedUrls']>[2]>,
+      'download' | 'cacheNonce'
+    >
   ): string {
-    const url = new URL(`${this.url}${signedPath}`)
+    const queryStart = signedPath.indexOf('?')
+    const path = queryStart === -1 ? signedPath : signedPath.slice(0, queryStart)
+    const serverQuery = queryStart === -1 ? '' : signedPath.slice(queryStart + 1)
+
+    const extraQuery = new URLSearchParams()
     if (options?.download)
-      url.searchParams.set('download', options.download === true ? '' : options.download)
-    if (options?.cacheNonce != null) url.searchParams.set('cacheNonce', String(options.cacheNonce))
-    return url.toString()
+      extraQuery.set('download', options.download === true ? '' : options.download)
+    if (options?.cacheNonce != null) extraQuery.set('cacheNonce', String(options.cacheNonce))
+
+    const query = [serverQuery, extraQuery.toString()].filter(Boolean).join('&')
+    const url = encodeURI(`${this.url}${path}`).replace(/%25([0-9A-Fa-f]{2})/g, '%$1')
+    return query ? `${url}?${query}` : url
   }
 
   private _getFinalPath(path: string) {

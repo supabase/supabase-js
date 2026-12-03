@@ -324,22 +324,22 @@ describe('signed URLs returned by the server', () => {
     fetchMock.mockImplementation(async () => new Response(JSON.stringify(body)))
   }
 
-  test('createSignedUrl keeps the escapes in the returned path', async () => {
-    respondWith({ signedURL: '/object/sign/uploads/what%3F is this.png?token=test-token' })
+  test('createSignedUrl encodes the returned path and appends the options', async () => {
+    respondWith({ signedURL: '/object/sign/uploads/folder/a b.png?token=test-token' })
 
-    const { data } = await files.createSignedUrl('what? is this.png', 60, { download: true })
+    const { data } = await files.createSignedUrl('folder/a b.png', 60, { download: true })
 
     expect(data?.signedUrl).toBe(
-      `${base}/object/sign/uploads/what%3F%20is%20this.png?token=test-token&download=`
+      `${base}/object/sign/uploads/folder/a%20b.png?token=test-token&download=`
     )
   })
 
-  test('createSignedUrls keeps the escapes in the returned paths', async () => {
+  test('createSignedUrls keeps the escapes and the query the server returned', async () => {
     respondWith([
       {
         error: null,
         path: 'what? is this.png',
-        signedURL: '/object/sign/uploads/what%3F is this.png?token=test-token',
+        signedURL: '/object/sign/uploads/what%3F is this.png?token=a%2Bb',
       },
     ])
 
@@ -348,17 +348,24 @@ describe('signed URLs returned by the server', () => {
       cacheNonce: 'v1',
     })
 
+    expect(fetchMock.mock.calls[0][0]).toBe(`${base}/object/sign/uploads`)
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).paths).toEqual([
+      'what? is this.png',
+    ])
     expect(data?.[0].signedUrl).toBe(
-      `${base}/object/sign/uploads/what%3F%20is%20this.png?token=test-token&download=r%C3%A9sum%C3%A9.png&cacheNonce=v1`
+      `${base}/object/sign/uploads/what%3F%20is%20this.png?token=a%2Bb&download=r%C3%A9sum%C3%A9.png&cacheNonce=v1`
     )
   })
 
-  test('createSignedUploadUrl reads the token next to an escaped path', async () => {
-    respondWith({ url: '/object/upload/sign/uploads/what%3F.png?token=test-token' })
+  test('createSignedUrls works with a relative storage URL', async () => {
+    respondWith([
+      { error: null, path: 'a b.png', signedURL: '/object/sign/uploads/a b.png?token=t' },
+    ])
+    const relativeFiles = new StorageFileApi('/storage/v1', headers, 'uploads', fetchMock)
 
-    const { data } = await files.createSignedUploadUrl('what?.png')
+    const { data, error } = await relativeFiles.createSignedUrls(['a b.png'], 60)
 
-    expect(data?.token).toBe('test-token')
-    expect(data?.signedUrl).toBe(`${base}/object/upload/sign/uploads/what%3F.png?token=test-token`)
+    expect(error).toBeNull()
+    expect(data?.[0].signedUrl).toBe('/storage/v1/object/sign/uploads/a%20b.png?token=t')
   })
 })
