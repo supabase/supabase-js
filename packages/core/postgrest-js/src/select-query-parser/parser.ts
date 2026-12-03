@@ -182,12 +182,9 @@ type ParseCountField<Input extends string> =
       ) extends `${infer Remainder}`
       ? Remainder extends `::${infer _}`
         ? ParseFieldTypeCast<Remainder> extends [infer CastType, `${infer Remainder}`]
-          ? [
-              { type: 'field'; name: 'count'; aggregateFunction: 'count'; castType: CastType },
-              Remainder,
-            ]
+          ? [CastCountField<CastType, Remainder>, Remainder]
           : ParseFieldTypeCast<Remainder>
-        : [{ type: 'field'; name: 'count'; aggregateFunction: 'count' }, Remainder]
+        : [CountField<Remainder>, Remainder]
       : never
     : ParserError<`Expected "count" at \`${Input}\``>
 
@@ -250,7 +247,7 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                 Remainder,
               ]
             : ParseJsonAccessor<Remainder>
-          : [{ type: 'field'; name: Name }, Remainder]
+          : [BareField<Name, Remainder>, Remainder]
       ) extends infer Parsed
       ? Parsed extends [infer Field, `${infer Remainder}`]
         ? // Parse optional typecast or aggregate function input typecast.
@@ -482,4 +479,15 @@ namespace Token {
   export type Letter = Alphabet | Digit | '_'
 
   export type AggregateFunction = 'count' | 'sum' | 'avg' | 'min' | 'max'
+}
+
+// `_Remainder` keeps one node type per parse position, as the inline literals these replace had,
+// so equal leaves of different embeds stay distinct types.
+type BareField<Name, _Remainder> = { type: 'field'; name: Name }
+type CountField<_Remainder> = { type: 'field'; name: 'count'; aggregateFunction: 'count' }
+type CastCountField<CastType, _Remainder> = {
+  type: 'field'
+  name: 'count'
+  aggregateFunction: 'count'
+  castType: CastType
 }

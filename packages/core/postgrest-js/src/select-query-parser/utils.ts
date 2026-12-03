@@ -8,6 +8,7 @@ import {
   IsNonEmptyArray,
   TablesAndViews,
   UnionToArray,
+  UnionToIntersection,
   GenericFunction,
   GenericSetofOption,
 } from './types'
@@ -39,17 +40,49 @@ export type GetFieldNodeResultName<Field extends Ast.FieldNode> = Field['alias']
     ? Field['aggregateFunction']
     : Field['name']
 
-type FilterRelationNodes<Nodes extends Ast.Node[]> = UnionToArray<
-  {
-    [K in keyof Nodes]: Nodes[K] extends Ast.SpreadNode
-      ? Nodes[K]['target']
-      : Nodes[K] extends Ast.FieldNode
-        ? IsNonEmptyArray<Nodes[K]['children']> extends true
-          ? Nodes[K]
-          : never
+// Embeds and spread targets of a level in select order, identical nodes kept once: repeats resolve to
+// the same relation, so dropping them keeps the recursion depth at the count of distinct embeds.
+type FilterRelationNodes<Nodes extends Ast.Node[]> = Distinct<{
+  [K in keyof Nodes]: Nodes[K]['type'] extends 'spread'
+    ? Extract<Nodes[K], Ast.SpreadNode>['target']
+    : Nodes[K]['type'] extends 'field'
+      ? IsNonEmptyArray<Extract<Nodes[K], Ast.FieldNode>['children']> extends true
+        ? Nodes[K]
         : never
-  }[number]
->
+      : never
+}>
+
+// First of each mutually assignable group, `never` dropped. Unconstrained infers: checking `Rest`
+// against an array type at every step costs O(N) per step.
+type Distinct<T, Acc extends unknown[] = []> = T extends [infer H, ...infer R]
+  ? Distinct<
+      R,
+      [H] extends [never] ? Acc : true extends HasIdentical<Acc[number], H> ? Acc : [...Acc, H]
+    >
+  : Acc
+
+// Mutual assignability, so `x:col1(id)` and `col1(id)`, a hinted and an unhinted embed, or relations
+// with a widened and a literal `foreignKeyName` stay apart.
+type HasIdentical<Members, Node> = Members extends unknown
+  ? [Members] extends [Node]
+    ? [Node] extends [Members]
+      ? true
+      : never
+    : never
+  : never
+
+// Whether a level holds a spread or an embed with children (a childless embed cannot duplicate).
+export type HasRelationNodes<Nodes extends Ast.Node[]> = [
+  {
+    [K in keyof Nodes]: Nodes[K]['type'] extends 'spread'
+      ? true
+      : Nodes[K]['type'] extends 'field'
+        ? IsNonEmptyArray<Extract<Nodes[K], Ast.FieldNode>['children']>
+        : false
+  }[number],
+] extends [false]
+  ? false
+  : true
 
 type ResolveRelationships<
   Schema extends GenericSchema,
@@ -57,8 +90,13 @@ type ResolveRelationships<
   Relationships extends GenericRelationship[],
   Nodes extends Ast.FieldNode[],
 > = UnionToArray<{
-  [K in keyof Nodes]: Nodes[K] extends Ast.FieldNode
-    ? ResolveRelationship<Schema, Relationships, Nodes[K], RelationName> extends infer Relation
+  [K in keyof Nodes]: Nodes[K]['type'] extends 'field'
+    ? ResolveRelationship<
+        Schema,
+        Relationships,
+        Extract<Nodes[K], Ast.FieldNode>,
+        RelationName
+      > extends infer Relation
       ? Relation extends {
           relation: {
             referencedRelation: string
@@ -72,7 +110,7 @@ type ResolveRelationships<
             fkName: Relation['relation']['foreignKeyName']
             from: Relation['from']
             match: Relation['relation']['match']
-            fieldName: GetFieldNodeResultName<Nodes[K]>
+            fieldName: GetFieldNodeResultName<Extract<Nodes[K], Ast.FieldNode>>
           }
         : Relation
       : never
@@ -110,9 +148,9 @@ type FindDuplicatesWithinDeduplicated<Arr extends any[]> = Arr extends [infer He
   ? CheckDuplicates<Tail, Head> | FindDuplicatesWithinDeduplicated<Tail>
   : never
 
-type FindDuplicates<Arr extends any[]> = FindDuplicatesWithinDeduplicated<
-  DeduplicateRelationships<Arr>
->
+// Not `DeduplicateRelationships`: it drops a relation assignable to a later one, so with a widened
+// `foreignKeyName: string` `x:col2(id)` vanishes before `x:col1(id)` but not after it.
+type FindDuplicates<Arr extends any[]> = FindDuplicatesWithinDeduplicated<Distinct<Arr>>
 
 export type CheckDuplicateEmbededReference<
   Schema extends GenericSchema,
@@ -384,18 +422,44 @@ export type IsRelationNullable<
   Relation extends GenericRelationship,
 > = IsColumnsNullable<Table, Relation['columns']>
 
+// Only the relationships FindFieldMatchingRelationships can match for Field are ordered, since
+// ordering a union is quadratic in its size. A subset keeps the relative order of the full union.
+// Ordering drops a member through Exclude when a later member is a supertype of it (a foreign key
+// next to a copy widened to `columns: string[]`), so such supertypes are ordered too.
 type TableForwardRelationships<
   Schema extends GenericSchema,
   TName,
+  Field extends Ast.FieldNode,
 > = TName extends keyof TablesAndViews<Schema>
-  ? UnionToArray<
-      RecursivelyFindRelationships<Schema, TName, keyof TablesAndViews<Schema>>
-    > extends infer R
-    ? R extends (GenericRelationship & { from: keyof TablesAndViews<Schema> })[]
-      ? R
+  ? (Field extends { hint: string } ? Field['hint'] : Field['name']) extends infer Value
+    ? RecursivelyFindRelationships<Schema, TName, keyof TablesAndViews<Schema>> extends infer All
+      ? Extract<All, FieldMatch<Value>> extends infer Candidates
+        ? CandidatesToTuple<
+            Candidates | CandidateSupertypes<Exclude<All, FieldMatch<Value>>, Candidates>,
+            [Schema, TName, Value]
+          > extends infer R
+          ? R extends (GenericRelationship & { from: keyof TablesAndViews<Schema> })[]
+            ? R
+            : []
+          : []
+        : []
       : []
     : []
   : []
+
+// Like UnionToArray, but the function types LastOf orders by are keyed by Salt, which determines
+// the candidate set, so they are created fresh in member order. Function types shared with an
+// earlier, smaller candidate set would reorder the tuple.
+type SaltedLastOf<T, Salt> =
+  UnionToIntersection<T extends any ? (salt: Salt) => T : never> extends (salt: Salt) => infer R
+    ? R
+    : never
+
+type CandidatesToTuple<T, Salt, Acc extends unknown[] = []> = [T] extends [never]
+  ? Acc
+  : SaltedLastOf<T, Salt> extends infer L
+    ? CandidatesToTuple<Exclude<T, L>, Salt, [L, ...Acc]>
+    : never
 
 type RecursivelyFindRelationships<
   Schema extends GenericSchema,
@@ -410,6 +474,18 @@ type RecursivelyFindRelationships<
           | RecursivelyFindRelationships<Schema, TName, Exclude<Keys, K>>
     : false
   : false
+
+// The relationships FindFieldMatchingRelationships can match for a field named (or hinted) Value.
+type FieldMatch<Value> =
+  | { foreignKeyName: Value }
+  | { referencedRelation: Value }
+  | { columns: [Value] }
+
+type CandidateSupertypes<R, Candidates> = R extends unknown
+  ? [Candidates extends R ? true : never] extends [never]
+    ? never
+    : R
+  : never
 
 type FilterRelationships<R, TName, From> = R extends readonly (infer Rel)[]
   ? Rel extends { referencedRelation: TName }
@@ -438,7 +514,7 @@ export type ResolveForwardRelationship<
         }
       : FindFieldMatchingRelationships<
             Schema,
-            TableForwardRelationships<Schema, CurrentTableOrView>,
+            TableForwardRelationships<Schema, CurrentTableOrView, Field>,
             Field
           > extends infer FoundByMatch
         ? FoundByMatch extends GenericRelationship & {
