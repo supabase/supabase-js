@@ -1007,7 +1007,7 @@ export type Database = {
       }
       updatable_view: {
         Row: {
-          non_updatable_column: number | null
+          non_updatable_column: number
           username: string
         }
         ComputedFields: never
@@ -1036,7 +1036,7 @@ export type Database = {
       user_status_counts: {
         Row: {
           status: Database['public']['Enums']['user_status'] | null
-          total: number | null
+          total: number
           describe_status_count: string | null
         }
         ComputedFields: 'describe_status_count'
@@ -1431,7 +1431,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: {
           status: Database['public']['Enums']['user_status'] | null
-          total: number | null
+          total: number
         }[]
         SetofOptions: {
           from: '*'
