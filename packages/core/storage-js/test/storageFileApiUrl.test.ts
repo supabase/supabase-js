@@ -318,3 +318,47 @@ describe('CDN purge with transformations', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
+
+describe('signed URLs returned by the server', () => {
+  function respondWith(body: unknown) {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify(body)))
+  }
+
+  test('createSignedUrl keeps the escapes in the returned path', async () => {
+    respondWith({ signedURL: '/object/sign/uploads/what%3F is this.png?token=test-token' })
+
+    const { data } = await files.createSignedUrl('what? is this.png', 60, { download: true })
+
+    expect(data?.signedUrl).toBe(
+      `${base}/object/sign/uploads/what%3F%20is%20this.png?token=test-token&download=`
+    )
+  })
+
+  test('createSignedUrls keeps the escapes in the returned paths', async () => {
+    respondWith([
+      {
+        error: null,
+        path: 'what? is this.png',
+        signedURL: '/object/sign/uploads/what%3F is this.png?token=test-token',
+      },
+    ])
+
+    const { data } = await files.createSignedUrls(['what? is this.png'], 60, {
+      download: 'résumé.png',
+      cacheNonce: 'v1',
+    })
+
+    expect(data?.[0].signedUrl).toBe(
+      `${base}/object/sign/uploads/what%3F%20is%20this.png?token=test-token&download=r%C3%A9sum%C3%A9.png&cacheNonce=v1`
+    )
+  })
+
+  test('createSignedUploadUrl reads the token next to an escaped path', async () => {
+    respondWith({ url: '/object/upload/sign/uploads/what%3F.png?token=test-token' })
+
+    const { data } = await files.createSignedUploadUrl('what?.png')
+
+    expect(data?.token).toBe('test-token')
+    expect(data?.signedUrl).toBe(`${base}/object/upload/sign/uploads/what%3F.png?token=test-token`)
+  })
+})

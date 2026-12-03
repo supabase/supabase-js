@@ -721,7 +721,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         options.transform !== null &&
         Object.keys(options.transform).length > 0
 
-      let data = await post(
+      const data = await post(
         this.fetch,
         this._getRequestUrl('object/sign', path),
         {
@@ -732,19 +732,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         { headers: this.headers }
       )
 
-      const query = new URLSearchParams()
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-      const queryString = query.toString()
-
-      // `data.signedURL` contains a `token` query parameter, so append extra params with `&`
-      // only when we actually have something to add.
-      const signedUrl = encodeURI(
-        `${this.url}${data.signedURL}${queryString ? `&${queryString}` : ''}`
-      )
-
-      return { signedUrl }
+      return { signedUrl: this._toSignedUrl(data.signedURL, options) }
     })
   }
 
@@ -821,20 +809,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         { headers: this.headers }
       )
 
-      const query = new URLSearchParams()
-
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-
-      const queryString = query.toString()
-
       return data.map(
         (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
           ...datum,
-          signedUrl: datum.signedURL
-            ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
-            : null,
+          signedUrl: datum.signedURL ? this._toSignedUrl(datum.signedURL, options) : null,
         })
       )
     })
@@ -1580,6 +1558,21 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       if (bucketSegment) bucketUrl.pathname = `${routeUrl.pathname}${bucketSegment}/`
     }
     return validateStorageUrl(requestUrl, bucketUrl)
+  }
+
+  /**
+   * Builds the full signed URL from the path the server returns. `URL` encodes what the path
+   * needs without encoding the escapes already in it, such as a `%3F` for a `?` in the key.
+   */
+  private _toSignedUrl(
+    signedPath: string,
+    options?: { download?: string | boolean; cacheNonce?: string }
+  ): string {
+    const url = new URL(`${this.url}${signedPath}`)
+    if (options?.download)
+      url.searchParams.set('download', options.download === true ? '' : options.download)
+    if (options?.cacheNonce != null) url.searchParams.set('cacheNonce', String(options.cacheNonce))
+    return url.toString()
   }
 
   private _getFinalPath(path: string) {
