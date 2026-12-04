@@ -542,7 +542,7 @@ export function validateExp(exp: number) {
 }
 
 export function getAlgorithm(
-  alg: 'HS256' | 'RS256' | 'ES256' | (string & {})
+  alg: 'HS256' | 'RS256' | 'ES256' | 'ES384' | 'ES512' | (string & {})
 ): RsaHashedImportParams | EcKeyImportParams {
   switch (alg) {
     case 'RS256':
@@ -555,6 +555,18 @@ export function getAlgorithm(
         name: 'ECDSA',
         namedCurve: 'P-256',
         hash: { name: 'SHA-256' },
+      }
+    case 'ES384':
+      return {
+        name: 'ECDSA',
+        namedCurve: 'P-384',
+        hash: { name: 'SHA-384' },
+      }
+    case 'ES512':
+      return {
+        name: 'ECDSA',
+        namedCurve: 'P-521',
+        hash: { name: 'SHA-512' },
       }
     default:
       throw new Error('Invalid alg claim')
