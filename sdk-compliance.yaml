@@ -257,6 +257,7 @@ features:
   auth.session.auto_refresh:
     status: implemented
     symbols:
+      - GoTrueClient.setClockOffset
       - GoTrueClient.startAutoRefresh
       - GoTrueClient.stopAutoRefresh
   auth.session.get_claims:
