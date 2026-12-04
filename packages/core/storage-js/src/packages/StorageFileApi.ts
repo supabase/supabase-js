@@ -2,6 +2,11 @@ import { StorageApiError, StorageError } from '../lib/common/errors'
 import { get, post, put, remove, Fetch } from '../lib/common/fetch'
 import { setHeader } from '../lib/common/headers'
 import { encodeStoragePath, recursiveToCamel } from '../lib/common/helpers'
+import {
+  applyTransformOptsToQuery,
+  publicObjectUrl,
+  type PublicObjectUrlOptions,
+} from '../lib/common/publicObjectUrl'
 import BaseApiClient from '../lib/common/BaseApiClient'
 import {
   FileObject,
@@ -915,7 +920,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     const renderPath = wantsTransformation ? 'render/image/authenticated' : 'object'
 
     const query = new URLSearchParams()
-    if (options?.transform) this.applyTransformOptsToQuery(query, options.transform)
+    if (options?.transform) applyTransformOptsToQuery(query, options.transform)
     if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
     if (options?.versionId != null) query.set('versionId', String(options.versionId))
     const queryString = query.toString()
@@ -1100,35 +1105,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    *   - `objects` table permissions: none
    * - Refer to the [Storage guide](/docs/guides/storage/security/access-control) on how access control works
    */
-  getPublicUrl(
-    path: string,
-    options?: {
-      download?: string | boolean
-      transform?: TransformOptions
-      cacheNonce?: string
-      versionId?: string
-    }
-  ): { data: { publicUrl: string } } {
-    const _path = this._getFinalPath(path)
-
-    const query = new URLSearchParams()
-    if (options?.download) query.set('download', options.download === true ? '' : options.download)
-    if (options?.transform) this.applyTransformOptsToQuery(query, options.transform)
-    if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-    if (options?.versionId != null) query.set('versionId', String(options.versionId))
-    const queryString = query.toString()
-
-    const wantsTransformation =
-      typeof options?.transform === 'object' &&
-      options.transform !== null &&
-      Object.keys(options.transform).length > 0
-    const renderPath = wantsTransformation ? 'render/image' : 'object'
-
+  getPublicUrl(path: string, options?: PublicObjectUrlOptions): { data: { publicUrl: string } } {
     return {
       data: {
-        publicUrl:
-          encodeURI(`${this.url}/${renderPath}/public/${_path}`) +
-          (queryString ? `?${queryString}` : ''),
+        publicUrl: publicObjectUrl({ storageUrl: this.url }, String(this.bucketId), path, options),
       },
     }
   }
@@ -1588,19 +1568,5 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
   private _removeEmptyFolders(path: string) {
     return path.replace(/^\/|\/$/g, '').replace(/\/+/g, '/')
-  }
-
-  /** Modifies the `query`, appending values the from `transform` */
-  private applyTransformOptsToQuery(
-    query: URLSearchParams,
-    transform: TransformOptions
-  ): URLSearchParams {
-    if (transform.width) query.set('width', transform.width.toString())
-    if (transform.height) query.set('height', transform.height.toString())
-    if (transform.resize) query.set('resize', transform.resize)
-    if (transform.format) query.set('format', transform.format)
-    if (transform.quality) query.set('quality', transform.quality.toString())
-
-    return query
   }
 }
