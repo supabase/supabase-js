@@ -196,6 +196,12 @@ import {
 
 polyfillGlobalThis() // Make "globalThis" available
 
+/**
+ * The largest clock offset accepted by `setClockOffset`. Real device clocks are
+ * off by minutes or hours; anything larger is a bad measurement.
+ */
+const MAX_CLOCK_OFFSET_MS = 24 * 60 * 60 * 1000
+
 const DEFAULT_OPTIONS: Omit<
   Required<GoTrueClientOptions>,
   'fetch' | 'storage' | 'userStorage' | 'lock'
@@ -212,6 +218,7 @@ const DEFAULT_OPTIONS: Omit<
   throwOnError: false,
   lockAcquireTimeout: 5000, // 5 seconds. Only used when a custom `lock` is supplied. TODO(v3): remove.
   skipAutoInitialize: false,
+  clockOffsetMs: 0,
   experimental: {},
 }
 
@@ -371,6 +378,11 @@ export default class GoTrueClient {
    * TODO(v3): remove along with the legacy lock path.
    */
   protected lock: LockFunc | null = null
+  /**
+   * How far the device clock runs ahead of the auth server, in milliseconds
+   * (negative when behind). Set with {@link GoTrueClient.setClockOffset}.
+   */
+  protected clockOffsetMs = 0
   protected lockAcquired = false
   protected pendingInLock: Promise<any>[] = []
   protected throwOnError: boolean
@@ -456,6 +468,7 @@ export default class GoTrueClient {
     // (including supabase-js tests) read it off the client to verify option
     // flow-through.
     this.lockAcquireTimeout = settings.lockAcquireTimeout
+    this.setClockOffset(settings.clockOffsetMs ?? 0)
 
     // TODO(v3): remove. Legacy opt-in path preserved for backwards
     // compatibility with callers passing a custom `lock` (typically React
@@ -830,7 +843,7 @@ export default class GoTrueClient {
           data: credentials?.options?.data ?? {},
           gotrue_meta_security: { captcha_token: credentials?.options?.captchaToken },
         },
-        xform: _sessionResponse,
+        xform: (data) => _sessionResponse(data, this._now()),
       })
       const { data, error } = res
 
@@ -1054,7 +1067,7 @@ export default class GoTrueClient {
             code_challenge: codeChallenge,
             code_challenge_method: codeChallengeMethod,
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         })
       } else if ('phone' in credentials) {
         const { phone, password, options } = credentials
@@ -1067,7 +1080,7 @@ export default class GoTrueClient {
             channel: options?.channel ?? 'sms',
             gotrue_meta_security: { captcha_token: options?.captchaToken },
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         })
       } else {
         throw new AuthInvalidCredentialsError(
@@ -1247,7 +1260,7 @@ export default class GoTrueClient {
             password,
             gotrue_meta_security: { captcha_token: options?.captchaToken },
           },
-          xform: _sessionResponsePassword,
+          xform: (data) => _sessionResponsePassword(data, this._now()),
         })
       } else if ('phone' in credentials) {
         const { phone, password, options } = credentials
@@ -1258,7 +1271,7 @@ export default class GoTrueClient {
             password,
             gotrue_meta_security: { captcha_token: options?.captchaToken },
           },
-          xform: _sessionResponsePassword,
+          xform: (data) => _sessionResponsePassword(data, this._now()),
         })
       } else {
         throw new AuthInvalidCredentialsError(
@@ -1805,7 +1818,7 @@ export default class GoTrueClient {
               ? { gotrue_meta_security: { captcha_token: credentials.options?.captchaToken } }
               : null),
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         }
       )
       if (error) {
@@ -1991,7 +2004,7 @@ export default class GoTrueClient {
               ? { gotrue_meta_security: { captcha_token: credentials.options?.captchaToken } }
               : null),
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         }
       )
       if (error) {
@@ -2065,7 +2078,7 @@ export default class GoTrueClient {
             auth_code: authCode,
             code_verifier: codeVerifier,
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         }
       )
       await removePKCEVerifier(this.storage, this.storageKey, flowId)
@@ -2187,7 +2200,7 @@ export default class GoTrueClient {
           nonce,
           gotrue_meta_security: { captcha_token: options?.captchaToken },
         },
-        xform: _sessionResponse,
+        xform: (data) => _sessionResponse(data, this._now()),
       })
 
       const { data, error } = res
@@ -2491,7 +2504,7 @@ export default class GoTrueClient {
           gotrue_meta_security: { captcha_token: captchaToken },
         },
         redirectTo,
-        xform: _sessionResponse,
+        xform: (data) => _sessionResponse(data, this._now()),
       })
 
       if (error) {
@@ -3064,7 +3077,7 @@ export default class GoTrueClient {
       // realtime-js -- might send a valid JWT which will expire by the time it
       // reaches the server.
       const hasExpired = currentSession.expires_at
-        ? currentSession.expires_at * 1000 - Date.now() < EXPIRY_MARGIN_MS
+        ? currentSession.expires_at * 1000 - this._now() < EXPIRY_MARGIN_MS
         : false
 
       this._debug(
@@ -3099,7 +3112,7 @@ export default class GoTrueClient {
           stored &&
           this._isValidSession(stored) &&
           stored.expires_at &&
-          stored.expires_at * 1000 > Date.now()
+          stored.expires_at * 1000 > this._now()
         ) {
           return this._returnResult({
             data: { session: await this._hydrateSessionUser(stored) },
@@ -3620,7 +3633,7 @@ export default class GoTrueClient {
         throw new AuthSessionMissingError()
       }
 
-      const timeNow = Date.now() / 1000
+      const timeNow = this._now() / 1000
       let expiresAt = timeNow
       let hasExpired = true
       let session: Session | null = null
@@ -3925,7 +3938,7 @@ export default class GoTrueClient {
         throw new AuthImplicitGrantRedirectError('No session defined in URL')
       }
 
-      const timeNow = Math.round(Date.now() / 1000)
+      const timeNow = Math.round(this._now() / 1000)
       const expiresIn = parseInt(expires_in)
       let expiresAt = timeNow + expiresIn
 
@@ -4743,7 +4756,7 @@ export default class GoTrueClient {
             link_identity: true,
             gotrue_meta_security: { captcha_token: options?.captchaToken },
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         })
 
         const { data, error } = res
@@ -4852,7 +4865,7 @@ export default class GoTrueClient {
           return await _request(this.fetch, 'POST', `${this.url}/token?grant_type=refresh_token`, {
             body: { refresh_token: refreshToken },
             headers: this.headers,
-            xform: _sessionResponse,
+            xform: (data) => _sessionResponse(data, this._now()),
           })
         },
         (attempt, error) => {
@@ -4975,7 +4988,7 @@ export default class GoTrueClient {
       }
 
       const expiresWithMargin =
-        (currentSession.expires_at ?? Infinity) * 1000 - Date.now() < EXPIRY_MARGIN_MS
+        (currentSession.expires_at ?? Infinity) * 1000 - this._now() < EXPIRY_MARGIN_MS
 
       this._debug(
         debugName,
@@ -5194,7 +5207,7 @@ export default class GoTrueClient {
           // preserved session instead of `session: null`.
           const storedNow = (await getItemAsync(this.storage, this.storageKey)) as Session | null
           const accessTokenStillValid = !!(
-            storedNow?.expires_at && storedNow.expires_at * 1000 > Date.now()
+            storedNow?.expires_at && storedNow.expires_at * 1000 > this._now()
           )
 
           if (accessTokenStillValid) {
@@ -5439,6 +5452,50 @@ export default class GoTrueClient {
   }
 
   /**
+   * Tells the client how far the device clock is from the auth server's clock,
+   * so session expiry is judged by server time. Without it, a device clock that
+   * runs ahead by about the JWT lifetime makes every fresh session look
+   * expired, so each read refreshes it and a failed refresh ends the session.
+   *
+   * To apply an offset before the client restores a stored session, pass the
+   * `clockOffsetMs` option instead.
+   *
+   * @param offsetMs Device time minus server time, in milliseconds. Pass `0` to go back to the device clock.
+   *
+   * @category Auth
+   *
+   * @remarks
+   * - The offset only decides when the client refreshes a session, and whether it keeps a stored session after a refresh fails. The server still validates `exp` on every request.
+   * - `getClaims()` checks `exp` against the device clock, because it can verify a token without asking the server. Retry backoff and other durations also keep the device clock.
+   * - The client does not re-measure the offset. If the device clock changes, measure again and call this again. Until then the client can refresh too early or too late.
+   * - Measure the offset against your own server with a request that is not cached.
+   * - Only set it on clients that run in the user's browser or app. Never set it on a server-side client, or from request input such as a cookie.
+   * - Values that are not finite, or more than 24 hours either way, are ignored with a warning, and the previous offset stays.
+   *
+   * @example Correct for a device clock that runs ahead
+   * ```js
+   * const sentAt = Date.now()
+   * const { serverNow } = await fetch('/api/server-time').then((r) => r.json())
+   * const receivedAt = Date.now()
+   * supabase.auth.setClockOffset((sentAt + receivedAt) / 2 - serverNow)
+   * ```
+   */
+  setClockOffset(offsetMs: number): void {
+    if (!Number.isFinite(offsetMs) || Math.abs(offsetMs) > MAX_CLOCK_OFFSET_MS) {
+      console.warn(
+        `@supabase/auth-js: ignoring clock offset ${offsetMs}; it must be a finite number of milliseconds within ${MAX_CLOCK_OFFSET_MS} either way.`
+      )
+      return
+    }
+    this.clockOffsetMs = offsetMs
+  }
+
+  /** The current time by the auth server's clock, as best known. */
+  protected _now(): number {
+    return Date.now() - this.clockOffsetMs
+  }
+
+  /**
    * Starts an auto-refresh process in the background. The session is checked
    * every few seconds. Close to the time of expiration a process is started to
    * refresh the session. If refreshing fails it will be retried for as long as
@@ -5574,7 +5631,7 @@ export default class GoTrueClient {
       try {
         await this._acquireLock(0, async () => {
           try {
-            const now = Date.now()
+            const now = this._now()
             try {
               return await this._useSession(async (result) => {
                 const {
@@ -5628,7 +5685,7 @@ export default class GoTrueClient {
     }
 
     try {
-      const now = Date.now()
+      const now = this._now()
 
       try {
         await this._useSession(async (result) => {
@@ -5969,7 +6026,7 @@ export default class GoTrueClient {
           }
 
           await this._saveSession({
-            expires_at: Math.round(Date.now() / 1000) + data.expires_in,
+            expires_at: Math.round(this._now() / 1000) + data.expires_in,
             ...data,
           })
           await this._notifyAllSubscribers('MFA_CHALLENGE_VERIFIED', data)
@@ -6330,7 +6387,7 @@ export default class GoTrueClient {
           }
 
           // A server-provided expires_at takes precedence over the computed one.
-          const session: Session = { expires_at: expiresAt(data.expires_in), ...data }
+          const session: Session = { expires_at: expiresAt(data.expires_in, this._now()), ...data }
           await this._saveSession(session)
           await this._notifyAllSubscribers('MFA_CHALLENGE_VERIFIED', session)
 
@@ -6792,6 +6849,8 @@ export default class GoTrueClient {
         // Reject expired JWTs should only happen if jwt argument was passed.
         // Rethrow as AuthInvalidJwtError so the outer catch converts it to { data, error }.
         try {
+          // The device clock, not the clock offset: this is the only freshness check
+          // when the token is verified locally, so an app-supplied offset must not extend it.
           validateExp(payload.exp)
         } catch (e) {
           throw new AuthInvalidJwtError(e instanceof Error ? e.message : 'JWT validation failed')
@@ -7131,7 +7190,7 @@ export default class GoTrueClient {
             challenge_id: params.challengeId,
             credential: params.credential,
           },
-          xform: _sessionResponse,
+          xform: (data) => _sessionResponse(data, this._now()),
         }
       )
       if (error) {
