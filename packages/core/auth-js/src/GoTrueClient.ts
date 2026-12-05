@@ -45,6 +45,7 @@ import {
   expiresAt,
   generateCallbackId,
   getAlgorithm,
+  importVerificationKey,
   getCodeChallengeAndMethod,
   getItemAsync,
   insecureUserWarningProxy,
@@ -289,6 +290,15 @@ export default class GoTrueClient {
   protected set jwks_cached_at(value: number) {
     GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], cachedAt: value }
   }
+
+  /**
+   * The JWKS request this client has in flight, if any. Concurrent
+   * `getClaims()` calls on a cold or stale cache join it instead of each
+   * sending their own. Kept per client, not shared between clients: a server
+   * client is usually built per request, and a request in flight belongs to
+   * the request that started it.
+   */
+  private jwksRequest: Promise<{ keys: JWK[] }> | null = null
 
   protected autoRefreshToken: boolean
   protected persistSession: boolean
@@ -6646,6 +6656,38 @@ export default class GoTrueClient {
     }
   }
 
+  /**
+   * Requests the JWKS from the well-known endpoint. A call made while another
+   * one is in flight on this client returns the same promise.
+   */
+  private _requestJwks(): Promise<{ keys: JWK[] }> {
+    if (!this.jwksRequest) {
+      const request = (async () => {
+        const { data, error } = await _request(
+          this.fetch,
+          'GET',
+          `${this.url}/.well-known/jwks.json`,
+          { headers: this.headers }
+        )
+        if (error) {
+          throw error
+        }
+        return data
+      })()
+
+      const clear = () => {
+        if (this.jwksRequest === request) {
+          this.jwksRequest = null
+        }
+      }
+      request.then(clear, clear)
+
+      this.jwksRequest = request
+    }
+
+    return this.jwksRequest
+  }
+
   private async fetchJwk(kid: string, jwks: { keys: JWK[] } = { keys: [] }): Promise<JWK | null> {
     // try fetching from the supplied jwks
     let jwk = jwks.keys.find((key) => key.kid === kid)
@@ -6663,12 +6705,7 @@ export default class GoTrueClient {
       return jwk
     }
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
-    const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
-      headers: this.headers,
-    })
-    if (error) {
-      throw error
-    }
+    const data = await this._requestJwks()
     if (!data.keys || data.keys.length === 0) {
       return null
     }
@@ -6825,10 +6862,8 @@ export default class GoTrueClient {
 
       const algorithm = getAlgorithm(header.alg)
 
-      // Convert JWK to CryptoKey
-      const publicKey = await crypto.subtle.importKey('jwk', signingKey, algorithm, true, [
-        'verify',
-      ])
+      // Convert JWK to CryptoKey, reusing the key of an earlier import
+      const publicKey = await importVerificationKey(signingKey, header.alg, algorithm)
 
       // Verify the signature
       const isValid = await crypto.subtle.verify(

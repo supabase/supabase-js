@@ -6,7 +6,7 @@ import {
 } from './constants'
 import { AuthInvalidJwtError } from './errors'
 import { base64UrlToUint8Array, stringFromBase64URL } from './base64url'
-import { JwtHeader, JwtPayload, SupportedStorage, User } from './types'
+import { JWK, JwtHeader, JwtPayload, SupportedStorage, User } from './types'
 import { Uint8Array_ } from './webauthn.dom'
 
 export function expiresAt(expiresIn: number) {
@@ -559,6 +559,43 @@ export function getAlgorithm(
     default:
       throw new Error('Invalid alg claim')
   }
+}
+
+/**
+ * CryptoKeys imported from a JWK, per JWK object and `alg`. A `WeakMap`, so an
+ * entry goes away together with the JWKS its key came from.
+ */
+const IMPORTED_VERIFICATION_KEYS = new WeakMap<object, Map<string, CryptoKey>>()
+
+/**
+ * Imports a JWK as a `CryptoKey` for signature verification.
+ *
+ * Importing is a large part of the cost of verifying a JWT, and the JWK is
+ * the same object on every call while the JWKS it came from is cached. The
+ * imported key is therefore kept per JWK object and `alg` and reused. A JWK
+ * object is treated as immutable: to use a different key, pass a different
+ * object.
+ */
+export async function importVerificationKey(
+  jwk: JWK,
+  alg: string,
+  algorithm: RsaHashedImportParams | EcKeyImportParams
+): Promise<CryptoKey> {
+  let keys = IMPORTED_VERIFICATION_KEYS.get(jwk)
+  const cached = keys?.get(alg)
+  if (cached) {
+    return cached
+  }
+
+  const key = await crypto.subtle.importKey('jwk', jwk, algorithm, true, ['verify'])
+
+  if (!keys) {
+    keys = new Map()
+    IMPORTED_VERIFICATION_KEYS.set(jwk, keys)
+  }
+  keys.set(alg, key)
+
+  return key
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
