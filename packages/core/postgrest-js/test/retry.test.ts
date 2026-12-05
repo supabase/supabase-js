@@ -496,6 +496,112 @@ describe('Automatic Retries', () => {
     })
   })
 
+  // AbortController.abort() accepts a custom reason, and native fetch rejects
+  // with that reason instead of AbortError. A cancelled request must still
+  // never be retried, and the original reason must propagate unchanged.
+  describe('aborted requests with a custom reason', () => {
+    it('should not attempt a request whose signal is already aborted (default reason)', async () => {
+      const controller = new AbortController()
+      controller.abort()
+
+      fetchMock.mockRejectedValue(controller.signal.reason)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      await expect(
+        runWithTimers(
+          client.from('users').select().abortSignal(controller.signal).throwOnError()
+        )
+      ).rejects.toBe(controller.signal.reason)
+
+      // Attempted once: the attempt fails immediately and is not retried
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not attempt a request whose signal is already aborted with a custom reason', async () => {
+      const customReason = new Error('user cancelled the request')
+      const controller = new AbortController()
+      controller.abort(customReason)
+
+      fetchMock.mockRejectedValue(customReason)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      await expect(
+        runWithTimers(
+          client.from('users').select().abortSignal(controller.signal).throwOnError()
+        )
+      ).rejects.toBe(customReason)
+
+      // Attempted once: the attempt fails with the custom reason and is not retried
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not retry a request cancelled with a custom reason while in flight', async () => {
+      const customReason = new Error('user cancelled the request')
+      const controller = new AbortController()
+
+      fetchMock.mockImplementation(() => {
+        controller.abort(customReason)
+        return Promise.reject(customReason)
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      await expect(
+        runWithTimers(
+          client.from('users').select().abortSignal(controller.signal).throwOnError()
+        )
+      ).rejects.toBe(customReason)
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not refetch when aborted with a custom reason during retry backoff', async () => {
+      const customReason = new Error('user cancelled during backoff')
+      fetchMock
+        .mockRejectedValueOnce(new Error('Network error'))
+        .mockRejectedValue(new Error('Network error'))
+
+      const controller = new AbortController()
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const resultPromise = Promise.resolve(
+        client.from('users').select().abortSignal(controller.signal).throwOnError()
+      )
+      // Attach the assertion up front so the rejection is handled from the start
+      const assertion = expect(resultPromise).rejects.toBe(customReason)
+
+      // Let the first attempt fail and the retry backoff start
+      await jest.advanceTimersByTimeAsync(100)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      controller.abort(customReason)
+
+      // Drain any retries the implementation still attempts
+      await jest.advanceTimersByTimeAsync(10000)
+
+      await assertion
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should still retry a network error when the signal is not aborted', async () => {
+      const controller = new AbortController()
+      fetchMock.mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () => Promise.resolve(JSON.stringify([{ id: 1 }])),
+        headers: new Headers(),
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(
+        client.from('users').select().abortSignal(controller.signal)
+      )
+
+      expect(result.error).toBeNull()
+      expect(result.data).toEqual([{ id: 1 }])
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe('shouldThrowOnError interaction', () => {
     it('should NOT retry a non-retryable error with throwOnError()', async () => {
       fetchMock.mockResolvedValueOnce({
