@@ -427,7 +427,11 @@ export default class SupabaseClient<
     )
 
     if (!settings.accessToken) {
-      this._listenForAuthEvents()
+      // With `skipAutoInitialize` the caller decides when the session is first
+      // loaded, so the listener must not load it either. Realtime does not need
+      // the initial event: it resolves its token through the `accessToken`
+      // callback when it connects, and its HTTP calls go through `this.fetch`.
+      this._listenForAuthEvents({ emitInitialSession: !settings.auth.skipAutoInitialize })
     }
   }
 
@@ -715,10 +719,10 @@ export default class SupabaseClient<
     })
   }
 
-  private _listenForAuthEvents() {
+  private _listenForAuthEvents(options?: { emitInitialSession?: boolean }) {
     const data = this.auth.onAuthStateChange((event, session) => {
       this._handleTokenChanged(event, 'CLIENT', session?.access_token)
-    })
+    }, options)
     return data
   }
 
