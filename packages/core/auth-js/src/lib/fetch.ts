@@ -69,6 +69,43 @@ const _getErrorMessage = (err: unknown): string => {
   return JSON.stringify(err)
 }
 
+/**
+ * Errors that came from an aborted `fetch`. An aborted request is still
+ * reported as an `AuthRetryableFetchError`, so a refresh that was cut short
+ * keeps the stored session. It is not sent again, though: whoever aborted the
+ * request (a `fetch` with a timeout or a deadline, a framework that ties
+ * `fetch` to the request it serves) does not want it.
+ */
+const ABORTED_FETCH_ERRORS = new WeakSet<object>()
+
+/**
+ * `fetch` rejects an aborted request with a `DOMException` named `AbortError`;
+ * some implementations use an error with the code `ABORT_ERR` instead. Other
+ * rejections, `TimeoutError` included, are not treated as an abort: a custom
+ * `fetch` can use them for a timeout of a single attempt, which is retryable.
+ */
+function isAbortError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
+  const e = error as { name?: unknown; code?: unknown }
+  return e.name === 'AbortError' || e.code === 'ABORT_ERR'
+}
+
+function abortedFetchError(error: unknown): AuthRetryableFetchError {
+  const aborted = new AuthRetryableFetchError(_getErrorMessage(error), 0)
+  ABORTED_FETCH_ERRORS.add(aborted)
+  return aborted
+}
+
+/**
+ * Whether an error was produced by an aborted `fetch`. Such a request must
+ * not be retried.
+ */
+export function isAbortedFetchError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && ABORTED_FETCH_ERRORS.has(error)
+}
+
 // 500, 501, 502, 503, 504: Standard server/gateway errors
 // 520-529, 530: Cloudflare-specific error codes (web server down, connection timed out, etc.)
 // These are infrastructure errors and should not cause session invalidation.
@@ -232,6 +269,11 @@ async function _handleRequest(
     // caller as a retryable error below. Deliberately not logged here: an
     // aborted in-flight request (e.g. a superseded page navigation) is a
     // transient condition, and logging the raw error pollutes the console.
+    if (isAbortError(e)) {
+      // Same error type, so the session is kept, but marked so that retry
+      // loops do not send the request again.
+      throw abortedFetchError(e)
+    }
     throw new AuthRetryableFetchError(_getErrorMessage(e), 0)
   }
 
@@ -246,6 +288,10 @@ async function _handleRequest(
   try {
     return await result.json()
   } catch (e) {
+    if (isAbortError(e)) {
+      // aborted while the body was being read
+      throw abortedFetchError(e)
+    }
     await handleError(e)
   }
 }
