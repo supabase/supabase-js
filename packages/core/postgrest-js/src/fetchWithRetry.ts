@@ -73,9 +73,10 @@ export interface RetryableRequest {
  * attempts carry an `X-Retry-Count` header. Aborted requests (including
  * `AbortSignal.timeout()`, which rejects with `TimeoutError`, and `abort()`
  * with a custom reason, which rejects with that reason instead of
- * `AbortError`) and non-idempotent methods are never retried: their
- * rejection propagates unchanged. A response body is drained before its
- * request is retried.
+ * `AbortError`), Next.js hanging-prerender rejections (identified by
+ * their `HANGING_PROMISE_REJECTION` digest), and non-idempotent methods
+ * are never retried: their rejection propagates unchanged. A response
+ * body is drained before its request is retried.
  */
 export async function fetchWithRetry(
   fetchImpl: Fetch,
@@ -112,11 +113,21 @@ export async function fetchWithRetry(
       // The bare `request.signal?.aborted` check covers `abort()` with a
       // custom reason: native fetch rejects with that reason, which matches
       // none of the abort shapes above.
+      // Next.js 16 prerendering rejects a hanging fetch with
+      // HangingPromiseRejectionError once the prerender completes. The
+      // request's signal is never aborted and the error is not named
+      // AbortError, so it looks like a network failure. Next identifies
+      // this error by its digest, not its name (see
+      // isHangingPromiseRejectionError in
+      // next/src/server/dynamic-rendering-utils.ts), and so do we:
+      // retrying it only re-issues requests for a render that has
+      // already finished.
       if (
         fetchError?.name === 'AbortError' ||
         fetchError?.code === 'ABORT_ERR' ||
         (fetchError?.name === 'TimeoutError' && request.signal?.aborted) ||
-        request.signal?.aborted
+        request.signal?.aborted ||
+        fetchError?.digest === 'HANGING_PROMISE_REJECTION'
       ) {
         throw fetchError
       }

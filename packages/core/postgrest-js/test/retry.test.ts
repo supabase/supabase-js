@@ -508,9 +508,7 @@ describe('Automatic Retries', () => {
 
       const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
       await expect(
-        runWithTimers(
-          client.from('users').select().abortSignal(controller.signal).throwOnError()
-        )
+        runWithTimers(client.from('users').select().abortSignal(controller.signal).throwOnError())
       ).rejects.toBe(controller.signal.reason)
 
       // Attempted once: the attempt fails immediately and is not retried
@@ -526,9 +524,7 @@ describe('Automatic Retries', () => {
 
       const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
       await expect(
-        runWithTimers(
-          client.from('users').select().abortSignal(controller.signal).throwOnError()
-        )
+        runWithTimers(client.from('users').select().abortSignal(controller.signal).throwOnError())
       ).rejects.toBe(customReason)
 
       // Attempted once: the attempt fails with the custom reason and is not retried
@@ -546,9 +542,7 @@ describe('Automatic Retries', () => {
 
       const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
       await expect(
-        runWithTimers(
-          client.from('users').select().abortSignal(controller.signal).throwOnError()
-        )
+        runWithTimers(client.from('users').select().abortSignal(controller.signal).throwOnError())
       ).rejects.toBe(customReason)
 
       expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -595,6 +589,71 @@ describe('Automatic Retries', () => {
       const result = await runWithTimers(
         client.from('users').select().abortSignal(controller.signal)
       )
+
+      expect(result.error).toBeNull()
+      expect(result.data).toEqual([{ id: 1 }])
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  // Next.js 16 prerendering: fetch() for uncached data during a prerender
+  // hangs, then rejects with HangingPromiseRejectionError once the prerender
+  // completes. The request's signal is never aborted and the error is not
+  // named AbortError, so without this check it is retried as a network
+  // failure for a render that has already finished. Next.js identifies this
+  // error by its digest, not its name.
+  describe('Next.js hanging-prerender rejections', () => {
+    it('should not retry a HangingPromiseRejectionError', async () => {
+      class HangingPromiseRejectionError extends Error {
+        public readonly digest = 'HANGING_PROMISE_REJECTION'
+        constructor() {
+          super('During prerendering, fetch() rejects when the prerender is complete.')
+        }
+      }
+      const hangingError = new HangingPromiseRejectionError()
+
+      fetchMock.mockRejectedValue(hangingError)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      await expect(runWithTimers(client.from('users').select().throwOnError())).rejects.toBe(
+        hangingError
+      )
+
+      // Attempted once: retrying only re-issues requests that reject again at once
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should not retry a plain Error carrying the hanging-prerender digest', async () => {
+      const hangingError = Object.assign(
+        new Error('During prerendering, fetch() rejects when the prerender is complete.'),
+        { digest: 'HANGING_PROMISE_REJECTION' }
+      )
+
+      fetchMock.mockRejectedValue(hangingError)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      await expect(runWithTimers(client.from('users').select().throwOnError())).rejects.toBe(
+        hangingError
+      )
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should still retry an Error carrying an unrelated digest', async () => {
+      const transientError = Object.assign(new Error('Network error'), {
+        digest: 'SOME_OTHER_DIGEST',
+      })
+
+      fetchMock.mockRejectedValueOnce(transientError).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () => Promise.resolve(JSON.stringify([{ id: 1 }])),
+        headers: new Headers(),
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(client.from('users').select())
 
       expect(result.error).toBeNull()
       expect(result.data).toEqual([{ id: 1 }])
