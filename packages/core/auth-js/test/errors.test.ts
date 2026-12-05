@@ -13,6 +13,15 @@ import {
   AuthRetryableFetchError,
   AuthWeakPasswordError,
   AuthInvalidJwtError,
+  AuthRefreshDiscardedError,
+  isAuthError,
+  isAuthApiError,
+  isAuthSessionMissingError,
+  isAuthImplicitGrantRedirectError,
+  isAuthPKCECodeVerifierMissingError,
+  isAuthRetryableFetchError,
+  isAuthRefreshDiscardedError,
+  isAuthWeakPasswordError,
 } from '../src/lib/errors'
 
 describe('AuthError serialization', () => {
@@ -120,5 +129,78 @@ describe('AuthError serialization', () => {
     expect(serialized.name).toBe('AuthInvalidJwtError')
     expect(serialized.status).toBe(400)
     expect(serialized.code).toBe('invalid_jwt')
+  })
+})
+
+describe('auth error guards after a JSON round trip', () => {
+  const roundTrip = (err: unknown) => JSON.parse(JSON.stringify(err))
+
+  test('toJSON keeps the __isAuthError marker', () => {
+    const err = new AuthApiError('Invalid credentials', 400, 'invalid_credentials')
+    expect(err.toJSON()).toEqual({
+      __isAuthError: true,
+      name: 'AuthApiError',
+      message: 'Invalid credentials',
+      status: 400,
+      code: 'invalid_credentials',
+    })
+  })
+
+  test('isAuthError matches every error class after a round trip', () => {
+    const errors = [
+      new AuthError('something went wrong', 500, 'unexpected'),
+      new AuthApiError('Invalid credentials', 400, 'invalid_credentials'),
+      new AuthUnknownError('Auth failed', new Error('original')),
+      new AuthSessionMissingError(),
+      new AuthInvalidTokenResponseError(),
+      new AuthInvalidCredentialsError('Email or password is incorrect'),
+      new AuthImplicitGrantRedirectError('OAuth redirect failed'),
+      new AuthPKCEGrantCodeExchangeError('PKCE exchange failed'),
+      new AuthPKCECodeVerifierMissingError(),
+      new AuthRetryableFetchError('Service unavailable', 503),
+      new AuthRefreshDiscardedError(),
+      new AuthWeakPasswordError('Password too short', 422, ['length']),
+      new AuthInvalidJwtError('Token expired'),
+    ]
+
+    for (const err of errors) {
+      const copy = roundTrip(err)
+      expect(copy).not.toBeInstanceOf(Error)
+      expect(isAuthError(copy)).toBe(true)
+      expect(copy.name).toBe(err.name)
+    }
+  })
+
+  test('the named guards match their own error after a round trip, and no other', () => {
+    const apiError = roundTrip(
+      new AuthApiError('Already Used', 400, 'refresh_token_already_used')
+    )
+    expect(isAuthApiError(apiError)).toBe(true)
+    expect(apiError.code).toBe('refresh_token_already_used')
+    expect(isAuthSessionMissingError(apiError)).toBe(false)
+    expect(isAuthRetryableFetchError(apiError)).toBe(false)
+
+    expect(isAuthSessionMissingError(roundTrip(new AuthSessionMissingError()))).toBe(true)
+    expect(
+      isAuthImplicitGrantRedirectError(roundTrip(new AuthImplicitGrantRedirectError('failed')))
+    ).toBe(true)
+    expect(
+      isAuthPKCECodeVerifierMissingError(roundTrip(new AuthPKCECodeVerifierMissingError()))
+    ).toBe(true)
+    expect(isAuthRetryableFetchError(roundTrip(new AuthRetryableFetchError('down', 503)))).toBe(
+      true
+    )
+    expect(isAuthRefreshDiscardedError(roundTrip(new AuthRefreshDiscardedError()))).toBe(true)
+
+    const weak = roundTrip(new AuthWeakPasswordError('Password too short', 422, ['length']))
+    expect(isAuthWeakPasswordError(weak)).toBe(true)
+    expect(weak.reasons).toEqual(['length'])
+  })
+
+  test('a plain object without the marker is still not an auth error', () => {
+    expect(isAuthError({ name: 'AuthApiError', message: 'x', status: 400, code: 'y' })).toBe(false)
+    expect(isAuthApiError({ name: 'AuthApiError', message: 'x', status: 400 })).toBe(false)
+    expect(isAuthError(null)).toBe(false)
+    expect(isAuthError('AuthApiError')).toBe(false)
   })
 })
