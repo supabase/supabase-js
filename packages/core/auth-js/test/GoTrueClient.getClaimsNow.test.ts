@@ -69,6 +69,11 @@ describe('validateExp', () => {
     expect(() => validateExp(1000, 999)).not.toThrow()
     expect(() => validateExp(1000, 1000)).toThrow('JWT has expired')
   })
+
+  test('fails closed when the given time is not a finite number', () => {
+    expect(() => validateExp(1000, Number.NaN)).toThrow('Invalid current time')
+    expect(() => validateExp(1000, Number.POSITIVE_INFINITY)).toThrow('Invalid current time')
+  })
 })
 
 describe('getClaims now option', () => {
@@ -98,6 +103,22 @@ describe('getClaims now option', () => {
 
     expect(data).toBeNull()
     expect(error?.message).toBe('JWT has expired')
+  })
+
+  test.each([
+    ['NaN', Number.NaN],
+    ['a function returning NaN', () => Number.NaN],
+  ])('rejects an expired token when now is %s', async (_label, now) => {
+    const { client } = setup()
+    const jwt = await signJwt(nowSeconds() - 60)
+
+    const { data, error } = await client.getClaims(jwt, {
+      jwks: { keys: [publicJwk] },
+      now,
+    })
+
+    expect(data).toBeNull()
+    expect(error?.message).toBe('Invalid current time')
   })
 
   test('uses the given time for the JWKS cache and calls the function once', async () => {

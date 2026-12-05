@@ -6802,13 +6802,23 @@ export default class GoTrueClient {
       } = decodeJWT(token)
 
       // Resolve `options.now` lazily and at most once, so a function is only
-      // called when a clock check actually runs.
+      // called when a clock check actually runs. A value that is not a finite
+      // number fails closed, because NaN would pass every expiry comparison.
       const now = options?.now
       let nowSeconds: number | undefined
       const getNowSeconds =
         now === undefined
           ? undefined
-          : (): number => (nowSeconds ??= typeof now === 'function' ? now() : now)
+          : (): number => {
+              if (nowSeconds === undefined) {
+                const resolved = typeof now === 'function' ? now() : now
+                if (typeof resolved !== 'number' || !Number.isFinite(resolved)) {
+                  throw new AuthInvalidJwtError('Invalid current time')
+                }
+                nowSeconds = resolved
+              }
+              return nowSeconds
+            }
 
       if (!options?.allowExpired) {
         // Reject expired JWTs should only happen if jwt argument was passed.
