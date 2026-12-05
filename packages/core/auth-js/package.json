@@ -15,6 +15,7 @@
   "author": "Supabase",
   "files": [
     "dist",
+    "!dist/**/*.tsbuildinfo",
     "src",
     "migrations",
     "AGENTS.md"
