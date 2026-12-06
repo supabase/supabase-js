@@ -37,6 +37,12 @@ features:
     status: implemented
     symbols:
       - TracePropagationOptions
+  client.observability.diagnostic_logging:
+    status: partially_implemented
+    note: Auth (`auth.debug`) and Realtime (`realtime.logger`) accept a caller-supplied logger; PostgREST, Storage and Functions have no logger option, and some warnings go to `console` without one.
+    symbols:
+      - GoTrueClientOptions
+      - RealtimeClientOptions
   client.request_configuration.custom_http_client:
     status: implemented
     symbols:
@@ -156,6 +162,26 @@ features:
     status: implemented
     symbols:
       - GoTrueMFAApi.verify
+  auth.mfa_recovery_codes.generate:
+    status: implemented
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
+  auth.mfa_recovery_codes.get_status:
+    status: implemented
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
+  auth.mfa_recovery_codes.regenerate:
+    status: implemented
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
+  auth.mfa_recovery_codes.unenroll:
+    status: implemented
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
+  auth.mfa_recovery_codes.verify:
+    status: implemented
+    no_public_symbols: true
+    note: 'Recovery codes are not yet publicly available to projects.'
   auth.oauth_admin.create_client:
     status: implemented
     symbols:
@@ -208,6 +234,18 @@ features:
     status: implemented
     symbols:
       - GoTrueClient.signInWithPasskey
+  auth.passkey.delete_passkey:
+    status: implemented
+    symbols:
+      - AuthPasskeyApi.delete
+  auth.passkey.list_passkeys:
+    status: implemented
+    symbols:
+      - AuthPasskeyApi.list
+  auth.passkey.update_passkey:
+    status: implemented
+    symbols:
+      - AuthPasskeyApi.update
   auth.passkey_admin.delete_passkey:
     status: implemented
     symbols:
@@ -307,6 +345,10 @@ features:
     status: implemented
     symbols:
       - GoTrueClient.verifyOtp
+  auth.sign_in.concurrent_pkce_flows:
+    status: implemented
+    symbols:
+      - GoTrueClient.exchangeCodeForSession
 
   # database
   database.configuration.auto_retry:
@@ -318,6 +360,11 @@ features:
     status: implemented
     symbols:
       - PostgrestClientOptions
+  database.configuration.access_token:
+    status: partially_implemented
+    note: A per-request token is set with `setHeader('Authorization', 'Bearer <token>')`, which overrides the client's session token. No raw-token or callback parameter, no user-scoped derived client, and no renewal on 401.
+    symbols:
+      - PostgrestBuilder.setHeader
   database.mutate.delete:
     status: implemented
     symbols:
@@ -338,10 +385,43 @@ features:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.upsert
+  database.mutate.bulk_rows_with_differing_fields:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.upsert
+  database.mutate.count:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.update
+      - PostgrestQueryBuilder.upsert
+      - PostgrestQueryBuilder.delete
+  database.mutate.missing_defaults:
+    status: implemented
+    symbols:
+      - PostgrestQueryBuilder.insert
+      - PostgrestQueryBuilder.upsert
   database.query.from_table:
     status: implemented
     symbols:
       - PostgrestClient.from
+    supporting_symbols:
+      - PostgrestQueryBuilderOptions
+  database.query.openapi_spec:
+    status: implemented
+    symbols:
+      - PostgrestClient.getOpenApiSpec
+      - SupabaseClient.getOpenApiSpec
+    supporting_symbols:
+      - PostgrestOpenApiSpec
+      - PostgrestOpenApiSpec.swagger
+      - PostgrestOpenApiSpec.info
+      - PostgrestOpenApiSpec.host
+      - PostgrestOpenApiSpec.basePath
+      - PostgrestOpenApiSpec.paths
+      - PostgrestOpenApiSpec.definitions
+      - PostgrestOpenApiSpec.parameters
   database.query.rpc:
     status: implemented
     symbols:
@@ -570,10 +650,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.rename_table:
-    status: implemented
-    symbols:
-      - default.from
   storage.analytics.delete_table:
     status: implemented
     symbols:
@@ -590,19 +666,61 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.register_table:
-    status: not_implemented
   storage.analytics.table_exists:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.update_namespace_properties:
+  storage.analytics.access_catalog:
+    status: implemented
+    symbols:
+      - default.from
+  storage.configuration.auto_retry:
     status: not_implemented
   storage.errors.error_codes:
     status: implemented
     symbols:
       - StorageApiError.code
       - StorageVectorsApiError.code
+  storage.file_buckets.bucket_versioning_status:
+    status: implemented
+    symbols:
+      - default.createBucket
+      - default.updateBucket
+      - default.getBucket
+      - default.listBuckets
+    supporting_symbols:
+      - Bucket.versioning_status
+      - CreateSettableVersioningStatus
+      - UpdateSettableVersioningStatus
+      - VersioningStatus
+  storage.file_buckets.get_bucket_lifecycle:
+    status: implemented
+    symbols:
+      - StorageClient.getBucketLifecycle
+      - default.getBucketLifecycle
+    supporting_symbols:
+      - BucketLifecycleConfiguration
+      - BucketLifecycleConfiguration.rules
+      - LifecycleRule
+      - LifecycleRule.id
+      - LifecycleRule.status
+      - LifecycleRule.filter
+      - LifecycleRule.noncurrentVersionExpiration
+      - LifecycleRuleFilter
+      - LifecycleRuleStatus
+      - NoncurrentVersionExpiration
+      - NoncurrentVersionExpiration.noncurrentDays
+      - NoncurrentVersionExpiration.newerNoncurrentVersions
+  storage.file_buckets.update_bucket_lifecycle:
+    status: implemented
+    symbols:
+      - StorageClient.updateBucketLifecycle
+      - default.updateBucketLifecycle
+  storage.file_buckets.delete_bucket_lifecycle:
+    status: implemented
+    symbols:
+      - StorageClient.deleteBucketLifecycle
+      - default.deleteBucketLifecycle
   storage.file_buckets.access_bucket:
     status: implemented
     symbols:
@@ -612,11 +730,24 @@ features:
     status: implemented
     symbols:
       - default.copy
+    supporting_symbols:
+      - CopyOptions
+      - CopyOptions.copyMetadata
+      - CopyOptions.metadata
+  storage.file_buckets.copy_specific_version:
+    status: implemented
+    symbols:
+      - default.copy
+    supporting_symbols:
+      - DestinationOptions.sourceVersionId
+      - CopyOptions.sourceVersionId
   storage.file_buckets.copy_cross_bucket:
     status: implemented
     symbols:
       - default.copy
       - DestinationOptions
+    supporting_symbols:
+      - CopyOptions.destinationBucket
   storage.file_buckets.create_file_bucket:
     status: implemented
     symbols:
@@ -643,6 +774,10 @@ features:
     status: implemented
     symbols:
       - default.download
+  storage.file_buckets.download_specific_version:
+    status: implemented
+    symbols:
+      - default.download
   storage.file_buckets.download_as_stream:
     status: implemented
     symbols:
@@ -664,6 +799,16 @@ features:
     status: implemented
     symbols:
       - default.info
+    supporting_symbols:
+      - FileObjectV2.content_encoding
+  storage.file_buckets.file_info_specific_version:
+    status: implemented
+    symbols:
+      - default.info
+    supporting_symbols:
+      - FileObjectV2.archived_at
+      - FileObjectV2.is_delete_marker
+      - FileObjectV2.is_versioned
   storage.file_buckets.get_bucket:
     status: implemented
     symbols:
@@ -683,10 +828,36 @@ features:
     symbols:
       - default.list
       - default.listV2
+  storage.file_buckets.list_file_versions:
+    status: implemented
+    symbols:
+      - default.list
+      - default.listV2
+    supporting_symbols:
+      - FileObject.version
+      - FileObject.archived_at
+      - FileObject.is_delete_marker
+      - FileObject.is_versioned
+      - SearchOptions.noncurrentVersions
+      - SearchOptions.deleteMarkers
+      - SearchOptions.exactMatch
+      - SearchV2Object.version
+      - SearchV2Object.archived_at
+      - SearchV2Object.is_delete_marker
+      - SearchV2Object.is_versioned
+      - SearchV2Options.noncurrentVersions
+      - SearchV2Options.deleteMarkers
+      - SearchV2Options.exactMatch
   storage.file_buckets.move:
     status: implemented
     symbols:
       - default.move
+  storage.file_buckets.move_specific_version:
+    status: implemented
+    symbols:
+      - default.move
+    supporting_symbols:
+      - DestinationOptions.sourceVersionId
   storage.file_buckets.move_cross_bucket:
     status: implemented
     symbols:
@@ -704,6 +875,12 @@ features:
     status: implemented
     symbols:
       - default.remove
+  storage.file_buckets.remove_specific_version:
+    status: implemented
+    symbols:
+      - default.remove
+    supporting_symbols:
+      - DeleteObjectEntry
   storage.file_buckets.update_bucket:
     status: implemented
     symbols:
@@ -716,6 +893,8 @@ features:
     status: implemented
     symbols:
       - default.upload
+    supporting_symbols:
+      - FileOptions.contentEncoding
   storage.file_buckets.upload_with_metadata:
     status: implemented
     symbols:
@@ -731,6 +910,11 @@ features:
       - default.createSignedUrl
       - default.createSignedUrls
       - default.getPublicUrl
+  storage.file_buckets.request_cancellation:
+    status: implemented
+    symbols:
+      - default.download
+      - FetchParameters.signal
   storage.vector_buckets.access_vector_index:
     status: implemented
     symbols:
@@ -789,6 +973,9 @@ features:
     status: implemented
     symbols:
       - VectorIndexScope.queryVectors
+    supporting_symbols:
+      - QueryVectorsOptions.nextToken
+      - QueryVectorsResponse.nextToken
 
   # realtime
   realtime.channel.broadcast_http:
@@ -799,6 +986,13 @@ features:
     status: implemented
     symbols:
       - RealtimeChannel.send
+  realtime.channel.broadcast_persist:
+    status: implemented
+    symbols:
+      - RealtimeChannel.send
+      - RealtimeChannel.httpSend
+    supporting_symbols:
+      - RealtimeBroadcastPersist
   realtime.channel.subscribe:
     status: implemented
     symbols:
@@ -974,7 +1168,7 @@ features:
     symbols:
       - FunctionsClient.invoke
       - FunctionInvokeOptions
-  functions.invocation.set_auth_token:
+  functions.invocation.auth_token:
     status: implemented
     symbols:
       - FunctionsClient.setAuth
@@ -988,3 +1182,7 @@ features:
     symbols:
       - FunctionsClient.invoke
       - FunctionInvokeOptions
+# Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
+supporting_symbols:
+  - AuthMFARecoveryCodesGenerateResponse
+  - AuthMFARecoveryCodesGenerateResponseData

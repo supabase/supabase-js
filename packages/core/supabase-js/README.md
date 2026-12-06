@@ -110,6 +110,19 @@ const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishabl
 })
 ```
 
+### Identifying a library built on supabase-js
+
+A library that creates clients for its users can append parameters to the `X-Client-Info` header with `global.clientInfo`, without replacing the SDK's own value:
+
+```js
+const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishable-key', {
+  global: { clientInfo: { via: 'my-library/1.2.0' } },
+})
+// X-Client-Info: supabase-js/<version>; runtime=node; ...; via=my-library/1.2.0
+```
+
+The key and value rules are defined in the [spec](https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs/client/observability/client_info.md). `createClient` throws on an invalid entry. Realtime socket connections are not covered.
+
 ### Distributed Tracing with OpenTelemetry
 
 The Supabase JS SDK can attach W3C/OpenTelemetry trace context headers (`traceparent`, `tracestate`, `baggage`) to outgoing requests, enabling end-to-end request tracing from your client application through Supabase services.
@@ -210,6 +223,30 @@ We support Cloudflare Workers runtime environments. Cloudflare Workers provides 
 ### Important Notes
 
 - **Experimental features**: Features marked as experimental may be removed or changed without notice
+
+## Supabase Service Compatibility
+
+`@supabase/supabase-js` only guarantees compatibility with the latest release of
+each Supabase service, unless a minimum supported version is explicitly listed
+below.
+
+Older service releases are supported on a best-effort basis, but compatibility
+is not guaranteed.
+
+If you self-host Supabase, we recommend upgrading your services to their latest
+releases when upgrading the SDK.
+
+| Service   | SDK package                                                                                                | Server releases                                                            | Lowest supported version |
+| --------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------ |
+| Auth      | [`@supabase/auth-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/auth-js)           | [supabase/auth](https://github.com/supabase/auth/releases)                 | Latest release           |
+| Storage   | [`@supabase/storage-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/storage-js)     | [supabase/storage](https://github.com/supabase/storage/releases)           | Latest release           |
+| Functions | [`@supabase/functions-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/functions-js) | [supabase/edge-runtime](https://github.com/supabase/edge-runtime/releases) | Latest release           |
+| PostgREST | [`@supabase/postgrest-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/postgrest-js) | [PostgREST/postgrest](https://github.com/PostgREST/postgrest/releases)     | v12                      |
+| Realtime  | [`@supabase/realtime-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/realtime-js)   | [supabase/realtime](https://github.com/supabase/realtime/releases)         | Latest release           |
+
+Where a lowest supported version is listed, some features still need a newer
+server version. Those requirements are noted in the API reference for the
+feature.
 
 ## Known Build Warnings
 

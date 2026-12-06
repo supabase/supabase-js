@@ -1,4 +1,10 @@
-import { CHANNEL_EVENTS, CHANNEL_STATES } from './lib/constants'
+import {
+  CHANNEL_EVENTS,
+  CHANNEL_STATES,
+  DEFAULT_POSTGRES_CHANGES_WAIT_TIMEOUT,
+  POSTGRES_CHANGES_WAIT_ERROR_GRACE,
+  VSN_1_0_0,
+} from './lib/constants'
 import type { ChannelState } from './lib/constants'
 import type RealtimeClient from './RealtimeClient'
 import RealtimePresence, { REALTIME_PRESENCE_LISTEN_EVENTS } from './RealtimePresence'
@@ -65,6 +71,34 @@ export type RealtimeChannelOptions = {
      * defines if the channel is private or not and if RLS policies will be used to check data
      */
     private?: boolean
+    /**
+     * By default, `subscribe()` reports `SUBSCRIBED` as soon as the channel itself has joined,
+     * which can happen before the server has actually established the `postgres_changes`
+     * subscription (e.g. before the replication slot is streaming). Set `wait: true` to instead
+     * hold the `SUBSCRIBED` callback until the server confirms the postgres_changes subscription
+     * is active.
+     *
+     * If the subscription cannot be established, the server rejects the join and `subscribe()`
+     * reports `CHANNEL_ERROR` with the server's reason (e.g.
+     * `PostgresChangesSubscribeTimeout: ...` when the wait ran out, or
+     * `RealtimeDisabledForConfiguration: ...` when the table is not enabled for Realtime).
+     *
+     * Has no effect on a channel with no `postgres_changes` bindings.
+     *
+     * Setting `wait: true` automatically extends the channel's join timeout so it outlasts the
+     * server's held reply, so you don't need to pass a larger `timeout` to `subscribe()` yourself.
+     * As a side effect of how Phoenix tracks the join timeout, other pushes on the channel that
+     * do not pass an explicit timeout inherit the extended value too.
+     */
+    postgres_changes_options?: {
+      wait?: boolean
+      /**
+       * Milliseconds the server should wait for postgres_changes subscription confirmation when
+       * `wait` is `true`. Defaults to 15000, and the server clamps it to its own configured
+       * maximum (20s by default), so asking for more waits less.
+       */
+      timeout?: number
+    }
   }
 }
 
@@ -192,6 +226,11 @@ export type RealtimePostgresChangesFilter<T extends `${REALTIME_POSTGRES_CHANGES
 }
 
 export type RealtimeChannelSendResponse = 'ok' | 'timed out' | 'error' | (string & {})
+
+/**
+ * Stores a broadcast for replay: `true` for the maximum retention, `{ ttl }` for `ttl` seconds.
+ */
+export type RealtimeBroadcastPersist = boolean | { ttl?: number }
 
 /**
  * Payload of a `system` event emitted by the server.
@@ -395,7 +434,7 @@ export default class RealtimeChannel {
     }
     if (this.channelAdapter.isClosed()) {
       const {
-        config: { broadcast, presence, private: isPrivate },
+        config: { broadcast, presence, private: isPrivate, postgres_changes_options },
       } = this.params
 
       const postgres_changes = this.bindings.postgres_changes?.map((r) => r.filter) ?? []
@@ -410,6 +449,7 @@ export default class RealtimeChannel {
         presence: { ...presence, enabled: presence_enabled },
         postgres_changes,
         private: isPrivate,
+        ...(postgres_changes_options ? { postgres_changes_options } : {}),
       }
 
       if (this.socket.accessTokenValue) {
@@ -426,8 +466,17 @@ export default class RealtimeChannel {
 
       this._updateFilterMessage()
 
+      const joinTimeout =
+        postgres_changes_options?.wait && postgres_changes.length > 0
+          ? Math.max(
+              timeout,
+              (postgres_changes_options.timeout ?? DEFAULT_POSTGRES_CHANGES_WAIT_TIMEOUT) +
+                POSTGRES_CHANGES_WAIT_ERROR_GRACE
+            )
+          : timeout
+
       this.channelAdapter
-        .subscribe(timeout)
+        .subscribe(joinTimeout)
         .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
           // Only refresh auth if using callback-based tokens
           if (!this.socket._isManualToken()) {
@@ -893,7 +942,7 @@ export default class RealtimeChannel {
    *
    * @param event The name of the broadcast event
    * @param payload Payload to be sent (required)
-   * @param opts Options including timeout
+   * @param opts Options including timeout and persist
    * @returns Promise resolving to object with success status, and error details if failed
    *
    * @category Realtime
@@ -901,7 +950,7 @@ export default class RealtimeChannel {
   async httpSend(
     event: string,
     payload: any,
-    opts: { timeout?: number } = {}
+    opts: { timeout?: number; persist?: RealtimeBroadcastPersist } = {}
   ): Promise<{ success: true } | { success: false; status: number; error: string }> {
     if (payload === undefined || payload === null) {
       return Promise.reject(new Error('Payload is required for httpSend()'))
@@ -922,6 +971,21 @@ export default class RealtimeChannel {
     url.pathname += `/${encodeURIComponent(this.subTopic)}/events/${encodeURIComponent(event)}`
     if (this.private) {
       url.searchParams.set('private', 'true')
+    }
+    if (opts.persist) {
+      if (!this.private) {
+        return Promise.reject(
+          new Error('Realtime httpSend() cannot store a message on a public channel.')
+        )
+      }
+
+      const ttl = typeof opts.persist === 'object' ? opts.persist.ttl : undefined
+
+      if (ttl === undefined) {
+        url.searchParams.set('persist', 'true')
+      } else {
+        url.searchParams.set('persist[ttl]', String(ttl))
+      }
     }
 
     const options = {
@@ -966,6 +1030,7 @@ export default class RealtimeChannel {
    * @param args.type The type of event to send
    * @param args.event The name of the event being sent
    * @param args.payload Payload to be sent
+   * @param args.persist Stores the broadcast for replay on a private channel
    * @param opts Options to be used during the send process
    *
    * @category Realtime
@@ -1012,10 +1077,29 @@ export default class RealtimeChannel {
       type: 'broadcast' | 'presence' | 'postgres_changes'
       event: string
       payload?: any
+      persist?: RealtimeBroadcastPersist
       [key: string]: any
     },
     opts: { [key: string]: any } = {}
   ): Promise<RealtimeChannelSendResponse> {
+    if (
+      args.type === 'broadcast' &&
+      args.persist &&
+      (!this.private || this.socket.vsn === VSN_1_0_0)
+    ) {
+      const persistError = this.private
+        ? 'Realtime send() cannot store a message with protocol 1.0.0. Use httpSend() or connect with vsn 2.0.0.'
+        : 'Realtime send() cannot store a message on a public channel.'
+
+      if (this.socket.hasLogger()) {
+        this.socket.log('channel', persistError)
+      } else {
+        console.error(persistError)
+      }
+
+      return 'error'
+    }
+
     if (!this.channelAdapter.canPush() && args.type === 'broadcast') {
       const fallbackWarning =
         'Realtime send() is automatically falling back to REST API. ' +
@@ -1029,6 +1113,22 @@ export default class RealtimeChannel {
       }
 
       const { event, payload: endpoint_payload } = args
+
+      if (args.persist) {
+        const persistError =
+          'Realtime send() fell back to REST and cannot store this message. ' +
+          'The batch endpoint does not support persistence. ' +
+          'Use httpSend() or send after the channel is connected and subscribed.'
+
+        if (this.socket.hasLogger()) {
+          this.socket.log('channel', persistError)
+        } else {
+          console.error(persistError)
+        }
+
+        return 'error'
+      }
+
       const headers: Record<string, string> = {
         apikey: this.socket.apiKey ? this.socket.apiKey : '',
         'Content-Type': 'application/json',
@@ -1071,14 +1171,16 @@ export default class RealtimeChannel {
       }
     } else {
       return new Promise((resolve) => {
-        const push = this.channelAdapter.push(args.type, args, opts.timeout || this.timeout)
+        const push = this.channelAdapter.push(args.type, args, opts.timeout ?? this.timeout)
 
         if (args.type === 'broadcast' && !this.params?.config?.broadcast?.ack) {
           resolve('ok')
         }
 
         push.receive('ok', () => resolve('ok'))
-        push.receive('error', () => resolve('error'))
+        push.receive('error', (response) =>
+          resolve(args.persist && typeof response?.error === 'string' ? response.error : 'error')
+        )
         push.receive('timeout', () => resolve('timed out'))
       })
     }

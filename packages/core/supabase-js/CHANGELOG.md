@@ -1,3 +1,119 @@
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### ❤️ Thank You
+
+- Yann Braga
+
+## 2.119.2 (2026-11-19)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.119.1 (2026-11-18)
+
+### 🩹 Fixes
+
+- **supabase:** report runtime, platform and framework in X-Client-Info per the header spec ([#2837](https://github.com/supabase/supabase-js/pull/2837))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.119.0 (2026-11-04)
+
+### 🚀 Features
+
+- **postgrest:** expose query builder options to .from method - custom fetch per request ([#1570](https://github.com/supabase/supabase-js/pull/1570))
+
+### ❤️ Thank You
+
+- 7vignesh
+- 7vignesh <vigneshgopikrishnan7@gmail.com> and stenlan @stenlan
+- Katerina Skroumpelou
+- stenlan @stenlan
+- Vignesh
+
+## 2.118.0 (2026-10-15)
+
+### 🚀 Features
+
+- **postgrest:** leave computed fields out of select('*') and resolve no-argument rpc overloads for postgrest-typegen output ([#2730](https://github.com/supabase/supabase-js/pull/2730))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.117.3 (2026-10-07)
+
+### 🩹 Fixes
+
+- **storage:** send multipart fields before files ([#2736](https://github.com/supabase/supabase-js/pull/2736))
+
+### ❤️ Thank You
+
+- Ferhat Elmas
+- Katerina Skroumpelou @mandarini
+
+## 2.117.2 (2026-09-25)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.117.1 (2026-09-23)
+
+### 🩹 Fixes
+
+- **auth:** return stored session when a refresh loses to another tab ([#2698](https://github.com/supabase/supabase-js/pull/2698))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.117.0 (2026-09-22)
+
+### 🚀 Features
+
+- **auth:** enable passkey API by default and deprecate experimental passkey opt-in ([#2695](https://github.com/supabase/supabase-js/pull/2695))
+
+### ❤️ Thank You
+
+- fadymak
+
+## 2.116.0 (2026-09-07)
+
+### 🚀 Features
+
+- **auth:** add MFA recovery codes API ([#2676](https://github.com/supabase/supabase-js/pull/2676))
+
+### 🩹 Fixes
+
+- **supabase:** warn when schema is passed outside db options ([#2663](https://github.com/supabase/supabase-js/pull/2663))
+
+### ❤️ Thank You
+
+- fadymak
+- Katerina Skroumpelou @mandarini
+
+## 2.115.0 (2026-09-03)
+
+### 🚀 Features
+
+- **postgrest:** add getOpenApiSpec() ([#2651](https://github.com/supabase/supabase-js/pull/2651))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.114.0 (2026-09-02)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
+## 2.113.0 (2026-09-02)
+
+This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
+
 ## 2.112.4 (2026-08-24)
 
 This was a version bump only for @supabase/supabase-js to align it with other projects, there were no code changes.
@@ -150,7 +266,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -188,7 +303,6 @@ This was a version bump only for @supabase/supabase-js to align it with other pr
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 

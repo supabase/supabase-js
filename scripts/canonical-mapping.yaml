@@ -85,11 +85,12 @@ mappings:
 
   # query renames
   database.query.from: database.query.from_table
+  database.query.get_open_api_spec: database.query.openapi_spec
   database.query.schema: database.query.schema_selection
 
   # ─── functions ───────────────────────────────────────────────────────────
 
-  functions.invocation.set_auth: functions.invocation.set_auth_token
+  functions.invocation.set_auth: functions.invocation.auth_token
 
   # ─── realtime ────────────────────────────────────────────────────────────
 

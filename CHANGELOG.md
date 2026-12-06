@@ -1,3 +1,190 @@
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### 🩹 Fixes
+
+- **auth:** add missing colon to Resources line in SIWS message ([#2790](https://github.com/supabase/supabase-js/pull/2790))
+
+### ❤️ Thank You
+
+- Ngo Quoc Viet @NgoQuocViet2001
+- Yann Braga
+
+## 2.119.2 (2026-11-19)
+
+### 🩹 Fixes
+
+- **storage:** validate object request URL boundaries ([#2878](https://github.com/supabase/supabase-js/pull/2878))
+
+### ❤️ Thank You
+
+- Yann Braga
+
+## 2.119.1 (2026-11-18)
+
+### 🩹 Fixes
+
+- **supabase:** report runtime, platform and framework in X-Client-Info per the header spec ([#2837](https://github.com/supabase/supabase-js/pull/2837))
+
+### ❤️ Thank You
+
+- Lukas Klingsbo
+
+## 2.119.0 (2026-11-04)
+
+### 🚀 Features
+
+- **postgrest:** expose query builder options to .from method - custom fetch per request ([#1570](https://github.com/supabase/supabase-js/pull/1570))
+- **realtime:** broadcast persistence ([#2690](https://github.com/supabase/supabase-js/pull/2690))
+
+### 🩹 Fixes
+
+- **auth:** `deleteUser` miscast empty object to `User` ([#2773](https://github.com/supabase/supabase-js/pull/2773))
+- **auth:** `global` sign out cleared the local session when the server failed to log out ([#2786](https://github.com/supabase/supabase-js/pull/2786))
+- **realtime:** include vsn in the unsupported serializer error ([#2812](https://github.com/supabase/supabase-js/pull/2812))
+- **storage:** `exists` reports invalid JWT or missing bucket as missing file ([#2783](https://github.com/supabase/supabase-js/pull/2783))
+- **storage:** ignore undefined FileOptions during upload ([#2789](https://github.com/supabase/supabase-js/pull/2789))
+
+### ❤️ Thank You
+
+- 7vignesh
+- 7vignesh <vigneshgopikrishnan7@gmail.com> and stenlan @stenlan
+- Christian Melchior
+- Guilherme Souza
+- Katerina Skroumpelou
+- Leandro Pereira @leandrocp
+- Pintu Kumar @pintu544
+- Rami Hersonsky @ramiscaleai
+- stenlan @stenlan
+- Vignesh
+
+## 2.118.0 (2026-10-15)
+
+### 🚀 Features
+
+- **postgrest:** leave computed fields out of select('*') and resolve no-argument rpc overloads for postgrest-typegen output ([#2730](https://github.com/supabase/supabase-js/pull/2730))
+- **storage:** add content-encoding support for uploads ([#1949](https://github.com/supabase/supabase-js/pull/1949))
+
+### 🩹 Fixes
+
+- **ci:** patch next and sharp advisories and pin node-browser playwright ([#2753](https://github.com/supabase/supabase-js/pull/2753))
+
+### ❤️ Thank You
+
+- Atharv Gaur @Athaxv
+- Ferhat Elmas
+- Lukas Klingsbo
+
+## 2.117.3 (2026-10-07)
+
+### 🩹 Fixes
+
+- **deps:** bump next to patch RCE in realtime-js example ([#2733](https://github.com/supabase/supabase-js/pull/2733))
+- **functions:** send a Blob or File with its own content type ([#2714](https://github.com/supabase/supabase-js/pull/2714))
+- **postgrest:** treat TimeoutError as an abort in retry guard ([#2732](https://github.com/supabase/supabase-js/pull/2732))
+- **storage:** send multipart fields before files ([#2736](https://github.com/supabase/supabase-js/pull/2736))
+
+### ❤️ Thank You
+
+- Bruno Gale @fresh55
+- Ferhat Elmas
+- Katerina Skroumpelou @mandarini
+
+## 2.117.2 (2026-09-25)
+
+### 🩹 Fixes
+
+- **postgrest:** avoid instantiation depth errors for large relationship unions ([#2701](https://github.com/supabase/supabase-js/pull/2701))
+
+### ❤️ Thank You
+
+- Han Qiao @sweatybridge
+
+## 2.117.1 (2026-09-23)
+
+### 🩹 Fixes
+
+- **auth:** return stored session when a refresh loses to another tab ([#2698](https://github.com/supabase/supabase-js/pull/2698))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.117.0 (2026-09-22)
+
+### 🚀 Features
+
+- **auth:** forward options.mediation to navigator.credentials.get in signInWithPasskey ([#2675](https://github.com/supabase/supabase-js/pull/2675))
+- **auth:** enable passkey API by default and deprecate experimental passkey opt-in ([#2695](https://github.com/supabase/supabase-js/pull/2695))
+
+### ❤️ Thank You
+
+- fadymak
+- James Argarin
+- Katerina Skroumpelou
+
+## 2.116.0 (2026-09-07)
+
+### 🚀 Features
+
+- **auth:** add MFA recovery codes API ([#2676](https://github.com/supabase/supabase-js/pull/2676))
+- **storage:** add bucket lifecycle configuration ([#2659](https://github.com/supabase/supabase-js/pull/2659))
+- **storage:** topk 10k support ([#2667](https://github.com/supabase/supabase-js/pull/2667))
+- **storage:** add versionId support to create URL methods ([#2678](https://github.com/supabase/supabase-js/pull/2678))
+
+### 🩹 Fixes
+
+- **auth:** silence commit-guard-discarded refresh in initial session ([#2668](https://github.com/supabase/supabase-js/pull/2668))
+- **storage:** drop legacy prefix from lifecycles ([#2674](https://github.com/supabase/supabase-js/pull/2674))
+- **supabase:** warn when schema is passed outside db options ([#2663](https://github.com/supabase/supabase-js/pull/2663))
+
+### ❤️ Thank You
+
+- fadymak
+- Ferhat Elmas
+- Katerina Skroumpelou @mandarini
+- Tyler Hillery
+
+## 2.115.0 (2026-09-03)
+
+### 🚀 Features
+
+- **postgrest:** add getOpenApiSpec() ([#2651](https://github.com/supabase/supabase-js/pull/2651))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+
+## 2.114.0 (2026-09-02)
+
+### 🚀 Features
+
+- **storage:** object versioning updates ([#2644](https://github.com/supabase/supabase-js/pull/2644))
+
+### 🩹 Fixes
+
+- **auth:** unenroll the unverified factor after a failed registration ([#2641](https://github.com/supabase/supabase-js/pull/2641))
+- **deps:** override browserslist to patch high-severity advisories ([#2652](https://github.com/supabase/supabase-js/pull/2652))
+
+### ❤️ Thank You
+
+- Katerina Skroumpelou @mandarini
+- Miodrag Obradovic @Kjubikstronk
+- Tyler Hillery
+
+## 2.113.0 (2026-09-02)
+
+### 🚀 Features
+
+- **realtime:** allow wait for pg changes ([#2630](https://github.com/supabase/supabase-js/pull/2630))
+
+### ❤️ Thank You
+
+- Filipe Cabaço @filipecabaco
+
 ## 2.112.4 (2026-08-24)
 
 ### 🩹 Fixes
@@ -224,7 +411,6 @@
 
 - Anubhav Anand @i-anubhav-anand
 - Cemal Kılıç @cemalkilic
-- Claude Opus 4.8 (1M context)
 - Filipe Cabaço @filipecabaco
 - Katerina Skroumpelou @mandarini
 - Lenny
@@ -279,8 +465,6 @@
 
 ### ❤️ Thank You
 
-- Claude Opus 4.7 (1M context)
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -326,7 +510,6 @@
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 - oniani1

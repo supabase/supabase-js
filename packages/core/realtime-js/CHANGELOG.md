@@ -1,3 +1,74 @@
+## 2.120.0 (2026-11-30)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.119.2 (2026-11-19)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.119.1 (2026-11-18)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.119.0 (2026-11-04)
+
+### 🚀 Features
+
+- **realtime:** broadcast persistence ([#2690](https://github.com/supabase/supabase-js/pull/2690))
+
+### 🩹 Fixes
+
+- **realtime:** include vsn in the unsupported serializer error ([#2812](https://github.com/supabase/supabase-js/pull/2812))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Guilherme Souza
+- Leandro Pereira @leandrocp
+- Rami Hersonsky @ramiscaleai
+
+## 2.118.0 (2026-10-15)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.117.3 (2026-10-07)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.117.2 (2026-09-25)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.117.1 (2026-09-23)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.117.0 (2026-09-22)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.116.0 (2026-09-07)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.115.0 (2026-09-03)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.114.0 (2026-09-02)
+
+This was a version bump only for @supabase/realtime-js to align it with other projects, there were no code changes.
+
+## 2.113.0 (2026-09-02)
+
+### 🚀 Features
+
+- **realtime:** allow wait for pg changes ([#2630](https://github.com/supabase/supabase-js/pull/2630))
+
+### ❤️ Thank You
+
+- Filipe Cabaço @filipecabaco
+
 ## 2.112.4 (2026-08-24)
 
 ### 🩹 Fixes

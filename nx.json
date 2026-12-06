@@ -279,6 +279,7 @@
     },
     "changelog": {
       "projectChangelogs": {
+        "renderer": "{workspaceRoot}/scripts/changelog-renderer.cjs",
         "renderOptions": {
           "authors": true,
           "mapAuthorsToGitHubUsernames": true,
@@ -287,6 +288,7 @@
         }
       },
       "workspaceChangelog": {
+        "renderer": "{workspaceRoot}/scripts/changelog-renderer.cjs",
         "createRelease": "github",
         "renderOptions": {
           "authors": true,

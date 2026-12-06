@@ -1,4 +1,5 @@
 // helpers.ts
+import { CLIENT_INFO_HEADER } from './constants'
 import { SupabaseClientOptions, TracePropagationOptions } from './types'
 
 function normalizeTracePropagation(
@@ -20,6 +21,147 @@ export function ensureTrailingSlash(url: string): string {
 }
 
 export const isBrowser = () => typeof window !== 'undefined'
+
+let warnedTopLevelSchema = false
+
+/**
+ * Warn (once per process) when `schema` is passed at the top level of the client options
+ * instead of under `db`. A top-level `schema` is not part of the options shape and is
+ * ignored, so queries silently go to the default schema. Never throws.
+ *
+ * Only `undefined` counts as unset, matching `db.schema`, where any other value is sent
+ * as the profile header.
+ */
+export function checkTopLevelSchemaOption(options: unknown): void {
+  if (warnedTopLevelSchema) {
+    return
+  }
+  if (
+    typeof options !== 'object' ||
+    options === null ||
+    !('schema' in options) ||
+    (options as { schema?: unknown }).schema === undefined
+  ) {
+    return
+  }
+  warnedTopLevelSchema = true
+  console.warn(
+    '@supabase/supabase-js: The "schema" option must be nested under "db", ' +
+      "e.g. createClient(url, key, { db: { schema: 'myschema' } }). " +
+      'A top-level "schema" is ignored and queries go to the default schema.'
+  )
+}
+
+/**
+ * For tests only. Resets the one-time top-level `schema` warning.
+ *
+ * @internal
+ */
+export function _resetTopLevelSchemaWarning(): void {
+  warnedTopLevelSchema = false
+}
+
+const isClientInfoHeader = (name: string) => name.toLowerCase() === CLIENT_INFO_HEADER.toLowerCase()
+
+// The parameters the SDK sets itself, listed in the spec (https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs/client/observability/client_info.md).
+// They are reserved even when this environment does not emit them.
+const RESERVED_CLIENT_INFO_KEYS = new Set([
+  'platform',
+  'platform-version',
+  'platform-architecture',
+  'runtime',
+  'runtime-version',
+  'framework',
+  'framework-version',
+  'features',
+])
+
+/**
+ * Percent-encodes every `;`, `%` and character outside printable ASCII (0x20 to 0x7E) as its
+ * UTF-8 bytes. Spaces stay as they are.
+ */
+function encodeClientInfoValue(value: string): string {
+  // `u` iterates by code point, so characters outside the BMP are not split into surrogates.
+  return value.replace(/[^\x20-\x7e]|[;%]/gu, (char) => {
+    return Array.from(new TextEncoder().encode(char), (byte) => {
+      return '%' + byte.toString(16).toUpperCase().padStart(2, '0')
+    }).join('')
+  })
+}
+
+/**
+ * Parses an `X-Client-Info` value into the lowercase keys of its parameters.
+ * e.g. `X-Client-Info: sdk=js; platform=web; runtime=node`
+ * becomes a set of `'sdk', 'platform', 'runtime'`.
+ */
+function clientInfoKeys(header: string): Set<string> {
+  const keys = new Set<string>()
+  for (const segment of header.split(';').slice(1)) {
+    const key = segment.split('=')[0].trim().toLowerCase()
+    if (key) keys.add(key)
+  }
+  return keys
+}
+
+/**
+ * Appends the `global.clientInfo` entries to the resolved `X-Client-Info` header, as
+ * `; key=value` in the entries' order. Uses caller's `X-Client-Info` header
+ * (matched case-insensitively) when there is one, otherwise uses the SDK's default.
+ * Throws on an invalid key or value.
+ *
+ * @internal
+ */
+function appendClientInfo(
+  headers: Record<string, string>,
+  callerHeaders: Record<string, string> | undefined,
+  clientInfo: Record<string, string>
+): Record<string, string> {
+  const entries = Object.entries(clientInfo)
+  if (entries.length === 0) {
+    return headers
+  }
+
+  const callerName = Object.keys(callerHeaders ?? {})
+    .reverse()
+    .find(isClientInfoHeader)
+  const defaultName = Object.keys(headers).reverse().find(isClientInfoHeader)
+  let value = String(
+    (callerName !== undefined ? callerHeaders?.[callerName] : undefined) ??
+      (defaultName !== undefined ? headers[defaultName] : undefined) ??
+      ''
+  )
+
+  const seen = clientInfoKeys(value)
+  for (const [key, raw] of entries) {
+    if (!/^[A-Za-z0-9_-]+$/.test(key)) {
+      throw new Error(
+        `Invalid global.clientInfo key "${key}": expected only letters, numbers, underscores or hyphens.`
+      )
+    }
+    if (RESERVED_CLIENT_INFO_KEYS.has(key.toLowerCase())) {
+      throw new Error(
+        `Invalid global.clientInfo key "${key}": this parameter is reserved by the SDK.`
+      )
+    }
+    if (seen.has(key.toLowerCase())) {
+      throw new Error(
+        `Invalid global.clientInfo key "${key}": the X-Client-Info header already has this parameter.`
+      )
+    }
+    if (typeof raw !== 'string' || raw.trim() === '') {
+      throw new Error(`Invalid global.clientInfo value for "${key}": must be a non-empty string.`)
+    }
+    seen.add(key.toLowerCase())
+    value += `; ${key}=${encodeClientInfoValue(raw.trim())}`
+  }
+
+  const result: Record<string, string> = {}
+  for (const [name, headerValue] of Object.entries(headers)) {
+    if (!isClientInfoHeader(name)) result[name] = headerValue
+  }
+  result[CLIENT_INFO_HEADER] = value
+  return result
+}
 
 export type ResolvedSupabaseClientOptions<SchemaName> = Omit<
   Required<SupabaseClientOptions<SchemaName>>,
@@ -71,10 +213,14 @@ export function applySettingDefaults<
     global: {
       ...DEFAULT_GLOBAL_OPTIONS,
       ...globalOptions,
-      headers: {
-        ...(DEFAULT_GLOBAL_OPTIONS?.headers ?? {}),
-        ...(globalOptions?.headers ?? {}),
-      },
+      headers: appendClientInfo(
+        {
+          ...(DEFAULT_GLOBAL_OPTIONS?.headers ?? {}),
+          ...(globalOptions?.headers ?? {}),
+        },
+        globalOptions?.headers,
+        globalOptions?.clientInfo ?? {}
+      ),
     },
     tracePropagation: {
       enabled:
