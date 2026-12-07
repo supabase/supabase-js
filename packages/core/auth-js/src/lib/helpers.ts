@@ -541,6 +541,27 @@ export function validateExp(exp: number) {
   }
 }
 
+/**
+ * How far ahead of the local clock a verified token's `nbf` claim may be.
+ * Lets a device whose clock runs behind Auth's accept a token that was just
+ * minted with `nbf` set to the minting time.
+ */
+export const NBF_SKEW_SECONDS = 60
+
+/**
+ * Throws when `nbf` is more than {@link NBF_SKEW_SECONDS} ahead of the local
+ * clock. A missing or non-numeric `nbf` is not checked.
+ */
+export function validateNbf(nbf: unknown) {
+  if (typeof nbf !== 'number') {
+    return
+  }
+  const timeNow = Math.floor(Date.now() / 1000)
+  if (nbf > timeNow + NBF_SKEW_SECONDS) {
+    throw new Error('JWT is not yet valid')
+  }
+}
+
 export function getAlgorithm(
   alg: 'HS256' | 'RS256' | 'ES256' | (string & {})
 ): RsaHashedImportParams | EcKeyImportParams {
