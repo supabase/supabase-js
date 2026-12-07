@@ -391,7 +391,11 @@ export default class RealtimeClient {
    * This avoids a leave and rejoin when a UI unmounts and mounts the same subscription quickly,
    * for example under React Strict Mode or `<Activity>`. Until the reused channel is subscribed
    * again, `on()` with the same type and filter as an existing listener replaces that listener's
-   * callback, and a `postgres_changes` filter the channel did not join with still throws.
+   * callback, and a `postgres_changes` filter the channel did not join with still throws. The
+   * next `subscribe(callback)` drops the listeners the new subscriber did not take over and sends
+   * later status changes to `callback`. A joined channel does not report `SUBSCRIBED` again.
+   * Only a channel that is joined, joining or was never subscribed is reused; an errored, leaving
+   * or closed channel is removed at once and a fresh channel is returned.
    * Defaults to `0`, which leaves at once.
    *
    * @category Realtime
@@ -531,22 +535,41 @@ export default class RealtimeClient {
     const realtimeTopic = `realtime:${topic}`
     const exists = this.getChannels().find((c: RealtimeChannel) => c.topic === realtimeTopic)
 
-    if (!exists) {
-      const chan = new RealtimeChannel(`realtime:${topic}`, params, this)
-      this._cancelPendingDisconnect()
-      this.channels.push(chan)
-
-      return chan
-    } else {
+    if (exists) {
       const pending = this._takePendingChannelRemoval(exists)
-      if (pending) {
+      if (!pending) {
+        return exists
+      }
+      if (this._canReuseLingeringChannel(exists)) {
         this.log('channel', `pending removal of ${exists.topic} cancelled - channel reused`)
         // The previous subscriber is gone: let the new one take over the listeners it left.
         exists._rebindAfterLinger = new Set(Object.values(exists.bindings).flat())
         pending.settle('ok')
+        return exists
       }
-      return exists
+      // An errored, leaving or closed channel cannot be handed over safely: finish its removal
+      // now and give the caller a fresh channel.
+      this.log('channel', `lingering ${exists.topic} is ${exists.state}, removing it now`)
+      this.channels = this.channels.filter((c) => c !== exists)
+      pending.settle(this._removeChannelNow(exists))
     }
+
+    const chan = new RealtimeChannel(`realtime:${topic}`, params, this)
+    this._cancelPendingDisconnect()
+    this.channels.push(chan)
+
+    return chan
+  }
+
+  /**
+   * A lingering channel can be reused while it is joined or its join is pending, or when it was
+   * never subscribed. Other states (errored, leaving, closed after a join) are not reused.
+   *
+   * @internal
+   */
+  private _canReuseLingeringChannel(channel: RealtimeChannel): boolean {
+    const adapter = channel.channelAdapter
+    return adapter.isJoined() || adapter.isJoining() || (adapter.isClosed() && !channel.joinedOnce)
   }
 
   /**
@@ -663,7 +686,8 @@ export default class RealtimeClient {
    */
   _remove(channel: RealtimeChannel) {
     this._takePendingChannelRemoval(channel)?.settle('ok')
-    this.channels = this.channels.filter((c) => c.topic !== channel.topic)
+    // By identity: a fresh channel for the same topic may already replace a lingering one.
+    this.channels = this.channels.filter((c) => c !== channel)
     if (this.channels.length === 0) {
       this.log('transport', 'no channels remaining, scheduling disconnect')
       this._schedulePendingDisconnect()

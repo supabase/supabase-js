@@ -269,6 +269,105 @@ describe('removeChannel with lingerMs', () => {
     )
   })
 
+  test('a reused channel reports later status changes to the new subscriber only', async () => {
+    const oldStatus = vi.fn()
+    const channel = testSetup.client.channel('topic').subscribe(oldStatus)
+    await vi.waitFor(() => expect(oldStatus).toHaveBeenCalledWith('SUBSCRIBED'))
+    oldStatus.mockClear()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newStatus = vi.fn()
+    const reused = testSetup.client.channel('topic').subscribe(newStatus)
+    expect(reused).toBe(channel)
+
+    channel.channelAdapter.getChannel().trigger('phx_error', 'boom')
+
+    expect(newStatus).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
+    expect(newStatus).not.toHaveBeenCalledWith('SUBSCRIBED')
+    expect(oldStatus).not.toHaveBeenCalled()
+  })
+
+  test('a join that completes during the reuse reports SUBSCRIBED to the new subscriber', async () => {
+    const oldStatus = vi.fn()
+    const channel = testSetup.client.channel('topic').subscribe(oldStatus)
+    expect(channel.channelAdapter.isJoining()).toBe(true)
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newStatus = vi.fn()
+    testSetup.client.channel('topic').subscribe(newStatus)
+
+    await vi.waitFor(() => expect(newStatus).toHaveBeenCalledWith('SUBSCRIBED'))
+    expect(newStatus).toHaveBeenCalledTimes(1)
+    expect(oldStatus).not.toHaveBeenCalled()
+  })
+
+  test('a join reply that arrives during the reuse keeps the listeners eligible', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const oldChanges = vi.fn()
+    const channel = testSetup.client.channel('topic').on('postgres_changes', filter, oldChanges)
+    channel.subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+    // The join reply copies each postgres_changes binding to add the server id.
+    ;(channel as any)._updatePostgresBindings([{ ...filter, id: 7 }])
+
+    const newChanges = vi.fn()
+    expect(() => reused.on('postgres_changes', { ...filter }, newChanges)).not.toThrow()
+    expect(channel.bindings.postgres_changes).toHaveLength(1)
+    expect(channel.bindings.postgres_changes[0].callback).toBe(newChanges)
+    expect(channel.bindings.postgres_changes[0].id).toBe(7)
+  })
+
+  test('subscribe() after a reuse drops the listeners the new subscriber did not claim', async () => {
+    const oldPing = vi.fn()
+    const oldPong = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, oldPing)
+      .on('broadcast', { event: 'pong' }, oldPong)
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newPing = vi.fn()
+    testSetup.client.channel('topic').on('broadcast', { event: 'ping' }, newPing).subscribe()
+
+    expect(channel.bindings.broadcast).toHaveLength(1)
+    const phoenix = channel.channelAdapter.getChannel()
+    phoenix.trigger('broadcast', { event: 'ping', payload: {} })
+    phoenix.trigger('broadcast', { event: 'pong', payload: {} })
+    expect(newPing).toHaveBeenCalledTimes(1)
+    expect(oldPing).not.toHaveBeenCalled()
+    expect(oldPong).not.toHaveBeenCalled()
+  })
+
+  test.each(['errored', 'leaving'] as const)(
+    'channel() does not reuse a lingering channel that is %s',
+    async (state) => {
+      const channel = testSetup.client.channel('topic').subscribe()
+      const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+      channel.channelAdapter.state = state
+
+      const fresh = testSetup.client.channel('topic')
+
+      expect(fresh).not.toBe(channel)
+      expect(testSetup.client.getChannels()).toEqual([fresh])
+      expect(['ok', 'timed out', 'error']).toContain(await removal)
+      expect(testSetup.client.getChannels()).toEqual([fresh])
+    }
+  )
+
+  test('channel() does not reuse a lingering channel that closed after a join', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    channel.channelAdapter.state = 'closed'
+
+    const fresh = testSetup.client.channel('topic')
+
+    expect(fresh).not.toBe(channel)
+    expect(testSetup.client.getChannels()).toEqual([fresh])
+  })
+
   test('the handover ends with the next subscribe()', async () => {
     const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
     const channel = testSetup.client.channel('topic').on('postgres_changes', filter, () => {})

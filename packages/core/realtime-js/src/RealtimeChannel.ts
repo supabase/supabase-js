@@ -320,6 +320,9 @@ export default class RealtimeChannel {
    * @internal
    */
   _rebindAfterLinger: Set<Binding> | null = null
+  /** The status callback of the current subscriber, called by the join, error and close hooks. */
+  private _statusCallback?: (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void
+  private _statusHooksRegistered = false
   subTopic: string
   broadcastEndpointURL: string
   private: boolean
@@ -438,7 +441,14 @@ export default class RealtimeChannel {
     callback?: (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void,
     timeout = this.timeout
   ): RealtimeChannel {
-    this._rebindAfterLinger = null
+    if (this._rebindAfterLinger) {
+      // A reuse after `removeChannel(channel, { lingerMs })`: the new subscriber takes over the
+      // status callback, and listeners of the previous subscriber it did not claim are dropped.
+      // A joined channel does not report `SUBSCRIBED` again; a pending join reports it here.
+      this._dropUnclaimedBindings(this._rebindAfterLinger)
+      this._rebindAfterLinger = null
+      this._statusCallback = callback
+    }
     if (!this.socket.isConnected()) {
       this.socket.connect()
     }
@@ -466,11 +476,18 @@ export default class RealtimeChannel {
         accessTokenPayload.access_token = this.socket.accessTokenValue
       }
 
-      this._onError((reason: unknown) => {
-        callback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, normalizeChannelError(reason))
-      })
+      this._statusCallback = callback
+      if (!this._statusHooksRegistered) {
+        this._statusHooksRegistered = true
+        this._onError((reason: unknown) => {
+          this._statusCallback?.(
+            REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR,
+            normalizeChannelError(reason)
+          )
+        })
 
-      this._onClose(() => callback?.(REALTIME_SUBSCRIBE_STATES.CLOSED))
+        this._onClose(() => this._statusCallback?.(REALTIME_SUBSCRIBE_STATES.CLOSED))
+      }
 
       this.updateJoinPayload({ ...{ config }, ...accessTokenPayload })
 
@@ -493,19 +510,22 @@ export default class RealtimeChannel {
             this.socket.setAuth()
           }
           if (postgres_changes === undefined) {
-            callback?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED)
+            this._statusCallback?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED)
             return
           }
 
-          this._updatePostgresBindings(postgres_changes, callback)
+          this._updatePostgresBindings(postgres_changes, this._statusCallback)
         })
         .receive('error', (error: { [key: string]: any }) => {
           this.state = CHANNEL_STATES.errored
           const message = Object.values(error).join(', ') || 'error'
-          callback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, new Error(message, { cause: error }))
+          this._statusCallback?.(
+            REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR,
+            new Error(message, { cause: error })
+          )
         })
         .receive('timeout', () => {
-          callback?.(REALTIME_SUBSCRIBE_STATES.TIMED_OUT)
+          this._statusCallback?.(REALTIME_SUBSCRIBE_STATES.TIMED_OUT)
         })
     }
     return this
@@ -533,10 +553,12 @@ export default class RealtimeChannel {
         RealtimeChannel.isFilterValueEqual(serverPostgresFilter.table, table) &&
         RealtimeChannel.isFilterValueEqual(serverPostgresFilter.filter, filter)
       ) {
-        newPostgresBindings.push({
-          ...clientPostgresBinding,
-          id: serverPostgresFilter.id,
-        })
+        const copy = { ...clientPostgresBinding, id: serverPostgresFilter.id }
+        // Keep a binding left by a previous subscriber eligible for handover after the copy.
+        if (this._rebindAfterLinger?.delete(clientPostgresBinding)) {
+          this._rebindAfterLinger.add(copy)
+        }
+        newPostgresBindings.push(copy)
       } else {
         this.unsubscribe()
         this.state = CHANNEL_STATES.errored
@@ -932,10 +954,12 @@ export default class RealtimeChannel {
     const typeCheck =
       type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
-    if (this._rebindAfterLinger && stateCheck) {
+    if (this._rebindAfterLinger) {
       if (this._rebindLingeringBinding(type, filter, callback)) {
         return this
       }
+    }
+    if (this._rebindAfterLinger && stateCheck) {
       // A new `presence` listener needs no change on the server when the channel joined with
       // presence; a new `postgres_changes` filter does, so it still needs a new subscription.
       if (type === REALTIME_LISTEN_TYPES.PRESENCE && this._joinedWithPresence()) {
@@ -1296,6 +1320,27 @@ export default class RealtimeChannel {
     eligible.delete(binding)
     this._updateFilterMessage()
     return true
+  }
+
+  /**
+   * Removes the bindings a previous subscriber left and the new one did not claim during a reuse.
+   *
+   * @internal
+   */
+  private _dropUnclaimedBindings(unclaimed: Set<Binding>): void {
+    if (unclaimed.size === 0) {
+      return
+    }
+    for (const type of Object.keys(this.bindings)) {
+      this.bindings[type] = this.bindings[type].filter((binding) => {
+        if (!unclaimed.has(binding)) {
+          return true
+        }
+        this.channelAdapter.off(type, binding.ref)
+        return false
+      })
+    }
+    this._updateFilterMessage()
   }
 
   /**
