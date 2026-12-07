@@ -3090,16 +3090,19 @@ export default class GoTrueClient {
         //    one was discarded by the commit guard or rejected by the server
         //    as already used.
         // Empty storage (concurrent `signOut`) or an expired stored session
-        // means the session is genuinely gone and the error stands. Callers
-        // that pass an explicit token (`setSession`,
-        // `refreshSession({ refresh_token })`) call `_callRefreshToken`
-        // directly and surface the failure instead.
+        // means the session is genuinely gone and the error stands. So does a
+        // stored session of another user, for example one saved by a sign-in
+        // that landed during the refresh: returning it would let an operation
+        // started for one account act on another. Callers that pass an
+        // explicit token (`setSession`, `refreshSession({ refresh_token })`)
+        // call `_callRefreshToken` directly and surface the failure instead.
         const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
         if (
           stored &&
           this._isValidSession(stored) &&
           stored.expires_at &&
-          stored.expires_at * 1000 > Date.now()
+          stored.expires_at * 1000 > Date.now() &&
+          this._isSameUser(currentSession, stored)
         ) {
           return this._returnResult({
             data: { session: await this._hydrateSessionUser(stored) },
@@ -5228,6 +5231,19 @@ export default class GoTrueClient {
     } finally {
       this.refreshingDeferred = null
       this._debug(debugName, 'end')
+    }
+  }
+
+  /**
+   * Whether two sessions belong to the same user, by the `sub` claim of their access tokens.
+   * A token that cannot be decoded counts as a different user.
+   */
+  private _isSameUser(a: Session, b: Session): boolean {
+    try {
+      const subA = decodeJWT(a.access_token).payload.sub
+      return !!subA && subA === decodeJWT(b.access_token).payload.sub
+    } catch {
+      return false
     }
   }
 
