@@ -14,7 +14,8 @@ export type {
   PostgrestTransformBuilder,
   PostgrestQueryBuilder,
 } from '@supabase/postgrest-js'
-export { PostgrestError } from '@supabase/postgrest-js'
+export { PostgrestError, isPostgrestError } from '@supabase/postgrest-js'
+export type { PostgrestErrorCode, PostgrestServerErrorCode } from '@supabase/postgrest-js'
 export { StorageApiError } from '@supabase/storage-js'
 export type { FunctionInvokeOptions } from '@supabase/functions-js'
 export {

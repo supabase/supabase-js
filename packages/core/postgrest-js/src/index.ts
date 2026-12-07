@@ -3,7 +3,7 @@ import PostgrestQueryBuilder from './PostgrestQueryBuilder'
 import PostgrestFilterBuilder from './PostgrestFilterBuilder'
 import PostgrestTransformBuilder from './PostgrestTransformBuilder'
 import PostgrestBuilder from './PostgrestBuilder'
-import PostgrestError from './PostgrestError'
+import PostgrestError, { isPostgrestError } from './PostgrestError'
 
 export {
   PostgrestClient,
@@ -12,6 +12,7 @@ export {
   PostgrestTransformBuilder,
   PostgrestBuilder,
   PostgrestError,
+  isPostgrestError,
 }
 export default {
   PostgrestClient,
@@ -20,7 +21,9 @@ export default {
   PostgrestTransformBuilder,
   PostgrestBuilder,
   PostgrestError,
+  isPostgrestError,
 }
+export type { PostgrestErrorCode, PostgrestServerErrorCode } from './PostgrestError'
 export type {
   PostgrestResponse,
   PostgrestResponseFailure,
