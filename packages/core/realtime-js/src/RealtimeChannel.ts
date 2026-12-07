@@ -478,10 +478,8 @@ export default class RealtimeChannel {
       this.channelAdapter
         .subscribe(joinTimeout)
         .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
-          // Only refresh auth if using callback-based tokens
-          if (!this.socket._isManualToken()) {
-            this.socket.setAuth()
-          }
+          // Only refreshes auth for callback-based tokens, once per burst of joins
+          this.socket._refreshAuthAfterJoin()
           if (postgres_changes === undefined) {
             callback?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED)
             return
