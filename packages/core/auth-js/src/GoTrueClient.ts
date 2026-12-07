@@ -3248,8 +3248,10 @@ export default class GoTrueClient {
   }
 
   private async _getUser(jwt?: string): Promise<UserResponse> {
+    let requestedUser = false
     try {
       if (jwt) {
+        requestedUser = true
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: jwt,
@@ -3268,6 +3270,7 @@ export default class GoTrueClient {
           return { data: { user: null }, error: new AuthSessionMissingError() }
         }
 
+        requestedUser = true
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: data.session?.access_token ?? undefined,
@@ -3276,7 +3279,11 @@ export default class GoTrueClient {
       })
     } catch (error) {
       if (isAuthError(error)) {
-        if (isAuthSessionMissingError(error)) {
+        // Only the `/user` request can say that the stored session is gone. An error from loading
+        // the session, such as a failed refresh, says nothing about the session in storage now,
+        // which may belong to a user who signed in meanwhile. `_callRefreshToken` already removes
+        // the session it refreshed when that is the right thing to do.
+        if (isAuthSessionMissingError(error) && requestedUser) {
           // JWT contains a `session_id` which does not correspond to an active
           // session in the database, indicating the user is signed out.
 

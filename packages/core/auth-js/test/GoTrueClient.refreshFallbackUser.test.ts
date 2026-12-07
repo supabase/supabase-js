@@ -99,4 +99,104 @@ describe('fallback after a discarded refresh', () => {
     expect(error).toBeNull()
     expect(data.session?.refresh_token).toBe('refresh-a-rotated-elsewhere')
   })
+
+  // Session A has expired, so reading it refreshes, and that refresh answers that the session is
+  // gone. When `switchUser` is set, user B signs in while that refresh is in flight.
+  const setupMissingSession = (switchUser: boolean, throwOnError: boolean) => {
+    const sessionA = makeSession('user-a', 'refresh-a', -60)
+    const storage = memoryLocalStorageAdapter({ [storageKey]: JSON.stringify(sessionA) })
+    const holder: { client?: GoTrueClient } = {}
+    const fetch = jest.fn(async (url: string) => {
+      if (String(url).includes('grant_type=refresh_token')) {
+        if (switchUser) {
+          await (holder.client as GoTrueClient).signInWithPassword({
+            email: 'b@example.com',
+            password: 'password',
+          })
+        }
+        return new Response(
+          JSON.stringify({ error_code: 'session_not_found', msg: 'Session not found' }),
+          { status: 403, headers: { 'content-type': 'application/json' } }
+        )
+      }
+      if (String(url).includes('grant_type=password')) {
+        return json(makeSession('user-b', 'refresh-b', 3600))
+      }
+      return new Response(null, { status: 204 })
+    })
+    const client = new GoTrueClient({
+      url: 'http://localhost:9999',
+      autoRefreshToken: false,
+      persistSession: true,
+      storage,
+      storageKey,
+      throwOnError,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    })
+    holder.client = client
+    clients.push(client)
+    const userCall = () => fetch.mock.calls.find((call) => String(call[0]).endsWith('/user'))
+    const readUser = async () => {
+      try {
+        return await client.getUser()
+      } catch (error) {
+        return { data: { user: null }, error }
+      }
+    }
+    return { storage, userCall, readUser }
+  }
+
+  it.each([false, true])(
+    'does not let getUser remove the session of another user after a failed refresh (throwOnError %s)',
+    async (throwOnError) => {
+      const { storage, userCall, readUser } = setupMissingSession(true, throwOnError)
+
+      const { data, error } = await readUser()
+
+      expect(data.user).toBeNull()
+      expect((error as Error | null)?.name).toBe('AuthSessionMissingError')
+      expect(userCall()).toBeUndefined()
+      const stored = JSON.parse((await storage.getItem(storageKey)) as string)
+      expect(stored.user.id).toBe('user-b')
+    }
+  )
+
+  it('still removes the expired session when its refresh answers that it is gone', async () => {
+    const { storage, readUser } = setupMissingSession(false, false)
+
+    const { data, error } = await readUser()
+
+    expect(data.user).toBeNull()
+    expect((error as Error | null)?.name).toBe('AuthSessionMissingError')
+    expect(await storage.getItem(storageKey)).toBeNull()
+  })
+
+  it('still removes the session when the user request answers that it is gone', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [storageKey]: JSON.stringify(makeSession('user-a', 'refresh-a', 3600)),
+    })
+    const fetch = jest.fn(async (url: string) =>
+      String(url).endsWith('/user')
+        ? new Response(
+            JSON.stringify({ error_code: 'session_not_found', msg: 'Session not found' }),
+            { status: 403, headers: { 'content-type': 'application/json' } }
+          )
+        : new Response(null, { status: 204 })
+    )
+    const client = new GoTrueClient({
+      url: 'http://localhost:9999',
+      autoRefreshToken: false,
+      persistSession: true,
+      storage,
+      storageKey,
+      fetch: fetch as unknown as typeof globalThis.fetch,
+    })
+    clients.push(client)
+
+    const { error } = await client.getUser()
+
+    expect(error?.name).toBe('AuthSessionMissingError')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(await storage.getItem(storageKey)).toBeNull()
+  })
 })
