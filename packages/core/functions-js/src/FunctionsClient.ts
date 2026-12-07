@@ -1,4 +1,5 @@
 import { resolveFetch } from './helper'
+import { getFunctionsTracingChannel, type FunctionsTracingContext } from './diagnostics'
 import {
   Fetch,
   FunctionInvokeOptions,
@@ -205,147 +206,170 @@ export class FunctionsClient {
     functionName: string,
     options: FunctionInvokeOptions = {}
   ): Promise<FunctionsResponse<T>> {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined
-    let timeoutController: AbortController | undefined
-    let onAbort: (() => void) | undefined
+    const region = options.region || this.region
+    const method = options.method || 'POST'
 
-    try {
-      const { headers, method, body: functionArgs, signal, timeout } = options
-      let _headers: Record<string, string> = {}
-      let { region } = options
-      if (!region) {
-        region = this.region
-      }
-      // Add region as query parameter using URL API
-      const url = new URL(`${this.url}/${functionName}`)
-      if (region && region !== 'any') {
-        _headers['x-region'] = region
-        url.searchParams.set('forceFunctionRegion', region)
-      }
-      let body: any
-      // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
-      // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
-      const hasContentTypeHeader =
-        !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
-      if (functionArgs && !hasContentTypeHeader) {
-        if (
-          (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
-          functionArgs instanceof ArrayBuffer
+    const execute = async (
+      traceContext?: FunctionsTracingContext
+    ): Promise<FunctionsResponse<T>> => {
+      let timeoutId: ReturnType<typeof setTimeout> | undefined
+      let timeoutController: AbortController | undefined
+      let onAbort: (() => void) | undefined
+
+      try {
+        const { headers, body: functionArgs, signal, timeout } = options
+        let _headers: Record<string, string> = {}
+        // Add region as query parameter using URL API
+        const url = new URL(`${this.url}/${functionName}`)
+        if (region && region !== 'any') {
+          _headers['x-region'] = region
+          url.searchParams.set('forceFunctionRegion', region)
+        }
+        let body: any
+        // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
+        // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
+        const hasContentTypeHeader =
+          !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
+        if (functionArgs && !hasContentTypeHeader) {
+          if (
+            (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
+            functionArgs instanceof ArrayBuffer
+          ) {
+            // will work for File as File inherits Blob
+            // also works for ArrayBuffer as it is the same underlying structure as a Blob
+            _headers['Content-Type'] = (functionArgs as Blob).type || 'application/octet-stream'
+            body = functionArgs
+          } else if (typeof functionArgs === 'string') {
+            // plain string
+            _headers['Content-Type'] = 'text/plain'
+            body = functionArgs
+          } else if (typeof FormData !== 'undefined' && functionArgs instanceof FormData) {
+            // don't set content-type headers
+            // Request will automatically add the right boundary value
+            body = functionArgs
+          } else {
+            // default, assume this is JSON
+            _headers['Content-Type'] = 'application/json'
+            body = JSON.stringify(functionArgs)
+          }
+        } else {
+          if (
+            functionArgs &&
+            typeof functionArgs !== 'string' &&
+            !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
+            !(functionArgs instanceof ArrayBuffer) &&
+            !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
+          ) {
+            body = JSON.stringify(functionArgs)
+          } else {
+            body = functionArgs
+          }
+        }
+
+        // Handle timeout by creating an AbortController
+        let effectiveSignal = signal
+        if (timeout) {
+          timeoutController = new AbortController()
+          timeoutId = setTimeout(() => timeoutController!.abort(), timeout)
+
+          // If user provided their own signal, we need to respect both
+          if (signal) {
+            effectiveSignal = timeoutController.signal
+            // If the user's signal is aborted, abort our timeout controller too.
+            // Store the listener so we can clean it up in finally.
+            onAbort = () => timeoutController!.abort()
+            signal.addEventListener('abort', onAbort)
+          } else {
+            effectiveSignal = timeoutController.signal
+          }
+        }
+
+        const response = await this.fetch(url.toString(), {
+          method,
+          // headers priority is (high to low):
+          // 1. invoke-level headers
+          // 2. client-level headers
+          // 3. default Content-Type header
+          headers: { ..._headers, ...this.headers, ...headers },
+          body,
+          signal: effectiveSignal,
+        }).catch((fetchError) => {
+          throw new FunctionsFetchError(fetchError)
+        })
+
+        if (traceContext) {
+          traceContext.status = response.status
+        }
+
+        const isRelayError = response.headers.get('x-relay-error')
+        if (isRelayError && isRelayError === 'true') {
+          throw new FunctionsRelayError(response)
+        }
+
+        if (!response.ok) {
+          throw new FunctionsHttpError(response)
+        }
+
+        // HTTP media types are case-insensitive (RFC 9110), so normalize before
+        // matching — otherwise an "Application/JSON" response falls through to text.
+        let responseType = (response.headers.get('Content-Type') ?? 'text/plain')
+          .split(';')[0]
+          .trim()
+          .toLowerCase()
+        let data: any
+        if (responseType === 'application/json') {
+          data = await response.json()
+        } else if (
+          responseType === 'application/octet-stream' ||
+          responseType === 'application/pdf'
         ) {
-          // will work for File as File inherits Blob
-          // also works for ArrayBuffer as it is the same underlying structure as a Blob
-          _headers['Content-Type'] = (functionArgs as Blob).type || 'application/octet-stream'
-          body = functionArgs
-        } else if (typeof functionArgs === 'string') {
-          // plain string
-          _headers['Content-Type'] = 'text/plain'
-          body = functionArgs
-        } else if (typeof FormData !== 'undefined' && functionArgs instanceof FormData) {
-          // don't set content-type headers
-          // Request will automatically add the right boundary value
-          body = functionArgs
+          data = await response.blob()
+        } else if (responseType === 'text/event-stream') {
+          data = response
+        } else if (responseType === 'multipart/form-data') {
+          data = await response.formData()
         } else {
-          // default, assume this is JSON
-          _headers['Content-Type'] = 'application/json'
-          body = JSON.stringify(functionArgs)
+          // default to text
+          data = await response.text()
         }
-      } else {
-        if (
-          functionArgs &&
-          typeof functionArgs !== 'string' &&
-          !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
-          !(functionArgs instanceof ArrayBuffer) &&
-          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
-        ) {
-          body = JSON.stringify(functionArgs)
-        } else {
-          body = functionArgs
+
+        return { data, error: null, response }
+      } catch (error) {
+        if (traceContext && traceContext.status === undefined) {
+          traceContext.status = 0
         }
-      }
-
-      // Handle timeout by creating an AbortController
-      let effectiveSignal = signal
-      if (timeout) {
-        timeoutController = new AbortController()
-        timeoutId = setTimeout(() => timeoutController!.abort(), timeout)
-
-        // If user provided their own signal, we need to respect both
-        if (signal) {
-          effectiveSignal = timeoutController.signal
-          // If the user's signal is aborted, abort our timeout controller too.
-          // Store the listener so we can clean it up in finally.
-          onAbort = () => timeoutController!.abort()
-          signal.addEventListener('abort', onAbort)
-        } else {
-          effectiveSignal = timeoutController.signal
+        return {
+          data: null,
+          error,
+          response:
+            error instanceof FunctionsHttpError || error instanceof FunctionsRelayError
+              ? error.context
+              : undefined,
         }
-      }
-
-      const response = await this.fetch(url.toString(), {
-        method: method || 'POST',
-        // headers priority is (high to low):
-        // 1. invoke-level headers
-        // 2. client-level headers
-        // 3. default Content-Type header
-        headers: { ..._headers, ...this.headers, ...headers },
-        body,
-        signal: effectiveSignal,
-      }).catch((fetchError) => {
-        throw new FunctionsFetchError(fetchError)
-      })
-
-      const isRelayError = response.headers.get('x-relay-error')
-      if (isRelayError && isRelayError === 'true') {
-        throw new FunctionsRelayError(response)
-      }
-
-      if (!response.ok) {
-        throw new FunctionsHttpError(response)
-      }
-
-      // HTTP media types are case-insensitive (RFC 9110), so normalize before
-      // matching — otherwise an "Application/JSON" response falls through to text.
-      let responseType = (response.headers.get('Content-Type') ?? 'text/plain')
-        .split(';')[0]
-        .trim()
-        .toLowerCase()
-      let data: any
-      if (responseType === 'application/json') {
-        data = await response.json()
-      } else if (
-        responseType === 'application/octet-stream' ||
-        responseType === 'application/pdf'
-      ) {
-        data = await response.blob()
-      } else if (responseType === 'text/event-stream') {
-        data = response
-      } else if (responseType === 'multipart/form-data') {
-        data = await response.formData()
-      } else {
-        // default to text
-        data = await response.text()
-      }
-
-      return { data, error: null, response }
-    } catch (error) {
-      return {
-        data: null,
-        error,
-        response:
-          error instanceof FunctionsHttpError || error instanceof FunctionsRelayError
-            ? error.context
-            : undefined,
-      }
-    } finally {
-      // Clear the timeout if it was set
-      if (timeoutId) {
-        clearTimeout(timeoutId)
-      }
-      // Remove the cross-signal listener to prevent memory leaks when the caller
-      // reuses the same AbortSignal across multiple invocations.
-      if (onAbort) {
-        options.signal?.removeEventListener('abort', onAbort)
+      } finally {
+        // Clear the timeout if it was set
+        if (timeoutId) {
+          clearTimeout(timeoutId)
+        }
+        // Remove the cross-signal listener to prevent memory leaks when the caller
+        // reuses the same AbortSignal across multiple invocations.
+        if (onAbort) {
+          options.signal?.removeEventListener('abort', onAbort)
+        }
       }
     }
+
+    const tracingChannel = getFunctionsTracingChannel()
+    if (!tracingChannel?.hasSubscribers) {
+      return execute()
+    }
+
+    const context: FunctionsTracingContext = {
+      name: functionName,
+      region,
+      method,
+    }
+
+    return tracingChannel.tracePromise(() => execute(context), context)
   }
 }

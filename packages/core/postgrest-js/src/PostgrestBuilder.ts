@@ -9,6 +9,13 @@ import { ClientServerOptions, Fetch } from './types/common/common'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
 import { ContainsNull } from './select-query-parser/types'
+import {
+  extractCountFromPrefer,
+  getPostgrestTraceMeta,
+  getPostgrestTracingChannel,
+  inferTargetFromUrl,
+  type PostgrestTracingContext,
+} from './diagnostics'
 
 export default abstract class PostgrestBuilder<
   ClientOptions extends ClientServerOptions,
@@ -252,7 +259,9 @@ export default abstract class PostgrestBuilder<
     const _fetch = this.fetch
 
     // Execute fetch with retry logic
-    const executeWithRetry = async (): Promise<{
+    const executeWithRetry = async (
+      traceContext?: PostgrestTracingContext
+    ): Promise<{
       error: any
       data: any
       count: number | null
@@ -284,78 +293,153 @@ export default abstract class PostgrestBuilder<
         this.retryEnabled
       )
 
-      return await this.processResponse(res)
+      return await this.processResponse(res, traceContext)
     }
 
-    let res = executeWithRetry()
+    const executeRequest = (traceContext?: PostgrestTracingContext) => {
+      let req = executeWithRetry(traceContext)
 
-    if (!this.shouldThrowOnError) {
-      res = res.catch((fetchError) => {
-        // Build detailed error information including cause if available
-        // Note: We don't populate code/hint for client-side network errors since those
-        // fields are meant for upstream service errors (PostgREST/PostgreSQL)
-        let errorDetails = ''
-        let hint = ''
-        let code = ''
-
-        // Add cause information if available (e.g., DNS errors, network failures)
-        const cause = fetchError?.cause
-        if (cause) {
-          const causeMessage = cause?.message ?? ''
-          const causeCode = cause?.code ?? ''
-
-          errorDetails = `${fetchError?.name ?? 'FetchError'}: ${fetchError?.message}`
-          errorDetails += `\n\nCaused by: ${cause?.name ?? 'Error'}: ${causeMessage}`
-          if (causeCode) {
-            errorDetails += ` (${causeCode})`
+      if (traceContext) {
+        req = req.then((result) => {
+          traceContext.status = result.status
+          if (result.error === null && !traceContext.head) {
+            if (Array.isArray(result.data)) {
+              traceContext.rows = result.data.length
+            } else if (this.isMaybeSingle) {
+              traceContext.rows = result.data === null ? 0 : 1
+            } else if (result.data !== null && result.data !== undefined) {
+              const accept = this.headers.get('Accept')
+              const isRawText =
+                accept === 'text/csv' ||
+                Boolean(accept && accept.includes('application/vnd.pgrst.plan+text'))
+              if (!isRawText) {
+                traceContext.rows = 1
+              }
+            }
           }
-          if (cause?.stack) {
-            errorDetails += `\n${cause.stack}`
+          return result
+        })
+      }
+
+      if (!this.shouldThrowOnError) {
+        req = req.catch((fetchError) => {
+          // Build detailed error information including cause if available
+          // Note: We don't populate code/hint for client-side network errors since those
+          // fields are meant for upstream service errors (PostgREST/PostgreSQL)
+          let errorDetails = ''
+          let hint = ''
+          let code = ''
+
+          // Add cause information if available (e.g., DNS errors, network failures)
+          const cause = fetchError?.cause
+          if (cause) {
+            const causeMessage = cause?.message ?? ''
+            const causeCode = cause?.code ?? ''
+
+            errorDetails = `${fetchError?.name ?? 'FetchError'}: ${fetchError?.message}`
+            errorDetails += `\n\nCaused by: ${cause?.name ?? 'Error'}: ${causeMessage}`
+            if (causeCode) {
+              errorDetails += ` (${causeCode})`
+            }
+            if (cause?.stack) {
+              errorDetails += `\n${cause.stack}`
+            }
+          } else {
+            // No cause available, just include the error stack
+            errorDetails = fetchError?.stack ?? ''
           }
-        } else {
-          // No cause available, just include the error stack
-          errorDetails = fetchError?.stack ?? ''
-        }
 
-        // Get URL length for potential hints
-        const urlLength = this.url.toString().length
+          // Get URL length for potential hints
+          const urlLength = this.url.toString().length
 
-        // Handle AbortError specially with helpful hints
-        if (fetchError?.name === 'AbortError' || fetchError?.code === 'ABORT_ERR') {
-          code = ''
-          hint = 'Request was aborted (timeout or manual cancellation)'
+          // Handle AbortError specially with helpful hints
+          if (fetchError?.name === 'AbortError' || fetchError?.code === 'ABORT_ERR') {
+            code = ''
+            hint = 'Request was aborted (timeout or manual cancellation)'
 
-          if (urlLength > this.urlLengthLimit) {
-            hint += `. Note: Your request URL is ${urlLength} characters, which may exceed server limits. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [many IDs])), consider using an RPC function to pass values server-side.`
+            if (urlLength > this.urlLengthLimit) {
+              hint += `. Note: Your request URL is ${urlLength} characters, which may exceed server limits. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [many IDs])), consider using an RPC function to pass values server-side.`
+            }
           }
-        }
-        // Handle HeadersOverflowError from undici (Node.js fetch implementation)
-        else if (
-          cause?.name === 'HeadersOverflowError' ||
-          cause?.code === 'UND_ERR_HEADERS_OVERFLOW'
-        ) {
-          code = ''
-          hint = 'HTTP headers exceeded server limits (typically 16KB)'
+          // Handle HeadersOverflowError from undici (Node.js fetch implementation)
+          else if (
+            cause?.name === 'HeadersOverflowError' ||
+            cause?.code === 'UND_ERR_HEADERS_OVERFLOW'
+          ) {
+            code = ''
+            hint = 'HTTP headers exceeded server limits (typically 16KB)'
 
-          if (urlLength > this.urlLengthLimit) {
-            hint += `. Your request URL is ${urlLength} characters. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [200+ IDs])), consider using an RPC function instead.`
+            if (urlLength > this.urlLengthLimit) {
+              hint += `. Your request URL is ${urlLength} characters. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [200+ IDs])), consider using an RPC function instead.`
+            }
           }
-        }
 
-        return {
-          success: false as const,
-          error: {
-            message: `${fetchError?.name ?? 'FetchError'}: ${fetchError?.message}`,
-            details: errorDetails,
-            hint: hint,
-            code: code,
-          },
-          data: null,
-          count: null,
-          status: 0,
-          statusText: '',
-        }
-      })
+          if (traceContext) {
+            traceContext.status = 0
+          }
+
+          return {
+            success: false as const,
+            error: {
+              message: `${fetchError?.name ?? 'FetchError'}: ${fetchError?.message}`,
+              details: errorDetails,
+              hint: hint,
+              code: code,
+            },
+            data: null,
+            count: null,
+            status: 0,
+            statusText: '',
+          }
+        })
+      } else if (traceContext) {
+        req = req.catch((err) => {
+          if (traceContext.status === undefined) {
+            traceContext.status = 0
+          }
+          throw err
+        })
+      }
+
+      return req
+    }
+
+    const tracingChannel = getPostgrestTracingChannel()
+    let res: Promise<{
+      error: any
+      data: any
+      count: number | null
+      status: number
+      statusText: string
+    }>
+
+    if (tracingChannel?.hasSubscribers) {
+      const meta = getPostgrestTraceMeta(this)
+      const inferred = meta?.rpc || meta?.relation ? undefined : inferTargetFromUrl(this.url)
+      const count = extractCountFromPrefer(this.headers.get('Prefer'))
+      const context: PostgrestTracingContext = {
+        method: this.method,
+        url: this.url.toString(),
+        head: meta?.head ?? this.method === 'HEAD',
+      }
+      if (this.schema !== undefined) {
+        context.schema = this.schema
+      }
+      if (meta?.rpc !== undefined) {
+        context.rpc = meta.rpc
+      } else if (meta?.relation !== undefined) {
+        context.relation = meta.relation
+      } else if (inferred?.rpc !== undefined) {
+        context.rpc = inferred.rpc
+      } else if (inferred?.relation !== undefined) {
+        context.relation = inferred.relation
+      }
+      if (count !== undefined) {
+        context.count = count
+      }
+      res = tracingChannel.tracePromise(() => executeRequest(context), context)
+    } else {
+      res = executeRequest()
     }
 
     return (
@@ -370,7 +454,10 @@ export default abstract class PostgrestBuilder<
   /**
    * Process a fetch response and return the standardized postgrest response.
    */
-  private async processResponse(res: Response): Promise<{
+  private async processResponse(
+    res: Response,
+    traceContext?: PostgrestTracingContext
+  ): Promise<{
     success: boolean
     error: any
     data: any
@@ -384,92 +471,98 @@ export default abstract class PostgrestBuilder<
     let status = res.status
     let statusText = res.statusText
 
-    if (res.ok) {
-      if (this.method !== 'HEAD') {
-        const body = await res.text()
-        if (body === '') {
-          // Prefer: return=minimal
-        } else if (this.headers.get('Accept') === 'text/csv') {
-          data = body
-        } else if (
-          this.headers.get('Accept') &&
-          this.headers.get('Accept')?.includes('application/vnd.pgrst.plan+text')
-        ) {
-          data = body
-        } else {
-          try {
-            data = JSON.parse(body)
-          } catch {
-            // A 2xx status doesn't guarantee a JSON body; mirror the non-2xx fallback below.
-            error = { message: body }
-            data = null
+    try {
+      if (res.ok) {
+        if (this.method !== 'HEAD') {
+          const body = await res.text()
+          if (body === '') {
+            // Prefer: return=minimal
+          } else if (this.headers.get('Accept') === 'text/csv') {
+            data = body
+          } else if (
+            this.headers.get('Accept') &&
+            this.headers.get('Accept')?.includes('application/vnd.pgrst.plan+text')
+          ) {
+            data = body
+          } else {
+            try {
+              data = JSON.parse(body)
+            } catch {
+              // A 2xx status doesn't guarantee a JSON body; mirror the non-2xx fallback below.
+              error = { message: body }
+              data = null
 
-            if (this.shouldThrowOnError) {
-              throw new PostgrestError({ message: body, details: '', hint: '', code: '' })
+              if (this.shouldThrowOnError) {
+                throw new PostgrestError({ message: body, details: '', hint: '', code: '' })
+              }
             }
           }
         }
-      }
 
-      const countHeader = this.headers.get('Prefer')?.match(/count=(exact|planned|estimated)/)
-      const contentRange = res.headers.get('content-range')?.split('/')
-      if (countHeader && contentRange && contentRange.length > 1) {
-        count = parseInt(contentRange[1])
-      }
-
-      // Fix for https://github.com/supabase/postgrest-js/issues/361 — applies to all methods.
-      if (this.isMaybeSingle && Array.isArray(data)) {
-        if (data.length > 1) {
-          error = {
-            // https://github.com/PostgREST/postgrest/blob/a867d79c42419af16c18c3fb019eba8df992626f/src/PostgREST/Error.hs#L553
-            code: 'PGRST116',
-            details: `Results contain ${data.length} rows, application/vnd.pgrst.object+json requires 1 row`,
-            hint: null,
-            message: 'JSON object requested, multiple (or no) rows returned',
-          }
-          data = null
-          count = null
-          status = 406
-          statusText = 'Not Acceptable'
-
-          if (this.shouldThrowOnError) {
-            // `hint` is null in the returned error to match PostgREST, but
-            // PostgrestError types it as a string, like the other throws here.
-            throw new PostgrestError({ ...error, hint: error.hint ?? '' })
-          }
-        } else if (data.length === 1) {
-          data = data[0]
-        } else {
-          data = null
+        const countHeader = this.headers.get('Prefer')?.match(/count=(exact|planned|estimated)/)
+        const contentRange = res.headers.get('content-range')?.split('/')
+        if (countHeader && contentRange && contentRange.length > 1) {
+          count = parseInt(contentRange[1])
         }
-      }
-    } else {
-      const body = await res.text()
 
-      try {
-        error = JSON.parse(body)
+        // Fix for https://github.com/supabase/postgrest-js/issues/361 — applies to all methods.
+        if (this.isMaybeSingle && Array.isArray(data)) {
+          if (data.length > 1) {
+            error = {
+              // https://github.com/PostgREST/postgrest/blob/a867d79c42419af16c18c3fb019eba8df992626f/src/PostgREST/Error.hs#L553
+              code: 'PGRST116',
+              details: `Results contain ${data.length} rows, application/vnd.pgrst.object+json requires 1 row`,
+              hint: null,
+              message: 'JSON object requested, multiple (or no) rows returned',
+            }
+            data = null
+            count = null
+            status = 406
+            statusText = 'Not Acceptable'
 
-        // Workaround for https://github.com/supabase/postgrest-js/issues/295
-        if (Array.isArray(error) && res.status === 404) {
-          data = []
-          error = null
-          status = 200
-          statusText = 'OK'
-        }
-      } catch {
-        // Workaround for https://github.com/supabase/postgrest-js/issues/295
-        if (res.status === 404 && body === '') {
-          status = 204
-          statusText = 'No Content'
-        } else {
-          error = {
-            message: body,
+            if (this.shouldThrowOnError) {
+              // `hint` is null in the returned error to match PostgREST, but
+              // PostgrestError types it as a string, like the other throws here.
+              throw new PostgrestError({ ...error, hint: error.hint ?? '' })
+            }
+          } else if (data.length === 1) {
+            data = data[0]
+          } else {
+            data = null
           }
         }
-      }
+      } else {
+        const body = await res.text()
 
-      if (error && this.shouldThrowOnError) {
-        throw new PostgrestError(error)
+        try {
+          error = JSON.parse(body)
+
+          // Workaround for https://github.com/supabase/postgrest-js/issues/295
+          if (Array.isArray(error) && res.status === 404) {
+            data = []
+            error = null
+            status = 200
+            statusText = 'OK'
+          }
+        } catch {
+          // Workaround for https://github.com/supabase/postgrest-js/issues/295
+          if (res.status === 404 && body === '') {
+            status = 204
+            statusText = 'No Content'
+          } else {
+            error = {
+              message: body,
+            }
+          }
+        }
+
+        if (error && this.shouldThrowOnError) {
+          throw new PostgrestError(error)
+        }
+      }
+    } finally {
+      if (traceContext) {
+        traceContext.status = status
       }
     }
 

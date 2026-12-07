@@ -1,4 +1,5 @@
 import WebSocketFactory, { WebSocketLike } from './lib/websocket-factory'
+import { getRealtimeTracingChannel, type RealtimeTracingContext } from './lib/diagnostics'
 
 import {
   CHANNEL_EVENTS,
@@ -525,18 +526,32 @@ export default class RealtimeClient {
    * @category Realtime
    */
   async setAuth(token: string | null = null): Promise<void> {
-    const authGeneration = ++this._authGeneration
-    const authPromise = this._performAuth(token, authGeneration)
-    if (authGeneration === this._authGeneration) {
-      this._authPromise = authPromise
-    }
-    try {
-      await authPromise
-    } finally {
-      if (this._authPromise === authPromise) {
-        this._authPromise = null
+    const execute = async () => {
+      const authGeneration = ++this._authGeneration
+      const authPromise = this._performAuth(token, authGeneration)
+      if (authGeneration === this._authGeneration) {
+        this._authPromise = authPromise
+      }
+      try {
+        await authPromise
+      } finally {
+        if (this._authPromise === authPromise) {
+          this._authPromise = null
+        }
       }
     }
+
+    const tracingChannel = getRealtimeTracingChannel()
+    if (!tracingChannel?.hasSubscribers) {
+      return execute()
+    }
+
+    const context: RealtimeTracingContext = {
+      operation: 'auth_refresh',
+      channels: this.channels.length,
+    }
+
+    return tracingChannel.tracePromise(execute, context)
   }
 
   /**
@@ -881,9 +896,24 @@ export default class RealtimeClient {
 
   /** @internal */
   private async _reconnectAuth() {
-    await this._waitForAuthIfNeeded()
-    if (!this.isConnected()) {
-      this.connect()
+    const execute = async () => {
+      await this._waitForAuthIfNeeded()
+      if (!this.isConnected()) {
+        this.connect()
+      }
     }
+
+    const tracingChannel = getRealtimeTracingChannel()
+    if (!tracingChannel?.hasSubscribers) {
+      return execute()
+    }
+
+    const context: RealtimeTracingContext = {
+      operation: 'reconnect',
+      tries: this.reconnectTimer.tries,
+      channels: this.channels.length,
+    }
+
+    return tracingChannel.tracePromise(execute, context)
   }
 }

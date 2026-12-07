@@ -3,6 +3,7 @@ import { StorageError } from '../lib/common/errors'
 import { Fetch, get, post, put, remove } from '../lib/common/fetch'
 import { encodeStoragePath } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
+import { traceStorageOperation } from '../lib/common/diagnostics'
 import {
   Bucket,
   BucketLifecycleConfiguration,
@@ -88,12 +89,14 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const queryString = this.listBucketOptionsToQueryString(options)
-      return await get(this.fetch, `${this.url}/bucket${queryString}`, {
-        headers: this.headers,
+    return traceStorageOperation({ operation: 'listBuckets' }, () =>
+      this.handleOperation(async () => {
+        const queryString = this.listBucketOptionsToQueryString(options)
+        return await get(this.fetch, `${this.url}/bucket${queryString}`, {
+          headers: this.headers,
+        })
       })
-    })
+    )
   }
 
   /**
@@ -146,9 +149,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await get(this.fetch, `${this.url}/bucket/${id}`, { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'getBucket', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await get(this.fetch, `${this.url}/bucket/${id}`, { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -218,22 +223,24 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await post(
-        this.fetch,
-        `${this.url}/bucket`,
-        {
-          id,
-          name: id,
-          type: options.type,
-          public: options.public,
-          file_size_limit: options.fileSizeLimit,
-          allowed_mime_types: options.allowedMimeTypes,
-          versioning_status: options.versioningStatus,
-        },
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'createBucket', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await post(
+          this.fetch,
+          `${this.url}/bucket`,
+          {
+            id,
+            name: id,
+            type: options.type,
+            public: options.public,
+            file_size_limit: options.fileSizeLimit,
+            allowed_mime_types: options.allowedMimeTypes,
+            versioning_status: options.versioningStatus,
+          },
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -298,21 +305,23 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await put(
-        this.fetch,
-        `${this.url}/bucket/${id}`,
-        {
-          id,
-          name: id,
-          public: options.public,
-          file_size_limit: options.fileSizeLimit,
-          allowed_mime_types: options.allowedMimeTypes,
-          versioning_status: options.versioningStatus,
-        },
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'updateBucket', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await put(
+          this.fetch,
+          `${this.url}/bucket/${id}`,
+          {
+            id,
+            name: id,
+            public: options.public,
+            file_size_limit: options.fileSizeLimit,
+            allowed_mime_types: options.allowedMimeTypes,
+            versioning_status: options.versioningStatus,
+          },
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -356,9 +365,16 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await post(this.fetch, `${this.url}/bucket/${id}/empty`, {}, { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'emptyBucket', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await post(
+          this.fetch,
+          `${this.url}/bucket/${id}/empty`,
+          {},
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -403,9 +419,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await remove(this.fetch, `${this.url}/bucket/${id}`, {}, { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'deleteBucket', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await remove(this.fetch, `${this.url}/bucket/${id}`, {}, { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -466,9 +484,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await get(this.fetch, this.bucketLifecycleUrl(id), { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'getBucketLifecycle', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await get(this.fetch, this.bucketLifecycleUrl(id), { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -530,11 +550,13 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await put(this.fetch, this.bucketLifecycleUrl(id), configuration, {
-        headers: this.headers,
+    return traceStorageOperation({ operation: 'updateBucketLifecycle', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await put(this.fetch, this.bucketLifecycleUrl(id), configuration, {
+          headers: this.headers,
+        })
       })
-    })
+    )
   }
 
   /**
@@ -582,9 +604,11 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await remove(this.fetch, this.bucketLifecycleUrl(id), {}, { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'deleteBucketLifecycle', bucket: id }, () =>
+      this.handleOperation(async () => {
+        return await remove(this.fetch, this.bucketLifecycleUrl(id), {}, { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -637,21 +661,23 @@ export default class StorageBucketApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const query = new URLSearchParams()
-      if (options?.transformations) {
-        query.set('transformations', 'true')
-      }
-      const queryString = query.toString()
+    return traceStorageOperation({ operation: 'purgeBucketCache', bucket: id }, () =>
+      this.handleOperation(async () => {
+        const query = new URLSearchParams()
+        if (options?.transformations) {
+          query.set('transformations', 'true')
+        }
+        const queryString = query.toString()
 
-      return await remove(
-        this.fetch,
-        `${this.url}/cdn/${encodeStoragePath(id)}${queryString ? `?${queryString}` : ''}`,
-        {},
-        { headers: this.headers },
-        parameters
-      )
-    })
+        return await remove(
+          this.fetch,
+          `${this.url}/cdn/${encodeStoragePath(id)}${queryString ? `?${queryString}` : ''}`,
+          {},
+          { headers: this.headers },
+          parameters
+        )
+      })
+    )
   }
 
   private bucketLifecycleUrl(id: string): string {

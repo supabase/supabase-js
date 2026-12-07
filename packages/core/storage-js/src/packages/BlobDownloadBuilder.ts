@@ -1,4 +1,9 @@
 import { isStorageError } from '../lib/common/errors'
+import {
+  getStorageTraceMeta,
+  setStorageTraceMeta,
+  traceStorageOperation,
+} from '../lib/common/diagnostics'
 import { DownloadResult } from '../lib/types'
 import StreamDownloadBuilder from './StreamDownloadBuilder'
 
@@ -12,7 +17,12 @@ export default class BlobDownloadBuilder implements Promise<DownloadResult<Blob>
   ) {}
 
   asStream(): StreamDownloadBuilder {
-    return new StreamDownloadBuilder(this.downloadFn, this.shouldThrowOnError)
+    const streamBuilder = new StreamDownloadBuilder(this.downloadFn, this.shouldThrowOnError)
+    const meta = getStorageTraceMeta(this)
+    if (meta) {
+      setStorageTraceMeta(streamBuilder, meta)
+    }
+    return streamBuilder
   }
 
   then<TResult1 = DownloadResult<Blob>, TResult2 = never>(
@@ -40,23 +50,28 @@ export default class BlobDownloadBuilder implements Promise<DownloadResult<Blob>
   }
 
   private async execute(): Promise<DownloadResult<Blob>> {
-    try {
-      const result = await this.downloadFn()
+    const run = async (): Promise<DownloadResult<Blob>> => {
+      try {
+        const result = await this.downloadFn()
 
-      return {
-        data: await result.blob(),
-        error: null,
-      }
-    } catch (error) {
-      if (this.shouldThrowOnError) {
+        return {
+          data: await result.blob(),
+          error: null,
+        }
+      } catch (error) {
+        if (this.shouldThrowOnError) {
+          throw error
+        }
+
+        if (isStorageError(error)) {
+          return { data: null, error }
+        }
+
         throw error
       }
-
-      if (isStorageError(error)) {
-        return { data: null, error }
-      }
-
-      throw error
     }
+
+    const meta = getStorageTraceMeta(this)
+    return meta ? traceStorageOperation(meta, run) : run()
   }
 }

@@ -15,6 +15,7 @@ import type {
 } from './RealtimePresence'
 import * as Transformers from './lib/transformers'
 import { httpEndpointURL } from './lib/transformers'
+import { getRealtimeTracingChannel, type RealtimeTracingContext } from './lib/diagnostics'
 import { normalizeChannelError } from './lib/normalizeChannelError'
 import ChannelAdapter from './phoenix/channelAdapter'
 import { ChannelBindingCallback, ChannelOnErrorCallback } from './phoenix/types'
@@ -456,11 +457,49 @@ export default class RealtimeChannel {
         accessTokenPayload.access_token = this.socket.accessTokenValue
       }
 
+      const tracingChannel = getRealtimeTracingChannel()
+      let settleJoin: ((status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void) | undefined
+      let joinContext: RealtimeTracingContext | undefined
+      let joinPromise: Promise<REALTIME_SUBSCRIBE_STATES> | undefined
+
+      if (tracingChannel?.hasSubscribers) {
+        joinContext = {
+          operation: 'join',
+          topic: this.topic,
+          private: this.private,
+        }
+        let settled = false
+        let resolveJoin!: (status: REALTIME_SUBSCRIBE_STATES) => void
+        let rejectJoin!: (err: Error) => void
+        joinPromise = new Promise<REALTIME_SUBSCRIBE_STATES>((resolve, reject) => {
+          resolveJoin = resolve
+          rejectJoin = reject
+        })
+
+        settleJoin = (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => {
+          if (settled) return
+          settled = true
+          joinContext!.status = status
+          if (err) {
+            rejectJoin(err)
+          } else {
+            resolveJoin(status)
+          }
+        }
+      }
+
+      const notifyCallback = settleJoin
+        ? (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => {
+            settleJoin!(status, err)
+            callback?.(status, err)
+          }
+        : callback
+
       this._onError((reason: unknown) => {
-        callback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, normalizeChannelError(reason))
+        notifyCallback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, normalizeChannelError(reason))
       })
 
-      this._onClose(() => callback?.(REALTIME_SUBSCRIBE_STATES.CLOSED))
+      this._onClose(() => notifyCallback?.(REALTIME_SUBSCRIBE_STATES.CLOSED))
 
       this.updateJoinPayload({ ...{ config }, ...accessTokenPayload })
 
@@ -475,28 +514,46 @@ export default class RealtimeChannel {
             )
           : timeout
 
-      this.channelAdapter
-        .subscribe(joinTimeout)
-        .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
-          // Only refresh auth if using callback-based tokens
-          if (!this.socket._isManualToken()) {
-            this.socket.setAuth()
-          }
-          if (postgres_changes === undefined) {
-            callback?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED)
-            return
-          }
+      const startJoin = () => {
+        this.channelAdapter
+          .subscribe(joinTimeout)
+          .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
+            // Only refresh auth if using callback-based tokens
+            if (!this.socket._isManualToken()) {
+              this.socket.setAuth()
+            }
+            if (postgres_changes === undefined) {
+              notifyCallback?.(REALTIME_SUBSCRIBE_STATES.SUBSCRIBED)
+              return
+            }
 
-          this._updatePostgresBindings(postgres_changes, callback)
+            this._updatePostgresBindings(postgres_changes, notifyCallback)
+          })
+          .receive('error', (error: { [key: string]: any }) => {
+            this.state = CHANNEL_STATES.errored
+            const message = Object.values(error).join(', ') || 'error'
+            notifyCallback?.(
+              REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR,
+              new Error(message, { cause: error })
+            )
+          })
+          .receive('timeout', () => {
+            notifyCallback?.(REALTIME_SUBSCRIBE_STATES.TIMED_OUT)
+          })
+      }
+
+      if (tracingChannel && joinContext && joinPromise) {
+        const traced = tracingChannel.tracePromise(() => {
+          startJoin()
+          return joinPromise!
+        }, joinContext)
+        traced.catch(() => {
+          // Join errors are published to diagnostics_channel subscribers and
+          // surfaced via the subscribe callback; avoid unhandled promise rejections.
         })
-        .receive('error', (error: { [key: string]: any }) => {
-          this.state = CHANNEL_STATES.errored
-          const message = Object.values(error).join(', ') || 'error'
-          callback?.(REALTIME_SUBSCRIBE_STATES.CHANNEL_ERROR, new Error(message, { cause: error }))
-        })
-        .receive('timeout', () => {
-          callback?.(REALTIME_SUBSCRIBE_STATES.TIMED_OUT)
-        })
+      } else {
+        startJoin()
+      }
     }
     return this
   }
@@ -1208,13 +1265,33 @@ export default class RealtimeChannel {
    * @category Realtime
    */
   async unsubscribe(timeout = this.timeout) {
-    return new Promise<RealtimeChannelSendResponse>((resolve) => {
-      this.channelAdapter
-        .unsubscribe(timeout)
-        .receive('ok', () => resolve('ok'))
-        .receive('timeout', () => resolve('timed out'))
-        .receive('error', () => resolve('error'))
-    })
+    const execute = (traceContext?: RealtimeTracingContext) =>
+      new Promise<RealtimeChannelSendResponse>((resolve) => {
+        const finish = (status: RealtimeChannelSendResponse) => {
+          if (traceContext) {
+            traceContext.status = status
+          }
+          resolve(status)
+        }
+        this.channelAdapter
+          .unsubscribe(timeout)
+          .receive('ok', () => finish('ok'))
+          .receive('timeout', () => finish('timed out'))
+          .receive('error', () => finish('error'))
+      })
+
+    const tracingChannel = getRealtimeTracingChannel()
+    if (!tracingChannel?.hasSubscribers) {
+      return execute()
+    }
+
+    const context: RealtimeTracingContext = {
+      operation: 'leave',
+      topic: this.topic,
+      private: this.private,
+    }
+
+    return tracingChannel.tracePromise(() => execute(context), context)
   }
 
   /**

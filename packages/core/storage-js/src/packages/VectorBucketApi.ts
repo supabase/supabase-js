@@ -2,6 +2,7 @@ import { DEFAULT_HEADERS } from '../lib/constants'
 import { StorageError } from '../lib/common/errors'
 import { Fetch, vectorsApi } from '../lib/common/fetch'
 import BaseApiClient from '../lib/common/BaseApiClient'
+import { traceStorageOperation } from '../lib/common/diagnostics'
 import {
   ApiResponse,
   VectorBucket,
@@ -25,50 +26,62 @@ export default class VectorBucketApi extends BaseApiClient<StorageError> {
 
   /** Creates a new vector bucket */
   async createBucket(vectorBucketName: string): Promise<ApiResponse<undefined>> {
-    return this.handleOperation(async () => {
-      const data = await vectorsApi.post(
-        this.fetch,
-        `${this.url}/CreateVectorBucket`,
-        { vectorBucketName },
-        { headers: this.headers }
-      )
-      return data || {}
-    })
+    return traceStorageOperation(
+      { operation: 'vectors.createBucket', bucket: vectorBucketName },
+      () =>
+        this.handleOperation(async () => {
+          const data = await vectorsApi.post(
+            this.fetch,
+            `${this.url}/CreateVectorBucket`,
+            { vectorBucketName },
+            { headers: this.headers }
+          )
+          return data || {}
+        })
+    )
   }
 
   /** Retrieves metadata for a specific vector bucket */
   async getBucket(vectorBucketName: string): Promise<ApiResponse<{ vectorBucket: VectorBucket }>> {
-    return this.handleOperation(async () => {
-      return await vectorsApi.post(
-        this.fetch,
-        `${this.url}/GetVectorBucket`,
-        { vectorBucketName },
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'vectors.getBucket', bucket: vectorBucketName }, () =>
+      this.handleOperation(async () => {
+        return await vectorsApi.post(
+          this.fetch,
+          `${this.url}/GetVectorBucket`,
+          { vectorBucketName },
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /** Lists vector buckets with optional filtering and pagination */
   async listBuckets(
     options: ListVectorBucketsOptions = {}
   ): Promise<ApiResponse<ListVectorBucketsResponse>> {
-    return this.handleOperation(async () => {
-      return await vectorsApi.post(this.fetch, `${this.url}/ListVectorBuckets`, options, {
-        headers: this.headers,
+    return traceStorageOperation({ operation: 'vectors.listBuckets' }, () =>
+      this.handleOperation(async () => {
+        return await vectorsApi.post(this.fetch, `${this.url}/ListVectorBuckets`, options, {
+          headers: this.headers,
+        })
       })
-    })
+    )
   }
 
   /** Deletes a vector bucket (must be empty first) */
   async deleteBucket(vectorBucketName: string): Promise<ApiResponse<undefined>> {
-    return this.handleOperation(async () => {
-      const data = await vectorsApi.post(
-        this.fetch,
-        `${this.url}/DeleteVectorBucket`,
-        { vectorBucketName },
-        { headers: this.headers }
-      )
-      return data || {}
-    })
+    return traceStorageOperation(
+      { operation: 'vectors.deleteBucket', bucket: vectorBucketName },
+      () =>
+        this.handleOperation(async () => {
+          const data = await vectorsApi.post(
+            this.fetch,
+            `${this.url}/DeleteVectorBucket`,
+            { vectorBucketName },
+            { headers: this.headers }
+          )
+          return data || {}
+        })
+    )
   }
 }

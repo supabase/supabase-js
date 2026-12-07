@@ -20,6 +20,7 @@ import {
 } from '../lib/types'
 import BlobDownloadBuilder from './BlobDownloadBuilder'
 import { validateStorageUrl } from '../lib/common/url'
+import { setStorageTraceMeta, traceStorageOperation } from '../lib/common/diagnostics'
 
 const DEFAULT_SEARCH_OPTIONS = {
   limit: 100,
@@ -90,61 +91,72 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      let body
-      const options = mergeFileOptions(fileOptions)
-      let headers: Record<string, string> = {
-        ...this.headers,
-        ...(method === 'POST' && { 'x-upsert': String(options.upsert as boolean) }),
-      }
+    const cleanPath = this._removeEmptyFolders(path)
+    return traceStorageOperation(
+      {
+        operation: method === 'PUT' ? 'update' : 'upload',
+        bucket: this.bucketId,
+        path: cleanPath,
+      },
+      () =>
+        this.handleOperation(async () => {
+          let body
+          const options = mergeFileOptions(fileOptions)
+          let headers: Record<string, string> = {
+            ...this.headers,
+            ...(method === 'POST' && { 'x-upsert': String(options.upsert as boolean) }),
+          }
 
-      const metadata = options.metadata
+          const metadata = options.metadata
 
-      if (
-        (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
-        (typeof FormData !== 'undefined' && fileBody instanceof FormData)
-      ) {
-        body = this.prepareUploadFormData(fileBody, options)
-      } else {
-        body = fileBody
-        headers['cache-control'] = `max-age=${options.cacheControl}`
-        headers['content-type'] = options.contentType as string
+          if (
+            (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
+            (typeof FormData !== 'undefined' && fileBody instanceof FormData)
+          ) {
+            body = this.prepareUploadFormData(fileBody, options)
+          } else {
+            body = fileBody
+            headers['cache-control'] = `max-age=${options.cacheControl}`
+            headers['content-type'] = options.contentType as string
 
-        if (options.contentEncoding) {
-          headers['content-encoding'] = options.contentEncoding
-        }
+            if (options.contentEncoding) {
+              headers['content-encoding'] = options.contentEncoding
+            }
 
-        if (metadata) {
-          headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
-        }
+            if (metadata) {
+              headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
+            }
 
-        // Node.js streams require duplex option for fetch in Node 20+
-        // Check for both web ReadableStream and Node.js streams
-        const isStream =
-          (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
-          (body && typeof body === 'object' && 'pipe' in body && typeof body.pipe === 'function')
+            // Node.js streams require duplex option for fetch in Node 20+
+            // Check for both web ReadableStream and Node.js streams
+            const isStream =
+              (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
+              (body &&
+                typeof body === 'object' &&
+                'pipe' in body &&
+                typeof body.pipe === 'function')
 
-        if (isStream && !options.duplex) {
-          options.duplex = 'half'
-        }
-      }
+            if (isStream && !options.duplex) {
+              options.duplex = 'half'
+            }
+          }
 
-      if (fileOptions?.headers) {
-        for (const [key, value] of Object.entries(fileOptions.headers)) {
-          headers = setHeader(headers, key, value)
-        }
-      }
+          if (fileOptions?.headers) {
+            for (const [key, value] of Object.entries(fileOptions.headers)) {
+              headers = setHeader(headers, key, value)
+            }
+          }
 
-      const cleanPath = this._removeEmptyFolders(path)
-      const data = await (method == 'PUT' ? put : post)(
-        this.fetch,
-        this._getRequestUrl('object', cleanPath),
-        body as object,
-        { headers, ...(options?.duplex ? { duplex: options.duplex } : {}) }
-      )
+          const data = await (method == 'PUT' ? put : post)(
+            this.fetch,
+            this._getRequestUrl('object', cleanPath),
+            body as object,
+            { headers, ...(options?.duplex ? { duplex: options.duplex } : {}) }
+          )
 
-      return { path: cleanPath, id: data.Id, fullPath: data.Key }
-    })
+          return { path: cleanPath, id: data.Id, fullPath: data.Key }
+        })
+    )
   }
 
   /**
@@ -276,57 +288,64 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     fileOptions?: FileOptions
   ) {
     const cleanPath = this._removeEmptyFolders(path)
-    return this.handleOperation(async () => {
-      const url = new URL(this._getRequestUrl('object/upload/sign', cleanPath))
-      url.searchParams.set('token', token)
-      let body
-      const options = mergeFileOptions(fileOptions)
-      let headers: Record<string, string> = {
-        ...this.headers,
-        ...{ 'x-upsert': String(options.upsert as boolean) },
-      }
+    return traceStorageOperation(
+      { operation: 'uploadToSignedUrl', bucket: this.bucketId, path: cleanPath },
+      () =>
+        this.handleOperation(async () => {
+          const url = new URL(this._getRequestUrl('object/upload/sign', cleanPath))
+          url.searchParams.set('token', token)
+          let body
+          const options = mergeFileOptions(fileOptions)
+          let headers: Record<string, string> = {
+            ...this.headers,
+            ...{ 'x-upsert': String(options.upsert as boolean) },
+          }
 
-      const metadata = options.metadata
+          const metadata = options.metadata
 
-      if (
-        (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
-        (typeof FormData !== 'undefined' && fileBody instanceof FormData)
-      ) {
-        body = this.prepareUploadFormData(fileBody, options)
-      } else {
-        body = fileBody
-        headers['cache-control'] = `max-age=${options.cacheControl}`
-        headers['content-type'] = options.contentType as string
-        if (options.contentEncoding) {
-          headers['content-encoding'] = options.contentEncoding
-        }
+          if (
+            (typeof Blob !== 'undefined' && fileBody instanceof Blob) ||
+            (typeof FormData !== 'undefined' && fileBody instanceof FormData)
+          ) {
+            body = this.prepareUploadFormData(fileBody, options)
+          } else {
+            body = fileBody
+            headers['cache-control'] = `max-age=${options.cacheControl}`
+            headers['content-type'] = options.contentType as string
+            if (options.contentEncoding) {
+              headers['content-encoding'] = options.contentEncoding
+            }
 
-        if (metadata) {
-          headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
-        }
+            if (metadata) {
+              headers['x-metadata'] = this.toBase64(this.encodeMetadata(metadata))
+            }
 
-        const isStream =
-          (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
-          (body && typeof body === 'object' && 'pipe' in body && typeof body.pipe === 'function')
+            const isStream =
+              (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
+              (body &&
+                typeof body === 'object' &&
+                'pipe' in body &&
+                typeof body.pipe === 'function')
 
-        if (isStream && !options.duplex) {
-          options.duplex = 'half'
-        }
-      }
+            if (isStream && !options.duplex) {
+              options.duplex = 'half'
+            }
+          }
 
-      if (fileOptions?.headers) {
-        for (const [key, value] of Object.entries(fileOptions.headers)) {
-          headers = setHeader(headers, key, value)
-        }
-      }
+          if (fileOptions?.headers) {
+            for (const [key, value] of Object.entries(fileOptions.headers)) {
+              headers = setHeader(headers, key, value)
+            }
+          }
 
-      const data = await put(this.fetch, url.toString(), body as object, {
-        headers,
-        ...(options?.duplex ? { duplex: options.duplex } : {}),
-      })
+          const data = await put(this.fetch, url.toString(), body as object, {
+            headers,
+            ...(options?.duplex ? { duplex: options.duplex } : {}),
+          })
 
-      return { path: cleanPath, fullPath: data.Key }
-    })
+          return { path: cleanPath, fullPath: data.Key }
+        })
+    )
   }
 
   /**
@@ -379,30 +398,34 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const headers = { ...this.headers }
+    return traceStorageOperation(
+      { operation: 'createSignedUploadUrl', bucket: this.bucketId, path },
+      () =>
+        this.handleOperation(async () => {
+          const headers = { ...this.headers }
 
-      if (options?.upsert) {
-        headers['x-upsert'] = 'true'
-      }
+          if (options?.upsert) {
+            headers['x-upsert'] = 'true'
+          }
 
-      const data = await post(
-        this.fetch,
-        this._getRequestUrl('object/upload/sign', path),
-        {},
-        { headers }
-      )
+          const data = await post(
+            this.fetch,
+            this._getRequestUrl('object/upload/sign', path),
+            {},
+            { headers }
+          )
 
-      const url = new URL(this.url + data.url)
+          const url = new URL(this.url + data.url)
 
-      const token = url.searchParams.get('token')
+          const token = url.searchParams.get('token')
 
-      if (!token) {
-        throw new StorageError('No token returned by API')
-      }
+          if (!token) {
+            throw new StorageError('No token returned by API')
+          }
 
-      return { signedUrl: url.toString(), path, token }
-    })
+          return { signedUrl: url.toString(), path, token }
+        })
+    )
   }
 
   /**
@@ -536,20 +559,22 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await post(
-        this.fetch,
-        `${this.url}/object/move`,
-        {
-          bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
-          destinationBucket: options?.destinationBucket,
-          sourceVersionId: options?.sourceVersionId,
-        },
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'move', bucket: this.bucketId, path: fromPath }, () =>
+      this.handleOperation(async () => {
+        return await post(
+          this.fetch,
+          `${this.url}/object/move`,
+          {
+            bucketId: this.bucketId,
+            sourceKey: fromPath,
+            destinationKey: toPath,
+            destinationBucket: options?.destinationBucket,
+            sourceVersionId: options?.sourceVersionId,
+          },
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -615,25 +640,27 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const copyOptions = options as CopyOptions | undefined
-      const data = await post(
-        this.fetch,
-        `${this.url}/object/copy`,
-        {
-          bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
-          destinationBucket: options?.destinationBucket,
-          sourceVersionId: options?.sourceVersionId,
-          copyMetadata:
-            typeof copyOptions?.copyMetadata === 'boolean' ? copyOptions.copyMetadata : undefined,
-          metadata: copyOptions?.copyMetadata === false ? copyOptions.metadata : undefined,
-        },
-        { headers: this.headers }
-      )
-      return { path: data.Key }
-    })
+    return traceStorageOperation({ operation: 'copy', bucket: this.bucketId, path: fromPath }, () =>
+      this.handleOperation(async () => {
+        const copyOptions = options as CopyOptions | undefined
+        const data = await post(
+          this.fetch,
+          `${this.url}/object/copy`,
+          {
+            bucketId: this.bucketId,
+            sourceKey: fromPath,
+            destinationKey: toPath,
+            destinationBucket: options?.destinationBucket,
+            sourceVersionId: options?.sourceVersionId,
+            copyMetadata:
+              typeof copyOptions?.copyMetadata === 'boolean' ? copyOptions.copyMetadata : undefined,
+            metadata: copyOptions?.copyMetadata === false ? copyOptions.metadata : undefined,
+          },
+          { headers: this.headers }
+        )
+        return { path: data.Key }
+      })
+    )
   }
 
   /**
@@ -715,37 +742,41 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const hasTransform =
-        typeof options?.transform === 'object' &&
-        options.transform !== null &&
-        Object.keys(options.transform).length > 0
+    return traceStorageOperation(
+      { operation: 'createSignedUrl', bucket: this.bucketId, path },
+      () =>
+        this.handleOperation(async () => {
+          const hasTransform =
+            typeof options?.transform === 'object' &&
+            options.transform !== null &&
+            Object.keys(options.transform).length > 0
 
-      let data = await post(
-        this.fetch,
-        this._getRequestUrl('object/sign', path),
-        {
-          expiresIn,
-          ...(hasTransform ? { transform: options!.transform } : {}),
-          ...(options?.versionId != null ? { versionId: options.versionId } : {}),
-        },
-        { headers: this.headers }
-      )
+          let data = await post(
+            this.fetch,
+            this._getRequestUrl('object/sign', path),
+            {
+              expiresIn,
+              ...(hasTransform ? { transform: options!.transform } : {}),
+              ...(options?.versionId != null ? { versionId: options.versionId } : {}),
+            },
+            { headers: this.headers }
+          )
 
-      const query = new URLSearchParams()
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
-      const queryString = query.toString()
+          const query = new URLSearchParams()
+          if (options?.download)
+            query.set('download', options.download === true ? '' : options.download)
+          if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
+          const queryString = query.toString()
 
-      // `data.signedURL` contains a `token` query parameter, so append extra params with `&`
-      // only when we actually have something to add.
-      const signedUrl = encodeURI(
-        `${this.url}${data.signedURL}${queryString ? `&${queryString}` : ''}`
-      )
+          // `data.signedURL` contains a `token` query parameter, so append extra params with `&`
+          // only when we actually have something to add.
+          const signedUrl = encodeURI(
+            `${this.url}${data.signedURL}${queryString ? `&${queryString}` : ''}`
+          )
 
-      return { signedUrl }
-    })
+          return { signedUrl }
+        })
+    )
   }
 
   /**
@@ -813,31 +844,33 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const data = await post(
-        this.fetch,
-        `${this.url}/object/sign/${this.bucketId}`,
-        { expiresIn, paths },
-        { headers: this.headers }
-      )
+    return traceStorageOperation({ operation: 'createSignedUrls', bucket: this.bucketId }, () =>
+      this.handleOperation(async () => {
+        const data = await post(
+          this.fetch,
+          `${this.url}/object/sign/${this.bucketId}`,
+          { expiresIn, paths },
+          { headers: this.headers }
+        )
 
-      const query = new URLSearchParams()
+        const query = new URLSearchParams()
 
-      if (options?.download)
-        query.set('download', options.download === true ? '' : options.download)
-      if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
+        if (options?.download)
+          query.set('download', options.download === true ? '' : options.download)
+        if (options?.cacheNonce != null) query.set('cacheNonce', String(options.cacheNonce))
 
-      const queryString = query.toString()
+        const queryString = query.toString()
 
-      return data.map(
-        (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
-          ...datum,
-          signedUrl: datum.signedURL
-            ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
-            : null,
-        })
-      )
-    })
+        return data.map(
+          (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
+            ...datum,
+            signedUrl: datum.signedURL
+              ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
+              : null,
+          })
+        )
+      })
+    )
   }
 
   /**
@@ -930,7 +963,13 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         },
         parameters
       )
-    return new BlobDownloadBuilder(downloadFn, this.shouldThrowOnError)
+    const builder = new BlobDownloadBuilder(downloadFn, this.shouldThrowOnError)
+    setStorageTraceMeta(builder, {
+      operation: 'download',
+      bucket: this.bucketId,
+      path,
+    })
+    return builder
   }
 
   /**
@@ -958,7 +997,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * }
    * ```
    */
-  async info(
+  private async _getInfo(
     path: string,
     options?: { versionId?: string }
   ): Promise<
@@ -986,6 +1025,24 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
       return recursiveToCamel(data) as Camelize<FileObjectV2>
     })
+  }
+
+  async info(
+    path: string,
+    options?: { versionId?: string }
+  ): Promise<
+    | {
+        data: Camelize<FileObjectV2>
+        error: null
+      }
+    | {
+        data: null
+        error: StorageError
+      }
+  > {
+    return traceStorageOperation({ operation: 'info', bucket: this.bucketId, path }, () =>
+      this._getInfo(path, options)
+    )
   }
 
   /**
@@ -1022,22 +1079,24 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    // Reads the object info rather than sending a HEAD request: a HEAD response has no body,
-    // so an invalid JWT or a missing bucket cannot be told apart from a missing object.
-    const { error } = await this.info(path)
+    return traceStorageOperation({ operation: 'exists', bucket: this.bucketId, path }, async () => {
+      // Reads the object info rather than sending a HEAD request: a HEAD response has no body,
+      // so an invalid JWT or a missing bucket cannot be told apart from a missing object.
+      const { error } = await this._getInfo(path)
 
-    if (!error) {
-      return { data: true, error: null }
-    }
+      if (!error) {
+        return { data: true, error: null }
+      }
 
-    if (
-      error instanceof StorageApiError &&
-      (error.code === 'NoSuchKey' || (error.status === 404 && error.code === undefined))
-    ) {
-      return { data: false, error }
-    }
+      if (
+        error instanceof StorageApiError &&
+        (error.code === 'NoSuchKey' || (error.status === 404 && error.code === undefined))
+      ) {
+        return { data: false, error }
+      }
 
-    throw error
+      throw error
+    })
   }
 
   /**
@@ -1186,14 +1245,16 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await remove(
-        this.fetch,
-        `${this.url}/object/${this.bucketId}`,
-        { prefixes: paths },
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'remove', bucket: this.bucketId }, () =>
+      this.handleOperation(async () => {
+        return await remove(
+          this.fetch,
+          `${this.url}/object/${this.bucketId}`,
+          { prefixes: paths },
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -1251,21 +1312,23 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const query = new URLSearchParams()
-      if (options?.transformations) {
-        query.set('transformations', 'true')
-      }
-      const queryString = query.toString()
+    return traceStorageOperation({ operation: 'purgeCache', bucket: this.bucketId, path }, () =>
+      this.handleOperation(async () => {
+        const query = new URLSearchParams()
+        if (options?.transformations) {
+          query.set('transformations', 'true')
+        }
+        const queryString = query.toString()
 
-      return await remove(
-        this.fetch,
-        this._getRequestUrl('cdn', path, { encodePath: true, queryString }),
-        {},
-        { headers: this.headers },
-        parameters
-      )
-    })
+        return await remove(
+          this.fetch,
+          this._getRequestUrl('cdn', path, { encodePath: true, queryString }),
+          {},
+          { headers: this.headers },
+          parameters
+        )
+      })
+    )
   }
 
   /**
@@ -1427,21 +1490,23 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      // Deep-merge `sortBy` so overriding only one of its keys (e.g. `column`) keeps the
-      // default for the other (e.g. `order`), matching how the top-level defaults behave.
-      const sortBy = options?.sortBy
-        ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...options.sortBy }
-        : DEFAULT_SEARCH_OPTIONS.sortBy
-      const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
-      return await post(
-        this.fetch,
-        `${this.url}/object/list/${this.bucketId}`,
-        body,
-        { headers: this.headers },
-        parameters
-      )
-    })
+    return traceStorageOperation({ operation: 'list', bucket: this.bucketId, path }, () =>
+      this.handleOperation(async () => {
+        // Deep-merge `sortBy` so overriding only one of its keys (e.g. `column`) keeps the
+        // default for the other (e.g. `order`), matching how the top-level defaults behave.
+        const sortBy = options?.sortBy
+          ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...options.sortBy }
+          : DEFAULT_SEARCH_OPTIONS.sortBy
+        const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
+        return await post(
+          this.fetch,
+          `${this.url}/object/list/${this.bucketId}`,
+          body,
+          { headers: this.headers },
+          parameters
+        )
+      })
+    )
   }
 
   /**
@@ -1504,16 +1569,20 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      const body = { ...options }
-      return await post(
-        this.fetch,
-        `${this.url}/object/list-v2/${this.bucketId}`,
-        body,
-        { headers: this.headers },
-        parameters
-      )
-    })
+    return traceStorageOperation(
+      { operation: 'listV2', bucket: this.bucketId, path: options?.prefix },
+      () =>
+        this.handleOperation(async () => {
+          const body = { ...options }
+          return await post(
+            this.fetch,
+            `${this.url}/object/list-v2/${this.bucketId}`,
+            body,
+            { headers: this.headers },
+            parameters
+          )
+        })
+    )
   }
 
   private prepareUploadFormData(fileBody: Blob | FormData, options: FileOptions): FormData {
