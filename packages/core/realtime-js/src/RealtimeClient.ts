@@ -389,7 +389,10 @@ export default class RealtimeClient {
    * If {@link RealtimeClient.channel} is called for the same topic in that time, the removal is
    * cancelled, the joined channel is returned to the caller and the promise resolves with `'ok'`.
    * This avoids a leave and rejoin when a UI unmounts and mounts the same subscription quickly,
-   * for example under React Strict Mode or `<Activity>`. Defaults to `0`, which leaves at once.
+   * for example under React Strict Mode or `<Activity>`. Until the reused channel is subscribed
+   * again, `on()` with the same type and filter as an existing listener replaces that listener's
+   * callback, and a `postgres_changes` filter the channel did not join with still throws.
+   * Defaults to `0`, which leaves at once.
    *
    * @category Realtime
    */
@@ -538,6 +541,8 @@ export default class RealtimeClient {
       const pending = this._takePendingChannelRemoval(exists)
       if (pending) {
         this.log('channel', `pending removal of ${exists.topic} cancelled - channel reused`)
+        // The previous subscriber is gone: let the new one take over its listeners.
+        exists._rebindAfterLinger = new Set()
         pending.settle('ok')
       }
       return exists

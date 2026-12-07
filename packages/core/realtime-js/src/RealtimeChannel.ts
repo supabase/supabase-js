@@ -311,6 +311,14 @@ type Binding = {
  */
 export default class RealtimeChannel {
   bindings: Record<string, Binding[]> = {}
+  /**
+   * Set while a channel kept by `removeChannel(channel, { lingerMs })` is reused by
+   * `RealtimeClient.channel()` and has not been subscribed again. In that window `on()` hands
+   * each binding of the previous subscriber with the same filter to the new callback.
+   *
+   * @internal
+   */
+  _rebindAfterLinger: Set<Binding> | null = null
   subTopic: string
   broadcastEndpointURL: string
   private: boolean
@@ -429,6 +437,7 @@ export default class RealtimeChannel {
     callback?: (status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void,
     timeout = this.timeout
   ): RealtimeChannel {
+    this._rebindAfterLinger = null
     if (!this.socket.isConnected()) {
       this.socket.connect()
     }
@@ -922,6 +931,18 @@ export default class RealtimeChannel {
     const typeCheck =
       type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
+    if (this._rebindAfterLinger && stateCheck) {
+      if (this._rebindLingeringBinding(type, filter, callback)) {
+        return this
+      }
+      // A new `presence` listener needs no change on the server when the channel joined with
+      // presence; a new `postgres_changes` filter does, so it still needs a new subscription.
+      const presenceEnabled = (this.bindings[REALTIME_LISTEN_TYPES.PRESENCE]?.length ?? 0) > 0
+      if (type === REALTIME_LISTEN_TYPES.PRESENCE && presenceEnabled) {
+        return this._on(type, filter, callback)
+      }
+    }
+
     if (stateCheck && typeCheck) {
       this.socket.log(
         'channel',
@@ -1241,12 +1262,46 @@ export default class RealtimeChannel {
     return response
   }
 
-  /** @internal */
-  _on(type: string, filter: { [key: string]: any }, callback: ChannelBindingCallback) {
-    const typeLower = type.toLocaleLowerCase()
+  /**
+   * Hands a binding of the previous subscriber with the same type and filter to `callback`, so
+   * a remount during `lingerMs` replaces the unmounted listener instead of adding a second one.
+   * Each binding is handed over once per reuse. Returns `false` when there is no such binding.
+   *
+   * @internal
+   */
+  private _rebindLingeringBinding(
+    type: string,
+    filter: { [key: string]: any },
+    callback: ChannelBindingCallback
+  ): boolean {
+    const rebound = this._rebindAfterLinger
+    if (!rebound) return false
 
-    // Serialize a postgres_changes filter builder into its string form so the
-    // rest of the pipeline (join payload, server binding match) sees a string.
+    const typeLower = type.toLocaleLowerCase()
+    const normalized = RealtimeChannel.normalizeFilter(filter)
+    const binding = this.bindings[typeLower]?.find(
+      (bind) =>
+        !rebound.has(bind) &&
+        (typeLower === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
+          ? RealtimeChannel.isSamePostgresFilter(bind.filter, normalized)
+          : JSON.stringify(bind.filter) === JSON.stringify(normalized))
+    )
+    if (!binding) return false
+
+    this.channelAdapter.off(type, binding.ref)
+    binding.ref = this.channelAdapter.on(type, callback)
+    binding.callback = callback
+    rebound.add(binding)
+    this._updateFilterMessage()
+    return true
+  }
+
+  /**
+   * Serializes a postgres_changes filter builder into its string form.
+   *
+   * @internal
+   */
+  private static normalizeFilter(filter: { [key: string]: any }): { [key: string]: any } {
     // Duck-type `build()` in addition to `instanceof` so a builder constructed
     // against a duplicate copy of the package (separate module realm) still works.
     const filterValue = filter?.filter
@@ -1256,8 +1311,18 @@ export default class RealtimeChannel {
         filterValue !== null &&
         typeof (filterValue as { build?: unknown }).build === 'function')
     ) {
-      filter = { ...filter, filter: (filterValue as RealtimePostgresFilterBuilder).build() }
+      return { ...filter, filter: (filterValue as RealtimePostgresFilterBuilder).build() }
     }
+    return filter
+  }
+
+  /** @internal */
+  _on(type: string, filter: { [key: string]: any }, callback: ChannelBindingCallback) {
+    const typeLower = type.toLocaleLowerCase()
+
+    // Serialize a postgres_changes filter builder into its string form so the
+    // rest of the pipeline (join payload, server binding match) sees a string.
+    filter = RealtimeChannel.normalizeFilter(filter)
 
     // The server collapses identical postgres_changes filters, so keeping a duplicate here would
     // desync the client and server binding lists and make `subscribe()` fail with a mismatch.

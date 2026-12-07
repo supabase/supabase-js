@@ -175,6 +175,64 @@ describe('removeChannel with lingerMs', () => {
     expect(testSetup.client.getChannels()).toEqual([channel])
   })
 
+  test('a remount during the linger replaces the listeners of the previous subscriber', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const oldChanges = vi.fn()
+    const oldBroadcast = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', filter, oldChanges)
+      .on('broadcast', { event: 'ping' }, oldBroadcast)
+      .subscribe()
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newChanges = vi.fn()
+    const newBroadcast = vi.fn()
+    const reused = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', { ...filter }, newChanges)
+      .on('broadcast', { event: 'ping' }, newBroadcast)
+      .subscribe()
+
+    expect(reused).toBe(channel)
+    expect(await removal).toBe('ok')
+    expect(channel.bindings.postgres_changes).toHaveLength(1)
+    expect(channel.bindings.postgres_changes[0].callback).toBe(newChanges)
+    expect(channel.bindings.broadcast).toHaveLength(1)
+    expect(channel.bindings.broadcast[0].callback).toBe(newBroadcast)
+
+    channel.channelAdapter.getChannel().trigger('broadcast', { event: 'ping', payload: {} })
+    expect(newBroadcast).toHaveBeenCalledTimes(1)
+    expect(oldBroadcast).not.toHaveBeenCalled()
+  })
+
+  test('a remount during the linger cannot add a new postgres_changes filter', async () => {
+    const channel = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'a' }, () => {})
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() =>
+      reused.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'b' }, () => {})
+    ).toThrow('cannot add `postgres_changes` callbacks for realtime:topic after `subscribe()`.')
+  })
+
+  test('the handover ends with the next subscribe()', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const channel = testSetup.client.channel('topic').on('postgres_changes', filter, () => {})
+    channel.subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    testSetup.client.channel('topic').subscribe()
+
+    expect(() => channel.on('postgres_changes', filter, () => {})).toThrow(
+      'cannot add `postgres_changes` callbacks for realtime:topic after `subscribe()`.'
+    )
+  })
+
   test('channel() for another topic does not cancel the removal', async () => {
     const channel = testSetup.client.channel('topic')
     const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
