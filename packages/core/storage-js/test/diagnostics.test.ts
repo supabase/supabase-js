@@ -4,7 +4,7 @@ import type { StorageTracingContext } from '../src/lib/common/diagnostics'
 
 interface CapturedEvent {
   phase: 'start' | 'end' | 'asyncStart' | 'asyncEnd' | 'error'
-  context: StorageTracingContext & { error?: unknown }
+  context: StorageTracingContext & { error?: unknown; result?: unknown }
 }
 
 function makeJsonResponse(body: unknown, status = 200) {
@@ -160,6 +160,42 @@ describe('supabase:storage diagnostics_channel', () => {
     await storage.getBucket('avatars')
     expect(events[0].context).toEqual({ operation: 'getBucket', bucket: 'avatars' })
     expect('path' in events[0].context).toBe(false)
+  })
+
+  test('excludes signed URL tokens and response payloads across all lifecycle phases', async () => {
+    const mockFetch = jest
+      .fn()
+      .mockResolvedValueOnce(
+        makeJsonResponse({
+          signedURL: '/object/sign/avatars/public/cat.png?token=signed-read-secret-token',
+        })
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({
+          url: '/object/upload/sign/avatars/public/cat.png?token=signed-upload-secret-token',
+        })
+      )
+
+    const storage = new StorageClient('https://example.supabase.co/storage/v1', {}, mockFetch)
+
+    const signedRead = await storage.from('avatars').createSignedUrl('public/cat.png', 60)
+    expect(signedRead.data?.signedUrl).toContain('signed-read-secret-token')
+
+    const serializedRead = JSON.stringify(events)
+    expect(serializedRead).not.toContain('signed-read-secret-token')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
+
+    events = []
+    const signedUpload = await storage.from('avatars').createSignedUploadUrl('public/cat.png')
+    expect(signedUpload.data?.token).toBe('signed-upload-secret-token')
+
+    const serializedUpload = JSON.stringify(events)
+    expect(serializedUpload).not.toContain('signed-upload-secret-token')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
   })
 
   test('publishes error event when throwOnError is enabled', async () => {

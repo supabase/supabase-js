@@ -82,6 +82,15 @@ export function extractCountFromPrefer(prefer: string | null): string | undefine
   return match ? match[1] : undefined
 }
 
+export function sanitizeUrlForDiagnostics(url: URL | string): string {
+  try {
+    const parsed = typeof url === 'string' ? new URL(url) : url
+    return `${parsed.origin}${parsed.pathname}`
+  } catch {
+    return typeof url === 'string' ? url.split(/[?#]/)[0] : ''
+  }
+}
+
 export function inferTargetFromUrl(url: URL): { relation?: string; rpc?: string } {
   const pathname = url.pathname.replace(/\/+$/, '')
   const rpcMatch = pathname.match(/\/rpc\/([^/]+)$/)

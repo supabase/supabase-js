@@ -10,7 +10,7 @@ import type { FunctionsTracingContext } from '../src/diagnostics'
 
 interface CapturedEvent {
   phase: 'start' | 'end' | 'asyncStart' | 'asyncEnd' | 'error'
-  context: FunctionsTracingContext & { error?: unknown }
+  context: FunctionsTracingContext & { error?: unknown; result?: unknown }
 }
 
 describe('supabase:functions diagnostics_channel', () => {
@@ -42,7 +42,7 @@ describe('supabase:functions diagnostics_channel', () => {
 
   test('publishes name, region, method, and HTTP status for invoke()', async () => {
     const mockFetch = jest.fn().mockResolvedValue(
-      new Response(JSON.stringify({ greeting: 'hello' }), {
+      new Response(JSON.stringify({ greeting: 'secret-function-output' }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
@@ -54,7 +54,7 @@ describe('supabase:functions diagnostics_channel', () => {
     const { data, error } = await client.invoke('hello-world', { body: { name: 'Ada' } })
 
     expect(error).toBeNull()
-    expect(data).toEqual({ greeting: 'hello' })
+    expect(data).toEqual({ greeting: 'secret-function-output' })
     expect(events.map((e) => e.phase)).toEqual(['start', 'end', 'asyncStart', 'asyncEnd'])
     expect(events[0].context).toEqual({
       name: 'hello-world',
@@ -62,6 +62,10 @@ describe('supabase:functions diagnostics_channel', () => {
       method: 'POST',
     })
     expect(events[3].context.status).toBe(200)
+    expect(JSON.stringify(events)).not.toContain('secret-function-output')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
   })
 
   test('records explicit invoke region and method', async () => {

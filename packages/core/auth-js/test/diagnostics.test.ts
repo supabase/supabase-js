@@ -5,7 +5,7 @@ import type { AuthTracingContext } from '../src/lib/diagnostics'
 
 interface CapturedEvent {
   phase: 'start' | 'end' | 'asyncStart' | 'asyncEnd' | 'error'
-  context: AuthTracingContext & { error?: unknown }
+  context: AuthTracingContext & { error?: unknown; result?: unknown }
 }
 
 function makeJsonResponse(body: unknown, status = 200) {
@@ -86,10 +86,50 @@ describe('supabase:auth diagnostics_channel', () => {
     })
     expect(events[3].context.status).toBe(200)
 
-    const serializedStart = JSON.stringify(events[0].context)
-    expect(serializedStart).not.toContain('super-secret-password')
-    expect(serializedStart).not.toContain('ada@example.com')
-    expect(serializedStart).not.toContain('secret-access-token')
+    const serializedAllPhases = JSON.stringify(events)
+    expect(serializedAllPhases).not.toContain('super-secret-password')
+    expect(serializedAllPhases).not.toContain('ada@example.com')
+    expect(serializedAllPhases).not.toContain('secret-access-token')
+    expect(serializedAllPhases).not.toContain('secret-refresh-token')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
+  })
+
+  test('excludes admin generateLink OTPs and action links across all lifecycle phases', async () => {
+    const mockFetch = jest.fn().mockResolvedValue(
+      makeJsonResponse(
+        {
+          action_link: 'https://example.supabase.co/auth/v1/verify?token=secret-action-token',
+          email_otp: '987654',
+          hashed_token: 'secret-hashed-token',
+          redirect_to: 'https://app.example.com',
+          verification_type: 'magiclink',
+          id: '00000000-0000-0000-0000-000000000001',
+          email: 'ada@example.com',
+        },
+        200
+      )
+    )
+    const client = createClient(mockFetch)
+
+    const { data, error } = await client.admin.generateLink({
+      type: 'magiclink',
+      email: 'ada@example.com',
+    })
+
+    expect(error).toBeNull()
+    expect(data.properties?.email_otp).toBe('987654')
+    expect(events.map((e) => e.phase)).toEqual(['start', 'end', 'asyncStart', 'asyncEnd'])
+
+    const serializedAllPhases = JSON.stringify(events)
+    expect(serializedAllPhases).not.toContain('secret-action-token')
+    expect(serializedAllPhases).not.toContain('987654')
+    expect(serializedAllPhases).not.toContain('secret-hashed-token')
+    expect(serializedAllPhases).not.toContain('ada@example.com')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
   })
 
   test('publishes refreshSession, getUser, signOut, and admin operations', async () => {

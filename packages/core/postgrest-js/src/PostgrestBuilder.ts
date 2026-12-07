@@ -14,6 +14,7 @@ import {
   getPostgrestTraceMeta,
   getPostgrestTracingChannel,
   inferTargetFromUrl,
+  sanitizeUrlForDiagnostics,
   type PostgrestTracingContext,
 } from './diagnostics'
 
@@ -419,7 +420,7 @@ export default abstract class PostgrestBuilder<
       const count = extractCountFromPrefer(this.headers.get('Prefer'))
       const context: PostgrestTracingContext = {
         method: this.method,
-        url: this.url.toString(),
+        url: sanitizeUrlForDiagnostics(this.url),
         head: meta?.head ?? this.method === 'HEAD',
       }
       if (this.schema !== undefined) {
@@ -437,7 +438,19 @@ export default abstract class PostgrestBuilder<
       if (count !== undefined) {
         context.count = count
       }
-      res = tracingChannel.tracePromise(() => executeRequest(context), context)
+      res = (async () => {
+        let result!: {
+          error: any
+          data: any
+          count: number | null
+          status: number
+          statusText: string
+        }
+        await tracingChannel.tracePromise(async () => {
+          result = await executeRequest(context)
+        }, context)
+        return result
+      })()
     } else {
       res = executeRequest()
     }

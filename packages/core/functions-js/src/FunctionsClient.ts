@@ -370,6 +370,10 @@ export class FunctionsClient {
       method,
     }
 
-    return tracingChannel.tracePromise(() => execute(context), context)
+    let result!: FunctionsResponse<T>
+    await tracingChannel.tracePromise(async () => {
+      result = await execute(context)
+    }, context)
+    return result
   }
 }

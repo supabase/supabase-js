@@ -65,7 +65,7 @@ describe('supabase:postgrest diagnostics_channel', () => {
       method: 'GET',
       schema: 'public',
       relation: 'users',
-      url: 'https://example.supabase.co/rest/v1/users?select=id%2Cname',
+      url: 'https://example.supabase.co/rest/v1/users',
       head: false,
     })
     expect('rpc' in startCtx).toBe(false)
@@ -74,6 +74,7 @@ describe('supabase:postgrest diagnostics_channel', () => {
     const endCtx = events[3].context
     expect(endCtx.status).toBe(200)
     expect(endCtx.rows).toBe(2)
+    expect(endCtx.result).toBeUndefined()
   })
 
   test('records head and count for HEAD count queries without rows', async () => {
@@ -163,6 +164,47 @@ describe('supabase:postgrest diagnostics_channel', () => {
     expect(secondEnd.rows).toBeUndefined()
   })
 
+  test('sanitizes query parameters and excludes response payloads across all lifecycle phases', async () => {
+    const mockFetch = jest
+      .fn()
+      .mockResolvedValueOnce(makeJsonResponse([{ id: 1, api_token: 'db-secret-row-value' }]))
+      .mockResolvedValueOnce(makeJsonResponse({ valid: true, secret: 'rpc-response-secret' }))
+
+    const client = new PostgrestClient('https://example.supabase.co/rest/v1', {
+      schema: 'public',
+      fetch: mockFetch as any,
+    })
+
+    const selectRes = await client.from('api_keys').select('*').eq('secret', 'filter-secret-value')
+    expect(selectRes.data).toEqual([{ id: 1, api_token: 'db-secret-row-value' }])
+    expect(mockFetch.mock.calls[0][0]).toContain('filter-secret-value')
+    expect(events[0].context.url).toBe('https://example.supabase.co/rest/v1/api_keys')
+
+    const serializedSelect = JSON.stringify(events)
+    expect(serializedSelect).not.toContain('filter-secret-value')
+    expect(serializedSelect).not.toContain('db-secret-row-value')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
+
+    events = []
+    const rpcRes = await client.rpc(
+      'check_token',
+      { token: 'rpc-query-secret-token' },
+      { get: true }
+    )
+    expect(rpcRes.data).toEqual({ valid: true, secret: 'rpc-response-secret' })
+    expect(mockFetch.mock.calls[1][0]).toContain('rpc-query-secret-token')
+    expect(events[0].context.url).toBe('https://example.supabase.co/rest/v1/rpc/check_token')
+
+    const serializedRpc = JSON.stringify(events)
+    expect(serializedRpc).not.toContain('rpc-query-secret-token')
+    expect(serializedRpc).not.toContain('rpc-response-secret')
+    for (const event of events) {
+      expect(event.context.result).toBeUndefined()
+    }
+  })
+
   test('publishes events for getOpenApiSpec()', async () => {
     const mockFetch = jest.fn().mockResolvedValue(makeJsonResponse({ swagger: '2.0', paths: {} }))
     const client = new PostgrestClient('https://example.supabase.co/rest/v1', {
@@ -183,6 +225,7 @@ describe('supabase:postgrest diagnostics_channel', () => {
     })
     expect('relation' in endCtx).toBe(false)
     expect('rpc' in endCtx).toBe(false)
+    expect(endCtx.result).toBeUndefined()
   })
 
   test('records error status for HTTP errors and emits error event when throwOnError is set', async () => {

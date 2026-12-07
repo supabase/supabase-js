@@ -63,7 +63,7 @@ export function getStorageTracingChannel(): TracingChannelLike<StorageTracingCon
   return cachedChannel
 }
 
-export function traceStorageOperation<T>(
+export async function traceStorageOperation<T>(
   meta: StorageTracingContext,
   fn: () => Promise<T>
 ): Promise<T> {
@@ -82,5 +82,9 @@ export function traceStorageOperation<T>(
     context.path = meta.path
   }
 
-  return tracingChannel.tracePromise(fn, context)
+  let result!: T
+  await tracingChannel.tracePromise(async () => {
+    result = await fn()
+  }, context)
+  return result
 }

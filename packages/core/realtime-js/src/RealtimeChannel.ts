@@ -460,7 +460,7 @@ export default class RealtimeChannel {
       const tracingChannel = getRealtimeTracingChannel()
       let settleJoin: ((status: REALTIME_SUBSCRIBE_STATES, err?: Error) => void) | undefined
       let joinContext: RealtimeTracingContext | undefined
-      let joinPromise: Promise<REALTIME_SUBSCRIBE_STATES> | undefined
+      let joinPromise: Promise<void> | undefined
 
       if (tracingChannel?.hasSubscribers) {
         joinContext = {
@@ -469,9 +469,9 @@ export default class RealtimeChannel {
           private: this.private,
         }
         let settled = false
-        let resolveJoin!: (status: REALTIME_SUBSCRIBE_STATES) => void
+        let resolveJoin!: () => void
         let rejectJoin!: (err: Error) => void
-        joinPromise = new Promise<REALTIME_SUBSCRIBE_STATES>((resolve, reject) => {
+        joinPromise = new Promise<void>((resolve, reject) => {
           resolveJoin = resolve
           rejectJoin = reject
         })
@@ -483,7 +483,7 @@ export default class RealtimeChannel {
           if (err) {
             rejectJoin(err)
           } else {
-            resolveJoin(status)
+            resolveJoin()
           }
         }
       }
@@ -1291,7 +1291,11 @@ export default class RealtimeChannel {
       private: this.private,
     }
 
-    return tracingChannel.tracePromise(() => execute(context), context)
+    let result!: RealtimeChannelSendResponse
+    await tracingChannel.tracePromise(async () => {
+      result = await execute(context)
+    }, context)
+    return result
   }
 
   /**

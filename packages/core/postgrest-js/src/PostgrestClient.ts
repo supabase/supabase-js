@@ -12,6 +12,7 @@ import {
 } from './types/types'
 import {
   getPostgrestTracingChannel,
+  sanitizeUrlForDiagnostics,
   setPostgrestTraceMeta,
   type PostgrestTracingContext,
 } from './diagnostics'
@@ -396,18 +397,19 @@ export default class PostgrestClient<
 
     const context: PostgrestTracingContext = {
       method: 'GET',
-      url: requestUrl,
+      url: sanitizeUrlForDiagnostics(requestUrl),
       head: false,
     }
     if (this.schemaName !== undefined) {
       context.schema = this.schemaName
     }
 
-    return tracingChannel.tracePromise(async () => {
-      const result = await execute()
+    let result!: PostgrestSingleResponse<PostgrestOpenApiSpec>
+    await tracingChannel.tracePromise(async () => {
+      result = await execute()
       context.status = result.status
-      return result
     }, context)
+    return result
   }
 
   /**

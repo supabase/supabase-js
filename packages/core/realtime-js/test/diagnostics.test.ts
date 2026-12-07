@@ -6,7 +6,7 @@ import { phxReply, setupRealtimeTest, TestSetup } from './helpers/setup'
 
 interface CapturedEvent {
   phase: 'start' | 'end' | 'asyncStart' | 'asyncEnd' | 'error'
-  context: RealtimeTracingContext & { error?: unknown }
+  context: RealtimeTracingContext & { error?: unknown; result?: unknown }
 }
 
 describe('supabase:realtime diagnostics_channel', () => {
@@ -69,6 +69,7 @@ describe('supabase:realtime diagnostics_channel', () => {
       private: true,
     })
     expect(joinEvents[3].context.status).toBe('SUBSCRIBED')
+    expect(joinEvents[3].context.result).toBeUndefined()
 
     events = []
     const leaveStatus = await rtChannel.unsubscribe()
@@ -82,6 +83,7 @@ describe('supabase:realtime diagnostics_channel', () => {
       private: true,
     })
     expect(leaveEvents[3].context.status).toBe('ok')
+    expect(leaveEvents[3].context.result).toBeUndefined()
   })
 
   test('publishes error event on join CHANNEL_ERROR without unhandled rejection', async () => {

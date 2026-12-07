@@ -182,7 +182,7 @@ In runtimes that provide `process.getBuiltinModule('node:diagnostics_channel')` 
 
 `node:diagnostics_channel` is loaded lazily via `process.getBuiltinModule` with no static Node.js import, so browsers, React Native, and bundlers incur no polyfills or runtime overhead. When no subscriber is attached, the hot path skips context allocation entirely.
 
-Each channel publishes the standard `TracingChannel` async lifecycle (`start`, `end`, `asyncStart`, `asyncEnd`, and `error` on thrown/rejected operations) and binds `AsyncLocalStorage` stores across inner `fetch` calls. Credentials, JWTs, passwords, and API keys are never placed on context objects.
+Each channel publishes the standard `TracingChannel` async lifecycle (`start`, `end`, `asyncStart`, `asyncEnd`, and `error` on thrown/rejected operations) and binds `AsyncLocalStorage` stores across inner `fetch` calls. Credentials, JWTs, passwords, API keys, query parameter values, and response payloads are never placed on context objects (`context.result` is intentionally `undefined`).
 
 #### Channels and Context Objects
 
@@ -196,7 +196,7 @@ Each channel publishes the standard `TracingChannel` async lifecycle (`start`, `
 
 Notes on specific fields:
 
-- **`supabase:postgrest`**: `relation` is set for `.from(...)` queries and `rpc` for `.rpc(...)` calls (omitted for `getOpenApiSpec()`). `count` is populated when a `count` algorithm (`exact`, `planned`, `estimated`) is requested. `status` is the HTTP status code (`0` on transport errors). `rows` is populated for successful non-`HEAD` JSON responses (`data.length` for arrays, `1` for single non-null values, `0` for `maybeSingle()` returning `null`).
+- **`supabase:postgrest`**: `relation` is set for `.from(...)` queries and `rpc` for `.rpc(...)` calls (omitted for `getOpenApiSpec()`). `url` is sanitized to `origin + pathname` (omitting query strings and userinfo so filter values and GET RPC arguments are never published). `count` is populated when a `count` algorithm (`exact`, `planned`, `estimated`) is requested. `status` is the HTTP status code (`0` on transport errors). `rows` is populated for successful non-`HEAD` JSON responses (`data.length` for arrays, `1` for single non-null values, `0` for `maybeSingle()` returning `null`).
 - **`supabase:auth`**: `operation` matches the Auth method (`signInWithPassword`, `refreshSession`, `getUser`, `signOut`, `mfa.verify`, `admin.createUser`, etc.). `status` is the HTTP status code (`0` on network errors).
 - **`supabase:storage`**: `operation` matches the Storage method (`upload`, `update`, `download`, `list`, `remove`, `info`, `exists`, `getBucket`, `analytics.*`, `vectors.*`, etc.). `bucket` and `path` are populated when applicable.
 - **`supabase:functions`**: `name` is the invoked function name, `region` is the resolved `FunctionRegion` (default `'any'`), `method` defaults to `'POST'`, and `status` is the HTTP status code (`0` on `FunctionsFetchError`).

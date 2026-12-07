@@ -93,10 +93,12 @@ describe('node:diagnostics_channel integration across all sub-clients', () => {
         method: 'GET',
         schema: 'public',
         relation: 'profiles',
+        url: 'https://example.supabase.co/rest/v1/profiles',
         head: false,
         status: 200,
         rows: 2,
       })
+      expect(recorded.postgrest[0].result).toBeUndefined()
 
       expect(recorded.auth).toHaveLength(1)
       expect(recorded.auth[0]).toMatchObject({
@@ -104,6 +106,7 @@ describe('node:diagnostics_channel integration across all sub-clients', () => {
         method: 'GET',
         status: 200,
       })
+      expect(recorded.auth[0].result).toBeUndefined()
 
       expect(recorded.storage).toHaveLength(1)
       expect(recorded.storage[0]).toMatchObject({
@@ -111,6 +114,7 @@ describe('node:diagnostics_channel integration across all sub-clients', () => {
         bucket: 'avatars',
         path: 'pic.png',
       })
+      expect(recorded.storage[0].result).toBeUndefined()
 
       expect(recorded.functions).toHaveLength(1)
       expect(recorded.functions[0]).toMatchObject({
@@ -119,12 +123,14 @@ describe('node:diagnostics_channel integration across all sub-clients', () => {
         method: 'POST',
         status: 200,
       })
+      expect(recorded.functions[0].result).toBeUndefined()
 
       expect(recorded.realtime).toHaveLength(1)
       expect(recorded.realtime[0]).toMatchObject({
         operation: 'auth_refresh',
         channels: 0,
       })
+      expect(recorded.realtime[0].result).toBeUndefined()
     } finally {
       postgrestCh.start.unbindStore(store)
       postgrestCh.unsubscribe(postgrestSub)

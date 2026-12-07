@@ -228,7 +228,11 @@ export async function _request(
     method,
   }
 
-  return tracingChannel.tracePromise(() => execute(context), context)
+  let result: any
+  await tracingChannel.tracePromise(async () => {
+    result = await execute(context)
+  }, context)
+  return result
 }
 
 async function _handleRequest(
