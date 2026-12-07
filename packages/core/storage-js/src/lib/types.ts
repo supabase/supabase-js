@@ -413,7 +413,12 @@ export interface SearchV2Options {
  * actual files only. Use SearchV2Folder for folder entries.
  */
 export interface SearchV2Object {
-  /** Full path of the object within the bucket, for example `folder/photo.png`. Pass this to `remove()`, `download()` and the other path-based methods. */
+  /**
+   * Full path of the object within the bucket, for example `folder/photo.png`.
+   * Path-based methods such as `remove()` and `download()` take this value and act on the
+   * current version at that path. To remove a listed noncurrent version, pass
+   * `{ path: name, versionId: version }` to `remove()`.
+   */
   name: string
   /** Last path segment of the object, for example `photo.png`. Not the full path, and not present on every entry. */
   key?: string
