@@ -121,7 +121,7 @@ describe('getClaims now option', () => {
     expect(error?.message).toBe('Invalid current time')
   })
 
-  test('uses the given time for the JWKS cache and calls the function once', async () => {
+  test('checks the JWKS cache age with the given time and calls the function once', async () => {
     const { client, mockFetch } = setup()
     const exp = nowSeconds() + 3600
     const jwt = await signJwt(exp)
@@ -132,7 +132,22 @@ describe('getClaims now option', () => {
     expect(error).toBeNull()
     expect(mockFetch).toHaveBeenCalledTimes(1)
     expect(now).toHaveBeenCalledTimes(1)
-    expect((client as unknown as { jwks_cached_at: number }).jwks_cached_at).toBe((exp - 10) * 1000)
+  })
+
+  test('stores the real write time for the shared JWKS cache, not the given time', async () => {
+    const { client, mockFetch } = setup()
+    // A caller clock one day ahead must not extend the cache for other callers.
+    const aheadSeconds = nowSeconds() + 24 * 60 * 60
+    const jwt = await signJwt(aheadSeconds + 3600)
+    const before = Date.now()
+
+    const { error } = await client.getClaims(jwt, { now: aheadSeconds })
+
+    expect(error).toBeNull()
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    const cachedAt = (client as unknown as { jwks_cached_at: number }).jwks_cached_at
+    expect(cachedAt).toBeGreaterThanOrEqual(before)
+    expect(cachedAt).toBeLessThanOrEqual(Date.now())
   })
 
   test('reads no clock with allowExpired and a jwks that has the key', async () => {

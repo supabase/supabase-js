@@ -6678,7 +6678,9 @@ export default class GoTrueClient {
     }
 
     this.jwks = data
-    this.jwks_cached_at = now
+    // The cache is shared by every client with this storage key, so its age is
+    // measured from the real write time, never from a caller-supplied `now`.
+    this.jwks_cached_at = Date.now()
 
     // Find the signing key
     jwk = data.keys.find((key: any) => key.kid === kid)
