@@ -78,6 +78,9 @@ describe('isPostgrestError', () => {
     new Error('plain'),
     { message: 'm', code: 'PGRST116' },
     { message: 'm', code: 404, details: '', hint: '' },
+    { message: 'm', code: 'PGRST116', details: [], hint: null },
+    { message: 'm', code: 'PGRST116', details: null, hint: 42 },
+    { message: 'm', code: 'PGRST116', details: undefined, hint: undefined },
   ])('does not match %p', (value) => {
     expect(isPostgrestError(value)).toBe(false)
   })

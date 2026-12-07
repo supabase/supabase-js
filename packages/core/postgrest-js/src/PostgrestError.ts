@@ -147,9 +147,10 @@ export interface PostgrestErrorLike {
  * for example one passed from a server to a client component.
  *
  * The check is structural: an object with a string `message` and `code`, and
- * `details` and `hint` fields. A match is narrowed to {@link PostgrestErrorLike},
- * which has only those fields, because a plain or deserialized error has no
- * `toJSON()` and can carry `null` in `details` and `hint`. A value already typed
+ * `details` and `hint` that are each a string or `null`. A match is narrowed to
+ * {@link PostgrestErrorLike}, which has only those fields, because a plain or
+ * deserialized error has no `toJSON()` and can carry `null` in `details` and
+ * `hint`. A value already typed
  * as {@link PostgrestError}, such as the `error` of a query response, keeps that
  * type. Use `instanceof PostgrestError` when you need the class.
  *
@@ -174,10 +175,11 @@ export function isPostgrestError(value: unknown): value is PostgrestErrorLike {
     return false
   }
   const candidate = value as Record<string, unknown>
+  const isStringOrNull = (field: unknown) => typeof field === 'string' || field === null
   return (
     typeof candidate.message === 'string' &&
     typeof candidate.code === 'string' &&
-    'details' in candidate &&
-    'hint' in candidate
+    isStringOrNull(candidate.details) &&
+    isStringOrNull(candidate.hint)
   )
 }
