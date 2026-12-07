@@ -21,7 +21,10 @@ const createStoredSession = () => ({
   },
 })
 
-const setup = async (mockFetch: jest.Mock, { flowType = 'implicit' as const } = {}) => {
+const setup = async (
+  mockFetch: jest.Mock,
+  { flowType = 'implicit' }: { flowType?: 'implicit' | 'pkce' } = {}
+) => {
   const storage = memoryLocalStorageAdapter({
     [STORAGE_KEY]: JSON.stringify(createStoredSession()),
   })
@@ -138,6 +141,37 @@ describe('GoTrueClient AbortSignal', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
     expect(mockFetch.mock.calls[0][1].signal).toBe(signal)
     expect(isAuthAbortedError(error)).toBe(true)
+  })
+
+  test('exchangeCodeForSession keeps the PKCE verifier when aborted', async () => {
+    const mockFetch = hangingFetch()
+    const { client, storage } = await setup(mockFetch, { flowType: 'pkce' })
+    const verifierKey = `${STORAGE_KEY}-code-verifier`
+    await storage.setItem(verifierKey, JSON.stringify('stored-verifier'))
+
+    const { error } = await client.exchangeCodeForSession('code', {
+      signal: AbortSignal.abort(),
+    })
+
+    expect(isAuthAbortedError(error)).toBe(true)
+    expect(await storage.getItem(verifierKey)).toBe(JSON.stringify('stored-verifier'))
+  })
+
+  test('exchangeCodeForSession removes the PKCE verifier after a server error', async () => {
+    const mockFetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error_code: 'bad_code', msg: 'invalid' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    const { client, storage } = await setup(mockFetch, { flowType: 'pkce' })
+    const verifierKey = `${STORAGE_KEY}-code-verifier`
+    await storage.setItem(verifierKey, JSON.stringify('stored-verifier'))
+
+    const { error } = await client.exchangeCodeForSession('code')
+
+    expect(error).not.toBeNull()
+    expect(await storage.getItem(verifierKey)).toBeNull()
   })
 
   test('verifyOtp does not send the signal in the request body', async () => {

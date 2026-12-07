@@ -21,6 +21,7 @@ import {
   AuthRefreshDiscardedError,
   AuthSessionMissingError,
   AuthUnknownError,
+  isAuthAbortedError,
   isAuthApiError,
   isAuthError,
   isAuthImplicitGrantRedirectError,
@@ -2080,7 +2081,10 @@ export default class GoTrueClient {
           xform: _sessionResponse,
         }
       )
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      // An aborted call never used the code, so keep the verifier for a retry.
+      if (!isAuthAbortedError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (error) {
         throw error
       }
@@ -2100,7 +2104,9 @@ export default class GoTrueClient {
       }
       return this._returnResult({ data: { ...data, redirectType: redirectType ?? null }, error })
     } catch (error) {
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      if (!isAuthAbortedError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (isAuthError(error)) {
         return this._returnResult({
           data: { user: null, session: null, redirectType: null },
