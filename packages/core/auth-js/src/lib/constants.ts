@@ -56,3 +56,11 @@ export const PKCE_FLOW_ID_PARAM = 'sb_flow_id'
 export const PKCE_MAX_CONCURRENT_FLOWS = 5
 
 export const JWKS_TTL = 10 * 60 * 1000 // 10 minutes
+/**
+ * How long after a successful JWKS fetch a token whose `kid` is not in the
+ * fetched set is answered without fetching the set again. A key is published
+ * in the JWKS before Auth signs with it, so a `kid` missing from a set this
+ * fresh is unknown, and refetching for it would let any caller trigger one
+ * JWKS request per token.
+ */
+export const JWKS_UNKNOWN_KID_REFETCH_INTERVAL = 30 * 1000 // 30 seconds

@@ -6,6 +6,7 @@ import {
   EXPIRY_MARGIN_MS,
   GOTRUE_URL,
   JWKS_TTL,
+  JWKS_UNKNOWN_KID_REFETCH_INTERVAL,
   PKCE_FLOW_ID_PARAM,
   REFRESH_FAILURE_COOLDOWN_MS,
   STORAGE_KEY,
@@ -6661,6 +6662,13 @@ export default class GoTrueClient {
     // jwk exists and jwks isn't stale
     if (jwk && this.jwks_cached_at + JWKS_TTL > now) {
       return jwk
+    }
+
+    // The kid is not in a set fetched moments ago, so fetching again would not
+    // find it either. Without this, every token with an unknown kid would cost
+    // one JWKS request.
+    if (!jwk && this.jwks_cached_at + JWKS_UNKNOWN_KID_REFETCH_INTERVAL > now) {
+      return null
     }
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
     const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
