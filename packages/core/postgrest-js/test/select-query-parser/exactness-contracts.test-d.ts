@@ -134,10 +134,10 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
   >(true)
 }
 
-// UnstableGetResult: parser errors surface as SelectQueryError
+// UnstableGetResult: an empty select is `*`, as in PostgREST
 {
   type T6 = Msg<''>
-  expectType<TypeEqual<T6, { error: true } & 'Empty string'>>(true)
+  expectType<TypeEqual<T6, Msg<'*'>>>(true)
 }
 
 // UnstableGetResult: parser error with trailing comma
@@ -408,7 +408,7 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
   expectType<TypeEqual<T36, any[] | null>>(true)
 }
 
-// JSON path: nullable segments; an optional segment widens to Json (pinned)
+// JSON path: nullable segments; an absent optional segment is null
 {
   const q = await jsonClient
     .from('docs')
@@ -419,7 +419,14 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
   expectType<
     TypeEqual<
       T37,
-      | { a: number | null; o: Json; m: string | null; l: number[]; k: 'x' | 'y'; t: 'x' | 'y' }[]
+      | {
+          a: number | null
+          o: string | null
+          m: string | null
+          l: number[]
+          k: 'x' | 'y'
+          t: 'x' | 'y'
+        }[]
       | null
     >
   >(true)
@@ -447,9 +454,10 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
       'n:body->list->>0::int4, k:body->kind::text, c:body->kind::mycustom, a:body->a->b::numeric'
     )
   type T40 = Awaited<typeof q>['data']
-  expectType<TypeEqual<T40, { n: number; k: string; c: 'x' | 'y'; a: number | null }[] | null>>(
-    true
-  )
+  // an array index can be out of bounds
+  expectType<
+    TypeEqual<T40, { n: number | null; k: string; c: 'x' | 'y'; a: number | null }[] | null>
+  >(true)
 }
 
 // Duplicate embeds: two hints to the same table collapse the whole level into one error
@@ -583,7 +591,12 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
   expectType<
     TypeEqual<
       Tb<'lab', 'id, m:lab!lab_main_fkey(id), p:lab!lab_parent_fkey(id)'>,
-      { id: number; m: { id: number }[]; p: { id: number }[] }
+      // PostgREST rejects a constraint-name hint on a self-referencing embed (PGRST200)
+      {
+        id: number
+        m: SelectQueryError<"Could not find a relationship between 'lab' and 'lab' using the hint 'lab_main_fkey': use a column name hint for a self-referencing embed">
+        p: SelectQueryError<"Could not find a relationship between 'lab' and 'lab' using the hint 'lab_parent_fkey': use a column name hint for a self-referencing embed">
+      }
     >
   >(true)
   expectType<
@@ -654,10 +667,13 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
   expectType<
     TypeEqual<Rpc<Row, 'a, nope'>, { error: true } & "column 'nope' does not exist on 'f'.">
   >(true)
-  // embeds are not supported on this path and read as a missing column (pinned)
-  expectType<TypeEqual<Rpc<Row, 'a, c(d)'>, { error: true } & "column 'c' does not exist on 'f'.">>(
-    true
-  )
+  // embeds need SetofOptions on this path; the error says so
+  expectType<
+    TypeEqual<
+      Rpc<Row, 'a, c(d)'>,
+      SelectQueryError<"'f' has no SetofOptions naming the relation it returns, so embeds cannot be resolved: regenerate the database types">
+    >
+  >(true)
 }
 
 // `*` and computed fields: `*` leaves them out, naming one selects it
@@ -740,14 +756,11 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
       { id: number; username: string; data: unknown; channel_id: number; message: string | null }
     >
   >(true)
-  // a space inside `! inner` makes `inner` the hint, which matches no relation (pinned)
+  // whitespace around `!` is allowed, as in PostgREST
   expectType<
     TypeEqual<
       Tb<'messages', 'id , users ! inner ( username )'>,
-      {
-        id: number
-        users: SelectQueryError<'could not find the relation between messages and users'>
-      }
+      Tb<'messages', 'id,users!inner(username)'>
     >
   >(true)
 }
@@ -844,12 +857,9 @@ const jsonClient = new PostgrestClient<JsonDb>(REST_URL)
     Functions: {}
   }
   type Hub<Q extends string> = UnstableGetResult<PostsSchema, { id: number }, 'hub', [], Q, {}>
-  expectType<
-    TypeEqual<
-      Hub<'id, posts(id), posts(id)'>,
-      { id: number; posts: { id: number }[] & { id: number }[] }
-    >
-  >(true)
+  expectType<TypeEqual<Hub<'id, posts(id), posts(id)'>, { id: number; posts: { id: number }[] }>>(
+    true
+  )
 
   // A union query with a failing arm returns the raw parse result; the alias node keeps its
   // Omit & intersection form (pinned)

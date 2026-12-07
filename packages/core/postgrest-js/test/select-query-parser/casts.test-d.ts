@@ -189,8 +189,7 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.missing, number | null>>(true)
 }
 
-// Without an explicit cast an optional JSON key keeps its declared type, only an explicit cast maps a
-// missing key to null
+// An absent optional JSON key is NULL at runtime, with or without a cast
 {
   type DB = {
     public: {
@@ -224,8 +223,8 @@ const client = new PostgrestClient<Database>('http://localhost')
     )
     .single()
   if (result.error) throw new Error(result.error.message)
-  expectType<TypeEqual<typeof result.data.size, string>>(true)
-  expectType<TypeEqual<typeof result.data.n, number | undefined>>(true)
+  expectType<TypeEqual<typeof result.data.size, string | null>>(true)
+  expectType<TypeEqual<typeof result.data.n, number | null>>(true)
   expectType<TypeEqual<typeof result.data.n_jsonb, number | null>>(true)
   expectType<TypeEqual<typeof result.data.deleted, string | null>>(true)
   expectType<TypeEqual<typeof result.data.deleted_jsonb, null>>(true)

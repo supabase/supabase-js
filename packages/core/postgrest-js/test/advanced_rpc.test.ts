@@ -16,6 +16,9 @@ const MessagesWithoutBlurbSchema = z.object({
   username: z.string(),
 })
 
+// A function `RETURNS <table>` (not SETOF) answers all-null fields when it finds no row.
+type NullableFields<T> = { [K in keyof T]: T[K] | null }
+
 const UserProfileSchema = z.object({
   id: z.number(),
   username: z.string().nullable(),
@@ -154,7 +157,7 @@ describe('advanced rpc', () => {
       },
     })
     let result: Exclude<typeof res.data, null>
-    let expected: z.infer<typeof UserProfileSchema>
+    let expected: NullableFields<z.infer<typeof UserProfileSchema>>
     expectType<TypeEqual<typeof result, typeof expected>>(true)
     expect(res).toMatchInlineSnapshot(`
       {
@@ -508,7 +511,7 @@ describe('advanced rpc', () => {
       })
       .select('id, username, users(username, catchphrase)')
     let result: Exclude<typeof res.data, null>
-    let expected: RequiredDeep<z.infer<typeof SelectWithUsersProfileSchema>>
+    let expected: NullableFields<RequiredDeep<z.infer<typeof SelectWithUsersProfileSchema>>>
     expectType<TypeEqual<typeof result, typeof expected>>(true)
     expect(res).toMatchInlineSnapshot(`
       {
@@ -1143,7 +1146,7 @@ describe('advanced rpc', () => {
   test('function returning row', async () => {
     const res = await postgrest.rpc('function_returning_row')
     let result: Exclude<typeof res.data, null>
-    let expected: RequiredDeep<z.infer<typeof FunctionReturningRowSchema>>
+    let expected: NullableFields<RequiredDeep<z.infer<typeof FunctionReturningRowSchema>>>
     expectType<TypeEqual<typeof result, typeof expected>>(true)
     expect(res).toMatchInlineSnapshot(`
       {
@@ -1313,7 +1316,7 @@ describe('advanced rpc', () => {
       },
     })
     let result: Exclude<typeof res.data, null>
-    let expected: z.infer<typeof UserProfileSchema>
+    let expected: NullableFields<z.infer<typeof UserProfileSchema>>
     expectType<TypeEqual<typeof result, typeof expected>>(true)
     expect(res).toMatchInlineSnapshot(`
       {

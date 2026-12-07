@@ -2,7 +2,6 @@
 // See https://github.com/PostgREST/postgrest/blob/2f91853cb1de18944a4556df09e52450b881cfb3/src/PostgREST/ApiRequest/QueryParams.hs#L282-L284
 
 import { SimplifyDeep } from '../types/types'
-import { JsonPathToAccessor } from './utils'
 
 /**
  * Parses a query.
@@ -13,13 +12,16 @@ import { JsonPathToAccessor } from './utils'
  */
 export type ParseQuery<Query extends string> = string extends Query
   ? GenericStringError
-  : ParseNodes<EatWhitespace<Query>> extends [infer Nodes, `${infer Remainder}`]
-    ? Nodes extends Ast.Node[]
-      ? EatWhitespace<Remainder> extends ''
-        ? SimplifyDeep<Nodes>
-        : ParserError<`Unexpected input: ${Remainder}`>
-      : ParserError<'Invalid nodes array structure'>
-    : ParseNodes<EatWhitespace<Query>>
+  : // PostgREST treats an empty select as `*`.
+    EatWhitespace<Query> extends ''
+    ? SimplifyDeep<[Ast.StarNode]>
+    : ParseNodes<EatWhitespace<Query>, true> extends [infer Nodes, `${infer Remainder}`]
+      ? Nodes extends Ast.Node[]
+        ? EatWhitespace<Remainder> extends ''
+          ? SimplifyDeep<Nodes>
+          : ParserError<`Unexpected input: ${Remainder}`>
+        : ParserError<'Invalid nodes array structure'>
+      : ParseNodes<EatWhitespace<Query>, true>
 
 /**
  * Notes: all `Parse*` types assume that their input strings have their whitespace
@@ -32,18 +34,18 @@ export type ParseQuery<Query extends string> = string extends Query
  *
  * Returns a tuple of ["Parsed fields", "Remainder of text"] or an error.
  */
-type ParseNodes<Input extends string> = string extends Input
+type ParseNodes<Input extends string, TopLevel extends boolean = false> = string extends Input
   ? GenericStringError
-  : ParseNodesHelper<Input, []>
+  : ParseNodesHelper<Input, [], TopLevel>
 
-type ParseNodesHelper<Input extends string, Nodes extends Ast.Node[]> =
-  ParseNode<Input> extends [infer Node, `${infer Remainder}`]
+type ParseNodesHelper<Input extends string, Nodes extends Ast.Node[], TopLevel extends boolean> =
+  ParseNode<Input, TopLevel> extends [infer Node, `${infer Remainder}`]
     ? Node extends Ast.Node
       ? EatWhitespace<Remainder> extends `,${infer Remainder}`
-        ? ParseNodesHelper<EatWhitespace<Remainder>, [...Nodes, Node]>
+        ? ParseNodesHelper<EatWhitespace<Remainder>, [...Nodes, Node], TopLevel>
         : [[...Nodes, Node], EatWhitespace<Remainder>]
       : ParserError<'Invalid node type in nodes helper'>
-    : ParseNode<Input>
+    : ParseNode<Input, TopLevel>
 /**
  * Parses a node.
  * A node is one of the following:
@@ -52,7 +54,7 @@ type ParseNodesHelper<Input extends string, Nodes extends Ast.Node[]> =
  * - a renamed field, `renamed_field:field`
  * - a spread field, `...field`
  */
-type ParseNode<Input extends string> = Input extends ''
+type ParseNode<Input extends string, TopLevel extends boolean> = Input extends ''
   ? ParserError<'Empty string'>
   : // `*`
     Input extends `*${infer Remainder}`
@@ -67,16 +69,19 @@ type ParseNode<Input extends string> = Input extends ''
       : ParseIdentifier<Input> extends [infer NameOrAlias, `${infer Remainder}`]
         ? EatWhitespace<Remainder> extends `::${infer _}`
           ? // It's a type cast and not an alias, so treat it as part of the field.
-            ParseField<Input>
+            ParseField<Input, TopLevel>
           : EatWhitespace<Remainder> extends `:${infer Remainder}`
             ? // `alias:`
-              ParseField<EatWhitespace<Remainder>> extends [infer Field, `${infer Remainder}`]
+              ParseField<EatWhitespace<Remainder>, TopLevel> extends [
+                infer Field,
+                `${infer Remainder}`,
+              ]
               ? Field extends Ast.FieldNode
                 ? [Omit<Field, 'alias'> & { alias: NameOrAlias }, EatWhitespace<Remainder>]
                 : ParserError<'Invalid field type in alias parsing'>
               : ParserError<`Unable to parse renamed field at \`${Input}\``>
             : // Otherwise, just parse it as a field without alias.
-              ParseField<Input>
+              ParseField<Input, TopLevel>
         : ParserError<`Expected identifier at \`${Input}\``>
 
 /**
@@ -92,92 +97,103 @@ type ParseNode<Input extends string> = Input extends ''
  *   - `field!hint!left(nodes)`
  * - a field without an embedded resource (see {@link ParseNonEmbeddedResourceField})
  */
-type ParseField<Input extends string> = Input extends ''
+type ParseField<Input extends string, TopLevel extends boolean = false> = Input extends ''
   ? ParserError<'Empty string'>
   : ParseIdentifier<Input> extends [infer Name, `${infer Remainder}`]
     ? Name extends 'count'
       ? ParseCountField<Input>
-      : Remainder extends `!inner${infer Remainder}`
-        ? ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
-            infer Children,
-            `${infer Remainder}`,
-          ]
-          ? Children extends Ast.Node[]
-            ? // `field!inner(nodes)`
-              [{ type: 'field'; name: Name; innerJoin: true; children: Children }, Remainder]
-            : ParserError<'Invalid children array in inner join'>
-          : CreateParserErrorIfRequired<
-              ParseEmbeddedResource<EatWhitespace<Remainder>>,
-              `Expected embedded resource after "!inner" at \`${Remainder}\``
-            >
-        : EatWhitespace<Remainder> extends `!left${infer Remainder}`
-          ? ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
-              infer Children,
-              `${infer Remainder}`,
-            ]
+      : // Up to two `!` modifiers: a hint and/or `inner`/`left`, in either order. Each is read as a
+        // whole identifier, so a hint such as `inner_fk` is not taken for `!inner`.
+        Remainder extends `!${string}`
+        ? ParseEmbedModifiers<Remainder> extends [infer Hint, infer InnerJoin, `${infer Remainder}`]
+          ? ParseEmbeddedResource<Remainder> extends [infer Children, `${infer Remainder}`]
             ? Children extends Ast.Node[]
-              ? // `field!left(nodes)`
-                // !left is a noise word - treat it the same way as a non-`!inner`.
-                [{ type: 'field'; name: Name; children: Children }, EatWhitespace<Remainder>]
-              : ParserError<'Invalid children array in left join'>
-            : CreateParserErrorIfRequired<
-                ParseEmbeddedResource<EatWhitespace<Remainder>>,
-                `Expected embedded resource after "!left" at \`${EatWhitespace<Remainder>}\``
-              >
-          : EatWhitespace<Remainder> extends `!${infer Remainder}`
-            ? ParseIdentifier<EatWhitespace<Remainder>> extends [infer Hint, `${infer Remainder}`]
-              ? EatWhitespace<Remainder> extends `!inner${infer Remainder}`
-                ? ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
-                    infer Children,
-                    `${infer Remainder}`,
-                  ]
-                  ? Children extends Ast.Node[]
-                    ? // `field!hint!inner(nodes)`
-                      [
+              ? [
+                  Hint extends string
+                    ? InnerJoin extends true
+                      ? // `field!hint!inner(nodes)`
                         {
                           type: 'field'
                           name: Name
                           hint: Hint
                           innerJoin: true
                           children: Children
-                        },
-                        EatWhitespace<Remainder>,
-                      ]
-                    : ParserError<'Invalid children array in hint inner join'>
-                  : ParseEmbeddedResource<EatWhitespace<Remainder>>
-                : ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
-                      infer Children,
-                      `${infer Remainder}`,
-                    ]
-                  ? Children extends Ast.Node[]
-                    ? // `field!hint(nodes)`
-                      [
-                        { type: 'field'; name: Name; hint: Hint; children: Children },
-                        EatWhitespace<Remainder>,
-                      ]
-                    : ParserError<'Invalid children array in hint'>
-                  : ParseEmbeddedResource<EatWhitespace<Remainder>>
-              : ParserError<`Expected identifier after "!" at \`${EatWhitespace<Remainder>}\``>
-            : EatWhitespace<Remainder> extends `(${infer _}`
-              ? ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
-                  infer Children,
-                  `${infer Remainder}`,
+                        }
+                      : // `field!hint(nodes)`, `field!hint!left(nodes)`
+                        { type: 'field'; name: Name; hint: Hint; children: Children }
+                    : InnerJoin extends true
+                      ? // `field!inner(nodes)`
+                        { type: 'field'; name: Name; innerJoin: true; children: Children }
+                      : // `field!left(nodes)`: !left is a noise word
+                        { type: 'field'; name: Name; children: Children },
+                  Remainder,
                 ]
-                ? Children extends Ast.Node[]
-                  ? // `field(nodes)`
-                    [{ type: 'field'; name: Name; children: Children }, EatWhitespace<Remainder>]
-                  : ParserError<'Invalid children array in field'>
-                : // Return error if start of embedded resource was detected but not found.
-                  ParseEmbeddedResource<EatWhitespace<Remainder>>
-              : // Otherwise it's a non-embedded resource field.
-                ParseNonEmbeddedResourceField<Input>
+              : ParserError<'Invalid children array in embedded resource'>
+            : CreateParserErrorIfRequired<
+                ParseEmbeddedResource<Remainder>,
+                `Expected embedded resource at \`${Remainder}\``
+              >
+          : ParseEmbedModifiers<Remainder>
+        : Remainder extends `(${infer _}`
+          ? ParseEmbeddedResource<EatWhitespace<Remainder>> extends [
+              infer Children,
+              `${infer Remainder}`,
+            ]
+            ? Children extends Ast.Node[]
+              ? // `field(nodes)`
+                [{ type: 'field'; name: Name; children: Children }, EatWhitespace<Remainder>]
+              : ParserError<'Invalid children array in field'>
+            : // Return error if start of embedded resource was detected but not found.
+              ParseEmbeddedResource<EatWhitespace<Remainder>>
+          : // Otherwise it's a non-embedded resource field.
+            ParseNonEmbeddedResourceField<Input, TopLevel>
     : ParserError<`Expected identifier at \`${Input}\``>
+
+type JoinModifier = 'inner' | 'left'
+
+/**
+ * Reads one `!identifier`, returning [Identifier, Remainder], or `false` when there is no `!`.
+ */
+type ParseBang<Input extends string> = Input extends `!${infer Remainder}`
+  ? ParseIdentifier<EatWhitespace<Remainder>> extends [infer Word, `${infer Remainder}`]
+    ? [Word, Remainder]
+    : ParserError<`Expected identifier after "!" at \`${EatWhitespace<Remainder>}\``>
+  : false
+
+/**
+ * Parses the `!` modifiers of an embed, returning [Hint or null, IsInnerJoin, Remainder].
+ */
+type ParseEmbedModifiers<Input extends string> =
+  ParseBang<Input> extends [infer First, `${infer Remainder}`]
+    ? ParseBang<Remainder> extends [infer Second, `${infer Rest}`]
+      ? First extends JoinModifier
+        ? Second extends JoinModifier
+          ? ParserError<`Expected a hint with "!${First & string}!${Second & string}"`>
+          : [Second, First extends 'inner' ? true : false, Rest]
+        : Second extends JoinModifier
+          ? [First, Second extends 'inner' ? true : false, Rest]
+          : ParserError<`Expected "inner" or "left" after hint, got \`${Second & string}\``>
+      : ParseBang<Remainder> extends false
+        ? First extends JoinModifier
+          ? [null, First extends 'inner' ? true : false, Remainder]
+          : [First, false, Remainder]
+        : ParseBang<Remainder>
+    : ParseBang<Input>
+
+/**
+ * Parses empty parentheses, which may hold whitespace, returning the remainder after `)`.
+ */
+type ParseEmptyParens<Input extends string> = Input extends `(${infer Remainder}`
+  ? EatWhitespace<Remainder> extends `)${infer Remainder}`
+    ? EatWhitespace<Remainder>
+    : false
+  : false
 
 type ParseCountField<Input extends string> =
   ParseIdentifier<Input> extends ['count', `${infer Remainder}`]
     ? (
-        EatWhitespace<Remainder> extends `()${infer Remainder_}`
-          ? EatWhitespace<Remainder_>
+        ParseEmptyParens<Remainder> extends `${infer Remainder_}`
+          ? Remainder_
           : EatWhitespace<Remainder>
       ) extends `${infer Remainder}`
       ? Remainder extends `::${infer _}`
@@ -223,29 +239,44 @@ type ParseEmbeddedResource<Input extends string> = Input extends `(${infer Remai
  * - `field->json::type.aggregate()`
  * - `field->json::type.aggregate()::type`
  */
-type ParseNonEmbeddedResourceField<Input extends string> =
+type ParseNonEmbeddedResourceField<Input extends string, TopLevel extends boolean> =
   ParseIdentifier<Input> extends [infer Name, `${infer Remainder}`]
     ? // Parse optional JSON path.
       (
-        Remainder extends `->${infer PathAndRest}`
+        Remainder extends `->${string}`
           ? ParseJsonAccessor<Remainder> extends [
               infer PropertyName,
               infer PropertyType,
+              infer Path,
               `${infer Remainder}`,
+              infer LastIsIndex,
+              infer LastKey,
             ]
-            ? [
-                {
-                  type: 'field'
-                  name: Name
-                  alias: PropertyName
-                  castType: PropertyType
-                  jsonAccessor: PropertyType extends 'text' ? '->>' : '->'
-                  jsonPath: JsonPathToAccessor<
-                    PathAndRest extends `${infer Path},${string}` ? Path : PathAndRest
+            ? TopLevel extends false
+              ? // PostgREST 16.5 fails to parse a negative index that ends an embed's last field
+                // (`users(data->-1)` is PGRST100); followed by `,`, `::` or `->` it is accepted.
+                [LastIsIndex, PropertyName, Remainder] extends [true, `-${string}`, `)${string}`]
+                ? ParserError<`A negative JSON array index cannot end the last field of an embed at \`${Input}\``>
+                : JsonPathField<
+                    Name,
+                    PropertyName,
+                    PropertyType,
+                    Path,
+                    Remainder,
+                    TopLevel,
+                    LastIsIndex,
+                    LastKey
                   >
-                },
-                Remainder,
-              ]
+              : JsonPathField<
+                  Name,
+                  PropertyName,
+                  PropertyType,
+                  Path,
+                  Remainder,
+                  TopLevel,
+                  LastIsIndex,
+                  LastKey
+                >
             : ParseJsonAccessor<Remainder>
           : [BareField<Name, Remainder>, Remainder]
       ) extends infer Parsed
@@ -269,7 +300,7 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                   Remainder extends `::${infer _}`
                   ? ParseFieldTypeCast<Remainder> extends [infer CastType, `${infer Remainder}`]
                     ? [
-                        Omit<Field, 'castType'> & {
+                        Omit<Field, 'castType' | JsonAlias<Field>> & {
                           aggregateFunction: AggregateFunction
                           castType: CastType
                         },
@@ -280,10 +311,14 @@ type ParseNonEmbeddedResourceField<Input extends string> =
                     // For min/max/sum/avg the input cast still determines the result type.
                     AggregateFunction extends 'count'
                     ? [
-                        Omit<Field, 'castType'> & { aggregateFunction: AggregateFunction },
+                        Omit<Field, 'castType' | JsonAlias<Field>> & {
+                          aggregateFunction: AggregateFunction
+                        },
                         Remainder,
                       ]
-                    : [Field & { aggregateFunction: AggregateFunction }, Remainder]
+                    : JsonAlias<Field> extends never
+                      ? [Field & { aggregateFunction: AggregateFunction }, Remainder]
+                      : [Omit<Field, 'alias'> & { aggregateFunction: AggregateFunction }, Remainder]
                 : ParseFieldAggregation<Remainder>
               : [Field, Remainder]
             : Parsed
@@ -292,27 +327,154 @@ type ParseNonEmbeddedResourceField<Input extends string> =
       : never
     : ParserError<`Expected identifier at \`${Input}\``>
 
+type JsonPathField<
+  Name,
+  PropertyName,
+  PropertyType,
+  Path,
+  Remainder,
+  TopLevel,
+  LastIsIndex,
+  LastKey,
+> = [
+  {
+    type: 'field'
+    name: Name
+    // At the top level PostgREST names a path ending in an array index after its last
+    // key, or after the column when there is none (`data->a->1` is `a`, `tags->0` is
+    // `tags`).
+    alias: LastIsIndex extends true
+      ? TopLevel extends true
+        ? LastKey extends string
+          ? LastKey
+          : Name
+        : // Inside an embed PostgREST 16.5 reads an index that ends the embed (`users(data->0)`)
+          // as the key "0", and any other index like at the top level (`users(data->0, id)`).
+          Remainder extends `)${string}`
+          ? PropertyName
+          : LastKey extends string
+            ? LastKey
+            : Name
+      : PropertyName
+    castType: PropertyType
+    jsonAccessor: PropertyType extends 'text' ? '->>' : '->'
+    // Inside an embed an index that ends it is read as an object key (see the alias above).
+    jsonPath: [TopLevel, LastIsIndex, Remainder] extends [false, true, `)${string}`]
+      ? QuoteLastSegment<Path>
+      : Path
+  },
+  Remainder,
+]
+
 /**
  * Parses a JSON property accessor of the shape `->a->b->c`. The last accessor in
  * the series may convert to text by using the ->> operator instead of ->.
  *
- * Returns a tuple of ["Last property name", "Last property type", "Remainder of text"]
+ * Returns a tuple of ["Last property name", "Last property type", "Dotted path", "Remainder of text",
+ * "Whether the last property is an array index", "Last property that is a key, or null"]
  */
-type ParseJsonAccessor<Input extends string> = Input extends `->${infer Remainder}`
+type ParseJsonAccessor<
+  Input extends string,
+  Path extends string = '',
+  LastKey = null,
+> = Input extends `->${infer Remainder}`
   ? Remainder extends `>${infer Remainder}`
-    ? ParseIdentifier<Remainder> extends [infer Name, `${infer Remainder}`]
-      ? [Name, 'text', EatWhitespace<Remainder>]
+    ? ParseJsonKey<EatWhitespace<Remainder>> extends [
+        infer Name,
+        `${infer Remainder}`,
+        infer IsIndex,
+        infer Segment,
+      ]
+      ? [
+          Name,
+          'text',
+          JoinJsonPath<Path, Segment>,
+          Remainder,
+          IsIndex,
+          IsIndex extends true ? LastKey : Name,
+        ]
       : ParserError<'Expected property name after `->>`'>
-    : ParseIdentifier<Remainder> extends [infer Name, `${infer Remainder}`]
-      ? ParseJsonAccessor<Remainder> extends [
+    : ParseJsonKey<EatWhitespace<Remainder>> extends [
+          infer Name,
+          `${infer Remainder}`,
+          infer IsIndex,
+          infer Segment,
+        ]
+      ? ParseJsonAccessor<
+          Remainder,
+          JoinJsonPath<Path, Segment>,
+          IsIndex extends true ? LastKey : Name
+        > extends [
           infer PropertyName,
           infer PropertyType,
+          infer FullPath,
           `${infer Remainder}`,
+          infer LastIsIndex,
+          infer FinalKey,
         ]
-        ? [PropertyName, PropertyType, EatWhitespace<Remainder>]
-        : [Name, 'json', EatWhitespace<Remainder>]
+        ? [PropertyName, PropertyType, FullPath, Remainder, LastIsIndex, FinalKey]
+        : [
+            Name,
+            'json',
+            JoinJsonPath<Path, Segment>,
+            Remainder,
+            IsIndex,
+            IsIndex extends true ? LastKey : Name,
+          ]
       : ParserError<'Expected property name after `->`'>
   : ParserError<'Expected ->'>
+
+type JoinJsonPath<Path extends string, Key> = Path extends ''
+  ? Key & string
+  : `${Path}.${Key & string}`
+
+type QuoteLastSegment<Path> = Path extends `${infer Head}.${infer Rest}`
+  ? `${Head}.${QuoteLastSegment<Rest> & string}`
+  : `"${Path & string}"`
+
+type IsJsonIndex<Key> = Key extends `-${infer Digits}` ? IsDigits<Digits> : IsDigits<Key>
+
+type IsDigits<S> = S extends `${Token.Digit}${infer Rest}`
+  ? Rest extends ''
+    ? true
+    : IsDigits<Rest>
+  : false
+
+// The alias the parser derived from a JSON path, which an aggregate name replaces.
+type JsonAlias<Field> = Field extends { jsonPath: string } ? 'alias' : never
+
+/**
+ * Parses a JSON key or array index: letters, digits, `_`, and `-` not starting `->`/`->>`
+ * (`foo-bar`, `-1`), or a double-quoted key. Returns [Key, Remainder, IsArrayIndex].
+ */
+type ParseJsonKey<Input extends string> =
+  ParseJsonKeyHelper<Input, ''> extends [`${infer Key}`, `${infer Remainder}`]
+    ? Key extends ''
+      ? // A quoted key is never an index: `data->"0"` reads the key "0". Its path segment keeps the
+        // quotes when it looks like an index, so type resolution does not treat it as one either.
+        ParseQuotedLetters<Input> extends [infer Name, `${infer Remainder}`]
+        ? [
+            Name,
+            EatWhitespace<Remainder>,
+            false,
+            IsJsonIndex<Name> extends true ? `"${Name & string}"` : Name,
+          ]
+        : ParserError<`Expected JSON key at \`${Input}\``>
+      : [Key, EatWhitespace<Remainder>, IsJsonIndex<Key>, Key]
+    : ParserError<`Expected JSON key at \`${Input}\``>
+
+type ParseJsonKeyHelper<
+  Input extends string,
+  Acc extends string,
+> = Input extends `${infer L}${infer Remainder}`
+  ? L extends Token.Letter
+    ? ParseJsonKeyHelper<Remainder, `${Acc}${L}`>
+    : L extends '-'
+      ? Remainder extends `>${string}`
+        ? [Acc, Input]
+        : ParseJsonKeyHelper<Remainder, `${Acc}-`>
+      : [Acc, Input]
+  : [Acc, '']
 
 /**
  * Parses a field typecast (`::type`), returning a tuple of ["Type", "Remainder of text"].
@@ -335,8 +497,8 @@ type ParseFieldAggregation<Input extends string> =
       ]
       ? // Ensure that aggregation function is valid.
         FunctionName extends Token.AggregateFunction
-        ? EatWhitespace<Remainder> extends `()${infer Remainder}`
-          ? [FunctionName, EatWhitespace<Remainder>]
+        ? ParseEmptyParens<Remainder> extends `${infer Remainder}`
+          ? [FunctionName, Remainder]
           : ParserError<`Expected \`()\` after \`.\` operator \`${FunctionName}\``>
         : ParserError<`Invalid type for \`.\` operator \`${FunctionName}\``>
       : ParserError<`Invalid type for \`.\` operator at \`${Remainder}\``>
@@ -474,7 +636,7 @@ namespace Token {
 
   type Alphabet = LowerAlphabet | Uppercase<LowerAlphabet>
 
-  type Digit = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '0'
+  export type Digit = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '0'
 
   export type Letter = Alphabet | Digit | '_'
 

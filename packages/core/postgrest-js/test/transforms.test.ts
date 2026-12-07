@@ -501,6 +501,11 @@ test('explain with options', async () => {
         {
           Plan: expect.any(Object),
           'Query Identifier': expect.any(Number),
+          // Which non-default settings Postgres reports depends on the server image (some add `jit`).
+          Settings: expect.objectContaining({
+            effective_cache_size: '128MB',
+            search_path: '"public", "public", "extensions"',
+          }),
         },
       ],
     },
@@ -511,7 +516,7 @@ test('explain with options', async () => {
         {
           "Plan": Any<Object>,
           "Query Identifier": Any<Number>,
-          "Settings": {
+          "Settings": ObjectContaining {
             "effective_cache_size": "128MB",
             "search_path": ""public", "public", "extensions"",
           },

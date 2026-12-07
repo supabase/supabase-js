@@ -134,18 +134,27 @@ type ProcessSpreadChildrenWithoutSchema<Children extends Ast.Node[]> =
  */
 type ProcessNodesWithoutSchema<
   Nodes extends Ast.Node[],
-  Acc extends Record<string, unknown> = {},
-> = Nodes extends [infer FirstNode, ...infer RestNodes]
-  ? FirstNode extends Ast.Node
-    ? RestNodes extends Ast.Node[]
-      ? ProcessNodeWithoutSchema<FirstNode> extends infer FieldResult
-        ? FieldResult extends Record<string, unknown>
-          ? ProcessNodesWithoutSchema<RestNodes, Acc & FieldResult>
-          : FieldResult
-        : any
+  Acc = {},
+  Taken extends PropertyKey = never,
+  Pass extends 'relation' | 'column' = 'relation',
+  Level extends Ast.Node[] = Nodes,
+> = Nodes extends [...infer RestNodes extends Ast.Node[], infer LastNode extends Ast.Node]
+  ? IsRelationNode<LastNode> extends (Pass extends 'relation' ? true : false)
+    ? ProcessNodeWithoutSchema<LastNode> extends infer FieldResult
+      ? FieldResult extends Record<string, unknown>
+        ? ProcessNodesWithoutSchema<
+            RestNodes,
+            AddUntaken<Acc, FieldResult, Taken>,
+            Taken | keyof FieldResult,
+            Pass,
+            Level
+          >
+        : FieldResult
       : any
-    : any
-  : Prettify<Acc>
+    : ProcessNodesWithoutSchema<RestNodes, Acc, Taken, Pass, Level>
+  : Pass extends 'relation'
+    ? ProcessNodesWithoutSchema<Level, Acc, Taken, 'column', Level>
+    : Prettify<Acc>
 
 /**
  * Processes a single Node from a select chained after a rpc call
@@ -160,9 +169,12 @@ export type ProcessRPCNode<
   NodeType extends Ast.Node,
 > = NodeType['type'] extends Ast.StarNode['type'] // If the selection is *
   ? Row
-  : NodeType['type'] extends Ast.FieldNode['type']
-    ? ProcessSimpleField<Row, RelationName, Extract<NodeType, Ast.FieldNode>>
-    : SelectQueryError<'RPC Unsupported node type.'>
+  : IsRelationNode<NodeType> extends true
+    ? // Embedding needs the relation the function returns, which only `SetofOptions` names.
+      SelectQueryError<`'${RelationName}' has no SetofOptions naming the relation it returns, so embeds cannot be resolved: regenerate the database types`>
+    : NodeType['type'] extends Ast.FieldNode['type']
+      ? ProcessSimpleField<Row, RelationName, Extract<NodeType, Ast.FieldNode>>
+      : SelectQueryError<'RPC Unsupported node type.'>
 
 /**
  * Process select call that can be chained after an rpc call
@@ -171,19 +183,23 @@ export type RPCCallNodes<
   Nodes extends Ast.Node[],
   RelationName extends string,
   Row extends Record<string, unknown>,
-  Acc extends Record<string, unknown> = {}, // Acc is now an object
-> = Nodes extends [infer FirstNode, ...infer RestNodes]
-  ? FirstNode extends Ast.Node
-    ? RestNodes extends Ast.Node[]
-      ? ProcessRPCNode<Row, RelationName, FirstNode> extends infer FieldResult
-        ? FieldResult extends Record<string, unknown>
-          ? RPCCallNodes<RestNodes, RelationName, Row, Acc & FieldResult>
-          : FieldResult extends SelectQueryError<infer E>
-            ? SelectQueryError<E>
-            : SelectQueryError<'Could not retrieve a valid record or error value'>
-        : SelectQueryError<'Processing node failed.'>
-      : SelectQueryError<'Invalid rest nodes array in RPC call'>
-    : SelectQueryError<'Invalid first node in RPC call'>
+  // Unconstrained: checking a deferred merge against Record costs instantiations at every step.
+  Acc = {},
+  Taken extends PropertyKey = never,
+> = Nodes extends [...infer RestNodes extends Ast.Node[], infer LastNode extends Ast.Node]
+  ? ProcessRPCNode<Row, RelationName, LastNode> extends infer FieldResult
+    ? FieldResult extends Record<string, unknown>
+      ? RPCCallNodes<
+          RestNodes,
+          RelationName,
+          Row,
+          AddUntaken<Acc, FieldResult, Taken>,
+          Taken | keyof FieldResult
+        >
+      : FieldResult extends SelectQueryError<infer E>
+        ? SelectQueryError<E>
+        : SelectQueryError<'Could not retrieve a valid record or error value'>
+    : SelectQueryError<'Processing node failed.'>
   : Prettify<Acc>
 
 /**
@@ -226,53 +242,122 @@ type ProcessNodesLevel<
   RelationName extends string,
   Relationships extends GenericRelationship[],
   Nodes extends Ast.Node[],
-  Acc extends Record<string, unknown>,
+  // Unconstrained: checking a deferred merge against Record costs instantiations at every step.
+  Acc,
 > = (
   Checked extends true
     ? CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes>
     : false
 ) extends false
-  ? Nodes extends [infer FirstNode, ...infer RestNodes]
-    ? FirstNode extends Ast.Node
-      ? RestNodes extends Ast.Node[]
-        ? ProcessNode<
+  ? // PostgREST emits a level's columns first, then its embeds and spreads, and JSON.parse keeps the
+    // last of a repeated key. So the result is built right to left, embeds and spreads before columns,
+    // and a node only adds the keys not taken yet. `Omit` only ever touches one node's own result.
+    Checked extends true
+    ? ProcessLevelPass<
+        'relation',
+        ClientOptions,
+        Schema,
+        Row,
+        RelationName,
+        Relationships,
+        Nodes,
+        Nodes,
+        Acc,
+        never
+      >
+    : ProcessLevelPass<
+        'column',
+        ClientOptions,
+        Schema,
+        Row,
+        RelationName,
+        Relationships,
+        Nodes,
+        Nodes,
+        Acc,
+        never
+      >
+  : Prettify<CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes>>
+
+type ProcessLevelPass<
+  Pass extends 'relation' | 'column',
+  ClientOptions extends ClientServerOptions,
+  Schema extends GenericSchema,
+  Row extends Record<string, unknown>,
+  RelationName extends string,
+  Relationships extends GenericRelationship[],
+  Level extends Ast.Node[],
+  Nodes extends Ast.Node[],
+  Acc,
+  Taken extends PropertyKey,
+> = Nodes extends [...infer RestNodes extends Ast.Node[], infer LastNode extends Ast.Node]
+  ? IsRelationNode<LastNode> extends (Pass extends 'relation' ? true : false)
+    ? ProcessNode<
+        ClientOptions,
+        Schema,
+        Row,
+        RelationName,
+        Relationships,
+        LastNode
+      > extends infer FieldResult
+      ? FieldResult extends Record<string, unknown>
+        ? ProcessLevelPass<
+            Pass,
             ClientOptions,
             Schema,
             Row,
             RelationName,
             Relationships,
-            FirstNode
-          > extends infer FieldResult
-          ? FieldResult extends Record<string, unknown>
-            ? ProcessNodesLevel<
-                false,
-                ClientOptions,
-                Schema,
-                Row,
-                RelationName,
-                Relationships,
-                RestNodes,
-                // TODO:
-                // This SHOULD be `Omit<Acc, keyof FieldResult> & FieldResult` since in the case where the key
-                // is present in the Acc already, the intersection will create bad intersection types
-                // (eg: `{ a: number } & { a: { property } }` will become `{ a: number & { property } }`)
-                // but using Omit here explode the inference complexity resulting in "infinite recursion error" from typescript
-                // very early (see: 'Check that selecting many fields doesn't yield an possibly infinite recursion error') test
-                // in this case we can't get above ~10 fields before reaching the recursion error
-                // If someone find a better way to do this, please do it !
-                // It'll also allow to fix those two tests:
-                // - `'join over a 1-M relation with both nullables and non-nullables fields using column name hinting on nested relation'`
-                // - `'self reference relation via column''`
-                Acc & FieldResult
-              >
-            : FieldResult extends SelectQueryError<infer E>
-              ? SelectQueryError<E>
-              : SelectQueryError<'Could not retrieve a valid record or error value'>
-          : SelectQueryError<'Processing node failed.'>
-        : SelectQueryError<'Invalid rest nodes array type in ProcessNodes'>
-      : SelectQueryError<'Invalid first node type in ProcessNodes'>
+            Level,
+            RestNodes,
+            [keyof FieldResult & Taken] extends [never]
+              ? Acc & FieldResult
+              : Acc & Omit<FieldResult, Taken>,
+            Taken | keyof FieldResult
+          >
+        : FieldResult extends SelectQueryError<infer E>
+          ? SelectQueryError<E>
+          : SelectQueryError<'Could not retrieve a valid record or error value'>
+      : SelectQueryError<'Processing node failed.'>
+    : ProcessLevelPass<
+        Pass,
+        ClientOptions,
+        Schema,
+        Row,
+        RelationName,
+        Relationships,
+        Level,
+        RestNodes,
+        Acc,
+        Taken
+      >
+  : Pass extends 'relation'
+    ? ProcessLevelPass<
+        'column',
+        ClientOptions,
+        Schema,
+        Row,
+        RelationName,
+        Relationships,
+        Level,
+        Level,
+        Acc,
+        Taken
+      >
     : Prettify<Acc>
-  : Prettify<CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes>>
+
+// Adds a node's keys that are not taken yet, for the RPC and schema-less paths walked right to left.
+type AddUntaken<Acc, FieldResult, Taken extends PropertyKey> = [keyof FieldResult & Taken] extends [
+  never,
+]
+  ? Acc & FieldResult
+  : Acc & Omit<FieldResult, Taken>
+
+type IsRelationNode<Node extends Ast.Node> = Node['type'] extends 'spread'
+  ? true
+  : Node['type'] extends 'field'
+    ? IsNonEmptyArray<Extract<Node, Ast.FieldNode>['children']>
+    : false
 
 /**
  * Processes a single Node and returns the resulting TypeScript type.
@@ -365,7 +450,7 @@ type ResolveJsonPathType<
   CastType extends PostgreSQLTypes,
   Accessor extends '->' | '->>' | undefined,
 > =
-  JsonPathToType<Value, Path> extends infer PathResult
+  JsonPathToType<Value, Path, true> extends infer PathResult
     ? [PathResult] extends [never]
       ? // Always fallback if JsonPathToType returns never
         TypeScriptTypes<CastType>
@@ -457,7 +542,14 @@ type ProcessSimpleField<
         // except if it has been aliased
         [K in GetFieldNodeResultName<Field>]: AggregateResult<
           Field['aggregateFunction'],
-          Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number
+          Field['castType'] extends PostgreSQLTypes
+            ? TypeScriptTypes<Field['castType']>
+            : // min() and max() return a value of the column; sum() and avg() a number.
+              Field['aggregateFunction'] extends 'min' | 'max'
+              ? Field['name'] extends keyof Row
+                ? Exclude<Row[Field['name']], null>
+                : number
+              : number
         >
       }
     : {
@@ -564,59 +656,126 @@ type ProcessEmbeddedResourceResult<
         : []
   > extends infer ProcessedChildren
     ? {
-        [K in GetFieldNodeResultName<Field>]: Resolved['direction'] extends 'forward'
-          ? Field extends { innerJoin: true }
-            ? Resolved['relation']['isOneToOne'] extends true
-              ? ProcessedChildren
-              : ProcessedChildren[]
-            : Resolved['relation']['isOneToOne'] extends true
-              ? Resolved['relation']['match'] extends 'func'
-                ? Resolved['relation']['isNotNullable'] extends true
-                  ? Resolved['relation']['isSetofReturn'] extends true
-                    ? ProcessedChildren
-                    : // TODO: This shouldn't be necessary but is due in an inconsitency in PostgREST v12/13 where if a function
-                      // is declared with RETURNS <table-name> instead of RETURNS SETOF <table-name> ROWS 1
-                      // In case where there is no object matching the relations, the object will be returned with all the properties within it
-                      // set to null, we mimic this buggy behavior for type safety an issue is opened on postgREST here:
-                      // https://github.com/PostgREST/postgrest/issues/4234
-                      { [P in keyof ProcessedChildren]: ProcessedChildren[P] | null }
-                  : ProcessedChildren | null
-                : ProcessedChildren | null
-              : ProcessedChildren[]
-          : // If the relation is a self-reference it'll always be considered as a reverse relationship.
-            // PostgREST returns arrays for a self-reference when using the table name
-            // (collections(*)) or any hint (collections!parent_id(*)), and a single object
-            // only when using the column name directly (parent_id(*)).
-            // See https://github.com/PostgREST/postgrest/blob/8776ece7d5fd612fad44151f9be4dffd855b28f0/src/PostgREST/Plan.hs#L633-L644
-            Resolved['relation']['referencedRelation'] extends CurrentTableOrView
-            ? // An explicit hint must be checked before `match: 'col'`, since a hinted
-              // self-reference is always an array (eg: collections!parent_id(*)).
-              Resolved['relation'] extends { hint: string }
-              ? ProcessedChildren[]
-              : // Without a hint, a column inclusion (eg: parent_id(*)) is a single object.
-                Resolved['relation']['match'] extends 'col'
-                ? IsRelationNullable<
-                    TablesAndViews<Schema>[CurrentTableOrView],
-                    Resolved['relation']
-                  > extends true
-                  ? ProcessedChildren | null
-                  : ProcessedChildren
-                : // The table name (eg: collections(*)) is an array of children.
-                  ProcessedChildren[]
-            : // Otherwise if it's a non self-reference reverse relationship it's a single object
-              IsRelationNullable<
-                  TablesAndViews<Schema>[CurrentTableOrView],
-                  Resolved['relation']
-                > extends true
-              ? Field extends { innerJoin: true }
-                ? ProcessedChildren
-                : ProcessedChildren | null
-              : ProcessedChildren
+        [K in GetFieldNodeResultName<Field>]: ToOneEmbedNull<
+          Schema,
+          Field,
+          Resolved['relationName'],
+          EmbedValue<Schema, Resolved, Field, CurrentTableOrView, ProcessedChildren>
+        >
       }
     : {
         [K in GetFieldNodeResultName<Field>]: SelectQueryError<'Failed to process embedded resource nodes.'> &
           string
       }
+
+// A left (non-`!inner`) to-one embed is null when its row is filtered out: by an `!inner` embed among
+// its own children, or because the target is a view, which can filter rows a foreign key points to.
+type ToOneEmbedNull<
+  Schema extends GenericSchema,
+  Field extends Ast.FieldNode,
+  RelationName,
+  Value,
+> = Field extends { innerJoin: true }
+  ? Value
+  : Value extends unknown[]
+    ? Value
+    : null extends Value
+      ? Value
+      : // `Views: Record<string, never>` (no views) would otherwise match every name.
+        (
+            string extends keyof Schema['Views']
+              ? false
+              : RelationName extends keyof Schema['Views']
+                ? true
+                : false
+          ) extends true
+        ? Value | null
+        : HasInnerChild<Field['children']> extends true
+          ? Value | null
+          : Value
+
+type HasInnerChild<Children> = Children extends Ast.Node[]
+  ? true extends IsInnerEmbed<Children[number]>
+    ? true
+    : false
+  : false
+
+type IsInnerEmbed<Node extends Ast.Node> = Node extends unknown
+  ? Node['type'] extends 'spread'
+    ? Extract<Node, Ast.SpreadNode>['target'] extends { innerJoin: true }
+      ? true
+      : false
+    : Node extends { innerJoin: true }
+      ? true
+      : false
+  : never
+
+// `RETURNS <table>` (not SETOF) answers an object whose fields are all null when nothing matches.
+// See https://github.com/PostgREST/postgrest/issues/4234
+type AllFieldsNullable<T> = { [P in keyof T]: T[P] | null }
+
+type EmbedValue<
+  Schema extends GenericSchema,
+  Resolved extends {
+    relation: GenericRelationship & {
+      match: 'refrel' | 'col' | 'fkname' | 'func'
+      isNotNullable?: boolean
+      referencedRelation: string
+      isSetofReturn?: boolean
+    }
+    direction: string
+  },
+  Field extends Ast.FieldNode,
+  CurrentTableOrView extends keyof TablesAndViews<Schema>,
+  ProcessedChildren,
+> = Resolved['direction'] extends 'forward'
+  ? Field extends { innerJoin: true }
+    ? Resolved['relation']['isOneToOne'] extends true
+      ? Resolved['relation']['match'] extends 'func'
+        ? // Older generated types omit isSetofReturn: only `false` marks RETURNS <table>.
+          Resolved['relation']['isSetofReturn'] extends false
+          ? AllFieldsNullable<ProcessedChildren>
+          : ProcessedChildren
+        : ProcessedChildren
+      : ProcessedChildren[]
+    : Resolved['relation']['isOneToOne'] extends true
+      ? Resolved['relation']['match'] extends 'func'
+        ? Resolved['relation']['isNotNullable'] extends true
+          ? Resolved['relation']['isSetofReturn'] extends false
+            ? AllFieldsNullable<ProcessedChildren>
+            : ProcessedChildren
+          : ProcessedChildren | null
+        : ProcessedChildren | null
+      : ProcessedChildren[]
+  : // If the relation is a self-reference it'll always be considered as a reverse relationship.
+    // PostgREST returns arrays for a self-reference when using the table name
+    // (collections(*)) or any hint (collections!parent_id(*)), and a single object
+    // only when using the column name directly (parent_id(*)).
+    // See https://github.com/PostgREST/postgrest/blob/8776ece7d5fd612fad44151f9be4dffd855b28f0/src/PostgREST/Plan.hs#L633-L644
+    Resolved['relation']['referencedRelation'] extends CurrentTableOrView
+    ? // An explicit hint must be checked before `match: 'col'`, since a hinted
+      // self-reference is always an array (eg: collections!parent_id(*)).
+      Resolved['relation'] extends { hint: string }
+      ? ProcessedChildren[]
+      : // Without a hint, a column inclusion (eg: parent_id(*)) is a single object.
+        Resolved['relation']['match'] extends 'col'
+        ? IsRelationNullable<
+            TablesAndViews<Schema>[CurrentTableOrView],
+            Resolved['relation']
+          > extends true
+          ? ProcessedChildren | null
+          : ProcessedChildren
+        : // The table name (eg: collections(*)) is an array of children.
+          ProcessedChildren[]
+    : // Otherwise if it's a non self-reference reverse relationship it's a single object
+      IsRelationNullable<
+          TablesAndViews<Schema>[CurrentTableOrView],
+          Resolved['relation']
+        > extends true
+      ? Field extends { innerJoin: true }
+        ? ProcessedChildren
+        : ProcessedChildren | null
+      : ProcessedChildren
 
 /**
  * Processes a SpreadNode by processing its target node.

@@ -23,8 +23,9 @@
  * {@link https://postgrest.org/en/stable/api.html?highlight=options#errors-and-http-status-codes}
  */
 export default class PostgrestError extends Error {
-  details: string
-  hint: string
+  // PostgREST sends null when it has no details or hint, and omits both in minimal error responses.
+  details: string | null
+  hint: string | null
   code: string
 
   /**
@@ -40,15 +41,26 @@ export default class PostgrestError extends Error {
    * })
    * ```
    */
-  constructor(context: { message: string; details: string; hint: string; code: string }) {
+  constructor(context: {
+    message: string
+    details?: string | null
+    hint?: string | null
+    code: string
+  }) {
     super(context.message)
     this.name = 'PostgrestError'
-    this.details = context.details
-    this.hint = context.hint
+    this.details = context.details ?? null
+    this.hint = context.hint ?? null
     this.code = context.code
   }
 
-  toJSON(): { name: string; message: string; details: string; hint: string; code: string } {
+  toJSON(): {
+    name: string
+    message: string
+    details: string | null
+    hint: string | null
+    code: string
+  } {
     return {
       name: this.name,
       message: this.message,

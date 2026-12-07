@@ -9,6 +9,28 @@ import {
 } from './types/common/common'
 import { RejectExcessProperties } from './types/types'
 
+type SelectOptions = {
+  head?: boolean
+  count?: 'exact' | 'planned' | 'estimated' | (string & {})
+}
+
+// Used when nothing is inferred: no options, or an explicit `select<Query>()`. Keeps the rows type.
+type DefaultSelectOptions = SelectOptions & { __defaultSelectOptions?: never }
+
+// A HEAD request has no body, so `data` is null. Each branch of a union of options is judged on its
+// own: a required `head: true` is HEAD, an optional or boolean `head` may be either.
+type HeadResult<Options, Rows> = '__defaultSelectOptions' extends keyof Options
+  ? Rows
+  : Options extends unknown
+    ? Options extends { head: true }
+      ? null
+      : 'head' extends keyof Options
+        ? true extends Options['head' & keyof Options]
+          ? Rows | null
+          : Rows
+        : Rows
+    : never
+
 export default class PostgrestQueryBuilder<
   ClientOptions extends ClientServerOptions,
   Schema extends GenericSchema,
@@ -912,17 +934,16 @@ export default class PostgrestQueryBuilder<
       Query,
       ClientOptions
     >,
+    // Inferred from the argument; an explicit `select<Query>()` keeps the plain options type.
+    Options extends SelectOptions = DefaultSelectOptions,
   >(
     columns?: Query,
-    options?: {
-      head?: boolean
-      count?: 'exact' | 'planned' | 'estimated' | (string & {})
-    }
+    options?: Options
   ): PostgrestFilterBuilder<
     ClientOptions,
     Schema,
     Relation['Row'],
-    ResultOne[],
+    HeadResult<Options, ResultOne[]>,
     RelationName,
     Relationships,
     'GET'

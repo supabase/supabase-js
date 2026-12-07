@@ -71,6 +71,8 @@ export type GenericSetofOption = {
   isOneToOne?: boolean | undefined
   isNotNullable?: boolean | undefined
   to: string
+  // The schema of `to` when it is not the function's own; `to` stays the bare name.
+  toSchema?: string | undefined
   from: string
 }
 
