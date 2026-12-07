@@ -384,6 +384,17 @@ const supabase = createClient<Database>(URL, KEY)
       }
     )
 
+  // A filter with select delivers only the listed columns, so it is not typed as a full row
+  supabase
+    .channel('select')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'users', select: ['username'] },
+      (payload) => {
+        expectType<{ [key: string]: any }>(payload.new)
+      }
+    )
+
   // The typed channel is still a RealtimeChannel
   const channel: RealtimeChannel = supabase.channel('assignable')
   supabase.removeChannel(supabase.channel('assignable'))

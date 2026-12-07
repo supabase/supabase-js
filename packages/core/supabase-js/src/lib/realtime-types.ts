@@ -53,7 +53,7 @@ type PostgresChangesPayloadFor<
 
 /**
  * A `postgres_changes` listener that reads the row type from the client's `Database` type,
- * using the `schema` and `table` of the filter.
+ * using the `schema` and `table` of the filter. Filters with `select` are not covered.
  */
 interface TypedPostgresChangesListener<Database> {
   on<
@@ -62,7 +62,13 @@ interface TypedPostgresChangesListener<Database> {
     Event extends PostgresChangesEvent,
   >(
     type: 'postgres_changes',
-    filter: RealtimePostgresChangesFilter<Event> & { schema: Schema; table?: Table },
+    // A filter with `select` delivers only the listed columns, so it is left to the
+    // untyped overloads instead of being typed as a complete row.
+    filter: RealtimePostgresChangesFilter<Event> & {
+      schema: Schema
+      table?: Table
+      select?: undefined
+    },
     callback: (payload: PostgresChangesPayloadFor<Event, RowOf<Database, Schema, Table>>) => void
   ): this
 }
