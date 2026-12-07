@@ -572,18 +572,24 @@ const IMPORTED_VERIFICATION_KEYS = new WeakMap<
 >()
 
 /**
- * The public key material of a JWK as one string, so a cached key can be
- * checked against the JWK it is used for.
+ * The fields of a JWK that `crypto.subtle.importKey` reads or validates, as one
+ * string, so a cached key can be checked against the JWK it is used for. Besides
+ * the key material this covers `alg`, `use`, `key_ops` and `ext`, which can make
+ * the import fail.
  */
 function jwkMaterial(jwk: JWK): string {
-  const { kty, crv, x, y, n, e } = jwk as JWK & {
+  const { kty, crv, x, y, n, e, alg, use, key_ops, ext } = jwk as JWK & {
     crv?: string
     x?: string
     y?: string
     n?: string
     e?: string
+    alg?: string
+    use?: string
+    key_ops?: string[]
+    ext?: boolean
   }
-  return `${kty}|${crv ?? ''}|${x ?? ''}|${y ?? ''}|${n ?? ''}|${e ?? ''}`
+  return JSON.stringify([kty, crv, x, y, n, e, alg, use, key_ops, ext])
 }
 
 /**
@@ -592,8 +598,8 @@ function jwkMaterial(jwk: JWK): string {
  * Importing is a large part of the cost of verifying a JWT, and the JWK is
  * the same object on every call while the JWKS it came from is cached. The
  * imported key is therefore kept per JWK object and `alg` and reused. A cached
- * key is used only while the object still holds the same key material, so a
- * JWK changed in place is imported again.
+ * key is used only while the object still holds the same key material and
+ * import attributes, so a JWK changed in place is imported again.
  */
 export async function importVerificationKey(
   jwk: JWK,
