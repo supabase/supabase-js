@@ -313,8 +313,9 @@ export default class RealtimeChannel {
   bindings: Record<string, Binding[]> = {}
   /**
    * Set while a channel kept by `removeChannel(channel, { lingerMs })` is reused by
-   * `RealtimeClient.channel()` and has not been subscribed again. In that window `on()` hands
-   * each binding of the previous subscriber with the same filter to the new callback.
+   * `RealtimeClient.channel()` and has not been subscribed again. It holds the bindings that
+   * existed when the reuse began. In that window `on()` hands each of them with the same filter
+   * to the new callback once, and removes it from the set.
    *
    * @internal
    */
@@ -937,8 +938,7 @@ export default class RealtimeChannel {
       }
       // A new `presence` listener needs no change on the server when the channel joined with
       // presence; a new `postgres_changes` filter does, so it still needs a new subscription.
-      const presenceEnabled = (this.bindings[REALTIME_LISTEN_TYPES.PRESENCE]?.length ?? 0) > 0
-      if (type === REALTIME_LISTEN_TYPES.PRESENCE && presenceEnabled) {
+      if (type === REALTIME_LISTEN_TYPES.PRESENCE && this._joinedWithPresence()) {
         return this._on(type, filter, callback)
       }
     }
@@ -1265,7 +1265,9 @@ export default class RealtimeChannel {
   /**
    * Hands a binding of the previous subscriber with the same type and filter to `callback`, so
    * a remount during `lingerMs` replaces the unmounted listener instead of adding a second one.
-   * Each binding is handed over once per reuse. Returns `false` when there is no such binding.
+   * Only bindings that existed when the reuse began are eligible, and each is handed over once,
+   * so listeners added during the reuse stay independent. Returns `false` when there is no
+   * such binding.
    *
    * @internal
    */
@@ -1274,14 +1276,14 @@ export default class RealtimeChannel {
     filter: { [key: string]: any },
     callback: ChannelBindingCallback
   ): boolean {
-    const rebound = this._rebindAfterLinger
-    if (!rebound) return false
+    const eligible = this._rebindAfterLinger
+    if (!eligible) return false
 
     const typeLower = type.toLocaleLowerCase()
     const normalized = RealtimeChannel.normalizeFilter(filter)
     const binding = this.bindings[typeLower]?.find(
       (bind) =>
-        !rebound.has(bind) &&
+        eligible.has(bind) &&
         (typeLower === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
           ? RealtimeChannel.isSamePostgresFilter(bind.filter, normalized)
           : JSON.stringify(bind.filter) === JSON.stringify(normalized))
@@ -1291,9 +1293,22 @@ export default class RealtimeChannel {
     this.channelAdapter.off(type, binding.ref)
     binding.ref = this.channelAdapter.on(type, callback)
     binding.callback = callback
-    rebound.add(binding)
+    eligible.delete(binding)
     this._updateFilterMessage()
     return true
+  }
+
+  /**
+   * Whether the channel joined with presence enabled, through a `presence` listener or
+   * `config.presence.enabled`, the same rule `subscribe()` uses for the join payload.
+   *
+   * @internal
+   */
+  private _joinedWithPresence(): boolean {
+    return (
+      (this.bindings[REALTIME_LISTEN_TYPES.PRESENCE]?.length ?? 0) > 0 ||
+      this.params.config.presence?.enabled === true
+    )
   }
 
   /**

@@ -541,8 +541,8 @@ export default class RealtimeClient {
       const pending = this._takePendingChannelRemoval(exists)
       if (pending) {
         this.log('channel', `pending removal of ${exists.topic} cancelled - channel reused`)
-        // The previous subscriber is gone: let the new one take over its listeners.
-        exists._rebindAfterLinger = new Set()
+        // The previous subscriber is gone: let the new one take over the listeners it left.
+        exists._rebindAfterLinger = new Set(Object.values(exists.bindings).flat())
         pending.settle('ok')
       }
       return exists

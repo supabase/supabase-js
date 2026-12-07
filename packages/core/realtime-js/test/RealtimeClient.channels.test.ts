@@ -220,6 +220,55 @@ describe('removeChannel with lingerMs', () => {
     ).toThrow('cannot add `postgres_changes` callbacks for realtime:topic after `subscribe()`.')
   })
 
+  test('only listeners present when the reuse began are handed over', async () => {
+    const oldPing = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, oldPing)
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const first = vi.fn()
+    const second = vi.fn()
+    const third = vi.fn()
+    testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, first)
+      .on('broadcast', { event: 'ping' }, second)
+      .on('broadcast', { event: 'ping' }, third)
+      .subscribe()
+
+    expect(channel.bindings.broadcast).toHaveLength(3)
+    channel.channelAdapter.getChannel().trigger('broadcast', { event: 'ping', payload: {} })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(third).toHaveBeenCalledTimes(1)
+    expect(oldPing).not.toHaveBeenCalled()
+  })
+
+  test('a remount can add a presence listener when the channel joined with presence enabled', async () => {
+    const channel = testSetup.client
+      .channel('topic', { config: { presence: { enabled: true } } })
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() => reused.on('presence', { event: 'sync' }, () => {})).not.toThrow()
+    expect(channel.bindings.presence).toHaveLength(1)
+  })
+
+  test('a remount cannot add a presence listener when the channel joined without presence', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() => reused.on('presence', { event: 'sync' }, () => {})).toThrow(
+      'cannot add `presence` callbacks for realtime:topic after `subscribe()`.'
+    )
+  })
+
   test('the handover ends with the next subscribe()', async () => {
     const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
     const channel = testSetup.client.channel('topic').on('postgres_changes', filter, () => {})
