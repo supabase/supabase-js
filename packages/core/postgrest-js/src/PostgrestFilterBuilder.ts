@@ -40,6 +40,9 @@ const PostgrestReservedCharsRegexp = new RegExp('[,()]')
 // TODO: Validate the relationship itself ala select-query-parser. Currently we
 // assume that all tables have valid relationships to each other, despite
 // nonexistent foreign keys.
+// An array column also takes a Postgres array literal such as `{a,b}`, which is sent as is.
+type WithArrayLiteral<T> = T extends readonly unknown[] ? T | `{${string}}` : T
+
 type ResolveFilterValue<
   Schema extends GenericSchema,
   Row extends Record<string, unknown>,
@@ -190,7 +193,7 @@ export default class PostgrestFilterBuilder<
     value: ResolveFilterValue<Schema, Row, ColumnName> extends never
       ? NonNullable<unknown>
       : ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-        ? NonNullable<ResolvedFilterValue>
+        ? WithArrayLiteral<NonNullable<ResolvedFilterValue>>
         : never
   ): this {
     this.url.searchParams.append(column as string, `eq.${value}`)
@@ -259,7 +262,7 @@ export default class PostgrestFilterBuilder<
     value: ResolveFilterValue<Schema, Row, ColumnName> extends never
       ? unknown
       : ResolveFilterValue<Schema, Row, ColumnName> extends infer Resolved
-        ? Resolved
+        ? WithArrayLiteral<Resolved>
         : never
   ): this {
     this.url.searchParams.append(column as string, `neq.${value}`)
@@ -767,7 +770,7 @@ export default class PostgrestFilterBuilder<
     value: ResolveFilterValue<Schema, Row, ColumnName> extends never
       ? unknown
       : ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-        ? ResolvedFilterValue
+        ? WithArrayLiteral<ResolvedFilterValue>
         : never
   ): this {
     this.url.searchParams.append(column, `isdistinct.${value}`)

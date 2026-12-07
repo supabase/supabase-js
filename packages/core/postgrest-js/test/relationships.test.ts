@@ -943,14 +943,7 @@ test('self reference relation via column', async () => {
       .nullable(),
   })
   let expected: z.infer<typeof ExpectedSchema>
-  // TODO: fix this type, property merging override give invalid intersection types
-  // See: result.ts#ProcessNodes comment for more details
-  let crippledExpected: {
-    description: (typeof expected)['description']
-    id: (typeof expected)['id']
-    parent_id: (number & (typeof expected)['parent_id']) | null
-  }
-  expectType<TypeEqual<typeof result, typeof crippledExpected>>(true)
+  expectType<TypeEqual<typeof result, typeof expected>>(true)
   ExpectedSchema.parse(res.data)
 })
 
@@ -1063,7 +1056,7 @@ test('self reference relation via hint matching column name', async () => {
 // Documents a known PostgREST limitation: a self-referencing embed cannot be
 // disambiguated by its foreign key constraint name, so this
 // query fails at runtime with PGRST200. Use the column name hint instead (see the
-// test above). The inferred type is still (correctly) an array. See
+// test above). The types report the same error. See
 // https://github.com/supabase/supabase-js/issues/2517
 test('self reference relation via hint matching fk constraint name fails at runtime', async () => {
   const res = await postgrest
@@ -1088,19 +1081,12 @@ test('self reference relation via hint matching fk constraint name fails at runt
     }
   `)
   let result: Exclude<typeof res.data, null>
-  const ExpectedSchema = z.object({
-    id: z.number(),
-    description: z.string().nullable(),
-    parent_id: z.number().nullable(),
-    collections: z.array(
-      z.object({
-        description: z.string().nullable(),
-        id: z.number(),
-        parent_id: z.number().nullable(),
-      })
-    ),
-  })
-  let expected: z.infer<typeof ExpectedSchema>
+  let expected: {
+    id: number
+    description: string | null
+    parent_id: number | null
+    collections: SelectQueryError<"Could not find a relationship between 'collections' and 'collections' using the hint 'collections_parent_id_fkey': use a column name hint for a self-referencing embed">
+  }
   expectType<TypeEqual<typeof result, typeof expected>>(true)
 })
 

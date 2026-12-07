@@ -5,6 +5,18 @@ import { CheckMatchingArrayTypes } from './types/types'
 import { ClientServerOptions, GenericSchema } from './types/common/common'
 import type { MaxAffectedEnabled } from './types/feature-flags'
 
+// The one value single() resolves to: the row of a set, or a single composite row without the null
+// that single() turns into an error. A HEAD request (rows or null) keeps null, as does a scalar.
+type SingleOf<R> = [Exclude<R, null>] extends [never]
+  ? R
+  : Exclude<R, null> extends infer One
+    ? One extends (infer Row)[]
+      ? Row | (null extends R ? null : never)
+      : One extends Record<string, unknown>
+        ? One
+        : R
+    : never
+
 export default class PostgrestTransformBuilder<
   ClientOptions extends ClientServerOptions,
   Schema extends GenericSchema,
@@ -94,7 +106,8 @@ export default class PostgrestTransformBuilder<
     Method extends 'RPC'
       ? Result extends unknown[]
         ? NewResultOne[]
-        : NewResultOne
+        : // A single-row function result that can be null stays nullable after select().
+            NewResultOne | (0 extends 1 & Result ? never : null extends Result ? null : never)
       : NewResultOne[],
     RelationName,
     Relationships,
@@ -124,7 +137,7 @@ export default class PostgrestTransformBuilder<
       Method extends 'RPC'
         ? Result extends unknown[]
           ? NewResultOne[]
-          : NewResultOne
+          : NewResultOne | (0 extends 1 & Result ? never : null extends Result ? null : never)
         : NewResultOne[],
       RelationName,
       Relationships,
@@ -686,11 +699,9 @@ export default class PostgrestTransformBuilder<
    * }
    * ```
    */
-  single<ResultOne = Result extends (infer ResultOne)[] ? ResultOne : never>(): PostgrestBuilder<
-    ClientOptions,
-    ResultOne,
-    ThrowOnError
-  > {
+  // A result that is not an array (a function returning one row or a scalar) is already the one value;
+  // single() errors instead of returning null.
+  single<ResultOne = SingleOf<Result>>(): PostgrestBuilder<ClientOptions, ResultOne, ThrowOnError> {
     this.headers.set('Accept', 'application/vnd.pgrst.object+json')
     return this as unknown as PostgrestBuilder<ClientOptions, ResultOne, ThrowOnError>
   }
@@ -734,9 +745,11 @@ export default class PostgrestTransformBuilder<
    * }
    * ```
    */
-  maybeSingle<
-    ResultOne = Result extends (infer ResultOne)[] ? ResultOne : never,
-  >(): PostgrestBuilder<ClientOptions, ResultOne | null, ThrowOnError> {
+  maybeSingle<ResultOne = SingleOf<Result>>(): PostgrestBuilder<
+    ClientOptions,
+    ResultOne | null,
+    ThrowOnError
+  > {
     // No Accept header override — we fetch as a list and enforce cardinality client-side.
     // Fixes https://github.com/supabase/postgrest-js/issues/361 for all request methods.
     this.isMaybeSingle = true

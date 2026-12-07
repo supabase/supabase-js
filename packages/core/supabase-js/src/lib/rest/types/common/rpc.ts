@@ -9,6 +9,7 @@
  */
 
 import type { GenericFunction, GenericSchema, GenericSetofOption } from './common'
+import type { GetComputedFields } from './computed-fields'
 
 // Functions matching utils
 type IsMatchingArgs<
@@ -76,10 +77,55 @@ type CrossSchemaError<TableRef extends string> = {
   error: true
 } & `Function returns SETOF from a different schema ('${TableRef}'). Use .overrideTypes<YourReturnType>() to specify the return type explicitly.`
 
+// The relation a SETOF function returns. Typegen names another schema in `toSchema` (older
+// clients ignore it and read the bare `to` in the request schema); a hand-written `to` may also be
+// `schema.table`. The row comes from that schema, but PostgREST resolves embeds by the bare name in
+// the request schema, so relationships stay there.
+type SetofTarget<Options, Schema extends GenericSchema, Database> = Options extends {
+  to: infer To extends string
+  toSchema: infer S extends string
+}
+  ? S extends keyof Database
+    ? Database[S] extends GenericSchema
+      ? { schema: Database[S]; name: To; qualified: true }
+      : { schema: Schema; name: To; qualified: false }
+    : { schema: Schema; name: To; qualified: false }
+  : Options extends { to: `${infer S}.${infer T}` }
+    ? S extends keyof Database
+      ? Database[S] extends GenericSchema
+        ? { schema: Database[S]; name: T; qualified: true }
+        : { schema: Schema; name: Options['to']; qualified: false }
+      : { schema: Schema; name: Options['to']; qualified: false }
+    : { schema: Schema; name: Options extends { to: infer To } ? To : never; qualified: false }
+
+type OmitComputed<T, Fields extends PropertyKey> = [Fields] extends [never]
+  ? T
+  : T extends any[]
+    ? Omit<T[number], Fields>[]
+    : T extends Record<string, unknown>
+      ? Omit<T, Fields>
+      : T
+
+type NullableFields<T> = T extends Record<string, unknown> ? { [K in keyof T]: T[K] | null } : T
+
+type SetofRow<Target, Schema extends GenericSchema> = Target extends {
+  schema: infer S extends GenericSchema
+  name: infer N
+}
+  ? N extends keyof TablesAndViews<S>
+    ? // Computed fields of a relation in another schema are left out here: `*` drops them, and the
+      // request schema's computed fields are what an explicit selection can reach.
+      [S] extends [Schema]
+      ? TablesAndViews<S>[N]['Row']
+      : Omit<TablesAndViews<S>[N]['Row'], GetComputedFields<S, N & string>>
+    : never
+  : never
+
 export type GetRpcFunctionFilterBuilderByArgs<
   Schema extends GenericSchema,
   FnName extends string & keyof Schema['Functions'],
   Args,
+  Database = unknown,
 > = {
   0: Schema['Functions'][FnName]
   // If the Args is exactly never (function call without any params)
@@ -120,43 +166,70 @@ export type GetRpcFunctionFilterBuilderByArgs<
     ? { Row: any; Result: any; RelationName: FnName; Relationships: null }
     : // Otherwise, we use the arguments based function definition narrowing to get the right value
       Fn extends GenericFunction
-      ? {
-          Row: Fn['SetofOptions'] extends GenericSetofOption
-            ? Fn['SetofOptions']['to'] extends keyof TablesAndViews<Schema>
-              ? TablesAndViews<Schema>[Fn['SetofOptions']['to']]['Row']
-              : // Cross-schema fallback: use Returns type when table is not in current schema
-                Fn['Returns'] extends any[]
-                ? Fn['Returns'][number] extends Record<string, unknown>
-                  ? Fn['Returns'][number]
-                  : CrossSchemaError<Fn['SetofOptions']['to'] & string>
-                : Fn['Returns'] extends Record<string, unknown>
-                  ? Fn['Returns']
-                  : CrossSchemaError<Fn['SetofOptions']['to'] & string>
-            : Fn['Returns'] extends any[]
+      ? Fn['SetofOptions'] extends GenericSetofOption
+        ? SetofTarget<Fn['SetofOptions'], Schema, Database> extends infer Target extends {
+            schema: GenericSchema
+            name: string
+            qualified: boolean
+          }
+          ? {
+              Row: [SetofRow<Target, Schema>] extends [never]
+                ? // Cross-schema fallback: use Returns type when table is not in current schema
+                  Fn['Returns'] extends any[]
+                  ? Fn['Returns'][number] extends Record<string, unknown>
+                    ? Fn['Returns'][number]
+                    : CrossSchemaError<Fn['SetofOptions']['to'] & string>
+                  : Fn['Returns'] extends Record<string, unknown>
+                    ? Fn['Returns']
+                    : CrossSchemaError<Fn['SetofOptions']['to'] & string>
+                : Fn['SetofOptions']['isSetofReturn'] extends false
+                  ? NullableFields<SetofRow<Target, Schema>>
+                  : SetofRow<Target, Schema>
+              Result: (
+                (
+                  Fn['SetofOptions']['isSetofReturn'] extends true
+                    ? Fn['SetofOptions']['isOneToOne'] extends true
+                      ? Fn['Returns'][]
+                      : Fn['Returns']
+                    : Fn['Returns']
+                ) extends infer Result
+                  ? // Without a select PostgREST leaves computed fields out, as `*` does. Only applied to a
+                    // schema-qualified target: removing keys from same-schema results would break callers.
+                    Target['qualified'] extends true
+                    ? Target['name'] extends keyof TablesAndViews<Target['schema']>
+                      ? OmitComputed<Result, GetComputedFields<Target['schema'], Target['name']>>
+                      : Result
+                    : Result
+                  : never
+              ) extends infer Result
+                ? Fn['SetofOptions']['isSetofReturn'] extends false
+                  ? // `RETURNS <table>` (not SETOF) answers an object whose fields are all null when the
+                    // function finds no row, and null once a filter or a root `!inner` removes the row.
+                    NullableFields<Result> | null
+                  : Result
+                : never
+              RelationName: Target['name']
+              Relationships: Target['name'] extends keyof Schema['Tables']
+                ? Schema['Tables'][Target['name']]['Relationships']
+                : string extends keyof Schema['Views']
+                  ? null
+                  : Target['name'] extends keyof Schema['Views']
+                    ? Schema['Views'][Target['name']]['Relationships']
+                    : null
+            }
+          : RpcFunctionNotFound<FnName>
+        : {
+            Row: Fn['Returns'] extends any[]
               ? Fn['Returns'][number] extends Record<string, unknown>
                 ? Fn['Returns'][number]
                 : never
               : Fn['Returns'] extends Record<string, unknown>
                 ? Fn['Returns']
                 : never
-          Result: Fn['SetofOptions'] extends GenericSetofOption
-            ? Fn['SetofOptions']['isSetofReturn'] extends true
-              ? Fn['SetofOptions']['isOneToOne'] extends true
-                ? Fn['Returns'][]
-                : Fn['Returns']
-              : Fn['Returns']
-            : Fn['Returns']
-          RelationName: Fn['SetofOptions'] extends GenericSetofOption
-            ? Fn['SetofOptions']['to']
-            : FnName
-          Relationships: Fn['SetofOptions'] extends GenericSetofOption
-            ? Fn['SetofOptions']['to'] extends keyof Schema['Tables']
-              ? Schema['Tables'][Fn['SetofOptions']['to']]['Relationships']
-              : Fn['SetofOptions']['to'] extends keyof Schema['Views']
-                ? Schema['Views'][Fn['SetofOptions']['to']]['Relationships']
-                : null
-            : null
-        }
+            Result: [Fn['Returns']] extends [undefined] ? Fn['Returns'] | null : Fn['Returns'] // Typegen writes `RETURNS void` as `undefined`; PostgREST answers with null.
+            RelationName: FnName
+            Relationships: null
+          }
       : // If we failed to find the function by argument, we still pass with any but also add an overridable
         Fn extends false
         ? RpcFunctionNotFound<FnName>

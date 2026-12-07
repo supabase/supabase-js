@@ -1,14 +1,45 @@
+import type PostgrestFilterBuilder from './PostgrestFilterBuilder'
+import type PostgrestTransformBuilder from './PostgrestTransformBuilder'
 import type {
   PostgrestSingleResponse,
   PostgrestResponseSuccess,
   CheckMatchingArrayTypes,
   MergePartialResult,
   IsValidResultOverride,
+  StripNulls,
 } from './types/types'
 import { ClientServerOptions, Fetch } from './types/common/common'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
 import { ContainsNull } from './select-query-parser/types'
+
+// The same builder with the response shape of `stripNulls()`.
+type StripNullsOf<B> =
+  B extends PostgrestFilterBuilder<
+    infer C,
+    infer S,
+    infer R,
+    infer Res,
+    infer RN,
+    infer Rel,
+    infer M,
+    infer T
+  >
+    ? PostgrestFilterBuilder<C, S, R, StripNulls<Res>, RN, Rel, M, T>
+    : B extends PostgrestTransformBuilder<
+          infer C,
+          infer S,
+          infer R,
+          infer Res,
+          infer RN,
+          infer Rel,
+          infer M,
+          infer T
+        >
+      ? PostgrestTransformBuilder<C, S, R, StripNulls<Res>, RN, Rel, M, T>
+      : B extends PostgrestBuilder<infer C, infer Res, infer T>
+        ? PostgrestBuilder<C, StripNulls<Res>, T>
+        : B
 
 export default abstract class PostgrestBuilder<
   ClientOptions extends ClientServerOptions,
@@ -153,7 +184,10 @@ export default abstract class PostgrestBuilder<
    * }
    * ```
    */
-  stripNulls(): this {
+  // Typed through the `this` parameter instead of an override per subclass: overrides cost thousands
+  // of instantiations in every program that imports the client.
+  stripNulls<B>(this: B): StripNullsOf<B>
+  stripNulls(): unknown {
     if (this.headers.get('Accept') === 'text/csv') {
       throw new Error('stripNulls() cannot be used with csv()')
     }
@@ -433,9 +467,7 @@ export default abstract class PostgrestBuilder<
           statusText = 'Not Acceptable'
 
           if (this.shouldThrowOnError) {
-            // `hint` is null in the returned error to match PostgREST, but
-            // PostgrestError types it as a string, like the other throws here.
-            throw new PostgrestError({ ...error, hint: error.hint ?? '' })
+            throw new PostgrestError(error)
           }
         } else if (data.length === 1) {
           data = data[0]
@@ -466,6 +498,11 @@ export default abstract class PostgrestBuilder<
             message: body,
           }
         }
+      }
+
+      // Minimal PostgREST error responses omit `details` and `hint`; they are null otherwise.
+      if (error && typeof error === 'object' && !Array.isArray(error)) {
+        error = { ...error, details: error.details ?? null, hint: error.hint ?? null }
       }
 
       if (error && this.shouldThrowOnError) {

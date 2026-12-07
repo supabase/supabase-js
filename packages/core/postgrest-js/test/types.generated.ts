@@ -1288,6 +1288,7 @@ export type Database = {
         SetofOptions: {
           from: '*'
           to: 'users'
+          toSchema: 'personal'
           isOneToOne: false
           isSetofReturn: true
         }

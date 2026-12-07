@@ -109,25 +109,33 @@ type BuiltIns = Primitive | void | Date | RegExp
 type Primitive = null | undefined | string | number | boolean | symbol | bigint
 
 export type IsValidResultOverride<Result, NewResult, ErrorResult, ErrorNewResult> =
-  Result extends any[]
-    ? NewResult extends any[]
-      ? // Both are arrays - valid
-        true
-      : ErrorResult
-    : NewResult extends any[]
-      ? ErrorNewResult
-      : // Neither are arrays - valid
-        true
+  // A null branch (a HEAD request's data) accepts any override shape.
+  [Result] extends [null]
+    ? true
+    : Result extends null
+      ? never
+      : Result extends any[]
+        ? NewResult extends any[]
+          ? // Both are arrays - valid
+            true
+          : ErrorResult
+        : NewResult extends any[]
+          ? ErrorNewResult
+          : // Neither are arrays - valid
+            true
 /**
  * Utility type to check if array types match between Result and NewResult.
  * Returns either the valid NewResult type or an error message type.
  */
 export type CheckMatchingArrayTypes<Result, NewResult> =
-  // If the result is a QueryError we allow the user to override anyway
-  Result extends SelectQueryError<string>
+  // If the result is a QueryError we allow the user to override anyway. Not distributive, so a
+  // nullable result is checked as a whole.
+  [Result] extends [SelectQueryError<string>]
     ? NewResult
-    : IsValidResultOverride<
-          Result,
+    : // The shape check reads the non-null part, so a nullable result does not leak its null branch
+      // into the error.
+      IsValidResultOverride<
+          [Exclude<Result, null>] extends [never] ? Result : Exclude<Result, null>,
           NewResult,
           {
             Error: 'Type mismatch: Cannot cast array result to a single object. Use .overrideTypes<Array<YourType>> or .returns<Array<YourType>> (deprecated) for array results or .single() to convert the result to a single object'
@@ -162,7 +170,21 @@ type MergeExplicit<New, Row> = {
         : // Check if the override is on a embedded relation (array)
           New[K] extends any[]
           ? Row[K] extends any[]
-            ? Array<Simplify<MergeDeep<NonNullable<New[K][number]>, NonNullable<Row[K][number]>>>>
+            ? // Only object elements merge; an array of primitives is replaced.
+              IsPlainObject<NonNullable<New[K][number]>> extends true
+              ? IsPlainObject<NonNullable<Row[K][number]>> extends true
+                ? number extends New[K]['length']
+                  ? Array<
+                      | Simplify<
+                          MergeDeep<NonNullable<New[K][number]>, NonNullable<Row[K][number]>>
+                        >
+                      | (null extends New[K][number] ? null : never)
+                    >
+                  : // A tuple override keeps its positions
+                    New[K]
+                : New[K]
+              : // An array of primitives, nullable elements or a tuple is replaced as written.
+                New[K]
             : New[K]
           : // Check if both properties are objects omitting a potential null union
             IsPlainObject<NonNullable<New[K]>> extends true
@@ -198,7 +220,53 @@ type IsPlainObject<T> = T extends any[] ? false : T extends object ? true : fals
 export type MergePartialResult<NewResult, Result, Options> = Options extends { merge: true }
   ? Result extends any[]
     ? NewResult extends any[]
-      ? Array<Simplify<MergeDeep<NewResult[number], Result[number]>>>
+      ? Array<MergeIfObjects<NewResult[number], Result[number]>>
       : never
-    : Simplify<MergeDeep<NewResult, Result>>
+    : MergeIfObjects<NewResult, Result>
   : NewResult
+
+// MergeDeep maps over keys, which turns a primitive into its prototype's methods: only merge objects.
+type MergeIfObjects<New, Row> =
+  IsPlainObject<New> extends true
+    ? // An untyped row keeps the merge it always had, so undeclared fields stay readable.
+      0 extends 1 & Row
+      ? Simplify<MergeDeep<New, Row>>
+      : IsPlainObject<Row> extends true
+        ? Simplify<MergeDeep<New, Row>>
+        : New
+    : New
+
+// The response shape after `stripNulls()`: PostgREST drops object keys whose value is null, at every
+// depth, while null array elements stay.
+export type StripNulls<T> = 0 extends 1 & T
+  ? T
+  : T extends string | number | boolean | bigint | symbol | null | undefined
+    ? // Includes SelectQueryError, which is a string intersection
+      T
+    : T extends Date | ((...args: never[]) => unknown)
+      ? T
+      : T extends readonly unknown[]
+        ? // A mapped array type keeps tuples positional
+          { [K in keyof T]: StripNulls<T[K]> }
+        : T extends object
+          ? string extends keyof T
+            ? // An index signature (the generated recursive `Json`) is kept as declared, and only the
+              // keys spelled out next to it are transformed.
+              [NamedKeys<T>] extends [never]
+              ? T
+              : { [K in keyof T as string extends K ? K : never]: T[K] } & StripNullsKeys<
+                  Pick<T, NamedKeys<T>>
+                >
+            : StripNullsKeys<T>
+          : T
+
+// Property keys besides index signatures (a key-remapping form keeps them next to an index signature).
+type NamedKeys<T> = keyof {
+  [K in keyof T as string extends K ? never : number extends K ? never : K]: 1
+}
+
+type StripNullsKeys<T> = Prettify<
+  { [K in keyof T as null extends T[K] ? never : K]: StripNulls<T[K]> } & {
+    [K in keyof T as null extends T[K] ? K : never]?: StripNulls<Exclude<T[K], null>>
+  }
+>

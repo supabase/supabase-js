@@ -716,9 +716,10 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
 }
 
 // ParserError test cases
-// Empty string
+// An empty select is `*`
 {
-  expectType<TypeEqual<ParseQuery<''>, ParserError<'Empty string'>>>(true)
+  expectType<TypeEqual<ParseQuery<''>, ParseQuery<'*'>>>(true)
+  expectType<TypeEqual<ParseQuery<'  '>, ParseQuery<'*'>>>(true)
 }
 
 // Unexpected input at the end
@@ -776,10 +777,27 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
 
 // Invalid combination of inner and left join
 {
+  // a hint and a join modifier are accepted in either order, as PostgREST does
+  expectType<TypeEqual<ParseQuery<'users!inner!fk(id)'>, ParseQuery<'users!fk!inner(id)'>>>(true)
+  expectType<TypeEqual<ParseQuery<'users!left!fk(id)'>, ParseQuery<'users!fk(id)'>>>(true)
+  // a hint that starts with a join modifier is still a hint
+  expectType<
+    TypeEqual<
+      ParseQuery<'users!inner_fk(id)'>,
+      [
+        {
+          type: 'field'
+          name: 'users'
+          hint: 'inner_fk'
+          children: [{ type: 'field'; name: 'id' }]
+        },
+      ]
+    >
+  >(true)
   expectType<
     TypeEqual<
       ParseQuery<'users!inner!left(id, name)'>,
-      ParserError<'Expected "(" at `!left(id, name)`'>
+      ParserError<'Expected a hint with "!inner!left"'>
     >
   >(true)
 }
@@ -900,5 +918,41 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
   expectType<TypeEqual<ParseQuery<'"":a'>, ParserError<'Expected identifier at `"":a`'>>>(true)
   expectType<
     TypeEqual<ParseQuery<'a:"",id'>, ParserError<'Unable to parse renamed field at `a:"",id`'>>
+  >(true)
+}
+
+// JSON path result names, as PostgREST 16.5 returns them: at the top level a path ending in an
+// unquoted array index is named after its last key (or the column); inside an embed the index stays.
+{
+  type Aliases<Q extends string> =
+    ParseQuery<Q> extends [infer N] ? (N extends { alias: infer A } ? A : never) : never
+  expectType<TypeEqual<Aliases<'data->0'>, 'data'>>(true)
+  expectType<TypeEqual<Aliases<'data->>-1'>, 'data'>>(true)
+  expectType<TypeEqual<Aliases<'data->a->1'>, 'a'>>(true)
+  expectType<TypeEqual<Aliases<'data->"a"->1'>, 'a'>>(true)
+  expectType<TypeEqual<Aliases<'data->"0"'>, '0'>>(true)
+  expectType<TypeEqual<Aliases<'x:data->0'>, 'x'>>(true)
+  expectType<TypeEqual<Aliases<'data->foo-bar'>, 'foo-bar'>>(true)
+  expectType<
+    TypeEqual<
+      ParseQuery<'users(data->0)'>,
+      [
+        {
+          type: 'field'
+          name: 'users'
+          children: [
+            {
+              type: 'field'
+              name: 'data'
+              alias: '0'
+              castType: 'json'
+              jsonAccessor: '->'
+              // an index that ends an embed is read as the object key "0"
+              jsonPath: '"0"'
+            },
+          ]
+        },
+      ]
+    >
   >(true)
 }

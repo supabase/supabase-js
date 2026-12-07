@@ -269,6 +269,22 @@ export type ResolveRelationship<
   Field extends Ast.FieldNode,
   CurrentTableOrView extends keyof TablesAndViews<Schema> & string,
 > =
+  // PostgREST does not resolve a self-referencing embed by table name with a constraint-name hint
+  // (`lab!lab_parent_fkey(...)` is PGRST200); a column hint (`lab!parent(...)`) works.
+  Field['name'] extends CurrentTableOrView
+    ? Field['hint'] extends Relationships[number]['foreignKeyName']
+      ? Field['hint'] extends Relationships[number]['columns'][number]
+        ? ResolveRelationshipByKind<Schema, Relationships, Field, CurrentTableOrView>
+        : SelectQueryError<`Could not find a relationship between '${CurrentTableOrView}' and '${CurrentTableOrView}' using the hint '${Field['hint'] & string}': use a column name hint for a self-referencing embed`>
+      : ResolveRelationshipByKind<Schema, Relationships, Field, CurrentTableOrView>
+    : ResolveRelationshipByKind<Schema, Relationships, Field, CurrentTableOrView>
+
+type ResolveRelationshipByKind<
+  Schema extends GenericSchema,
+  Relationships extends GenericRelationship[],
+  Field extends Ast.FieldNode,
+  CurrentTableOrView extends keyof TablesAndViews<Schema> & string,
+> =
   ResolveReverseRelationship<
     Schema,
     Relationships,
@@ -732,17 +748,45 @@ export type JsonPathToAccessor<Path extends string> = Path extends `${infer P1}-
 // so callers can fall back to the generic type.
 type AddNullUnlessNever<T> = [T] extends [never] ? never : T | null
 
-export type JsonPathToType<T, Path extends string> = Path extends ''
+// `Select` is true when resolving a selected value: PostgREST returns NULL for a key that is absent
+// (an optional property) and for an array index out of bounds. Filter values keep the declared type.
+export type JsonPathToType<T, Path extends string, Select extends boolean = false> = Path extends ''
   ? T
-  : ContainsNull<T> extends true
-    ? AddNullUnlessNever<JsonPathToType<Exclude<T, null>, Path>>
-    : Path extends `${infer Key}.${infer Rest}`
-      ? Key extends keyof T
-        ? JsonPathToType<T[Key], Rest>
-        : never
-      : Path extends keyof T
-        ? T[Path]
-        : never
+  : // `Exclude<unknown, null>` is still `unknown`, so an unknown value would recurse forever below.
+    unknown extends T
+    ? T
+    : ContainsNull<T> extends true
+      ? AddNullUnlessNever<JsonPathToType<Exclude<T, null>, Path, Select>>
+      : Path extends `${infer Key}.${infer Rest}`
+        ? JsonPathToType<JsonPathStep<T, Key, Select>, Rest, Select>
+        : JsonPathStep<T, Path, Select>
+
+// Not distributive over `T`: a key must exist on every member of a union.
+type JsonPathStep<T, Key, Select extends boolean> = [T] extends [readonly unknown[]]
+  ? Key extends `${number}`
+    ? Key extends keyof T
+      ? // An index within a tuple's length (an optional element can be absent)
+        Select extends true
+        ? undefined extends T[Key]
+          ? Exclude<T[Key], undefined> | null
+          : T[Key]
+        : T[Key]
+      : Select extends true
+        ? T[number] | null
+        : // Filter values keep the base behaviour: an index into a plain array is not resolved
+          never
+    : never
+  : Key extends keyof T
+    ? Select extends true
+      ? // An index signature (plain `Json`) keeps its declared type, the intended fallback for
+        // paths the types cannot know.
+        string extends keyof T
+        ? T[Key]
+        : undefined extends T[Key]
+          ? Exclude<T[Key], undefined> | null
+          : T[Key]
+      : T[Key]
+    : never
 
 type MatchingFunctionBySetofFrom<
   Fn extends GenericFunction,
@@ -760,73 +804,4 @@ type FindMatchingFunctionBySetofFrom<
   ? MatchingFunctionBySetofFrom<Fn, TableName>
   : false
 
-type IsUnion<T, U = T> = [T] extends [never]
-  ? false
-  : T extends U
-    ? [U] extends [T]
-      ? false
-      : true
-    : never
-
-type SameKeys<A, B> = [keyof A] extends [keyof B]
-  ? [keyof B] extends [keyof A]
-    ? true
-    : false
-  : false
-
-// The type of a function's only argument when it has exactly one and it is required,
-// whatever the argument is called. `Args: never` (a zero-argument function in older
-// generated types), `Args: Record<PropertyKey, never>`, an optional argument and several
-// arguments all resolve to `never`.
-type SoleRequiredArgument<Args> = [Args] extends [never]
-  ? never
-  : IsUnion<keyof Args> extends true
-    ? never
-    : {} extends Args
-      ? never
-      : Args[keyof Args]
-
-// Whether one signature of a function (one member of an overload union, as `Fn` is a
-// naked type parameter and distributes) is a computed field of a relation: PostgREST
-// treats a function whose only argument is the relation's row type as one. The argument
-// is matched on its keys rather than its exact type, so that a `Row` whose column types
-// were overridden (`MergeDeep`) still matches the generated `Row` the argument references.
-type IsComputedFieldFunction<Fn, Row> = Fn extends { Args: infer Args }
-  ? [SoleRequiredArgument<Args>] extends [never]
-    ? false
-    : SameKeys<SoleRequiredArgument<Args>, Row>
-  : false
-
-type ComputedField<
-  Schema extends GenericSchema,
-  RelationName extends keyof TablesAndViews<Schema>,
-  FieldName extends keyof TablesAndViews<Schema>[RelationName]['Row'],
-> = FieldName extends keyof Schema['Functions']
-  ? true extends IsComputedFieldFunction<
-      Schema['Functions'][FieldName],
-      TablesAndViews<Schema>[RelationName]['Row']
-    >
-    ? FieldName
-    : never
-  : never
-
-// Computed fields of a relation inferred from its `Row` keys and the schema functions, for
-// types generated before the relation declared them in `ComputedFields`.
-type InferredComputedFields<
-  Schema extends GenericSchema,
-  RelationName extends keyof TablesAndViews<Schema>,
-> = {
-  [K in keyof TablesAndViews<Schema>[RelationName]['Row']]: ComputedField<Schema, RelationName, K>
-}[keyof TablesAndViews<Schema>[RelationName]['Row']]
-
-// Given a relation name (Table or View) extract all the "computed fields", which PostgREST
-// leaves out of a `*` selection: the names the relation declares in `ComputedFields`, or
-// otherwise the ones inferred from the schema functions definitions.
-export type GetComputedFields<
-  Schema extends GenericSchema,
-  RelationName extends keyof TablesAndViews<Schema>,
-> = 'ComputedFields' extends keyof TablesAndViews<Schema>[RelationName]
-  ? TablesAndViews<Schema>[RelationName] extends { ComputedFields?: infer Fields extends string }
-    ? Fields
-    : never
-  : InferredComputedFields<Schema, RelationName>
+export type { GetComputedFields } from '../types/common/computed-fields'
