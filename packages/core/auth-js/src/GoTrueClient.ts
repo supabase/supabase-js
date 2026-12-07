@@ -4133,7 +4133,29 @@ export default class GoTrueClient {
         }
         return this._returnResult({ error: sessionError })
       }
-      const accessToken = data.session?.access_token
+      let session = data.session
+      if (
+        session &&
+        !this.refreshOnRead &&
+        session.refresh_token &&
+        session.expires_at &&
+        session.expires_at * 1000 - Date.now() < EXPIRY_MARGIN_MS
+      ) {
+        // With `refreshOnRead: false` the stored session can be expired. Auth
+        // rejects an expired access token before it revokes anything, so
+        // refresh first and sign out with a valid token, or return the error.
+        const { data: refreshed, error: refreshError } = await this._callRefreshToken(
+          session.refresh_token
+        )
+        if (refreshError) {
+          if (scope === 'local' && isAuthRetryableFetchError(refreshError)) {
+            await removeCurrentSession()
+          }
+          return this._returnResult({ error: refreshError })
+        }
+        session = refreshed
+      }
+      const accessToken = session?.access_token
       let removeError: { thrown: unknown } | null = null
       const finish = <T>(value: T): T => {
         if (removeError) {

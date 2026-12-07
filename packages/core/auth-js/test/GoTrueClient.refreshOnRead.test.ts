@@ -128,4 +128,35 @@ describe('refreshOnRead', () => {
     expect(data.session?.refresh_token).toBe('test-refresh-token-refreshed')
     expect(fetch.mock.calls.filter(isRefreshCall)).toHaveLength(1)
   })
+
+  it('refreshes an expired session before signOut() revokes it', async () => {
+    const { client, fetch } = setup(makeSession('stored', -60), { refreshOnRead: false })
+    const refreshed = makeSession('refreshed', 3600)
+
+    const { error } = await client.signOut()
+
+    expect(error).toBeNull()
+    expect(fetch.mock.calls.filter(isRefreshCall)).toHaveLength(1)
+    const logout = fetch.mock.calls.find((call) => String(call[0]).includes('/logout'))
+    expect(logout).toBeDefined()
+    expect(new Headers(logout?.[1]?.headers).get('Authorization')).toBe(
+      `Bearer ${refreshed.access_token}`
+    )
+  })
+
+  it('returns the refresh error from signOut() instead of reporting success', async () => {
+    const { client, fetch } = setup(makeSession('stored', -60), { refreshOnRead: false })
+    fetch.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error_code: 'refresh_token_not_found', msg: 'not found' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        })
+    )
+
+    const { error } = await client.signOut()
+
+    expect(error).not.toBeNull()
+    expect(fetch.mock.calls.some((call) => String(call[0]).includes('/logout'))).toBe(false)
+  })
 })

@@ -123,7 +123,8 @@ export type GoTrueClientOptions = {
    * context would rotate the refresh token and then drop the new one.
    *
    * `refreshSession()` and the auto-refresh ticker (`autoRefreshToken`) still
-   * refresh. `getClaims()` still rejects an expired token unless `allowExpired`
+   * refresh, and so does `signOut()` when the stored access token has expired,
+   * because Auth revokes nothing for an expired token. `getClaims()` still rejects an expired token unless `allowExpired`
    * is set, so a caller can tell an expired session apart from a valid one.
    */
   refreshOnRead?: boolean
