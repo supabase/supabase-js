@@ -146,6 +146,24 @@ describe('getClaims() key and JWKS reuse', () => {
       expect(importKey).toHaveBeenCalledTimes(2)
       expect(fetch).not.toHaveBeenCalled()
     })
+    test('imports again when a caller changes the key material of a JWK in place', async () => {
+      const signer = await createSigner('key-1')
+      const replacement = await createSigner('key-1') // same kid, different key
+      const fetch = jwksFetch(() => [])
+      const client = createClient(nextStorageKey(), fetch)
+      const jwk = { ...signer.jwk }
+      const jwks = { keys: [jwk] }
+
+      expect((await client.getClaims(await signer.sign(), { jwks })).error).toBeNull()
+      expect(importKey).toHaveBeenCalledTimes(1)
+
+      Object.assign(jwk, replacement.jwk)
+
+      const oldKeyResult = await client.getClaims(await signer.sign(), { jwks })
+      expect(oldKeyResult.error?.name).toBe('AuthInvalidJwtError')
+      expect((await client.getClaims(await replacement.sign(), { jwks })).error).toBeNull()
+      expect(importKey).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('in-flight JWKS request', () => {

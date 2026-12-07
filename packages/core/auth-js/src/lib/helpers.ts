@@ -562,29 +562,49 @@ export function getAlgorithm(
 }
 
 /**
- * CryptoKeys imported from a JWK, per JWK object and `alg`. A `WeakMap`, so an
- * entry goes away together with the JWKS its key came from.
+ * CryptoKeys imported from a JWK, per JWK object and `alg`, with the key
+ * material they were imported from. A `WeakMap`, so an entry goes away
+ * together with the JWKS its key came from.
  */
-const IMPORTED_VERIFICATION_KEYS = new WeakMap<object, Map<string, CryptoKey>>()
+const IMPORTED_VERIFICATION_KEYS = new WeakMap<
+  object,
+  Map<string, { material: string; key: CryptoKey }>
+>()
+
+/**
+ * The public key material of a JWK as one string, so a cached key can be
+ * checked against the JWK it is used for.
+ */
+function jwkMaterial(jwk: JWK): string {
+  const { kty, crv, x, y, n, e } = jwk as JWK & {
+    crv?: string
+    x?: string
+    y?: string
+    n?: string
+    e?: string
+  }
+  return `${kty}|${crv ?? ''}|${x ?? ''}|${y ?? ''}|${n ?? ''}|${e ?? ''}`
+}
 
 /**
  * Imports a JWK as a `CryptoKey` for signature verification.
  *
  * Importing is a large part of the cost of verifying a JWT, and the JWK is
  * the same object on every call while the JWKS it came from is cached. The
- * imported key is therefore kept per JWK object and `alg` and reused. A JWK
- * object is treated as immutable: to use a different key, pass a different
- * object.
+ * imported key is therefore kept per JWK object and `alg` and reused. A cached
+ * key is used only while the object still holds the same key material, so a
+ * JWK changed in place is imported again.
  */
 export async function importVerificationKey(
   jwk: JWK,
   alg: string,
   algorithm: RsaHashedImportParams | EcKeyImportParams
 ): Promise<CryptoKey> {
+  const material = jwkMaterial(jwk)
   let keys = IMPORTED_VERIFICATION_KEYS.get(jwk)
   const cached = keys?.get(alg)
-  if (cached) {
-    return cached
+  if (cached && cached.material === material) {
+    return cached.key
   }
 
   const key = await crypto.subtle.importKey('jwk', jwk, algorithm, true, ['verify'])
@@ -593,7 +613,7 @@ export async function importVerificationKey(
     keys = new Map()
     IMPORTED_VERIFICATION_KEYS.set(jwk, keys)
   }
-  keys.set(alg, key)
+  keys.set(alg, { material, key })
 
   return key
 }
