@@ -897,6 +897,7 @@ features:
       - FileOptions.contentEncoding
       - FileOptions.onUploadProgress
       - withUploadProgress
+      - UploadProgressCallback
   storage.file_buckets.upload_with_metadata:
     status: implemented
     symbols:

@@ -14,6 +14,7 @@ export class FakeXMLHttpRequest {
   method = ''
   url = ''
   responseType = ''
+  withCredentials = false
   requestHeaders: Record<string, string> = {}
   body: unknown
   status = 0
@@ -182,7 +183,7 @@ describe.each(['upload', 'update', 'signed'] as const)('%s with onUploadProgress
     })
 
     test('logs an error thrown by the callback and finishes the upload', async () => {
-      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
       const thrown = new Error('progress bar unmounted')
 
       const result = await upload(defaultClient(), new Blob(['x']), {
@@ -256,7 +257,7 @@ describe.each(['upload', 'update', 'signed'] as const)('%s with onUploadProgress
 
     test('logs an error thrown by the callback and keeps the successful result', async () => {
       delete (globalThis as any).XMLHttpRequest
-      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
 
       const result = await upload(defaultClient(), new Blob(['x']), {
         onUploadProgress: () => {
@@ -336,6 +337,43 @@ describe('withUploadProgress', () => {
 
     await expect(request).rejects.toMatchObject({ name: 'AbortError' })
     expect(FakeXMLHttpRequest.instances).toHaveLength(0)
+  })
+
+  test.each([
+    ['include', true],
+    ['same-origin', false],
+    [undefined, false],
+  ] as const)('sends credentials %s like fetch', async (credentials, withCredentials) => {
+    ;(globalThis as any).XMLHttpRequest = FakeXMLHttpRequest
+    FakeXMLHttpRequest.instances = []
+    FakeXMLHttpRequest.response = { status: 200, body: OK_BODY, headers: JSON_HEADERS }
+
+    await withUploadProgress(jest.fn())('http://localhost/upload', {
+      method: 'POST',
+      body: 'x',
+      credentials,
+      onUploadProgress: jest.fn(),
+    } as RequestInit)
+
+    expect(FakeXMLHttpRequest.instances[0].withCredentials).toBe(withCredentials)
+  })
+
+  test.each<[string, RequestInfo, RequestInit]>([
+    ['a Request input', new Request('http://localhost/upload', { method: 'POST', body: 'x' }), {}],
+    [
+      'credentials: omit',
+      'http://localhost/upload',
+      { method: 'POST', body: 'x', credentials: 'omit' },
+    ],
+  ])('sends %s with the base fetch', async (_, request, init) => {
+    ;(globalThis as any).XMLHttpRequest = FakeXMLHttpRequest
+    FakeXMLHttpRequest.instances = []
+    const base = jest.fn().mockResolvedValue(new Response('ok'))
+
+    await withUploadProgress(base)(request, { ...init, onUploadProgress: jest.fn() } as RequestInit)
+
+    expect(FakeXMLHttpRequest.instances).toHaveLength(0)
+    expect(base).toHaveBeenCalledWith(request, init)
   })
 
   test('passes other requests to the base fetch unchanged', async () => {

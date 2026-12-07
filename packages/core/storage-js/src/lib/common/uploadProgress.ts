@@ -31,8 +31,15 @@ export function withUploadProgress(baseFetch?: Fetch): Fetch {
 
     const rest: UploadRequestInit = { ...init }
     delete rest.onUploadProgress
-    // Stream bodies (sent with `duplex`) can't be sent with XMLHttpRequest.
-    if (typeof XMLHttpRequest !== 'undefined' && !rest.duplex) {
+    // XMLHttpRequest can't send stream bodies (sent with `duplex`), can't leave out same-origin
+    // cookies (`credentials: 'omit'`), and would lose the method, body and headers of a `Request`
+    // input, so those go to fetch, and the callback is called once on completion.
+    if (
+      typeof XMLHttpRequest !== 'undefined' &&
+      (typeof input === 'string' || input instanceof URL) &&
+      !rest.duplex &&
+      rest.credentials !== 'omit'
+    ) {
       return xhrFetch(input, rest, onUploadProgress)
     }
     return send(input, rest)
@@ -40,7 +47,7 @@ export function withUploadProgress(baseFetch?: Fetch): Fetch {
 }
 
 function xhrFetch(
-  input: Parameters<Fetch>[0],
+  input: string | URL,
   init: RequestInit,
   onUploadProgress: UploadProgressCallback
 ): Promise<Response> {
@@ -53,8 +60,9 @@ function xhrFetch(
     const xhr = new XMLHttpRequest()
     // Honor `init.signal` like fetch does.
     signal?.addEventListener('abort', () => xhr.abort(), { once: true })
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    xhr.open(init.method ?? 'GET', url)
+    xhr.open(init.method ?? 'GET', String(input))
+    // Without credentials (or 'same-origin'), XMLHttpRequest sends cookies only to the same origin, like fetch.
+    xhr.withCredentials = init.credentials === 'include'
     xhr.responseType = 'arraybuffer'
     new Headers(init.headers).forEach((value, key) => xhr.setRequestHeader(key, value))
 
