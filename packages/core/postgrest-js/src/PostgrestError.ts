@@ -129,13 +129,29 @@ export default class PostgrestError extends Error {
 }
 
 /**
+ * The fields every PostgREST error carries, whether it is a {@link PostgrestError}
+ * instance, the plain object a query resolves with, or an error after a JSON round
+ * trip. `details` and `hint` can be `null` in the plain forms.
+ */
+export interface PostgrestErrorLike {
+  message: string
+  code: PostgrestErrorCode
+  details: string | null
+  hint: string | null
+}
+
+/**
  * Returns `true` for a {@link PostgrestError} and for the plain error object a
  * query resolves with (`{ error }`), which has the same fields but is not an
  * instance of the class. It also matches an error after a JSON round trip,
  * for example one passed from a server to a client component.
  *
  * The check is structural: an object with a string `message` and `code`, and
- * `details` and `hint` fields.
+ * `details` and `hint` fields. A match is narrowed to {@link PostgrestErrorLike},
+ * which has only those fields, because a plain or deserialized error has no
+ * `toJSON()` and can carry `null` in `details` and `hint`. A value already typed
+ * as {@link PostgrestError}, such as the `error` of a query response, keeps that
+ * type. Use `instanceof PostgrestError` when you need the class.
  *
  * @example
  * ```ts
@@ -150,7 +166,7 @@ export default class PostgrestError extends Error {
  * }
  * ```
  */
-export function isPostgrestError(value: unknown): value is PostgrestError {
+export function isPostgrestError(value: unknown): value is PostgrestErrorLike {
   if (value instanceof PostgrestError) {
     return true
   }

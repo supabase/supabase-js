@@ -23,7 +23,11 @@ export default {
   PostgrestError,
   isPostgrestError,
 }
-export type { PostgrestErrorCode, PostgrestServerErrorCode } from './PostgrestError'
+export type {
+  PostgrestErrorCode,
+  PostgrestErrorLike,
+  PostgrestServerErrorCode,
+} from './PostgrestError'
 export type {
   PostgrestResponse,
   PostgrestResponseFailure,

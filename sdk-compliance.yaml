@@ -1188,5 +1188,6 @@ supporting_symbols:
   - AuthMFARecoveryCodesGenerateResponseData
   # Typed PostgREST error codes and a structural guard for PostgrestError.
   - PostgrestErrorCode
+  - PostgrestErrorLike
   - PostgrestServerErrorCode
   - isPostgrestError
