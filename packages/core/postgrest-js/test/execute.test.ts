@@ -60,6 +60,60 @@ describe('PostgrestBuilder.execute', () => {
     expect(url.toString()).toBe(`${REST_URL}/users?select=*`)
   })
 
+  test('changes made while the request is pending do not alter response processing', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const fetchMock = jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const client = new PostgrestClient(REST_URL, { fetch: fetchMock as any })
+    const query = client.from('users').select()
+
+    const promise = query.execute()
+    query.setHeader('Accept', 'text/csv')
+    query.throwOnError()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    answer({
+      ok: false,
+      status: 400,
+      statusText: 'Bad Request',
+      headers: new Headers(),
+      text: async () => '{"message":"bad","code":"PGRST100","details":null,"hint":null}',
+    })
+
+    const result = await promise
+    expect(result.error?.code).toBe('PGRST100')
+    expect(result.status).toBe(400)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('JSON bodies stay parsed when Accept changes while the request is pending', async () => {
+    let answer: (value: unknown) => void = () => {}
+    const fetchMock = jest.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        })
+    )
+    const client = new PostgrestClient(REST_URL, { fetch: fetchMock as any })
+    const query = client.from('users').select()
+
+    const promise = query.execute()
+    query.setHeader('Accept', 'text/csv')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    answer({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers(),
+      text: async () => '[{"id":1}]',
+    })
+
+    expect((await promise).data).toEqual([{ id: 1 }])
+  })
+
   test('rejects once with throwOnError and keeps the rejection', async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: false,

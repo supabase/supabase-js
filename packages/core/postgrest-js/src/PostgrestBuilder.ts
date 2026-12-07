@@ -410,7 +410,13 @@ export default abstract class PostgrestBuilder<
     ThrowOnError extends true ? PostgrestResponseSuccess<Result> : PostgrestSingleResponse<Result>
   > {
     if (!this.executed) {
-      this.executed = Promise.resolve(this.then())
+      // Run against a snapshot, so later changes to this builder (headers,
+      // throwOnError, maybeSingle) cannot alter how the response is processed.
+      const snapshot: this = Object.assign(Object.create(Object.getPrototypeOf(this)), this, {
+        url: new URL(this.url.toString()),
+        headers: new Headers(this.headers),
+      })
+      this.executed = Promise.resolve(snapshot.then())
     }
     return this.executed
   }
