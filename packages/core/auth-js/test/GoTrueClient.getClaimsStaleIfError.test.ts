@@ -37,15 +37,16 @@ async function createSigner(kid: string) {
   }
 }
 
-type Answer = 'jwks' | 'network-error' | 'server-error' | 'client-error'
+type Answer = 'jwks' | 'empty' | 'network-error' | 'server-error' | 'client-error'
 
 // Every test uses its own storage key, so the JWKS cache (shared per storage key) starts empty.
 let clientCounter = 0
 
 async function setup() {
   const signer = await createSigner('key-1')
-  const state: { answer: Answer } = { answer: 'jwks' }
+  const state: { answer: Answer; beforeAnswer?: () => void } = { answer: 'jwks' }
   const fetch = jest.fn(async () => {
+    state.beforeAnswer?.()
     switch (state.answer) {
       case 'network-error':
         throw new TypeError('fetch failed')
@@ -54,6 +55,11 @@ async function setup() {
       case 'client-error':
         return new Response(JSON.stringify({ message: 'forbidden' }), {
           status: 403,
+          headers: { 'content-type': 'application/json' },
+        })
+      case 'empty':
+        return new Response(JSON.stringify({ keys: [] }), {
+          status: 200,
           headers: { 'content-type': 'application/json' },
         })
       default:
@@ -153,6 +159,34 @@ describe('getClaims() jwksStaleIfErrorMs', () => {
     advance(JWKS_TTL + HOUR + MINUTE)
     state.answer = 'network-error'
 
+    const { data, error } = await client.getClaims(jwt, { jwksStaleIfErrorMs: HOUR })
+    expect(data).toBeNull()
+    expect(error?.name).toBe('AuthRetryableFetchError')
+  })
+
+  test('the window is checked again when the refetch fails', async () => {
+    const { client, state, jwt } = await setup()
+
+    advance(JWKS_TTL + HOUR - MINUTE)
+    state.answer = 'network-error'
+    // The request takes long enough for the window to close before it fails
+    state.beforeAnswer = () => advance(2 * MINUTE)
+
+    const { data, error } = await client.getClaims(jwt, { jwksStaleIfErrorMs: HOUR })
+    expect(data).toBeNull()
+    expect(error?.name).toBe('AuthRetryableFetchError')
+  })
+
+  test('an empty answer replaces the cached keys', async () => {
+    const { client, state, jwt } = await setup()
+
+    advance(JWKS_TTL + MINUTE)
+    state.answer = 'empty'
+    await client.getClaims(jwt, { jwksStaleIfErrorMs: HOUR })
+
+    // Auth fails afterwards: the removed key must not come back as a fallback
+    advance(JWKS_REFETCH_COOLDOWN + 1)
+    state.answer = 'network-error'
     const { data, error } = await client.getClaims(jwt, { jwksStaleIfErrorMs: HOUR })
     expect(data).toBeNull()
     expect(error?.name).toBe('AuthRetryableFetchError')

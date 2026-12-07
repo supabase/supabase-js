@@ -6719,8 +6719,15 @@ export default class GoTrueClient {
       // Only when Auth could not be reached or answered with a server error.
       // Any other answer is an answer, and is not papered over.
       if (staleJwk && isAuthRetryableFetchError(error)) {
-        this.jwks_refetch_failed_at = now
-        return staleJwk
+        // Check the cache as it is now, when the request failed: the window
+        // may have closed during the request, and a newer successful refetch
+        // may have removed the key.
+        const failedAt = Date.now()
+        const currentJwk = this.jwks.keys.find((key) => key.kid === kid)
+        if (currentJwk && this.jwks_cached_at + JWKS_TTL + staleIfErrorMs > failedAt) {
+          this.jwks_refetch_failed_at = failedAt
+          return currentJwk
+        }
       }
       throw error
     }
@@ -6728,6 +6735,10 @@ export default class GoTrueClient {
       this.jwks_refetch_failed_at = undefined
     }
     if (!data.keys || data.keys.length === 0) {
+      // An empty answer replaces the cached keys, so a later failed refetch
+      // cannot fall back to a key Auth no longer publishes.
+      this.jwks = { keys: [] }
+      this.jwks_cached_at = now
       return null
     }
 
