@@ -159,4 +159,73 @@ describe('refreshOnRead', () => {
     expect(error).not.toBeNull()
     expect(fetch.mock.calls.some((call) => String(call[0]).includes('/logout'))).toBe(false)
   })
+
+  describe('signOut() when the refresh before it fails', () => {
+    const failRefresh = (fetch: jest.Mock) =>
+      fetch.mockImplementation(async (url: string) =>
+        String(url).includes('grant_type=refresh_token')
+          ? new Response(
+              JSON.stringify({ error_code: 'refresh_token_not_found', msg: 'not found' }),
+              { status: 400, headers: { 'content-type': 'application/json' } }
+            )
+          : new Response(null, { status: 204 })
+      )
+    const logoutCall = (fetch: jest.Mock) =>
+      fetch.mock.calls.find((call) => String(call[0]).includes('/logout'))
+
+    it.each([true, false])(
+      'local: clears a session that is still valid (refreshOnRead: %s)',
+      async (refreshOnRead) => {
+        const stored = makeSession('stored', 30)
+        const { client, fetch } = setup(stored, { refreshOnRead })
+        failRefresh(fetch)
+        const events: string[] = []
+        client.onAuthStateChange((event) => {
+          events.push(event)
+        })
+
+        const { error } = await client.signOut({ scope: 'local' })
+
+        expect(error).toBeNull()
+        expect((await client.getSession()).data.session).toBeNull()
+        expect(events).toContain('SIGNED_OUT')
+        expect(new Headers(logoutCall(fetch)?.[1]?.headers).get('Authorization')).toBe(
+          `Bearer ${stored.access_token}`
+        )
+      }
+    )
+
+    it.each([true, false])(
+      'global: revokes with the stored token while it is still valid (refreshOnRead: %s)',
+      async (refreshOnRead) => {
+        const stored = makeSession('stored', 30)
+        const { client, fetch } = setup(stored, { refreshOnRead })
+        failRefresh(fetch)
+
+        const { error } = await client.signOut({ scope: 'global' })
+
+        expect(error).toBeNull()
+        expect(new Headers(logoutCall(fetch)?.[1]?.headers).get('Authorization')).toBe(
+          `Bearer ${stored.access_token}`
+        )
+        expect((await client.getSession()).data.session).toBeNull()
+      }
+    )
+
+    it('local: returns the refresh error and clears an expired session', async () => {
+      const { client, fetch } = setup(makeSession('stored', -60), { refreshOnRead: false })
+      failRefresh(fetch)
+      const events: string[] = []
+      client.onAuthStateChange((event) => {
+        events.push(event)
+      })
+
+      const { error } = await client.signOut({ scope: 'local' })
+
+      expect(error?.code).toBe('refresh_token_not_found')
+      expect(events).toContain('SIGNED_OUT')
+      expect(logoutCall(fetch)).toBeUndefined()
+      expect((await client.getSession()).data.session).toBeNull()
+    })
+  })
 })
