@@ -57,10 +57,9 @@ export const PKCE_MAX_CONCURRENT_FLOWS = 5
 
 export const JWKS_TTL = 10 * 60 * 1000 // 10 minutes
 /**
- * How long after a successful JWKS fetch a token whose `kid` is not in the
- * fetched set is answered without fetching the set again. A key is published
- * in the JWKS before Auth signs with it, so a `kid` missing from a set this
- * fresh is unknown, and refetching for it would let any caller trigger one
- * JWKS request per token.
+ * Wait before the first forced JWKS refetch after one that did not resolve the
+ * `kid` that forced it. Doubles on each such refetch up to
+ * `JWKS_REFETCH_WAIT_MAX`, and clears once a refetch resolves its `kid`.
  */
-export const JWKS_UNKNOWN_KID_REFETCH_INTERVAL = 30 * 1000 // 30 seconds
+export const JWKS_REFETCH_WAIT_INITIAL = 1000 // 1 second
+export const JWKS_REFETCH_WAIT_MAX = 16 * 1000 // 16 seconds
