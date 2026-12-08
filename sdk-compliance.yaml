@@ -218,6 +218,13 @@ features:
     status: implemented
     symbols:
       - AuthOAuthServerApi.getAuthorizationDetails
+  auth.oauth_server.get_user_info:
+    status: implemented
+    symbols:
+      - AuthOAuthServerApi.getUserInfo
+    supporting_symbols:
+      - OAuthUserInfo
+      - AuthOAuthUserInfoResponse
   auth.oauth_server.list_grants:
     status: implemented
     symbols:
