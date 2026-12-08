@@ -152,6 +152,29 @@ describe.each(['upload', 'update', 'signed'] as const)(
     })
 
     test.each(['Blob', 'File', 'FormData'] as const)(
+      'sends %s bodies as multipart when the client sets a default Content-Type',
+      async (kind) => {
+        files = new StorageClient(
+          'http://localhost/storage/v1',
+          { 'Content-Type': 'application/json' },
+          fetchMock
+        ).from('bucket')
+        const blob = new Blob([bytes], { type: 'image/png' })
+        let payload: FileBody = blob
+        if (kind === 'File') {
+          payload = new File([bytes], 'sample.png', { type: 'image/png' })
+        } else if (kind === 'FormData') {
+          payload = new FormData()
+          payload.append('file', blob, 'sample.png')
+        }
+
+        const request = await upload(payload)
+        expect(request.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/)
+        await expectMultipart(request, { cacheControl: '3600' })
+      }
+    )
+
+    test.each(['Blob', 'File', 'FormData'] as const)(
       'sends %s content encoding before the file and preserves compressed bytes',
       async (kind) => {
         const compressedBytes = gzipSync(bytes)

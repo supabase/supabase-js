@@ -105,6 +105,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (typeof FormData !== 'undefined' && fileBody instanceof FormData)
       ) {
         body = this.prepareUploadFormData(fileBody, options)
+        // fetch only adds the multipart Content-Type (with its boundary) when none is set,
+        // so drop a client-level default such as one from `global.headers`.
+        delete headers['content-type']
       } else {
         body = fileBody
         headers['cache-control'] = `max-age=${options.cacheControl}`
@@ -293,6 +296,9 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (typeof FormData !== 'undefined' && fileBody instanceof FormData)
       ) {
         body = this.prepareUploadFormData(fileBody, options)
+        // fetch only adds the multipart Content-Type (with its boundary) when none is set,
+        // so drop a client-level default such as one from `global.headers`.
+        delete headers['content-type']
       } else {
         body = fileBody
         headers['cache-control'] = `max-age=${options.cacheControl}`
