@@ -6663,6 +6663,10 @@ export default class GoTrueClient {
         })
       }
 
+      // Like `getUser()`, read the session only after initialization has stored it, for
+      // example from the URL of a sign-in redirect.
+      await this.initializePromise
+
       return await this._useSession(async (result) => {
         const {
           data: { session },

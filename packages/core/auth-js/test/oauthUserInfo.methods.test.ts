@@ -118,6 +118,39 @@ describe('oauth.getUserInfo', () => {
     expect(params.headers.Authorization).toBe(`Bearer ${STORED_ACCESS_TOKEN}`)
   })
 
+  test('waits for initialization before reading the session', async () => {
+    const { client, mockFetch } = await createClient()
+    let finishInitialization: () => void = () => {}
+    const internals = client as unknown as { initializePromise: Promise<unknown> }
+    internals.initializePromise = new Promise((resolve) => {
+      finishInitialization = () => resolve({ error: null })
+    })
+    mockFetch.mockResolvedValueOnce(jsonResponse({ sub: USER_INFO.sub }))
+
+    const pending = client.oauth.getUserInfo()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(mockFetch).not.toHaveBeenCalled()
+
+    finishInitialization()
+    const { data, error } = await pending
+
+    expect(error).toBeNull()
+    expect(data).toEqual({ sub: USER_INFO.sub })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  test('does not wait for initialization when an access token is given', async () => {
+    const { client, mockFetch } = await createClient()
+    const internals = client as unknown as { initializePromise: Promise<unknown> }
+    internals.initializePromise = new Promise(() => {})
+    mockFetch.mockResolvedValueOnce(jsonResponse(USER_INFO))
+
+    const { data, error } = await client.oauth.getUserInfo(OAUTH_CLIENT_ACCESS_TOKEN)
+
+    expect(error).toBeNull()
+    expect(data).toEqual(USER_INFO)
+  })
+
   test('returns AuthSessionMissingError without a token or a session', async () => {
     const { client, mockFetch } = await createClient({ withSession: false })
 
