@@ -87,6 +87,28 @@ describe('httpSendMany', () => {
     await expect(client.httpSendMany(MESSAGES)).rejects.toThrow('Request timeout')
   })
 
+  test('keeps the timeout running while the error body is read', async () => {
+    // Like a real fetch, the body read fails once the request is aborted.
+    const fetchStub = vi
+      .fn()
+      .mockImplementation(async (_url: string, options: { signal?: AbortSignal }) => ({
+        ...createMockResponse(500, 'Internal Server Error'),
+        json: () =>
+          new Promise((_resolve, reject) => {
+            options.signal?.addEventListener('abort', () => {
+              const abortError = new Error('The body read was aborted')
+              abortError.name = 'AbortError'
+              reject(abortError)
+            })
+          }),
+      }))
+    const client = createClient(fetchStub)
+
+    await expect(client.httpSendMany(MESSAGES, { timeout: 50 })).rejects.toThrow(
+      'Internal Server Error'
+    )
+  }, 2000)
+
   test('rejects without a request when there are no messages', async () => {
     const fetchStub = vi.fn()
     const client = createClient(fetchStub)

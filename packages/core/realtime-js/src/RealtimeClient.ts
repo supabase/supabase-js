@@ -553,38 +553,38 @@ export default class RealtimeClient {
       })),
     })
 
+    // The timeout covers the error body too, which arrives after the response headers.
     const controller = new AbortController()
     const id = setTimeout(() => controller.abort(), opts.timeout ?? this.timeout)
 
-    let response: Response
     try {
-      response = await this.fetch(this.httpEndpoint, {
+      const response = await this.fetch(this.httpEndpoint, {
         method: 'POST',
         headers,
         body,
         signal: controller.signal,
       })
+
+      if (response.status === 202) {
+        return { success: true }
+      }
+
+      let errorMessage = response.statusText
+      try {
+        const errorBody = await response.json()
+        // A batch with an invalid message is answered with the validation errors per message.
+        errorMessage =
+          errorBody.error ||
+          errorBody.message ||
+          (errorBody.errors ? JSON.stringify(errorBody.errors) : errorMessage)
+      } catch {
+        // The body is not JSON or the read timed out, so the status text stays the message.
+      }
+
+      throw new Error(errorMessage)
     } finally {
       clearTimeout(id)
     }
-
-    if (response.status === 202) {
-      return { success: true }
-    }
-
-    let errorMessage = response.statusText
-    try {
-      const errorBody = await response.json()
-      // A batch with an invalid message is answered with the validation errors per message.
-      errorMessage =
-        errorBody.error ||
-        errorBody.message ||
-        (errorBody.errors ? JSON.stringify(errorBody.errors) : errorMessage)
-    } catch {
-      // The body is not JSON, so the status text stays the message.
-    }
-
-    return Promise.reject(new Error(errorMessage))
   }
 
   /**
