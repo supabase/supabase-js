@@ -95,23 +95,68 @@ export const fetchWithAuth = (
     }
 
     if (traceTargets) {
-      const traceHeaders = getTraceHeaders(input, traceTargets, respectSampling)
-
-      if (traceHeaders) {
-        if (traceHeaders.traceparent && !headers.has('traceparent')) {
-          headers.set('traceparent', traceHeaders.traceparent)
-        }
-        if (traceHeaders.tracestate && !headers.has('tracestate')) {
-          headers.set('tracestate', traceHeaders.tracestate)
-        }
-        if (traceHeaders.baggage && !headers.has('baggage')) {
-          headers.set('baggage', traceHeaders.baggage)
-        }
-      }
+      setTraceHeaders(headers, input, traceTargets, respectSampling)
     }
 
     return fetch(input, { ...init, headers })
   }
+}
+
+/**
+ * Wraps a fetch so it adds the W3C trace headers (`traceparent`, `tracestate`,
+ * `baggage`) to requests for Supabase domains, and nothing else. Used for the
+ * Auth client, which sets its own `apikey` and `Authorization` headers.
+ *
+ * Returns `customFetch` unchanged when trace propagation is disabled.
+ */
+export const fetchWithTracing = (
+  supabaseUrl: string,
+  customFetch?: Fetch,
+  tracePropagationOptions?: TracePropagationOptions
+): Fetch | undefined => {
+  if (tracePropagationOptions?.enabled !== true) {
+    return customFetch
+  }
+
+  const fetch = resolveFetch(customFetch)
+  const HeadersConstructor = resolveHeadersConstructor()
+  const respectSampling = tracePropagationOptions.respectSamplingDecision !== false
+  const traceTargets = getDefaultPropagationTargets(supabaseUrl)
+
+  return async (input, init) => {
+    const headers = new HeadersConstructor(init?.headers)
+    if (!setTraceHeaders(headers, input, traceTargets, respectSampling)) {
+      return fetch(input, init)
+    }
+    return fetch(input, { ...init, headers })
+  }
+}
+
+/**
+ * Adds the trace headers for `input` to `headers`, keeping any the caller set.
+ * Returns whether trace headers were available for this request.
+ */
+function setTraceHeaders(
+  headers: Headers,
+  input: RequestInfo | URL,
+  targets: TracePropagationTarget[],
+  respectSampling: boolean
+): boolean {
+  const traceHeaders = getTraceHeaders(input, targets, respectSampling)
+  if (!traceHeaders) {
+    return false
+  }
+
+  if (traceHeaders.traceparent && !headers.has('traceparent')) {
+    headers.set('traceparent', traceHeaders.traceparent)
+  }
+  if (traceHeaders.tracestate && !headers.has('tracestate')) {
+    headers.set('tracestate', traceHeaders.tracestate)
+  }
+  if (traceHeaders.baggage && !headers.has('baggage')) {
+    headers.set('baggage', traceHeaders.baggage)
+  }
+  return true
 }
 
 let warnedMissingTracingRuntime = false

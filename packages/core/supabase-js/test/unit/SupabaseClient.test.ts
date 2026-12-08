@@ -1,6 +1,10 @@
 import { PostgrestClient } from '@supabase/postgrest-js'
 import { createClient, SupabaseClient } from '../../src/index'
 import { _resetTopLevelSchemaWarning } from '../../src/lib/helpers'
+import {
+  registerTraceContextExtractor,
+  _unregisterTraceContextExtractor,
+} from '../../src/lib/tracingRegistry'
 import { Database } from '../types'
 
 const URL = 'http://localhost:3000'
@@ -801,5 +805,58 @@ describe('data requests after a lost refresh race', () => {
     await client.from('reservations').select('*')
 
     expect(authorizations).toEqual(['Bearer access-other-tab'])
+  })
+})
+
+describe('Auth trace propagation', () => {
+  const PROJECT_URL = 'https://myproject.supabase.co'
+  const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
+  beforeEach(() => {
+    registerTraceContextExtractor(() => ({ traceparent: TRACEPARENT }))
+  })
+
+  afterEach(() => {
+    _unregisterTraceContextExtractor()
+  })
+
+  const userFetch = () =>
+    jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'user-id' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+  const sentHeaders = (fetchMock: jest.Mock) => new Headers(fetchMock.mock.calls[0][1]?.headers)
+
+  test('adds trace headers to Auth requests when tracePropagation is enabled', async () => {
+    const fetchMock = userFetch()
+    const client = createClient(PROJECT_URL, KEY, {
+      global: { fetch: fetchMock },
+      auth: { persistSession: false, autoRefreshToken: false },
+      tracePropagation: true,
+    })
+
+    await client.auth.getUser('user-jwt')
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${PROJECT_URL}/auth/v1/user`)
+    const headers = sentHeaders(fetchMock)
+    expect(headers.get('traceparent')).toBe(TRACEPARENT)
+    // Auth keeps its own apikey and Authorization handling.
+    expect(headers.get('apikey')).toBe(KEY)
+    expect(headers.get('Authorization')).toBe('Bearer user-jwt')
+  })
+
+  test('does not add trace headers to Auth requests by default', async () => {
+    const fetchMock = userFetch()
+    const client = createClient(PROJECT_URL, KEY, {
+      global: { fetch: fetchMock },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+
+    await client.auth.getUser('user-jwt')
+
+    expect(sentHeaders(fetchMock).has('traceparent')).toBe(false)
   })
 })
