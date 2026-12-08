@@ -143,7 +143,8 @@ describe('fallback after a discarded refresh', () => {
         return { data: { user: null }, error }
       }
     }
-    return { storage, userCall, readUser }
+    const logoutCall = () => fetch.mock.calls.find((call) => String(call[0]).includes('/logout'))
+    return { client, storage, userCall, readUser, logoutCall }
   }
 
   it.each([false, true])(
@@ -199,4 +200,52 @@ describe('fallback after a discarded refresh', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(await storage.getItem(storageKey)).toBeNull()
   })
+
+  it.each(['global', 'local', 'others'] as const)(
+    'does not let a %s signOut remove the session of another user after a failed refresh',
+    async (scope) => {
+      const { client, storage, logoutCall } = setupMissingSession(true, false)
+
+      const { error } = await client.signOut({ scope })
+
+      expect(error?.name).toBe('AuthSessionMissingError')
+      expect(logoutCall()).toBeUndefined()
+      const stored = JSON.parse((await storage.getItem(storageKey)) as string)
+      expect(stored.user.id).toBe('user-b')
+    }
+  )
+
+  it.each(['global', 'local', 'others'] as const)(
+    'still signs out (%s) after a failed refresh when nobody else signed in',
+    async (scope) => {
+      const { client, storage, logoutCall } = setupMissingSession(false, false)
+
+      const { error } = await client.signOut({ scope })
+
+      expect(error).toBeNull()
+      expect(logoutCall()).toBeUndefined()
+      expect(await storage.getItem(storageKey)).toBeNull()
+    }
+  )
+
+  it.each(['global', 'local', 'others'] as const)(
+    'still signs out (%s) without error when no session is stored',
+    async (scope) => {
+      const fetch = jest.fn(async () => new Response(null, { status: 204 }))
+      const client = new GoTrueClient({
+        url: 'http://localhost:9999',
+        autoRefreshToken: false,
+        persistSession: true,
+        storage: memoryLocalStorageAdapter(),
+        storageKey,
+        fetch: fetch as unknown as typeof globalThis.fetch,
+      })
+      clients.push(client)
+
+      const { error } = await client.signOut({ scope })
+
+      expect(error).toBeNull()
+      expect(fetch).not.toHaveBeenCalled()
+    }
+  )
 })

@@ -4122,7 +4122,21 @@ export default class GoTrueClient {
         await this._removeSession()
       }
       const { data, error: sessionError } = result
-      if (sessionError && !isAuthSessionMissingError(sessionError)) {
+      // A missing session usually means this device is already signed out. But `__loadSession`
+      // returns a stored session of the same user that has not expired, so one still stored after
+      // its refresh failed belongs to another user, for example one who signed in during the
+      // refresh. Signing out must not remove that session, so the error is returned instead.
+      let storesOtherSession = false
+      if (isAuthSessionMissingError(sessionError)) {
+        const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+        storesOtherSession = !!(
+          stored &&
+          this._isValidSession(stored) &&
+          stored.expires_at &&
+          stored.expires_at * 1000 > Date.now()
+        )
+      }
+      if (sessionError && (!isAuthSessionMissingError(sessionError) || storesOtherSession)) {
         // A retryable refresh failure (offline, 5xx) leaves the session in storage and no access
         // token to revoke with, so `local` still has to sign out this device. A rejected refresh
         // has already removed the session and fired `SIGNED_OUT`.
