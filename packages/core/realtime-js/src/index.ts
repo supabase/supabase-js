@@ -1,5 +1,6 @@
 import RealtimeClient, {
   RealtimeClientOptions,
+  RealtimeHttpBroadcastMessage,
   RealtimeMessage,
   RealtimeRemoveChannelResponse,
   WebSocketLikeConstructor,
@@ -38,6 +39,7 @@ export {
   RealtimeChannelSendResponse,
   RealtimeClient,
   RealtimeClientOptions,
+  RealtimeHttpBroadcastMessage,
   RealtimeMessage,
   RealtimePostgresChangesFilter,
   RealtimePostgresChangesFilterOperator,

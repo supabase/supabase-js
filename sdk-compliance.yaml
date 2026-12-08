@@ -982,6 +982,12 @@ features:
     status: implemented
     symbols:
       - RealtimeChannel.httpSend
+  realtime.client.broadcast_http_batch:
+    status: implemented
+    symbols:
+      - RealtimeClient.httpSendMany
+    supporting_symbols:
+      - RealtimeHttpBroadcastMessage
   realtime.channel.broadcast:
     status: implemented
     symbols:

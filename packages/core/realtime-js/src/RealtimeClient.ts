@@ -38,6 +38,18 @@ export type RealtimeMessage = {
 }
 
 export type RealtimeRemoveChannelResponse = 'ok' | 'timed out' | 'error' | (string & {})
+
+/** A broadcast message for `RealtimeClient.httpSendMany()`. */
+export type RealtimeHttpBroadcastMessage = {
+  /** The channel's topic, as passed to `channel()`, without the `realtime:` prefix. */
+  topic: string
+  /** The name of the broadcast event. */
+  event: string
+  /** The message payload. The batch endpoint accepts JSON objects only. */
+  payload: { [key: string]: any }
+  /** Whether the topic is a private channel. Defaults to `false`. */
+  private?: boolean
+}
 export type HeartbeatStatus = 'sent' | 'ok' | 'error' | 'timeout' | 'disconnected' | (string & {})
 export type HeartbeatTimer = ReturnType<typeof setTimeout> | undefined
 
@@ -481,6 +493,98 @@ export default class RealtimeClient {
     } else {
       return exists
     }
+  }
+
+  /**
+   * Sends several broadcast messages in one request to the REST API.
+   *
+   * The messages can go to different topics, so a server that sends the same event to many
+   * channels needs one request instead of one `httpSend()` per channel. No channel has to be
+   * created or subscribed. The request uses the client's API key and access token, like
+   * `httpSend()`.
+   *
+   * The server checks each private topic once against its broadcast write policies and drops the
+   * messages of a topic the token may not write to, while still accepting the request. An invalid
+   * message rejects the whole batch, and so does a batch that would exceed the project's
+   * messages-per-second limit.
+   *
+   * Persistence is not supported by the batch endpoint. Use `httpSend()` with `persist` instead.
+   *
+   * @param messages The messages to send. At least one is required.
+   * @param opts Options for the request
+   * @param opts.timeout The request timeout in milliseconds. Defaults to the client's `timeout`.
+   * @returns Promise resolving to `{ success: true }` when the server accepted the batch. It
+   * rejects with an `Error` that carries the server's message when the server answers with an
+   * error, and with the abort error when the request times out.
+   *
+   * @category Realtime
+   *
+   * @example Notify several users in one request
+   * ```js
+   * await supabase.realtime.httpSendMany([
+   *   { topic: 'user:1', event: 'notify', payload: { id: 1 }, private: true },
+   *   { topic: 'user:2', event: 'notify', payload: { id: 2 }, private: true },
+   * ])
+   * ```
+   */
+  async httpSendMany(
+    messages: RealtimeHttpBroadcastMessage[],
+    opts: { timeout?: number } = {}
+  ): Promise<{ success: true }> {
+    if (!messages || messages.length === 0) {
+      return Promise.reject(new Error('At least one message is required for httpSendMany()'))
+    }
+
+    const headers: Record<string, string> = {
+      apikey: this.apiKey ? this.apiKey : '',
+      'Content-Type': 'application/json',
+    }
+
+    if (this.accessTokenValue) {
+      headers['Authorization'] = `Bearer ${this.accessTokenValue}`
+    }
+
+    const body = JSON.stringify({
+      messages: messages.map(({ topic, event, payload, private: isPrivate }) => ({
+        topic,
+        event,
+        payload,
+        private: isPrivate ?? false,
+      })),
+    })
+
+    const controller = new AbortController()
+    const id = setTimeout(() => controller.abort(), opts.timeout ?? this.timeout)
+
+    let response: Response
+    try {
+      response = await this.fetch(this.httpEndpoint, {
+        method: 'POST',
+        headers,
+        body,
+        signal: controller.signal,
+      })
+    } finally {
+      clearTimeout(id)
+    }
+
+    if (response.status === 202) {
+      return { success: true }
+    }
+
+    let errorMessage = response.statusText
+    try {
+      const errorBody = await response.json()
+      // A batch with an invalid message is answered with the validation errors per message.
+      errorMessage =
+        errorBody.error ||
+        errorBody.message ||
+        (errorBody.errors ? JSON.stringify(errorBody.errors) : errorMessage)
+    } catch {
+      // The body is not JSON, so the status text stays the message.
+    }
+
+    return Promise.reject(new Error(errorMessage))
   }
 
   /**
