@@ -283,7 +283,7 @@ await storageClient.analytics.deleteBucket('analytics-data')
 
   > Note: The `upload` method also accepts a map of optional parameters. For a complete list see the [Supabase API reference](https://supabase.com/docs/reference/javascript/storage-from-upload).
 
-- Download a file from an exisiting bucket:
+- Download a file from an existing bucket:
 
   ```js
   const { data, error } = await storageClient.from('bucket').download('path/to/file')
