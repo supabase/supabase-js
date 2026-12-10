@@ -542,8 +542,8 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         `${this.url}/object/move`,
         {
           bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
+          sourceKey: this._normalizePath(fromPath),
+          destinationKey: this._normalizePath(toPath),
           destinationBucket: options?.destinationBucket,
           sourceVersionId: options?.sourceVersionId,
         },
@@ -622,8 +622,8 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         `${this.url}/object/copy`,
         {
           bucketId: this.bucketId,
-          sourceKey: fromPath,
-          destinationKey: toPath,
+          sourceKey: this._normalizePath(fromPath),
+          destinationKey: this._normalizePath(toPath),
           destinationBucket: options?.destinationBucket,
           sourceVersionId: options?.sourceVersionId,
           copyMetadata:
@@ -817,7 +817,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const data = await post(
         this.fetch,
         `${this.url}/object/sign/${this.bucketId}`,
-        { expiresIn, paths },
+        { expiresIn, paths: paths.map((path) => this._normalizePath(path)) },
         { headers: this.headers }
       )
 
@@ -1190,7 +1190,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       return await remove(
         this.fetch,
         `${this.url}/object/${this.bucketId}`,
-        { prefixes: paths },
+        { prefixes: paths.map((path) => this._normalizePath(path)) },
         { headers: this.headers }
       )
     })
@@ -1433,7 +1433,12 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const sortBy = options?.sortBy
         ? { ...DEFAULT_SEARCH_OPTIONS.sortBy, ...options.sortBy }
         : DEFAULT_SEARCH_OPTIONS.sortBy
-      const body = { ...DEFAULT_SEARCH_OPTIONS, ...options, sortBy, prefix: path || '' }
+      const body = {
+        ...DEFAULT_SEARCH_OPTIONS,
+        ...options,
+        sortBy,
+        prefix: this._normalizePath(path || ''),
+      }
       return await post(
         this.fetch,
         `${this.url}/object/list/${this.bucketId}`,
@@ -1506,6 +1511,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   > {
     return this.handleOperation(async () => {
       const body = { ...options }
+      if (body.prefix) body.prefix = this._normalizePath(body.prefix)
       return await post(
         this.fetch,
         `${this.url}/object/list-v2/${this.bucketId}`,
@@ -1584,6 +1590,17 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
 
   private _getFinalPath(path: string) {
     return `${this.bucketId}/${path.replace(/^\/+/, '')}`
+  }
+
+  /**
+   * Strip leading slashes from a path sent in a request body.
+   *
+   * `_getFinalPath` does this for paths used as URL segments. The server treats
+   * `/folder/a.txt` and `folder/a.txt` as different keys, so a path that was
+   * uploaded through the URL form must be normalized here too.
+   */
+  private _normalizePath(path: string) {
+    return path.replace(/^\/+/, '')
   }
 
   private _removeEmptyFolders(path: string) {
