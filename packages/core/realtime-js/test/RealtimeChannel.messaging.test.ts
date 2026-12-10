@@ -667,10 +667,10 @@ describe('send', () => {
 describe('httpSend', () => {
   const createMockResponse = (status: number, statusText?: string, body?: any) => ({
     status,
-    statusText: statusText || 'OK',
+    statusText: statusText ?? 'OK',
     headers: new Headers(),
     body: null,
-    json: vi.fn().mockResolvedValue(body || {}),
+    json: vi.fn().mockResolvedValue(body ?? {}),
   })
 
   const createSocket = (hasToken = false, fetchMock?: any) => {
@@ -1000,6 +1000,102 @@ describe('httpSend', () => {
 
       await expect(channel.httpSend('test', { data: 'test' })).rejects.toThrow(
         'Service Unavailable'
+      )
+    })
+  })
+
+  describe('HTTP error messages', () => {
+    test.each([
+      {
+        name: 'one validation error with an empty status text',
+        body: { errors: { payload: ['Payload size exceeds tenant limit'] } },
+        expected: 'payload: Payload size exceeds tenant limit',
+      },
+      {
+        name: 'validation errors on several fields',
+        body: {
+          errors: {
+            payload: ['Payload is required', 'Payload is too large'],
+            event: ['Event is invalid'],
+          },
+        },
+        expected:
+          'payload: Payload is required; payload: Payload is too large; event: Event is invalid',
+      },
+      {
+        name: 'a validation error given as a string',
+        body: { errors: { payload: 'Payload is too large' } },
+        expected: 'payload: Payload is too large',
+      },
+    ])('uses $name', async ({ body, expected }) => {
+      const fetchStub = vi.fn().mockResolvedValue(createMockResponse(422, '', body))
+      const testSetup = createSocket(false, fetchStub)
+
+      await expect(testSetup.client.channel('topic').httpSend('test', {})).rejects.toThrow(expected)
+    })
+
+    test.each([
+      {
+        body: {
+          error: 'Request failed',
+          message: 'Invalid request',
+          errors: { payload: ['Too large'] },
+        },
+        expected: 'Request failed',
+      },
+      {
+        body: { message: 'Invalid request', errors: { payload: ['Too large'] } },
+        expected: 'Invalid request',
+      },
+      {
+        body: { errors: { payload: [null, 42, 'Too large'], event: {} } },
+        expected: 'payload: Too large',
+      },
+    ])(
+      'keeps existing messages and ignores unusable validation entries',
+      async ({ body, expected }) => {
+        const fetchStub = vi.fn().mockResolvedValue(createMockResponse(422, '', body))
+        const testSetup = createSocket(false, fetchStub)
+
+        await expect(testSetup.client.channel('topic').httpSend('test', {})).rejects.toThrow(
+          expected
+        )
+      }
+    )
+
+    test.each([{}, { errors: {} }, { errors: { payload: [] } }, null])(
+      'includes the HTTP status when the body has no usable message: %j',
+      async (body) => {
+        const fetchStub = vi.fn().mockResolvedValue(createMockResponse(422, '', body))
+        const testSetup = createSocket(false, fetchStub)
+
+        await expect(testSetup.client.channel('topic').httpSend('test', {})).rejects.toThrow(
+          'HTTP 422'
+        )
+      }
+    )
+
+    test('uses statusText when validation details are empty', async () => {
+      const fetchStub = vi.fn().mockResolvedValue(
+        createMockResponse(422, 'Unprocessable Content', {
+          errors: { payload: [] },
+        })
+      )
+      const testSetup = createSocket(false, fetchStub)
+
+      await expect(testSetup.client.channel('topic').httpSend('test', {})).rejects.toThrow(
+        'Unprocessable Content'
+      )
+    })
+
+    test('includes the HTTP status when JSON parsing fails and statusText is empty', async () => {
+      const response = createMockResponse(503, '')
+      response.json.mockRejectedValue(new Error('Invalid JSON'))
+      const fetchStub = vi.fn().mockResolvedValue(response)
+      const testSetup = createSocket(false, fetchStub)
+
+      await expect(testSetup.client.channel('topic').httpSend('test', {})).rejects.toThrow(
+        'HTTP 503'
       )
     })
   })
