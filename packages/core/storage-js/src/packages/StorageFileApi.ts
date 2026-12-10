@@ -1190,7 +1190,13 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       return await remove(
         this.fetch,
         `${this.url}/object/${this.bucketId}`,
-        { prefixes: paths.map((path) => this._normalizePath(path)) },
+        {
+          prefixes: paths.map((entry) =>
+            typeof entry === 'string'
+              ? this._normalizePath(entry)
+              : { ...entry, path: this._normalizePath(entry.path) }
+          ),
+        },
         { headers: this.headers }
       )
     })

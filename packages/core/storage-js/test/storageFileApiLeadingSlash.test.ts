@@ -37,6 +37,22 @@ describe('Paths sent in request bodies', () => {
     expect(await sentBody()).toMatchObject({ prefixes: ['folder/a.txt', 'folder/b.txt'] })
   })
 
+  test('remove keeps versioned entries and normalizes their path', async () => {
+    await files.remove([{ path: '/folder/a.txt', versionId: 'v1' }])
+
+    expect(await sentBody()).toMatchObject({
+      prefixes: [{ path: 'folder/a.txt', versionId: 'v1' }],
+    })
+  })
+
+  test('remove normalizes a mixed batch of strings and versioned entries', async () => {
+    await files.remove(['/folder/a.txt', { path: '/folder/b.txt', versionId: 'v2' }])
+
+    expect(await sentBody()).toMatchObject({
+      prefixes: ['folder/a.txt', { path: 'folder/b.txt', versionId: 'v2' }],
+    })
+  })
+
   test('list strips a leading slash from the prefix', async () => {
     await files.list('/folder')
 
