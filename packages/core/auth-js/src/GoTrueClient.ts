@@ -442,6 +442,7 @@ export default class GoTrueClient {
       headers: settings.headers,
       fetch: settings.fetch,
       experimental: this.experimental,
+      throwOnError: settings.throwOnError,
     })
 
     this.url = settings.url
