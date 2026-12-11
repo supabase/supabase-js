@@ -123,6 +123,25 @@ const supabase = createClient('https://xyzcompany.supabase.co', 'your-publishabl
 
 The key and value rules are defined in the [spec](https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs/client/observability/client_info.md). `createClient` throws on an invalid entry. Realtime socket connections are not covered.
 
+### Token exchange (Vercel OIDC)
+
+> Experimental: the token exchange grant is in beta.
+
+On the server, `createTokenExchangeAccessToken` trades a token from a trusted issuer, such as a Vercel OIDC token, for a short-lived JWT signed with your project's key. Every project service accepts the exchanged token, including Auth admin and Edge Functions with `verify_jwt` on. No secret key is needed.
+
+```js
+import { getVercelOidcToken } from '@vercel/oidc'
+import { createClient, createTokenExchangeAccessToken } from '@supabase/supabase-js'
+
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
+  accessToken: createTokenExchangeAccessToken({ subjectToken: getVercelOidcToken }),
+})
+
+const { data, error } = await supabase.auth.admin.listUsers()
+```
+
+The token is cached until 60 seconds before it expires (`refreshMarginSeconds`), and concurrent calls share one request. A rejected exchange throws `TokenExchangeError` with the OAuth `error` code and HTTP `status`. With `accessToken` set, `supabase.auth.admin` is available but the rest of `supabase.auth` is not.
+
 ### Distributed Tracing with OpenTelemetry
 
 The Supabase JS SDK can attach W3C/OpenTelemetry trace context headers (`traceparent`, `tracestate`, `baggage`) to outgoing requests, enabling end-to-end request tracing from your client application through Supabase services.
