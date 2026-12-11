@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.192.0/http/server.ts'
 import { assertEquals } from 'https://deno.land/std@0.224.0/testing/asserts.ts'
 import { describe, it, beforeAll, afterAll } from 'https://deno.land/std@0.224.0/testing/bdd.ts'
-import { Browser, Page, launch } from 'npm:puppeteer@24.19.0'
+import { Browser, Page, launch } from 'npm:puppeteer@26.0.0'
 import { sleep } from 'https://deno.land/x/sleep/mod.ts'
 
 const stderr = 'inherit'
@@ -152,7 +152,11 @@ describe('Realtime integration test', () => {
         page = await browser.newPage()
         // Surface client-side failures (e.g. broken bundle, CDN drift) instead of
         // a silent `#realtime_status` timeout. Silent on success.
-        page.on('pageerror', (err) => console.log(`[browser:${vsn}] pageerror: ${err.message}`))
+        page.on('pageerror', (err) =>
+          console.log(
+            `[browser:${vsn}] pageerror: ${err instanceof Error ? err.message : String(err)}`
+          )
+        )
         page.on('requestfailed', (req) =>
           console.log(`[browser:${vsn}] requestfailed: ${req.url()} ${req.failure()?.errorText}`)
         )
