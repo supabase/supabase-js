@@ -3090,16 +3090,19 @@ export default class GoTrueClient {
         //    one was discarded by the commit guard or rejected by the server
         //    as already used.
         // Empty storage (concurrent `signOut`) or an expired stored session
-        // means the session is genuinely gone and the error stands. Callers
-        // that pass an explicit token (`setSession`,
-        // `refreshSession({ refresh_token })`) call `_callRefreshToken`
-        // directly and surface the failure instead.
+        // means the session is genuinely gone and the error stands. So does a
+        // stored session of another user, for example one saved by a sign-in
+        // that landed during the refresh: returning it would let an operation
+        // started for one account act on another. Callers that pass an
+        // explicit token (`setSession`, `refreshSession({ refresh_token })`)
+        // call `_callRefreshToken` directly and surface the failure instead.
         const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
         if (
           stored &&
           this._isValidSession(stored) &&
           stored.expires_at &&
-          stored.expires_at * 1000 > Date.now()
+          stored.expires_at * 1000 > Date.now() &&
+          this._isSameUser(currentSession, stored)
         ) {
           return this._returnResult({
             data: { session: await this._hydrateSessionUser(stored) },
@@ -3245,8 +3248,10 @@ export default class GoTrueClient {
   }
 
   private async _getUser(jwt?: string): Promise<UserResponse> {
+    let requestedUser = false
     try {
       if (jwt) {
+        requestedUser = true
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: jwt,
@@ -3265,6 +3270,7 @@ export default class GoTrueClient {
           return { data: { user: null }, error: new AuthSessionMissingError() }
         }
 
+        requestedUser = true
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
           headers: this.headers,
           jwt: data.session?.access_token ?? undefined,
@@ -3273,7 +3279,11 @@ export default class GoTrueClient {
       })
     } catch (error) {
       if (isAuthError(error)) {
-        if (isAuthSessionMissingError(error)) {
+        // Only the `/user` request can say that the stored session is gone. An error from loading
+        // the session, such as a failed refresh, says nothing about the session in storage now,
+        // which may belong to a user who signed in meanwhile. `_callRefreshToken` already removes
+        // the session it refreshed when that is the right thing to do.
+        if (isAuthSessionMissingError(error) && requestedUser) {
           // JWT contains a `session_id` which does not correspond to an active
           // session in the database, indicating the user is signed out.
 
@@ -4112,7 +4122,21 @@ export default class GoTrueClient {
         await this._removeSession()
       }
       const { data, error: sessionError } = result
-      if (sessionError && !isAuthSessionMissingError(sessionError)) {
+      // A missing session usually means this device is already signed out. But `__loadSession`
+      // returns a stored session of the same user that has not expired, so one still stored after
+      // its refresh failed belongs to another user, for example one who signed in during the
+      // refresh. Signing out must not remove that session, so the error is returned instead.
+      let storesOtherSession = false
+      if (isAuthSessionMissingError(sessionError)) {
+        const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+        storesOtherSession = !!(
+          stored &&
+          this._isValidSession(stored) &&
+          stored.expires_at &&
+          stored.expires_at * 1000 > Date.now()
+        )
+      }
+      if (sessionError && (!isAuthSessionMissingError(sessionError) || storesOtherSession)) {
         // A retryable refresh failure (offline, 5xx) leaves the session in storage and no access
         // token to revoke with, so `local` still has to sign out this device. A rejected refresh
         // has already removed the session and fired `SIGNED_OUT`.
@@ -5228,6 +5252,19 @@ export default class GoTrueClient {
     } finally {
       this.refreshingDeferred = null
       this._debug(debugName, 'end')
+    }
+  }
+
+  /**
+   * Whether two sessions belong to the same user, by the `sub` claim of their access tokens.
+   * A token that cannot be decoded counts as a different user.
+   */
+  private _isSameUser(a: Session, b: Session): boolean {
+    try {
+      const subA = decodeJWT(a.access_token).payload.sub
+      return !!subA && subA === decodeJWT(b.access_token).payload.sub
+    } catch {
+      return false
     }
   }
 
