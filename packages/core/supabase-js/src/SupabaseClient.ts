@@ -351,7 +351,7 @@ export default class SupabaseClient<
       this.auth = this._initSupabaseAuthClient(
         settings.auth ?? {},
         this.headers,
-        settings.global.fetch
+        resolveFetch(settings.global.fetch)
       )
     } else {
       this.accessToken = settings.accessToken
