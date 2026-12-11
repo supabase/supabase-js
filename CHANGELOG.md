@@ -1,3 +1,18 @@
+## 2.120.0 (2026-11-30)
+
+### 🚀 Features
+
+- **supabase:** add global.clientInfo to append parameters to X-Client-Info ([#2887](https://github.com/supabase/supabase-js/pull/2887))
+
+### 🩹 Fixes
+
+- **auth:** add missing colon to Resources line in SIWS message ([#2790](https://github.com/supabase/supabase-js/pull/2790))
+
+### ❤️ Thank You
+
+- Ngo Quoc Viet @NgoQuocViet2001
+- Yann Braga
+
 ## 2.119.2 (2026-11-19)
 
 ### 🩹 Fixes
@@ -38,7 +53,6 @@
 - 7vignesh
 - 7vignesh <vigneshgopikrishnan7@gmail.com> and stenlan @stenlan
 - Christian Melchior
-- Claude Opus 5.5
 - Guilherme Souza
 - Katerina Skroumpelou
 - Leandro Pereira @leandrocp
@@ -397,7 +411,6 @@
 
 - Anubhav Anand @i-anubhav-anand
 - Cemal Kılıç @cemalkilic
-- Claude Opus 4.8 (1M context)
 - Filipe Cabaço @filipecabaco
 - Katerina Skroumpelou @mandarini
 - Lenny
@@ -452,8 +465,6 @@
 
 ### ❤️ Thank You
 
-- Claude Opus 4.7 (1M context)
-- Claude Sonnet 4.6
 - Eduardo Gurgel
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
@@ -499,7 +510,6 @@
 
 ### ❤️ Thank You
 
-- Claude Sonnet 4.5
 - Guilherme Souza
 - Katerina Skroumpelou @mandarini
 - oniani1

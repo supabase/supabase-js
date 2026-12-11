@@ -1,3 +1,14 @@
+## 2.120.0 (2026-11-30)
+
+### 🩹 Fixes
+
+- **auth:** add missing colon to Resources line in SIWS message ([#2790](https://github.com/supabase/supabase-js/pull/2790))
+
+### ❤️ Thank You
+
+- Ngo Quoc Viet @NgoQuocViet2001
+- Yann Braga
+
 ## 2.119.2 (2026-11-19)
 
 This was a version bump only for @supabase/auth-js to align it with other projects, there were no code changes.
