@@ -15,6 +15,7 @@ import {
   Camelize,
   SearchV2Options,
   SearchV2Result,
+  SignedUploadUrl,
   PurgeCacheOptions,
   DeleteObjectEntry,
 } from '../lib/types'
@@ -332,13 +333,14 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   /**
    * Creates a signed upload URL.
    * Signed upload URLs can be used to upload files to the bucket without further authentication.
-   * They are valid for 2 hours.
+   * The URL lifetime is a server setting (storage-api `UPLOAD_SIGNED_URL_EXPIRATION_TIME`),
+   * not a fixed duration — the effective expiry is returned in `expiresAt`.
    *
    * @category Storage
    * @subcategory File Buckets
    * @param path The file path, including the current file name. For example `folder/image.png`.
    * @param options.upsert If set to true, allows the file to be overwritten if it already exists.
-   * @returns Promise with response containing signed upload URL, token, and path or error
+   * @returns Promise with response containing signed upload URL, token, path and expiry or error
    *
    * @example Create Signed Upload URL
    * ```js
@@ -354,7 +356,8 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    *   "data": {
    *     "signedUrl": "https://example.supabase.co/storage/v1/object/upload/sign/avatars/folder/cat.jpg?token=<TOKEN>",
    *     "path": "folder/cat.jpg",
-   *     "token": "<TOKEN>"
+   *     "token": "<TOKEN>",
+   *     "expiresAt": 1730000000
    *   },
    *   "error": null
    * }
@@ -371,7 +374,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     options?: { upsert: boolean }
   ): Promise<
     | {
-        data: { signedUrl: string; token: string; path: string }
+        data: SignedUploadUrl
         error: null
       }
     | {
@@ -401,7 +404,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         throw new StorageError('No token returned by API')
       }
 
-      return { signedUrl: url.toString(), path, token }
+      return { signedUrl: url.toString(), path, token, expiresAt: this._getJwtExpiresAt(token) }
     })
   }
 
@@ -1557,6 +1560,34 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       return Buffer.from(data).toString('base64')
     }
     return btoa(data)
+  }
+
+  /**
+   * Reads the `exp` claim from a JWT payload without validating the signature.
+   * Returns `undefined` when the token is not a three-part base64url JWT or has
+   * no numeric `exp` — decoding must never break URL creation.
+   */
+  private _getJwtExpiresAt(token: string): number | undefined {
+    const parts = token.split('.')
+    if (parts.length !== 3 || !parts[1]) return undefined
+    try {
+      let payload = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+      while (payload.length % 4) payload += '='
+      let decoded: string
+      if (typeof Buffer !== 'undefined') {
+        decoded = Buffer.from(payload, 'base64').toString('utf8')
+      } else {
+        decoded = decodeURIComponent(
+          Array.prototype.map
+            .call(atob(payload), (c: string) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+            .join('')
+        )
+      }
+      const exp = JSON.parse(decoded)?.exp
+      return typeof exp === 'number' && isFinite(exp) ? exp : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /** Builds a request URL and checks that it stays within the intended Storage route and bucket. */
