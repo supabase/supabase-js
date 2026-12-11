@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.192.0/http/server.ts'
 import { assertEquals } from 'https://deno.land/std@0.224.0/testing/asserts.ts'
 import { describe, it, beforeAll, afterAll } from 'https://deno.land/std@0.224.0/testing/bdd.ts'
-import { Browser, Page, launch } from 'npm:puppeteer@24.19.0'
+import { Browser, Page, launch } from 'npm:puppeteer@26.0.0'
 import { sleep } from 'https://deno.land/x/sleep/mod.ts'
 
 const stderr = 'inherit'
