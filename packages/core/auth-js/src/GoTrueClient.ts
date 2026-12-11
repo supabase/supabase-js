@@ -2088,7 +2088,13 @@ export default class GoTrueClient {
       }
       return this._returnResult({ data: { ...data, redirectType: redirectType ?? null }, error })
     } catch (error) {
-      await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      // A network error or a 5xx means the auth code was most likely not
+      // redeemed. Keep the verifier so the same code can be exchanged again
+      // (e.g. by reloading the callback page). Any other failure (invalid or
+      // used code, missing verifier) ends the flow and clears it.
+      if (!isAuthRetryableFetchError(error)) {
+        await removePKCEVerifier(this.storage, this.storageKey, flowId)
+      }
       if (isAuthError(error)) {
         return this._returnResult({
           data: { user: null, session: null, redirectType: null },
