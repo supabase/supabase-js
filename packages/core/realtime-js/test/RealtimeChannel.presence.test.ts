@@ -482,4 +482,126 @@ describe('Presence configuration override', () => {
 
     channelWithPresenceEnabled.unsubscribe()
   })
+
+  test('should allow adding presence callbacks after subscribe() when config.presence.enabled is true', async () => {
+    const channelWithPresenceEnabled = testSetup.client.channel('test-presence-late-config', {
+      config: { presence: { enabled: true } },
+    })
+
+    channelWithPresenceEnabled.subscribe()
+    await waitForChannelSubscribed(channelWithPresenceEnabled)
+
+    const syncSpy = vi.fn()
+    const joinSpy = vi.fn()
+    const leaveSpy = vi.fn()
+
+    expect(() => {
+      channelWithPresenceEnabled
+        .on('presence', { event: 'sync' }, syncSpy)
+        .on('presence', { event: 'join' }, joinSpy)
+        .on('presence', { event: 'leave' }, leaveSpy)
+    }).not.toThrow()
+
+    testSetup.mockServer.emit(
+      'message',
+      JSON.stringify({
+        topic: channelWithPresenceEnabled.topic,
+        event: 'presence_state',
+        payload: {},
+      })
+    )
+
+    testSetup.mockServer.emit(
+      'message',
+      JSON.stringify({
+        topic: channelWithPresenceEnabled.topic,
+        event: 'presence_diff',
+        payload: {
+          joins: {
+            'user-1': { metas: [{ phx_ref: 'ref-1', user_id: 1 }] },
+          },
+          leaves: {},
+        },
+      })
+    )
+
+    testSetup.mockServer.emit(
+      'message',
+      JSON.stringify({
+        topic: channelWithPresenceEnabled.topic,
+        event: 'presence_diff',
+        payload: {
+          joins: {},
+          leaves: {
+            'user-1': { metas: [{ phx_ref: 'ref-1', user_id: 1 }] },
+          },
+        },
+      })
+    )
+
+    await vi.waitFor(() => {
+      expect(syncSpy).toHaveBeenCalled()
+      expect(joinSpy).toHaveBeenCalledTimes(1)
+      expect(joinSpy.mock.calls[0][0]).toEqual({
+        event: 'join',
+        key: 'user-1',
+        currentPresences: [],
+        newPresences: [{ presence_ref: 'ref-1', user_id: 1 }],
+      })
+      expect(leaveSpy).toHaveBeenCalledTimes(1)
+      expect(leaveSpy.mock.calls[0][0]).toEqual({
+        event: 'leave',
+        key: 'user-1',
+        currentPresences: [],
+        leftPresences: [{ presence_ref: 'ref-1', user_id: 1 }],
+      })
+    })
+
+    channelWithPresenceEnabled.unsubscribe()
+  })
+
+  test('should allow adding additional presence callbacks after subscribe() when joined with a presence binding', async () => {
+    const initialSpy = vi.fn()
+    const lateSpy = vi.fn()
+
+    const channelWithBinding = testSetup.client
+      .channel('test-presence-late-binding')
+      .on('presence', { event: 'sync' }, initialSpy)
+
+    channelWithBinding.subscribe()
+    await waitForChannelSubscribed(channelWithBinding)
+
+    expect(() => {
+      channelWithBinding.on('presence', { event: 'sync' }, lateSpy)
+    }).not.toThrow()
+
+    testSetup.mockServer.emit(
+      'message',
+      JSON.stringify({
+        topic: channelWithBinding.topic,
+        event: 'presence_state',
+        payload: {},
+      })
+    )
+
+    await vi.waitFor(() => {
+      expect(initialSpy).toHaveBeenCalledTimes(1)
+      expect(lateSpy).toHaveBeenCalledTimes(1)
+    })
+
+    channelWithBinding.unsubscribe()
+  })
+
+  test('should throw with config hint when adding presence callbacks after subscribe() without presence enabled', () => {
+    const channelWithoutPresence = testSetup.client.channel('test-presence-disabled-after-join')
+    channelWithoutPresence.subscribe()
+
+    expect(() => {
+      channelWithoutPresence.on('presence', { event: 'sync' }, () => {})
+    }).toThrow(
+      'cannot add `presence` callbacks for realtime:test-presence-disabled-after-join after `subscribe()`. Pass `config: { presence: { enabled: true } }` when creating the channel to enable presence before subscribing.'
+    )
+
+    channelWithoutPresence.unsubscribe()
+  })
 })
