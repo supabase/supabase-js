@@ -6,7 +6,7 @@ import {
 } from './constants'
 import { AuthInvalidJwtError } from './errors'
 import { base64UrlToUint8Array, stringFromBase64URL } from './base64url'
-import { JwtHeader, JwtPayload, SupportedStorage, User } from './types'
+import { JWK, JwtHeader, JwtPayload, SupportedStorage, User } from './types'
 import { Uint8Array_ } from './webauthn.dom'
 
 export function expiresAt(expiresIn: number) {
@@ -559,6 +559,69 @@ export function getAlgorithm(
     default:
       throw new Error('Invalid alg claim')
   }
+}
+
+/**
+ * CryptoKeys imported from a JWK, per JWK object and `alg`, with the key
+ * material they were imported from. A `WeakMap`, so an entry goes away
+ * together with the JWKS its key came from.
+ */
+const IMPORTED_VERIFICATION_KEYS = new WeakMap<
+  object,
+  Map<string, { material: string; key: CryptoKey }>
+>()
+
+/**
+ * The fields of a JWK that `crypto.subtle.importKey` reads or validates, as one
+ * string, so a cached key can be checked against the JWK it is used for. Besides
+ * the key material this covers `alg`, `use`, `key_ops` and `ext`, which can make
+ * the import fail.
+ */
+function jwkMaterial(jwk: JWK): string {
+  const { kty, crv, x, y, n, e, alg, use, key_ops, ext } = jwk as JWK & {
+    crv?: string
+    x?: string
+    y?: string
+    n?: string
+    e?: string
+    alg?: string
+    use?: string
+    key_ops?: string[]
+    ext?: boolean
+  }
+  return JSON.stringify([kty, crv, x, y, n, e, alg, use, key_ops, ext])
+}
+
+/**
+ * Imports a JWK as a `CryptoKey` for signature verification.
+ *
+ * Importing is a large part of the cost of verifying a JWT, and the JWK is
+ * the same object on every call while the JWKS it came from is cached. The
+ * imported key is therefore kept per JWK object and `alg` and reused. A cached
+ * key is used only while the object still holds the same key material and
+ * import attributes, so a JWK changed in place is imported again.
+ */
+export async function importVerificationKey(
+  jwk: JWK,
+  alg: string,
+  algorithm: RsaHashedImportParams | EcKeyImportParams
+): Promise<CryptoKey> {
+  const material = jwkMaterial(jwk)
+  let keys = IMPORTED_VERIFICATION_KEYS.get(jwk)
+  const cached = keys?.get(alg)
+  if (cached && cached.material === material) {
+    return cached.key
+  }
+
+  const key = await crypto.subtle.importKey('jwk', jwk, algorithm, true, ['verify'])
+
+  if (!keys) {
+    keys = new Map()
+    IMPORTED_VERIFICATION_KEYS.set(jwk, keys)
+  }
+  keys.set(alg, { material, key })
+
+  return key
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
