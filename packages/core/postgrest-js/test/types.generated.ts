@@ -870,6 +870,25 @@ export type Database = {
         }
         Relationships: []
       }
+      users_with_required_json: {
+        Row: {
+          id: number
+          required_data: NonNullable<Json>
+          username: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          required_data: NonNullable<Json>
+          username: string
+        }
+        Update: {
+          id?: number
+          required_data?: NonNullable<Json>
+          username?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       active_users: {
