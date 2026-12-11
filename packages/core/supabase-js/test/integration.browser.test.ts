@@ -152,7 +152,11 @@ describe('Realtime integration test', () => {
         page = await browser.newPage()
         // Surface client-side failures (e.g. broken bundle, CDN drift) instead of
         // a silent `#realtime_status` timeout. Silent on success.
-        page.on('pageerror', (err) => console.log(`[browser:${vsn}] pageerror: ${err.message}`))
+        page.on('pageerror', (err) =>
+          console.log(
+            `[browser:${vsn}] pageerror: ${err instanceof Error ? err.message : String(err)}`
+          )
+        )
         page.on('requestfailed', (req) =>
           console.log(`[browser:${vsn}] requestfailed: ${req.url()} ${req.failure()?.errorText}`)
         )
