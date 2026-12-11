@@ -163,6 +163,39 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  ecdsa_p384_jwt_key: # Signup enabled, autoconfirm on
+    image: supabase/auth:v2.185.0
+    ports:
+      - '9995:9995'
+    environment:
+      GOTRUE_JWT_SECRET: 'Z7-AyPyChGNcQsX16cPBV-pPBo4q-zckDxkq1VZjATo'
+      GOTRUE_JWT_KEYS: '[{"crv":"P-384","d":"qBThb16BeoYIZu37X4nqANtrdu0Hv9nYvZ2XZJuOgpfyqP1Oq73GffZcWoDn5U8b","key_ops":["verify","sign"],"kty":"EC","x":"S5qOb5uzvj4lPn1zkJ4_bYQhL-8aCyShyplqUBLpWgvd3gpHFStrDDGM59-Na2ax","y":"Dx0pEPNztqZYrnVTaQr6-3qBU0rNrKH74TBFyrHaQs4wot65JcX4PrV0ju-aU4rn","alg":"ES384","kid":"92d74b87-076e-4d23-a8fd-b1c86a9632a2"}]'
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_DB_DRIVER: postgres
+      DB_NAMESPACE: auth
+      GOTRUE_API_HOST: 0.0.0.0
+      PORT: 9995
+      GOTRUE_DISABLE_SIGNUP: 'false'
+      API_EXTERNAL_URL: http://localhost:9995
+      GOTRUE_SITE_URL: http://localhost:9995
+      GOTRUE_MAILER_AUTOCONFIRM: 'true'
+      GOTRUE_SMS_AUTOCONFIRM: 'true'
+      GOTRUE_LOG_LEVEL: DEBUG
+      GOTRUE_OPERATOR_TOKEN: super-secret-operator-token
+      DATABASE_URL: 'postgres://postgres:postgres@db:5432/postgres?sslmode=disable'
+      GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'
+      GOTRUE_COOKIE_KEY: 'sb'
+      GOTRUE_MFA_WEB_AUTHN_ENROLL_ENABLED: 'true'
+      GOTRUE_MFA_WEB_AUTHN_VERIFY_ENABLED: 'true'
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:9995/health || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 10
   mail:
     image: phamhieu/inbucket:latest
     ports:

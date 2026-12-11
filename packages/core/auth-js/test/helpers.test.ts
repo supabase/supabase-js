@@ -264,6 +264,22 @@ describe('getAlgorithm', () => {
         hash: { name: 'SHA-256' },
       },
     },
+    {
+      name: 'ES384',
+      expected: {
+        name: 'ECDSA',
+        namedCurve: 'P-384',
+        hash: { name: 'SHA-384' },
+      },
+    },
+    {
+      name: 'ES512',
+      expected: {
+        name: 'ECDSA',
+        namedCurve: 'P-521',
+        hash: { name: 'SHA-512' },
+      },
+    },
   ]
   it('should return correct algorithm object', () => {
     cases.forEach((c) => {

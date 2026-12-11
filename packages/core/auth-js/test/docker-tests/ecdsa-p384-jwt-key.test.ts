@@ -1,0 +1,34 @@
+/**
+ * Docker-only tests: ECDSA P-384 JWT key
+ *
+ * These tests require a GoTrue instance configured with an ECDSA P-384 JWT key.
+ *
+ * Run with: npx nx test:docker auth-js
+ */
+
+import { ecdsaP384JWTKeyClient } from './clients'
+import { mockUserCredentials } from '../lib/utils'
+import { decodeJWT } from '../../src/lib/helpers'
+
+describe('Docker: ECDSA P-384 JWT key', () => {
+  test('getClaims fetches JWKS to verify asymmetric jwt', async () => {
+    const { email, password } = mockUserCredentials()
+    const {
+      data: { user, session },
+      error: initialError,
+    } = await ecdsaP384JWTKeyClient.signUp({
+      email,
+      password,
+    })
+    expect(initialError).toBeNull()
+    expect(user).not.toBeNull()
+    expect(session).not.toBeNull()
+
+    const decoded = decodeJWT(session!.access_token)
+    expect(decoded.header.alg).toEqual('ES384')
+
+    const { data, error } = await ecdsaP384JWTKeyClient.getClaims()
+    expect(error).toBeNull()
+    expect(data?.claims.email).toEqual(user?.email)
+  })
+})
