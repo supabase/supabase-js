@@ -10,7 +10,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@969c8268cf65c89590b9296ca8352a9a70d8a0dc # capability-matrix/v2.0.0
+    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@94614aedc4a208c3489b5d3cec13f636540bd497 # capability-matrix/v2.6.0
     with:
       base-branch: master
     secrets:
