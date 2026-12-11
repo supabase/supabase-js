@@ -5,6 +5,7 @@ import { GetRpcFunctionFilterBuilderByArgs } from './types/common/rpc'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
 import {
+  PostgrestHeadersInit,
   PostgrestOpenApiSpec,
   PostgrestQueryBuilderOptions,
   PostgrestResponseFailure,
@@ -202,7 +203,7 @@ export default class PostgrestClient<
       retry,
       wrapFetch,
     }: {
-      headers?: HeadersInit
+      headers?: PostgrestHeadersInit
       schema?: SchemaName
       fetch?: Fetch
       timeout?: number
