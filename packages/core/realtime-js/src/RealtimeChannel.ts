@@ -918,7 +918,12 @@ export default class RealtimeChannel {
     filter: { event: string; [key: string]: any },
     callback: (payload: any) => void
   ): RealtimeChannel {
-    const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
+    // An errored channel rejoins with the bindings it subscribed with, so a new one would
+    // make the server and client bindings disagree and close the channel.
+    const stateCheck =
+      this.channelAdapter.isJoined() ||
+      this.channelAdapter.isJoining() ||
+      this.state === CHANNEL_STATES.errored
     const typeCheck =
       type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
