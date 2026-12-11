@@ -429,6 +429,33 @@ type WithThrowOnError<T> =
   >(result.data)
 }
 
+// An explicit cast on a string JSON property decides the result type (#2929)
+{
+  const result = await postgrest
+    .schema('personal')
+    .from('users')
+    .select(
+      'int:data->>foo::int4, bool:data->>foo::bool, jsonb:data->>foo::jsonb, text:data->>foo::text, en:data->>en::text, foo:data->>foo, baz:data->bar->>baz::int4'
+    )
+  if (result.error) {
+    throw new Error(result.error.message)
+  }
+  expectType<
+    TypeEqual<
+      typeof result.data,
+      {
+        int: number
+        bool: boolean
+        jsonb: Json
+        text: string
+        en: 'ONE' | 'TWO' | 'THREE'
+        foo: string
+        baz: number
+      }[]
+    >
+  >(true)
+}
+
 // `.not(col, 'is', null)` narrows nullable column to non-nullable in result (#1360)
 {
   {
