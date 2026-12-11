@@ -150,6 +150,7 @@ import type {
   UserAttributes,
   UserIdentity,
   UserResponse,
+  AuthSettingsResponse,
   VerifyOtpParams,
   Web3Credentials,
   AuthPasskeyApi,
@@ -3281,6 +3282,42 @@ export default class GoTrueClient {
         }
 
         return this._returnResult({ data: { user: null }, error })
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * Gets the public settings of the Auth server: which providers are enabled, whether sign-ups
+   * are open, and whether SAML and passkeys are enabled.
+   *
+   * Use it to decide which sign-in options to show, for example a passkey or an OAuth button,
+   * without copying the project's Auth configuration into the app. It needs no session; the
+   * client's API key is enough.
+   *
+   * @returns The settings, or an `AuthError`
+   *
+   * @category Auth
+   *
+   * @example Show a passkey button only when passkeys are enabled
+   * ```js
+   * const { data, error } = await supabase.auth.getSettings()
+   *
+   * if (!error && data.passkeys_enabled) {
+   *   // Show the passkey sign-in button
+   * }
+   * ```
+   */
+  async getSettings(): Promise<AuthSettingsResponse> {
+    try {
+      return await _request(this.fetch, 'GET', `${this.url}/settings`, {
+        headers: this.headers,
+        xform: (data: any) => ({ data, error: null }),
+      })
+    } catch (error) {
+      if (isAuthError(error)) {
+        return this._returnResult({ data: null, error })
       }
 
       throw error

@@ -254,6 +254,14 @@ features:
     status: implemented
     symbols:
       - GoTrueAdminPasskeyApi.listPasskeys
+  auth.settings.get_settings:
+    status: implemented
+    symbols:
+      - GoTrueClient.getSettings
+    supporting_symbols:
+      - AuthSettings
+      - AuthExternalProviderSettings
+      - AuthSettingsResponse
   auth.session.auto_refresh:
     status: implemented
     symbols:
