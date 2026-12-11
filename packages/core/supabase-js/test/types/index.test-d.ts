@@ -5,6 +5,8 @@ import {
   SupabaseClient,
   createClient,
   DatabaseWithoutInternals,
+  RealtimeChannel,
+  RealtimePostgresChangesPayload,
 } from '../../src/index'
 import { Database, Json } from '../types'
 
@@ -322,4 +324,89 @@ const supabase = createClient<Database>(URL, KEY)
   expectType<typeof withOptions>(supabase.from('users').select())
   expectError(supabase.from('users', { retry: 'never' }))
   expectError(supabase.from('users', { unknownOption: true }))
+}
+
+// `postgres_changes` payloads are typed from the client's `Database`
+{
+  type UserRow = Database['public']['Tables']['users']['Row']
+  type PersonalUserRow = Database['personal']['Tables']['users']['Row']
+
+  supabase
+    .channel('typed')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'users' }, (payload) => {
+      expectType<'UPDATE'>(payload.eventType)
+      expectType<UserRow>(payload.new)
+      expectType<Partial<UserRow>>(payload.old)
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'personal', table: 'users' }, (payload) => {
+      expectType<PersonalUserRow>(payload.new)
+    })
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'users' }, (payload) => {
+      expectType<Partial<UserRow>>(payload.old)
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, (payload) => {
+      expectType<RealtimePostgresChangesPayload<UserRow>>(payload)
+    })
+    .subscribe()
+
+  // Without a table, the row is any row of the schema
+  supabase
+    .channel('schema')
+    .on('postgres_changes', { event: 'INSERT', schema: 'personal' }, (payload) => {
+      expectType<Database['personal']['Tables'][keyof Database['personal']['Tables']]['Row']>(
+        payload.new
+      )
+    })
+
+  // Chaining after another listener keeps the typed overload
+  supabase
+    .channel('chain')
+    .on('broadcast', { event: 'cursor' }, () => {})
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'users' }, (payload) => {
+      expectType<UserRow>(payload.new)
+    })
+
+  // An explicit row type still works
+  supabase.channel('explicit').on<{
+    id: number
+  }>('postgres_changes', { event: 'INSERT', schema: 'public', table: 'users' }, (payload) => {
+    expectType<{ id: number }>(payload.new)
+  })
+
+  // An unknown table falls back to the untyped overload
+  supabase
+    .channel('unknown')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'not_a_table' },
+      (payload) => {
+        expectType<{ [key: string]: any }>(payload.new)
+      }
+    )
+
+  // A filter with select delivers only the listed columns, so it is not typed as a full row
+  supabase
+    .channel('select')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'users', select: ['username'] },
+      (payload) => {
+        expectType<{ [key: string]: any }>(payload.new)
+      }
+    )
+
+  // The typed channel is still a RealtimeChannel
+  const channel: RealtimeChannel = supabase.channel('assignable')
+  supabase.removeChannel(supabase.channel('assignable'))
+  expectType<RealtimeChannel[]>(supabase.getChannels())
+  void channel
+
+  // An untyped client keeps the untyped payloads and returns a plain RealtimeChannel
+  const untyped = createClient(URL, KEY)
+  expectType<RealtimeChannel>(untyped.channel('untyped'))
+  untyped
+    .channel('untyped')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'users' }, (payload) => {
+      expectType<{ [key: string]: any }>(payload.new)
+    })
 }
