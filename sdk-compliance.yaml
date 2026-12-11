@@ -650,10 +650,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.rename_table:
-    status: implemented
-    symbols:
-      - default.from
   storage.analytics.delete_table:
     status: implemented
     symbols:
@@ -670,14 +666,10 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.register_table:
-    status: not_implemented
   storage.analytics.table_exists:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.update_namespace_properties:
-    status: not_implemented
   storage.analytics.access_catalog:
     status: implemented
     symbols:

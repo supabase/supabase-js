@@ -191,9 +191,7 @@ test('a NOT NULL jsonb column does not accept null', () => {
 // Materialized views are readable and resolve as rows wherever functions use them
 {
   const { data } = await postgrest.from('user_status_counts').select('*')
-  expectType<TypeEqual<typeof data, { status: UserStatus | null; total: number | null }[] | null>>(
-    true
-  )
+  expectType<TypeEqual<typeof data, { status: UserStatus | null; total: number }[] | null>>(true)
   // A materialized view cannot be inserted into
   // @ts-expect-error Object literal may only specify known properties, and 'total' does not exist in type 'never[]'.
   postgrest.from('user_status_counts').insert({ total: 1 })
@@ -202,9 +200,7 @@ test('a NOT NULL jsonb column does not accept null', () => {
   postgrest.from('user_status_counts').update({ total: 1 })
 
   const { data: counts } = await postgrest.rpc('get_user_status_counts')
-  expectType<
-    TypeEqual<typeof counts, { status: UserStatus | null; total: number | null }[] | null>
-  >(true)
+  expectType<TypeEqual<typeof counts, { status: UserStatus | null; total: number }[] | null>>(true)
   const { data: described } = await postgrest.rpc('describe_status_count', {
     count_row: { status: 'ONLINE', total: 1 },
   })
