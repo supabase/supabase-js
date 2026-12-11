@@ -22,6 +22,29 @@ export function ensureTrailingSlash(url: string): string {
 
 export const isBrowser = () => typeof window !== 'undefined'
 
+/**
+ * Merges header records, later sources winning. Header names are case-insensitive, so a later
+ * name replaces any earlier name that differs only in case, keeping the later spelling. A plain
+ * object spread keeps both, and `fetch` then sends them as one comma-joined header.
+ *
+ * @internal
+ */
+export function mergeHeaders(
+  ...sources: (Record<string, string> | undefined)[]
+): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const source of sources) {
+    for (const [name, value] of Object.entries(source ?? {})) {
+      const lower = name.toLowerCase()
+      for (const existing of Object.keys(result)) {
+        if (existing.toLowerCase() === lower) delete result[existing]
+      }
+      result[name] = value
+    }
+  }
+  return result
+}
+
 let warnedTopLevelSchema = false
 
 /**
@@ -214,10 +237,7 @@ export function applySettingDefaults<
       ...DEFAULT_GLOBAL_OPTIONS,
       ...globalOptions,
       headers: appendClientInfo(
-        {
-          ...(DEFAULT_GLOBAL_OPTIONS?.headers ?? {}),
-          ...(globalOptions?.headers ?? {}),
-        },
+        mergeHeaders(DEFAULT_GLOBAL_OPTIONS?.headers, globalOptions?.headers),
         globalOptions?.headers,
         globalOptions?.clientInfo ?? {}
       ),
