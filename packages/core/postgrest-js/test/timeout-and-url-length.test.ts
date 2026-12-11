@@ -273,4 +273,55 @@ describe('URL length validation and timeout protection', () => {
       expect(error?.code).toBe('')
     })
   })
+
+  describe('pre-flight URL length inspection', () => {
+    test('exposes urlLengthLimit on builders with default and custom values', () => {
+      const defaultClient = new PostgrestClient(REST_URL)
+      const defaultBuilder = defaultClient.from('users').select('id')
+      expect(defaultBuilder.urlLengthLimit).toBe(8000)
+
+      const customClient = new PostgrestClient(REST_URL, { urlLengthLimit: 2048 })
+      const customBuilder = customClient.from('users').select('id')
+      expect(customBuilder.urlLengthLimit).toBe(2048)
+
+      const overriddenBuilder = customClient.from('users', { urlLengthLimit: 1024 }).select('id')
+      expect(overriddenBuilder.urlLengthLimit).toBe(1024)
+    })
+
+    test('toURL() returns the serialized request URL before execution without mutating builder state', async () => {
+      const fetchedUrls: string[] = []
+      const mockFetch: typeof fetch = (input) => {
+        fetchedUrls.push(input.toString())
+        return Promise.resolve(
+          new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      }
+
+      const postgrest = new PostgrestClient(REST_URL, {
+        urlLengthLimit: 120,
+        fetch: mockFetch,
+      })
+
+      const builder = postgrest.from('users').select('id,name').in('id', [1, 2, 3])
+      const inspected = builder.toURL()
+
+      expect(inspected).toBeInstanceOf(URL)
+      expect(inspected.pathname).toBe('/users')
+      expect(inspected.searchParams.get('select')).toBe('id,name')
+      expect(inspected.searchParams.get('id')).toBe('in.(1,2,3)')
+      expect(inspected.href.length).toBeLessThan(builder.urlLengthLimit)
+
+      // Mutating the returned URL must not affect the builder's internal URL
+      inspected.searchParams.set('tampered', 'true')
+      expect(builder.toURL().searchParams.has('tampered')).toBe(false)
+
+      await builder
+      expect(fetchedUrls).toHaveLength(1)
+      expect(fetchedUrls[0]).toBe(builder.toURL().href)
+      expect(fetchedUrls[0]).not.toContain('tampered=true')
+    })
+  })
 })
