@@ -232,6 +232,11 @@ export default class PostgrestClient<
     const wrapped = this.wrapFetch ? this.wrapFetch(fetch) : fetch
     return withTimeout(wrapped, this.timeout)
   }
+  /** @hidden Error-recovery overload so invalid relation names resolve to never instead of all tables. */
+  from(
+    relation: never,
+    options?: PostgrestQueryBuilderOptions
+  ): PostgrestQueryBuilder<ClientOptions, Schema, never, never>
   /**
    * Perform a query on a table or a view.
    *
@@ -247,6 +252,7 @@ export default class PostgrestClient<
     relation: TableName,
     options?: PostgrestQueryBuilderOptions
   ): PostgrestQueryBuilder<ClientOptions, Schema, Table, TableName>
+  /** Perform a query on a view. */
   from<ViewName extends string & keyof Schema['Views'], View extends Schema['Views'][ViewName]>(
     relation: ViewName,
     options?: PostgrestQueryBuilderOptions
@@ -254,7 +260,7 @@ export default class PostgrestClient<
   from(
     relation: (string & keyof Schema['Tables']) | (string & keyof Schema['Views']),
     options?: PostgrestQueryBuilderOptions
-  ): PostgrestQueryBuilder<ClientOptions, Schema, any, any> {
+  ): any {
     if (!relation || typeof relation !== 'string' || relation.trim() === '') {
       throw new Error('Invalid relation name: relation must be a non-empty string.')
     }
