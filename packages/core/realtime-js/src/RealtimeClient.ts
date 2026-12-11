@@ -470,7 +470,9 @@ export default class RealtimeClient {
    */
   channel(topic: string, params: RealtimeChannelOptions = { config: {} }): RealtimeChannel {
     const realtimeTopic = `realtime:${topic}`
-    const exists = this.getChannels().find((c: RealtimeChannel) => c.topic === realtimeTopic)
+    const exists = this.getChannels().find(
+      (c: RealtimeChannel) => c.topic === realtimeTopic && !c.channelAdapter.isLeaving()
+    )
 
     if (!exists) {
       const chan = new RealtimeChannel(`realtime:${topic}`, params, this)
@@ -478,9 +480,75 @@ export default class RealtimeClient {
       this.channels.push(chan)
 
       return chan
-    } else {
-      return exists
     }
+
+    if (this._hasConflictingChannelConfig(exists.params?.config, params?.config)) {
+      const warningMsg = `Channel '${realtimeTopic}' already exists; ignoring new options passed to channel()`
+      if (this.hasLogger()) {
+        this.log('channel', warningMsg, { existing: exists.params, ignored: params })
+      } else {
+        console.warn(warningMsg)
+      }
+    }
+
+    return exists
+  }
+
+  private _hasConflictingChannelConfig(
+    existingConfig?: RealtimeChannelOptions['config'],
+    newConfig?: RealtimeChannelOptions['config']
+  ): boolean {
+    if (!newConfig) {
+      return false
+    }
+
+    if (newConfig.private !== undefined && Boolean(existingConfig?.private) !== newConfig.private) {
+      return true
+    }
+
+    if (newConfig.broadcast) {
+      const existingBroadcast = existingConfig?.broadcast
+      if (
+        (newConfig.broadcast.ack !== undefined &&
+          Boolean(existingBroadcast?.ack) !== newConfig.broadcast.ack) ||
+        (newConfig.broadcast.self !== undefined &&
+          Boolean(existingBroadcast?.self) !== newConfig.broadcast.self) ||
+        (newConfig.broadcast.replication_ready !== undefined &&
+          Boolean(existingBroadcast?.replication_ready) !==
+            newConfig.broadcast.replication_ready) ||
+        (newConfig.broadcast.replay !== undefined &&
+          (existingBroadcast?.replay?.since !== newConfig.broadcast.replay.since ||
+            existingBroadcast?.replay?.limit !== newConfig.broadcast.replay.limit))
+      ) {
+        return true
+      }
+    }
+
+    if (newConfig.presence) {
+      const existingPresence = existingConfig?.presence
+      if (
+        (newConfig.presence.key !== undefined &&
+          (existingPresence?.key ?? '') !== newConfig.presence.key) ||
+        (newConfig.presence.enabled !== undefined &&
+          Boolean(existingPresence?.enabled) !== newConfig.presence.enabled)
+      ) {
+        return true
+      }
+    }
+
+    if (newConfig.postgres_changes_options) {
+      const existingPg = existingConfig?.postgres_changes_options
+      if (
+        (newConfig.postgres_changes_options.wait !== undefined &&
+          Boolean(existingPg?.wait) !== newConfig.postgres_changes_options.wait) ||
+        (newConfig.postgres_changes_options.timeout !== undefined &&
+          existingPg?.timeout !== newConfig.postgres_changes_options.timeout)
+      ) {
+        return true
+      }
+    }
+
+    return false
   }
 
   /**
@@ -596,7 +664,7 @@ export default class RealtimeClient {
    * @internal
    */
   _remove(channel: RealtimeChannel) {
-    this.channels = this.channels.filter((c) => c.topic !== channel.topic)
+    this.channels = this.channels.filter((c) => c !== channel)
     if (this.channels.length === 0) {
       this.log('transport', 'no channels remaining, scheduling disconnect')
       this._schedulePendingDisconnect()

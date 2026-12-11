@@ -245,3 +245,92 @@ describe('leaveOpenTopic', () => {
     expect(testSetup.client.socketAdapter.getSocket().channels[0].topic).toBe('realtime:topic')
   })
 })
+
+describe('channel reuse, conflicting params, and leaving transitions', () => {
+  test('logs warning via logger when channel() is called with conflicting options for an existing channel', () => {
+    const logSpy = vi.fn()
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ logger: logSpy })
+
+    const ch1 = testSetup.client.channel('topic', { config: { private: true } })
+    const ch2 = testSetup.client.channel('topic', { config: { private: false } })
+
+    expect(ch2).toBe(ch1)
+    expect(logSpy).toHaveBeenCalledWith(
+      'channel',
+      "Channel 'realtime:topic' already exists; ignoring new options passed to channel()",
+      expect.objectContaining({
+        existing: expect.objectContaining({ config: expect.objectContaining({ private: true }) }),
+        ignored: { config: { private: false } },
+      })
+    )
+  })
+
+  test('warns via console.warn when no logger is configured and channel() receives conflicting options', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const ch1 = testSetup.client.channel('topic', { config: { broadcast: { self: false } } })
+      const ch2 = testSetup.client.channel('topic', { config: { broadcast: { self: true } } })
+
+      expect(ch2).toBe(ch1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        "Channel 'realtime:topic' already exists; ignoring new options passed to channel()"
+      )
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('does not warn when calling channel() with default or matching options', () => {
+    const logSpy = vi.fn()
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ logger: logSpy })
+
+    const ch1 = testSetup.client.channel('topic', { config: { broadcast: { self: true } } })
+    const ch2 = testSetup.client.channel('topic')
+    const ch3 = testSetup.client.channel('topic', { config: {} })
+    const ch4 = testSetup.client.channel('topic', { config: { broadcast: { self: true } } })
+
+    expect(ch2).toBe(ch1)
+    expect(ch3).toBe(ch1)
+    expect(ch4).toBe(ch1)
+    expect(logSpy).not.toHaveBeenCalledWith(
+      'channel',
+      expect.stringContaining('already exists'),
+      expect.anything()
+    )
+  })
+
+  test('creates a new channel with new params while previous channel is leaving and preserves it when old channel closes', async () => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ useFakeTimers: true, disconnectOnEmptyChannelsAfterMs: 200 })
+    testSetup.connect()
+    await testSetup.socketConnected()
+
+    const disconnectSpy = vi.spyOn(testSetup.client, 'disconnect')
+    const ch1 = testSetup.client.channel('room', { config: { private: true } })
+    ch1.subscribe()
+    await waitForChannelSubscribed(ch1)
+
+    // Simulate a pending/unfinished leave leaving ch1 in 'leaving' state
+    ch1.channelAdapter.getChannel().onMessage = () => ({ status: 'error' })
+    await testSetup.client.removeChannel(ch1)
+    expect(ch1.channelAdapter.isLeaving()).toBe(true)
+
+    // Calling channel() for the same topic with new params while ch1 is leaving
+    // should create a new channel instance rather than reusing the leaving one.
+    const ch2 = testSetup.client.channel('room', { config: { broadcast: { self: true } } })
+    expect(ch2).not.toBe(ch1)
+    expect(ch2.params.config.broadcast?.self).toBe(true)
+    expect(testSetup.client.getChannels()).toContain(ch1)
+    expect(testSetup.client.getChannels()).toContain(ch2)
+
+    // When ch1 subsequently completes close and runs _remove(ch1), ch2 must remain intact
+    // and no deferred disconnect should be scheduled.
+    testSetup.client._remove(ch1)
+
+    expect(testSetup.client.getChannels()).toEqual([ch2])
+    vi.advanceTimersByTime(300)
+    expect(disconnectSpy).not.toHaveBeenCalled()
+  })
+})
