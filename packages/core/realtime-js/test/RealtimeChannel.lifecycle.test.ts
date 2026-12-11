@@ -606,21 +606,59 @@ describe('Channel Lifecycle Management', () => {
   })
 
   describe('on', () => {
-    const failingTypes = [
-      REALTIME_LISTEN_TYPES.PRESENCE,
-      REALTIME_LISTEN_TYPES.POSTGRES_CHANGES,
-    ] as const
-
     const passingTypes = Object.values(REALTIME_LISTEN_TYPES).filter(
-      (t) => !failingTypes.includes(t as any)
+      (t) => t !== REALTIME_LISTEN_TYPES.POSTGRES_CHANGES && t !== REALTIME_LISTEN_TYPES.PRESENCE
     )
 
-    test.each(failingTypes)('fails to add %s listener after `subscribe`', (type) => {
+    test('fails to add postgres_changes listener after `subscribe`', () => {
       const ch = testSetup.client.channel('channel').subscribe()
       // @ts-ignore: simplify typing
-      expect(() => ch.on(type, {}, () => {})).toThrow(
-        `cannot add \`${type}\` callbacks for realtime:channel after \`subscribe()\`.`
+      expect(() => ch.on(REALTIME_LISTEN_TYPES.POSTGRES_CHANGES, {}, () => {})).toThrow(
+        `cannot add \`${REALTIME_LISTEN_TYPES.POSTGRES_CHANGES}\` callbacks for realtime:channel after \`subscribe()\`.`
       )
+    })
+
+    test('fails to add presence listener after `subscribe` when presence was not enabled', () => {
+      const ch = testSetup.client.channel('channel').subscribe()
+      expect(() => ch.on(REALTIME_LISTEN_TYPES.PRESENCE, { event: 'sync' }, () => {})).toThrow(
+        `cannot add \`${REALTIME_LISTEN_TYPES.PRESENCE}\` callbacks for realtime:channel after \`subscribe()\` unless the channel was joined with \`config: { presence: { enabled: true } }\`.`
+      )
+    })
+
+    test('allows adding presence listener after `subscribe` when joined with `config.presence.enabled`', () => {
+      const ch = testSetup.client
+        .channel('channel', { config: { presence: { enabled: true } } })
+        .subscribe()
+      const syncHandler = vi.fn()
+      expect(() =>
+        ch.on(REALTIME_LISTEN_TYPES.PRESENCE, { event: 'sync' }, syncHandler)
+      ).not.toThrow()
+
+      ch.channelAdapter.getChannel().trigger('presence', { event: 'sync' })
+      expect(syncHandler).toHaveBeenCalledTimes(1)
+    })
+
+    test('allows adding another presence listener after `subscribe` when channel already had a presence binding', () => {
+      const firstHandler = vi.fn()
+      const secondHandler = vi.fn()
+      const ch = testSetup.client
+        .channel('channel')
+        .on(REALTIME_LISTEN_TYPES.PRESENCE, { event: 'sync' }, firstHandler)
+        .subscribe()
+
+      expect(() =>
+        ch.on(REALTIME_LISTEN_TYPES.PRESENCE, { event: 'join' }, secondHandler)
+      ).not.toThrow()
+
+      ch.channelAdapter
+        .getChannel()
+        .trigger('presence', {
+          event: 'join',
+          key: 'user-1',
+          currentPresences: [],
+          newPresences: [],
+        })
+      expect(secondHandler).toHaveBeenCalledTimes(1)
     })
 
     test.each(passingTypes)('succeeds to add %s listener after `subscribe`', (type) => {

@@ -317,6 +317,7 @@ export default class RealtimeChannel {
   presence: RealtimePresence
   /** @internal */
   channelAdapter: ChannelAdapter
+  private _joinedWithPresence = false
 
   get state() {
     return this.channelAdapter.state
@@ -391,6 +392,7 @@ export default class RealtimeChannel {
     this.presence = new RealtimePresence(this)
 
     this._onClose(() => {
+      this._joinedWithPresence = false
       this.socket._remove(this)
     })
 
@@ -443,6 +445,7 @@ export default class RealtimeChannel {
         (!!this.bindings[REALTIME_LISTEN_TYPES.PRESENCE] &&
           this.bindings[REALTIME_LISTEN_TYPES.PRESENCE].length > 0) ||
         this.params.config.presence?.enabled === true
+      this._joinedWithPresence = presence_enabled
       const accessTokenPayload: { access_token?: string } = {}
       const config = {
         broadcast,
@@ -919,15 +922,19 @@ export default class RealtimeChannel {
     callback: (payload: any) => void
   ): RealtimeChannel {
     const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
-    const typeCheck =
-      type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
-
-    if (stateCheck && typeCheck) {
-      this.socket.log(
-        'channel',
-        `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`
-      )
-      throw new Error(`cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`)
+    if (stateCheck) {
+      if (type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES) {
+        this.socket.log(
+          'channel',
+          `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`
+        )
+        throw new Error(`cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\`.`)
+      }
+      if (type === REALTIME_LISTEN_TYPES.PRESENCE && !this._joinedWithPresence) {
+        const message = `cannot add \`${type}\` callbacks for ${this.topic} after \`subscribe()\` unless the channel was joined with \`config: { presence: { enabled: true } }\`.`
+        this.socket.log('channel', message)
+        throw new Error(message)
+      }
     }
     return this._on(type, filter, callback)
   }
