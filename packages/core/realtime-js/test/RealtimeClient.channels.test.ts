@@ -138,6 +138,332 @@ describe('channel', () => {
   )
 })
 
+describe('removeChannel with lingerMs', () => {
+  beforeEach(() => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ useFakeTimers: true })
+  })
+
+  test('keeps the channel until lingerMs has passed, then leaves', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    vi.advanceTimersByTime(199)
+    expect(unsubscribeSpy).not.toHaveBeenCalled()
+    expect(testSetup.client.getChannels()).toEqual([channel])
+
+    vi.advanceTimersByTime(1)
+    expect(await removal).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+    expect(testSetup.client.getChannels().length).toBe(0)
+  })
+
+  test('channel() for the same topic cancels the removal and returns the same channel', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(reused).toBe(channel)
+    expect(await removal).toBe('ok')
+
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).not.toHaveBeenCalled()
+    expect(testSetup.client.getChannels()).toEqual([channel])
+  })
+
+  test('a remount during the linger replaces the listeners of the previous subscriber', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const oldChanges = vi.fn()
+    const oldBroadcast = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', filter, oldChanges)
+      .on('broadcast', { event: 'ping' }, oldBroadcast)
+      .subscribe()
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newChanges = vi.fn()
+    const newBroadcast = vi.fn()
+    const reused = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', { ...filter }, newChanges)
+      .on('broadcast', { event: 'ping' }, newBroadcast)
+      .subscribe()
+
+    expect(reused).toBe(channel)
+    expect(await removal).toBe('ok')
+    expect(channel.bindings.postgres_changes).toHaveLength(1)
+    expect(channel.bindings.postgres_changes[0].callback).toBe(newChanges)
+    expect(channel.bindings.broadcast).toHaveLength(1)
+    expect(channel.bindings.broadcast[0].callback).toBe(newBroadcast)
+
+    channel.channelAdapter.getChannel().trigger('broadcast', { event: 'ping', payload: {} })
+    expect(newBroadcast).toHaveBeenCalledTimes(1)
+    expect(oldBroadcast).not.toHaveBeenCalled()
+  })
+
+  test('a remount during the linger cannot add a new postgres_changes filter', async () => {
+    const channel = testSetup.client
+      .channel('topic')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'a' }, () => {})
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() =>
+      reused.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'b' }, () => {})
+    ).toThrow('cannot add `postgres_changes` callbacks for realtime:topic after `subscribe()`.')
+  })
+
+  test('only listeners present when the reuse began are handed over', async () => {
+    const oldPing = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, oldPing)
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const first = vi.fn()
+    const second = vi.fn()
+    const third = vi.fn()
+    testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, first)
+      .on('broadcast', { event: 'ping' }, second)
+      .on('broadcast', { event: 'ping' }, third)
+      .subscribe()
+
+    expect(channel.bindings.broadcast).toHaveLength(3)
+    channel.channelAdapter.getChannel().trigger('broadcast', { event: 'ping', payload: {} })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(third).toHaveBeenCalledTimes(1)
+    expect(oldPing).not.toHaveBeenCalled()
+  })
+
+  test('a remount can add a presence listener when the channel joined with presence enabled', async () => {
+    const channel = testSetup.client
+      .channel('topic', { config: { presence: { enabled: true } } })
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() => reused.on('presence', { event: 'sync' }, () => {})).not.toThrow()
+    expect(channel.bindings.presence).toHaveLength(1)
+  })
+
+  test('a remount cannot add a presence listener when the channel joined without presence', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+
+    expect(() => reused.on('presence', { event: 'sync' }, () => {})).toThrow(
+      'cannot add `presence` callbacks for realtime:topic after `subscribe()`.'
+    )
+  })
+
+  test('a reused channel reports later status changes to the new subscriber only', async () => {
+    const oldStatus = vi.fn()
+    const channel = testSetup.client.channel('topic').subscribe(oldStatus)
+    await vi.waitFor(() => expect(oldStatus).toHaveBeenCalledWith('SUBSCRIBED'))
+    oldStatus.mockClear()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newStatus = vi.fn()
+    const reused = testSetup.client.channel('topic').subscribe(newStatus)
+    expect(reused).toBe(channel)
+
+    channel.channelAdapter.getChannel().trigger('phx_error', 'boom')
+
+    expect(newStatus).toHaveBeenCalledWith('CHANNEL_ERROR', expect.any(Error))
+    expect(newStatus).not.toHaveBeenCalledWith('SUBSCRIBED')
+    expect(oldStatus).not.toHaveBeenCalled()
+  })
+
+  test('a join that completes during the reuse reports SUBSCRIBED to the new subscriber', async () => {
+    const oldStatus = vi.fn()
+    const channel = testSetup.client.channel('topic').subscribe(oldStatus)
+    expect(channel.channelAdapter.isJoining()).toBe(true)
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newStatus = vi.fn()
+    testSetup.client.channel('topic').subscribe(newStatus)
+
+    await vi.waitFor(() => expect(newStatus).toHaveBeenCalledWith('SUBSCRIBED'))
+    expect(newStatus).toHaveBeenCalledTimes(1)
+    expect(oldStatus).not.toHaveBeenCalled()
+  })
+
+  test('a join reply that arrives during the reuse keeps the listeners eligible', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const oldChanges = vi.fn()
+    const channel = testSetup.client.channel('topic').on('postgres_changes', filter, oldChanges)
+    channel.subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const reused = testSetup.client.channel('topic')
+    // The join reply copies each postgres_changes binding to add the server id.
+    ;(channel as any)._updatePostgresBindings([{ ...filter, id: 7 }])
+
+    const newChanges = vi.fn()
+    expect(() => reused.on('postgres_changes', { ...filter }, newChanges)).not.toThrow()
+    expect(channel.bindings.postgres_changes).toHaveLength(1)
+    expect(channel.bindings.postgres_changes[0].callback).toBe(newChanges)
+    expect(channel.bindings.postgres_changes[0].id).toBe(7)
+  })
+
+  test('subscribe() after a reuse drops the listeners the new subscriber did not claim', async () => {
+    const oldPing = vi.fn()
+    const oldPong = vi.fn()
+    const channel = testSetup.client
+      .channel('topic')
+      .on('broadcast', { event: 'ping' }, oldPing)
+      .on('broadcast', { event: 'pong' }, oldPong)
+      .subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const newPing = vi.fn()
+    testSetup.client.channel('topic').on('broadcast', { event: 'ping' }, newPing).subscribe()
+
+    expect(channel.bindings.broadcast).toHaveLength(1)
+    const phoenix = channel.channelAdapter.getChannel()
+    phoenix.trigger('broadcast', { event: 'ping', payload: {} })
+    phoenix.trigger('broadcast', { event: 'pong', payload: {} })
+    expect(newPing).toHaveBeenCalledTimes(1)
+    expect(oldPing).not.toHaveBeenCalled()
+    expect(oldPong).not.toHaveBeenCalled()
+  })
+
+  test.each(['errored', 'leaving'] as const)(
+    'channel() does not reuse a lingering channel that is %s',
+    async (state) => {
+      const channel = testSetup.client.channel('topic').subscribe()
+      const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+      channel.channelAdapter.state = state
+
+      const fresh = testSetup.client.channel('topic')
+
+      expect(fresh).not.toBe(channel)
+      expect(testSetup.client.getChannels()).toEqual([fresh])
+      expect(['ok', 'timed out', 'error']).toContain(await removal)
+      expect(testSetup.client.getChannels()).toEqual([fresh])
+    }
+  )
+
+  test('channel() does not reuse a lingering channel that closed after a join', async () => {
+    const channel = testSetup.client.channel('topic').subscribe()
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    channel.channelAdapter.state = 'closed'
+
+    const fresh = testSetup.client.channel('topic')
+
+    expect(fresh).not.toBe(channel)
+    expect(testSetup.client.getChannels()).toEqual([fresh])
+  })
+
+  test('the handover ends with the next subscribe()', async () => {
+    const filter = { event: 'INSERT', schema: 'public', table: 'messages' } as const
+    const channel = testSetup.client.channel('topic').on('postgres_changes', filter, () => {})
+    channel.subscribe()
+
+    void testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    testSetup.client.channel('topic').subscribe()
+
+    expect(() => channel.on('postgres_changes', filter, () => {})).toThrow(
+      'cannot add `postgres_changes` callbacks for realtime:topic after `subscribe()`.'
+    )
+  })
+
+  test('channel() for another topic does not cancel the removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    testSetup.client.channel('other')
+    vi.advanceTimersByTime(200)
+
+    expect(await removal).toBe('ok')
+    expect(testSetup.client.getChannels().map((c) => c.topic)).toEqual(['realtime:other'])
+  })
+
+  test('a second removeChannel without lingerMs leaves at once', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const lingering = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const immediate = testSetup.client.removeChannel(channel)
+
+    expect(await immediate).toBe('ok')
+    expect(await lingering).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+    expect(testSetup.client.getChannels().length).toBe(0)
+
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('a second removeChannel with lingerMs returns the pending removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const first = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    const second = testSetup.client.removeChannel(channel, { lingerMs: 1000 })
+
+    vi.advanceTimersByTime(200)
+    expect(await first).toBe('ok')
+    expect(await second).toBe('ok')
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('removeAllChannels settles a pending removal', async () => {
+    const channel = testSetup.client.channel('topic')
+    const unsubscribeSpy = vi.spyOn(channel, 'unsubscribe')
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    await testSetup.client.removeAllChannels()
+
+    expect(await removal).toBe('ok')
+    vi.advanceTimersByTime(500)
+    expect(unsubscribeSpy).toHaveBeenCalledOnce()
+  })
+
+  test('channel.unsubscribe() during the linger settles the removal', async () => {
+    testSetup.connect()
+    await testSetup.socketConnected()
+    const channel = testSetup.client.channel('topic').subscribe()
+    await waitForChannelSubscribed(channel)
+
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+    await channel.unsubscribe()
+
+    expect(await removal).toBe('ok')
+    expect(testSetup.client.getChannels().length).toBe(0)
+  })
+
+  test('the channel does not schedule an empty-channels disconnect while it lingers', async () => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ useFakeTimers: true, disconnectOnEmptyChannelsAfterMs: 100 })
+    const disconnectSpy = vi.spyOn(testSetup.client, 'disconnect')
+
+    const channel = testSetup.client.channel('topic')
+    const removal = testSetup.client.removeChannel(channel, { lingerMs: 200 })
+
+    vi.advanceTimersByTime(150)
+    expect(disconnectSpy).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(50)
+    await removal
+    vi.advanceTimersByTime(100)
+    expect(disconnectSpy).toHaveBeenCalledOnce()
+  })
+})
+
 describe('deferred disconnect', () => {
   test('does not disconnect immediately when last channel removed via removeChannel', async () => {
     testSetup.cleanup()
