@@ -8,6 +8,7 @@ import {
   GenericView,
 } from './types/common/common'
 import { RejectExcessProperties } from './types/types'
+import { getPostgrestTraceMeta, setPostgrestTraceMeta } from './diagnostics'
 
 export default class PostgrestQueryBuilder<
   ClientOptions extends ClientServerOptions,
@@ -94,6 +95,14 @@ export default class PostgrestQueryBuilder<
       url: new URL(this.url.toString()),
       headers: new Headers(this.headers),
     }
+  }
+
+  private propagateTraceMeta<T extends object>(builder: T): T {
+    const meta = getPostgrestTraceMeta(this)
+    if (meta) {
+      setPostgrestTraceMeta(builder, meta)
+    }
+    return builder
   }
 
   /**
@@ -952,15 +961,17 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schema,
-      fetch: this.fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return this.propagateTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schema,
+        fetch: this.fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      })
+    )
   }
 
   /**
@@ -1127,16 +1138,18 @@ export default class PostgrestQueryBuilder<
       }
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schema,
-      body: values,
-      fetch: this.fetch ?? fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return this.propagateTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schema,
+        body: values,
+        fetch: this.fetch ?? fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      })
+    )
   }
 
   /**
@@ -1408,16 +1421,18 @@ export default class PostgrestQueryBuilder<
       }
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schema,
-      body: values,
-      fetch: this.fetch ?? fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return this.propagateTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schema,
+        body: values,
+        fetch: this.fetch ?? fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      })
+    )
   }
 
   /**
@@ -1594,16 +1609,18 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schema,
-      body: values,
-      fetch: this.fetch ?? fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return this.propagateTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schema,
+        body: values,
+        fetch: this.fetch ?? fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      })
+    )
   }
 
   /**
@@ -1753,14 +1770,16 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schema,
-      fetch: this.fetch ?? fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return this.propagateTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schema,
+        fetch: this.fetch ?? fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      })
+    )
   }
 }

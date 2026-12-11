@@ -18,6 +18,7 @@ import {
   AuthUnknownError,
   AuthSessionMissingError,
 } from './errors'
+import { getAuthTracingChannel, type AuthTracingContext } from './diagnostics'
 
 export type Fetch = typeof fetch
 
@@ -171,6 +172,10 @@ interface GotrueRequestOptions extends FetchOptions {
    * Function that transforms api response from gotrue into a desirable / standardised format
    */
   xform?: (data: any) => any
+  /**
+   * Logical operation name published on the `supabase:auth` diagnostics tracing channel.
+   */
+  operation?: string
 }
 
 export async function _request(
@@ -197,18 +202,37 @@ export async function _request(
   }
 
   const queryString = Object.keys(qs).length ? '?' + new URLSearchParams(qs).toString() : ''
-  const data = await _handleRequest(
-    fetcher,
+  const execute = async (traceContext?: AuthTracingContext) => {
+    const data = await _handleRequest(
+      fetcher,
+      method,
+      url + queryString,
+      {
+        headers,
+        noResolveJson: options?.noResolveJson,
+      },
+      {},
+      options?.body,
+      traceContext
+    )
+    return options?.xform ? options?.xform(data) : { data: { ...data }, error: null }
+  }
+
+  const tracingChannel = getAuthTracingChannel()
+  if (!tracingChannel?.hasSubscribers) {
+    return execute()
+  }
+
+  const context: AuthTracingContext = {
+    operation: options?.operation ?? 'request',
     method,
-    url + queryString,
-    {
-      headers,
-      noResolveJson: options?.noResolveJson,
-    },
-    {},
-    options?.body
-  )
-  return options?.xform ? options?.xform(data) : { data: { ...data }, error: null }
+  }
+
+  let result: any
+  await tracingChannel.tracePromise(async () => {
+    result = await execute(context)
+  }, context)
+  return result
 }
 
 async function _handleRequest(
@@ -217,7 +241,8 @@ async function _handleRequest(
   url: string,
   options?: FetchOptions,
   parameters?: FetchParameters,
-  body?: object
+  body?: object,
+  traceContext?: AuthTracingContext
 ): Promise<any> {
   const requestParams = _getRequestParams(method, options, parameters, body)
 
@@ -228,11 +253,18 @@ async function _handleRequest(
       ...requestParams,
     })
   } catch (e) {
+    if (traceContext) {
+      traceContext.status = 0
+    }
     // fetch failed (network / CORS / aborted request) — surfaced to the
     // caller as a retryable error below. Deliberately not logged here: an
     // aborted in-flight request (e.g. a superseded page navigation) is a
     // transient condition, and logging the raw error pollutes the console.
     throw new AuthRetryableFetchError(_getErrorMessage(e), 0)
+  }
+
+  if (traceContext) {
+    traceContext.status = result.status
   }
 
   if (!result.ok) {

@@ -149,6 +149,7 @@ export default class GoTrueAdminApi {
 
     try {
       await _request(this.fetch, 'POST', `${this.url}/logout?scope=${scope}`, {
+        operation: 'signOut',
         headers: this.headers,
         jwt,
         noResolveJson: true,
@@ -239,6 +240,7 @@ export default class GoTrueAdminApi {
   ): Promise<UserResponse> {
     try {
       return await _request(this.fetch, 'POST', `${this.url}/invite`, {
+        operation: 'admin.inviteUserByEmail',
         body: { email, data: options.data },
         headers: this.headers,
         redirectTo: options.redirectTo,
@@ -377,6 +379,7 @@ export default class GoTrueAdminApi {
         delete body['newEmail']
       }
       return await _request(this.fetch, 'POST', `${this.url}/admin/generate_link`, {
+        operation: 'admin.generateLink',
         body: body,
         headers: this.headers,
         xform: _generateLinkResponse,
@@ -480,6 +483,7 @@ export default class GoTrueAdminApi {
   async createUser(attributes: AdminUserAttributes): Promise<UserResponse> {
     try {
       return await _request(this.fetch, 'POST', `${this.url}/admin/users`, {
+        operation: 'admin.createUser',
         body: attributes,
         headers: this.headers,
         xform: _userResponse,
@@ -527,6 +531,7 @@ export default class GoTrueAdminApi {
     try {
       const pagination: Pagination = { nextPage: null, lastPage: 0, total: 0 }
       const response = await _request(this.fetch, 'GET', `${this.url}/admin/users`, {
+        operation: 'admin.listUsers',
         headers: this.headers,
         noResolveJson: true,
         query: {
@@ -625,6 +630,7 @@ export default class GoTrueAdminApi {
 
     try {
       return await _request(this.fetch, 'GET', `${this.url}/admin/users/${uid}`, {
+        operation: 'admin.getUserById',
         headers: this.headers,
         xform: _userResponse,
       })
@@ -786,6 +792,7 @@ export default class GoTrueAdminApi {
 
     try {
       return await _request(this.fetch, 'PUT', `${this.url}/admin/users/${uid}`, {
+        operation: 'admin.updateUserById',
         body: attributes,
         headers: this.headers,
         xform: _userResponse,
@@ -854,6 +861,7 @@ export default class GoTrueAdminApi {
       }
 
       await _request(this.fetch, 'DELETE', `${this.url}/admin/users/${id}`, {
+        operation: 'admin.deleteUser',
         headers: this.headers,
         body: {
           should_soft_delete: shouldSoftDelete,
@@ -882,6 +890,7 @@ export default class GoTrueAdminApi {
         'GET',
         `${this.url}/admin/users/${params.userId}/factors`,
         {
+          operation: 'admin.mfa.listFactors',
           headers: this.headers,
           xform: (factors: any) => {
             return { data: { factors }, error: null }
@@ -910,6 +919,7 @@ export default class GoTrueAdminApi {
         'DELETE',
         `${this.url}/admin/users/${params.userId}/factors/${params.id}`,
         {
+          operation: 'admin.mfa.deleteFactor',
           headers: this.headers,
         }
       )
@@ -934,6 +944,7 @@ export default class GoTrueAdminApi {
     try {
       const pagination: Pagination = { nextPage: null, lastPage: 0, total: 0 }
       const response = await _request(this.fetch, 'GET', `${this.url}/admin/oauth/clients`, {
+        operation: 'admin.oauth.listClients',
         headers: this.headers,
         noResolveJson: true,
         query: {
@@ -974,6 +985,7 @@ export default class GoTrueAdminApi {
   private async _createOAuthClient(params: CreateOAuthClientParams): Promise<OAuthClientResponse> {
     try {
       return await _request(this.fetch, 'POST', `${this.url}/admin/oauth/clients`, {
+        operation: 'admin.oauth.createClient',
         body: params,
         headers: this.headers,
         xform: (client: any) => {
@@ -998,6 +1010,7 @@ export default class GoTrueAdminApi {
   private async _getOAuthClient(clientId: string): Promise<OAuthClientResponse> {
     try {
       return await _request(this.fetch, 'GET', `${this.url}/admin/oauth/clients/${clientId}`, {
+        operation: 'admin.oauth.getClient',
         headers: this.headers,
         xform: (client: any) => {
           return { data: client, error: null }
@@ -1024,6 +1037,7 @@ export default class GoTrueAdminApi {
   ): Promise<OAuthClientResponse> {
     try {
       return await _request(this.fetch, 'PUT', `${this.url}/admin/oauth/clients/${clientId}`, {
+        operation: 'admin.oauth.updateClient',
         body: params,
         headers: this.headers,
         xform: (client: any) => {
@@ -1050,6 +1064,7 @@ export default class GoTrueAdminApi {
   ): Promise<{ data: null; error: AuthError | null }> {
     try {
       await _request(this.fetch, 'DELETE', `${this.url}/admin/oauth/clients/${clientId}`, {
+        operation: 'admin.oauth.deleteClient',
         headers: this.headers,
         noResolveJson: true,
       })
@@ -1076,6 +1091,7 @@ export default class GoTrueAdminApi {
         'POST',
         `${this.url}/admin/oauth/clients/${clientId}/regenerate_secret`,
         {
+          operation: 'admin.oauth.regenerateClientSecret',
           headers: this.headers,
           xform: (client: any) => {
             return { data: client, error: null }
@@ -1105,6 +1121,7 @@ export default class GoTrueAdminApi {
         query.type = params.type
       }
       return await _request(this.fetch, 'GET', `${this.url}/admin/custom-providers`, {
+        operation: 'admin.customProviders.listProviders',
         headers: this.headers,
         query,
         xform: (data: any) => {
@@ -1135,6 +1152,7 @@ export default class GoTrueAdminApi {
   ): Promise<CustomProviderResponse> {
     try {
       return await _request(this.fetch, 'POST', `${this.url}/admin/custom-providers`, {
+        operation: 'admin.customProviders.createProvider',
         body: params,
         headers: this.headers,
         xform: (provider: any) => {
@@ -1157,6 +1175,7 @@ export default class GoTrueAdminApi {
   private async _getCustomProvider(identifier: string): Promise<CustomProviderResponse> {
     try {
       return await _request(this.fetch, 'GET', `${this.url}/admin/custom-providers/${identifier}`, {
+        operation: 'admin.customProviders.getProvider',
         headers: this.headers,
         xform: (provider: any) => {
           return { data: provider, error: null }
@@ -1186,6 +1205,7 @@ export default class GoTrueAdminApi {
   ): Promise<CustomProviderResponse> {
     try {
       return await _request(this.fetch, 'PUT', `${this.url}/admin/custom-providers/${identifier}`, {
+        operation: 'admin.customProviders.updateProvider',
         body: params,
         headers: this.headers,
         xform: (provider: any) => {
@@ -1210,6 +1230,7 @@ export default class GoTrueAdminApi {
   ): Promise<{ data: null; error: AuthError | null }> {
     try {
       await _request(this.fetch, 'DELETE', `${this.url}/admin/custom-providers/${identifier}`, {
+        operation: 'admin.customProviders.deleteProvider',
         headers: this.headers,
         noResolveJson: true,
       })
@@ -1237,7 +1258,11 @@ export default class GoTrueAdminApi {
         this.fetch,
         'GET',
         `${this.url}/admin/users/${params.userId}/passkeys`,
-        { headers: this.headers, xform: (data: any) => ({ data, error: null }) }
+        {
+          operation: 'admin.passkey.listPasskeys',
+          headers: this.headers,
+          xform: (data: any) => ({ data, error: null }),
+        }
       )
     } catch (error) {
       if (isAuthError(error)) {
@@ -1263,7 +1288,11 @@ export default class GoTrueAdminApi {
         this.fetch,
         'DELETE',
         `${this.url}/admin/users/${params.userId}/passkeys/${params.passkeyId}`,
-        { headers: this.headers, noResolveJson: true }
+        {
+          operation: 'admin.passkey.deletePasskey',
+          headers: this.headers,
+          noResolveJson: true,
+        }
       )
       return { data: null, error: null }
     } catch (error) {

@@ -4,6 +4,7 @@ import { StorageError } from '../lib/common/errors'
 import { Fetch, get, post, remove } from '../lib/common/fetch'
 import { isValidBucketName } from '../lib/common/helpers'
 import BaseApiClient from '../lib/common/BaseApiClient'
+import { traceStorageOperation } from '../lib/common/diagnostics'
 import { AnalyticBucket } from '../lib/types'
 
 type WrapAsyncMethod<T> = T extends (...args: infer A) => Promise<infer R>
@@ -102,9 +103,11 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await post(this.fetch, `${this.url}/bucket`, { name }, { headers: this.headers })
-    })
+    return traceStorageOperation({ operation: 'analytics.createBucket', bucket: name }, () =>
+      this.handleOperation(async () => {
+        return await post(this.fetch, `${this.url}/bucket`, { name }, { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -174,20 +177,22 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      // Build query string from options
-      const queryParams = new URLSearchParams()
-      if (options?.limit !== undefined) queryParams.set('limit', options.limit.toString())
-      if (options?.offset !== undefined) queryParams.set('offset', options.offset.toString())
-      if (options?.sortColumn) queryParams.set('sortColumn', options.sortColumn)
-      if (options?.sortOrder) queryParams.set('sortOrder', options.sortOrder)
-      if (options?.search) queryParams.set('search', options.search)
+    return traceStorageOperation({ operation: 'analytics.listBuckets' }, () =>
+      this.handleOperation(async () => {
+        // Build query string from options
+        const queryParams = new URLSearchParams()
+        if (options?.limit !== undefined) queryParams.set('limit', options.limit.toString())
+        if (options?.offset !== undefined) queryParams.set('offset', options.offset.toString())
+        if (options?.sortColumn) queryParams.set('sortColumn', options.sortColumn)
+        if (options?.sortOrder) queryParams.set('sortOrder', options.sortOrder)
+        if (options?.search) queryParams.set('search', options.search)
 
-      const queryString = queryParams.toString()
-      const url = queryString ? `${this.url}/bucket?${queryString}` : `${this.url}/bucket`
+        const queryString = queryParams.toString()
+        const url = queryString ? `${this.url}/bucket?${queryString}` : `${this.url}/bucket`
 
-      return await get(this.fetch, url, { headers: this.headers })
-    })
+        return await get(this.fetch, url, { headers: this.headers })
+      })
+    )
   }
 
   /**
@@ -235,14 +240,16 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
         error: StorageError
       }
   > {
-    return this.handleOperation(async () => {
-      return await remove(
-        this.fetch,
-        `${this.url}/bucket/${bucketName}`,
-        {},
-        { headers: this.headers }
-      )
-    })
+    return traceStorageOperation({ operation: 'analytics.deleteBucket', bucket: bucketName }, () =>
+      this.handleOperation(async () => {
+        return await remove(
+          this.fetch,
+          `${this.url}/bucket/${bucketName}`,
+          {},
+          { headers: this.headers }
+        )
+      })
+    )
   }
 
   /**
@@ -402,15 +409,20 @@ export default class StorageAnalyticsClient extends BaseApiClient<StorageError> 
         }
 
         return async (...args: unknown[]) => {
-          try {
-            const data = await (value as Function).apply(target, args)
-            return { data, error: null }
-          } catch (error) {
-            if (shouldThrowOnError) {
-              throw error
+          return traceStorageOperation(
+            { operation: `analytics.${String(prop)}`, bucket: bucketName },
+            async () => {
+              try {
+                const data = await (value as Function).apply(target, args)
+                return { data, error: null }
+              } catch (error) {
+                if (shouldThrowOnError) {
+                  throw error
+                }
+                return { data: null, error: error as IcebergError }
+              }
             }
-            return { data: null, error: error as IcebergError }
-          }
+          )
         }
       },
     }) as unknown as WrappedIcebergRestCatalog
