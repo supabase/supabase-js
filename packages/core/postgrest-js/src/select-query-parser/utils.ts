@@ -384,12 +384,26 @@ export type IsRelationNullable<
   Relation extends GenericRelationship,
 > = IsColumnsNullable<Table, Relation['columns']>
 
+/**
+ * The relationships of other tables and views that reference `TName` and could match `Field`.
+ *
+ * Only a relationship whose foreign key name, referenced relation or single column equals the
+ * field name or hint can be matched by `FindFieldMatchingRelationships`, so the others are dropped
+ * before the union is turned into a tuple. Turning a union into a tuple costs quadratic time in its
+ * size, which on a table referenced by hundreds of tables made an unknown embed name cost millions
+ * of instantiations. Filtering keeps the order of the remaining relationships, so the first match is
+ * the same as before.
+ */
 type TableForwardRelationships<
   Schema extends GenericSchema,
   TName,
+  Field extends Ast.FieldNode,
 > = TName extends keyof TablesAndViews<Schema>
   ? UnionToArray<
-      RecursivelyFindRelationships<Schema, TName, keyof TablesAndViews<Schema>>
+      FilterFieldMatchCandidates<
+        RecursivelyFindRelationships<Schema, TName, keyof TablesAndViews<Schema>>,
+        Field['name'] | (Field extends { hint: infer Hint extends string } ? Hint : never)
+      >
     > extends infer R
     ? R extends (GenericRelationship & { from: keyof TablesAndViews<Schema> })[]
       ? R
@@ -410,6 +424,13 @@ type RecursivelyFindRelationships<
           | RecursivelyFindRelationships<Schema, TName, Exclude<Keys, K>>
     : false
   : false
+
+type FilterFieldMatchCandidates<Rel, Value extends string> = Rel extends
+  | { foreignKeyName: Value }
+  | { referencedRelation: Value }
+  | { columns: [Value] }
+  ? Rel
+  : never
 
 type FilterRelationships<R, TName, From> = R extends readonly (infer Rel)[]
   ? Rel extends { referencedRelation: TName }
@@ -438,7 +459,7 @@ export type ResolveForwardRelationship<
         }
       : FindFieldMatchingRelationships<
             Schema,
-            TableForwardRelationships<Schema, CurrentTableOrView>,
+            TableForwardRelationships<Schema, CurrentTableOrView, Field>,
             Field
           > extends infer FoundByMatch
         ? FoundByMatch extends GenericRelationship & {
