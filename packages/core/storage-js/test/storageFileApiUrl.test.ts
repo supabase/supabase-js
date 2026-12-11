@@ -228,6 +228,9 @@ const safeInputs = [
   ['uploads/..', 'uploads/photo.jpg'],
   ['uploads/?query=1', 'photo.jpg'],
   ['uploads/#fragment', 'photo.jpg'],
+  ['uploads/draft?2026', 'book.txt'],
+  ['my%20bucket/draft?2026', 'book.txt'],
+  ['uploads/draft &+=@2026', 'book.txt'],
   ['uploads', 'folder/photo.jpg'],
   ['my%20bucket', 'folder/photo.jpg'],
   ['my%2Fbucket', 'folder/photo.jpg'],
@@ -248,19 +251,23 @@ const safeInputs = [
 
 describe.each(operations)(
   '$name compatibility',
-  ({ run, route, cleanUploadPath, queryString, uploadToken }) => {
+  ({ name, run, route, cleanUploadPath, queryString, uploadToken }) => {
     test.each(safeInputs)(
-      'preserves the destination for bucket %s and key %s',
+      'encodes the key and preserves bucket routing for bucket %s and key %s',
       async (bucket, path) => {
         const result = await run(new StorageFileApi(base, headers, bucket, fetchMock), path)
         expect(result).toMatchObject({ error: null })
         expect(fetchMock).toHaveBeenCalledTimes(1)
 
-        // Match the old URL construction independently of the production helper.
         const cleanPath = cleanUploadPath ? path.replace(/^\/|\/$/g, '').replace(/\/+/g, '/') : path
-        // Query text was appended before parsing, even for keys containing '?' or '#'.
+        const [bucketId, ...prefix] = bucket.split('/')
+        const key = [...prefix, cleanPath.replace(/^\/+/, '')].join('/')
+        const encodedKey =
+          name === 'sign download'
+            ? encodeURI(key).replace(/\?/g, '%3F').replace(/#/g, '%23')
+            : key.split('/').map(encodeURIComponent).join('/')
         const expected = new URL(
-          `${base}/${route}/${bucket}/${cleanPath.replace(/^\/+/, '')}${queryString ? `?${queryString}` : ''}`
+          `${base}/${route}/${bucketId}/${encodedKey}${queryString ? `?${queryString}` : ''}`
         )
         if (uploadToken) expected.searchParams.set('token', uploadToken)
         expect(new Request(...fetchMock.mock.calls[0]).url).toBe(expected.href)
@@ -282,7 +289,7 @@ test.each(safeInputs)(
   }
 )
 
-test.each(['folder/../file', '../other/file', 'space name/日本語.jpg', 'a%20b.jpg'])(
+test.each(['folder/../file', '../other/file', 'space name/日本語.jpg', 'a%20b.jpg', 'a?b.jpg'])(
   'public URL generation preserves the exact string for %s',
   (path) => {
     for (const transform of [false, true]) {
@@ -292,7 +299,8 @@ test.each(['folder/../file', '../other/file', 'space name/日本語.jpg', 'a%20b
       )
       const route = transform ? 'render/image/public' : 'object/public'
       expect(result.data.publicUrl).toBe(
-        encodeURI(`${base}/${route}/my%20bucket/${path}`) + (transform ? '?width=100' : '')
+        `${base}/${route}/my%2520bucket/${path.split('/').map(encodeURIComponent).join('/')}` +
+          (transform ? '?width=100' : '')
       )
     }
     expect(fetchMock).not.toHaveBeenCalled()
