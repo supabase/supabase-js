@@ -150,4 +150,39 @@ describe('StorageAnalyticsClient.from()', () => {
       })
     })
   })
+
+  describe('lazy iceberg-js loading', () => {
+    it('does not treat the returned proxy as a thenable', async () => {
+      const client = new StorageAnalyticsClient(
+        'https://example.supabase.co/storage/v1/iceberg',
+        {}
+      )
+      const catalog = client.from('my-analytics-bucket')
+
+      expect((catalog as any).then).toBeUndefined()
+      await expect(Promise.resolve(catalog)).resolves.toBe(catalog)
+    })
+
+    it('lazily loads iceberg-js on first method call and wraps responses in { data, error }', async () => {
+      const mockFetch = jest.fn().mockResolvedValue(
+        new Response(JSON.stringify({ namespaces: [['default']] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      const client = new StorageAnalyticsClient(
+        'https://example.supabase.co/storage/v1/iceberg',
+        { Authorization: 'Bearer test-token' },
+        mockFetch as any
+      )
+
+      const catalog = client.from('my-analytics-bucket')
+      expect(mockFetch).not.toHaveBeenCalled()
+
+      const { data, error } = await catalog.listNamespaces()
+      expect(error).toBeNull()
+      expect(data).toEqual([{ namespace: ['default'] }])
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+    })
+  })
 })
