@@ -531,11 +531,22 @@ export function parseResponseAPIVersion(response: Response) {
   }
 }
 
-export function validateExp(exp: number) {
+/**
+ * Throws when `exp` is missing or not in the future.
+ *
+ * @param exp The `exp` claim, in seconds since the epoch.
+ * @param now The current time in seconds since the epoch. Reads `Date.now()`
+ * when not given. A value that is not a finite number throws, so a broken
+ * clock fails closed instead of accepting every `exp`.
+ */
+export function validateExp(exp: number, now?: number) {
   if (!exp) {
     throw new Error('Missing exp claim')
   }
-  const timeNow = Math.floor(Date.now() / 1000)
+  const timeNow = now ?? Math.floor(Date.now() / 1000)
+  if (typeof timeNow !== 'number' || !Number.isFinite(timeNow)) {
+    throw new Error('Invalid current time')
+  }
   if (exp <= timeNow) {
     throw new Error('JWT has expired')
   }
