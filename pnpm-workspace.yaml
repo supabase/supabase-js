@@ -11,14 +11,14 @@ catalog:
   typedoc: ^0.27.9
   tsdown: ^0.18.0
   jest: 30.4.2
-  ts-jest: ^29.4.9
+  ts-jest: ^29.4.15
   '@jest/globals': ^30.0.0
   '@jest/types': ^30.0.0
   '@types/jest': 30.0.0
   '@types/node': 20.19.9
-  vitest: 4.1.6
+  vitest: 4.1.12
   tsd: ^0.33.0
-  '@arethetypeswrong/cli': ^0.18.2
+  '@arethetypeswrong/cli': ^0.18.5
   prettier: ^3.6.2
 
 # Dependency version overrides applied across the whole workspace.
@@ -32,9 +32,10 @@ overrides:
   sharp: '>=0.35.5'
   # Avoid the sourceMappingURL advisories in postcss: file-read
   # (GHSA-6g55-p6wh-862q, fixed in 8.5.12) and the follow-up path traversal
-  # (GHSA-r28c-9q8g-f849, fixed in 8.5.18); next pins the old 8.4.31
+  # (GHSA-r28c-9q8g-f849, fixed in 8.5.18) and its incomplete-fix follow-up
+  # (GHSA-fxqj-rqcc-2cmp, fixed in 8.5.23); next pins the old 8.4.31
   # transitively in the realtime example.
-  postcss: '>=8.5.18'
+  postcss: '>=8.5.23'
   source-map-js: '>=1.2.2'
   # Avoid the sourceMappingURL file-read advisory (GHSA-4x5r-pxfx-6jf8) in
   # @babel/core <=7.29.0; reached via next>styled-jsx in the realtime example.
@@ -46,6 +47,10 @@ overrides:
   # next>styled-jsx>@babel/core>@babel/helper-compilation-targets in the
   # realtime example.
   browserslist: '>=4.28.7'
+  # Avoid the tar-fs extraction advisories (GHSA-pq67-2wwv-3xjx,
+  # GHSA-8cj5-5rvv-wf4v, GHSA-vj76-c3g6-qr5v) fixed in 2.1.4; testcontainers 8
+  # pins dockerode 3, which pins tar-fs ~2.0.1, in functions-js.
+  'tar-fs@>=2.0.0 <2.1.4': ^2.1.4
 
 # Resolver / layout
 preferWorkspacePackages: true # prefer the in-tree version over the registry when both satisfy

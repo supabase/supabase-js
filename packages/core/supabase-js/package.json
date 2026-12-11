@@ -138,7 +138,7 @@
     "jest": "catalog:",
     "jsonwebtoken": "^9.0.0",
     "jsr": "^0.13.5",
-    "puppeteer": "^24.9.0",
+    "puppeteer": "^26.0.0",
     "ts-jest": "catalog:",
     "tsd": "catalog:",
     "tsdown": "catalog:",
