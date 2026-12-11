@@ -203,6 +203,7 @@ const DEFAULT_OPTIONS: Omit<
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
   autoRefreshToken: true,
+  refreshOnRead: true,
   persistSession: true,
   detectSessionInUrl: true,
   headers: DEFAULT_HEADERS,
@@ -291,6 +292,7 @@ export default class GoTrueClient {
   }
 
   protected autoRefreshToken: boolean
+  protected refreshOnRead: boolean
   protected persistSession: boolean
   protected storage: SupportedStorage
   /**
@@ -436,6 +438,8 @@ export default class GoTrueClient {
 
     this.persistSession = settings.persistSession
     this.autoRefreshToken = settings.autoRefreshToken
+    // Only an explicit `false` turns it off; `createClient` passes `undefined` when unset.
+    this.refreshOnRead = settings.refreshOnRead !== false
     this.experimental = settings.experimental ?? {}
     this.admin = new GoTrueAdminApi({
       url: settings.url,
@@ -3078,6 +3082,14 @@ export default class GoTrueClient {
         return { data: { session: await this._hydrateSessionUser(currentSession) }, error: null }
       }
 
+      if (!this.refreshOnRead) {
+        // The client cannot write a refreshed session back (for example a
+        // server render with read-only cookies). Return the stored session
+        // as it is and leave refreshing to code that can persist the result.
+        this._debug('#__loadSession()', 'refreshOnRead is off, returning the stored session')
+        return { data: { session: await this._hydrateSessionUser(currentSession) }, error: null }
+      }
+
       const { data: session, error } = await this._callRefreshToken(currentSession.refresh_token)
       if (error) {
         // A failed refresh does not mean there is no session. Storage is the
@@ -4121,7 +4133,46 @@ export default class GoTrueClient {
         }
         return this._returnResult({ error: sessionError })
       }
-      const accessToken = data.session?.access_token
+      let session = data.session
+      if (
+        session &&
+        !this.refreshOnRead &&
+        session.refresh_token &&
+        session.expires_at &&
+        session.expires_at * 1000 - Date.now() < EXPIRY_MARGIN_MS
+      ) {
+        // With `refreshOnRead: false` the stored session can be expired. Auth
+        // rejects an expired access token before it revokes anything, so
+        // refresh first and sign out with a valid token. This mirrors the
+        // refresh in `__loadSession` with the option on: when the refresh
+        // fails but the stored access token is still valid, sign out with
+        // it; only when no valid token is left, return the refresh error.
+        const { data: refreshed, error: refreshError } = await this._callRefreshToken(
+          session.refresh_token
+        )
+        if (refreshError) {
+          const stored = (await getItemAsync(this.storage, this.storageKey)) as Session | null
+          if (
+            stored &&
+            this._isValidSession(stored) &&
+            stored.expires_at &&
+            stored.expires_at * 1000 > Date.now()
+          ) {
+            session = stored
+          } else {
+            // A rejected refresh of an expired session has already removed it
+            // and fired `SIGNED_OUT`. A retryable failure leaves it in storage,
+            // and `local` still has to sign out this device.
+            if (scope === 'local' && isAuthRetryableFetchError(refreshError)) {
+              await removeCurrentSession()
+            }
+            return this._returnResult({ error: refreshError })
+          }
+        } else {
+          session = refreshed
+        }
+      }
+      const accessToken = session?.access_token
       let removeError: { thrown: unknown } | null = null
       const finish = <T>(value: T): T => {
         if (removeError) {
@@ -4983,7 +5034,7 @@ export default class GoTrueClient {
       )
 
       if (expiresWithMargin) {
-        if (this.autoRefreshToken && currentSession.refresh_token) {
+        if (this.autoRefreshToken && this.refreshOnRead && currentSession.refresh_token) {
           const { error } = await this._callRefreshToken(currentSession.refresh_token)
 
           if (error) {
