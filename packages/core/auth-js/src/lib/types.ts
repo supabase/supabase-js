@@ -2351,6 +2351,23 @@ export type AuthMFAEnrollWebauthnResponse = RequestResult<
   AuthMFAEnrollResponseBase<'webauthn'> & AuthMFAEnrollWebauthnFields
 >
 
+/**
+ * The current auth state for rendering UI. A signed-in snapshot identifies the
+ * user by the access token's subject and includes the decoded JWT claims.
+ * Treat the snapshot and its claims as immutable. Use verified claims or
+ * server-side authorization for access decisions.
+ *
+ * @example Reading the signed-in user ID
+ * ```ts
+ * const snapshot: AuthSnapshot = supabase.auth.getSnapshot()
+ * const userId = snapshot.status === 'signed-in' ? snapshot.userId : null
+ * ```
+ */
+export type AuthSnapshot =
+  | { status: 'loading' }
+  | { status: 'signed-out' }
+  | { status: 'signed-in'; userId: string; claims: JwtPayload }
+
 export type JwtHeader = {
   alg: 'RS256' | 'ES256' | 'HS256' | (string & {})
   kid: string
