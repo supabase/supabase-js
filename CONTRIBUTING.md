@@ -17,7 +17,7 @@ Thank you for your interest in contributing to the Supabase JavaScript SDK! This
 
 ### Prerequisites
 
-- **Node.js** (version 20 or higher)
+- **Node.js** (version 22 or higher)
 - **pnpm** (enable via `corepack enable` — the workspace pins the version in `package.json`)
 - **Docker** (required for integration tests)
 - **Git**
@@ -83,7 +83,7 @@ CI does this explicitly after `pnpm install`, so it's only a manual step for loc
    - Use TypeScript for all new code
    - Follow existing code style and patterns
    - Add JSDoc comments for public APIs
-   - Use meaningful commit messages (see [Commit Guidelines](#-commit-guidelines))
+   - Use meaningful commit messages (see [Commit Guidelines](#commit-guidelines))
 
 4. **Test your changes**:
 
