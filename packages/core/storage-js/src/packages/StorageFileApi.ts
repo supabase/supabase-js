@@ -17,6 +17,7 @@ import {
   SearchV2Result,
   PurgeCacheOptions,
   DeleteObjectEntry,
+  ByteRange,
 } from '../lib/types'
 import BlobDownloadBuilder from './BlobDownloadBuilder'
 import { validateStorageUrl } from '../lib/common/url'
@@ -906,7 +907,12 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
    * - Refer to the [Storage guide](/docs/guides/storage/security/access-control) on how access control works
    */
   download<
-    Options extends { transform?: TransformOptions; cacheNonce?: string; versionId?: string },
+    Options extends {
+      transform?: TransformOptions
+      cacheNonce?: string
+      versionId?: string
+      range?: ByteRange
+    },
   >(path: string, options?: Options, parameters?: FetchParameters): BlobDownloadBuilder {
     const wantsTransformation =
       typeof options?.transform === 'object' &&
@@ -920,16 +926,36 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
     if (options?.versionId != null) query.set('versionId', String(options.versionId))
     const queryString = query.toString()
 
-    const downloadFn = () =>
-      get(
+    let rangeError: StorageError | null = null
+    let headers = this.headers
+    if (options?.range !== undefined) {
+      const { start, end } = options.range
+      if (!Number.isInteger(start) || start < 0) {
+        rangeError = new StorageError('Invalid byte range: start must be a non-negative integer.')
+      } else if (end !== undefined && (!Number.isInteger(end) || end < start)) {
+        rangeError = new StorageError(
+          'Invalid byte range: end must be an integer greater than or equal to start.'
+        )
+      } else {
+        const rangeHeader = end !== undefined ? `bytes=${start}-${end}` : `bytes=${start}-`
+        headers = setHeader(this.headers, 'Range', rangeHeader)
+      }
+    }
+
+    const downloadFn = () => {
+      if (rangeError) {
+        return Promise.reject(rangeError)
+      }
+      return get(
         this.fetch,
         this._getRequestUrl(renderPath, path, { queryString }),
         {
-          headers: this.headers,
+          headers,
           noResolveJson: true,
         },
         parameters
       )
+    }
     return new BlobDownloadBuilder(downloadFn, this.shouldThrowOnError)
   }
 

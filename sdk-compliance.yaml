@@ -774,6 +774,8 @@ features:
     status: implemented
     symbols:
       - default.download
+    supporting_symbols:
+      - ByteRange
   storage.file_buckets.download_specific_version:
     status: implemented
     symbols:
