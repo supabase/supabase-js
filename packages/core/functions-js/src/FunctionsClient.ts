@@ -9,6 +9,11 @@ import {
   FunctionsResponse,
 } from './types'
 
+// Header names are case-insensitive. Lowercasing them lets a later value replace an earlier
+// one when we spread, instead of fetch sending both joined with a comma.
+const lowercaseKeys = (headers: Record<string, string> = {}) =>
+  Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]))
+
 /**
  * Client for invoking Supabase Edge Functions.
  */
@@ -71,6 +76,11 @@ export class FunctionsClient {
    * ```
    */
   setAuth(token: string) {
+    // Drop any existing authorization header first, whatever its casing. Edit the object in
+    // place: supabase-js passes the same object to every client its `functions` getter creates.
+    for (const name of Object.keys(this.headers)) {
+      if (name.toLowerCase() === 'authorization') delete this.headers[name]
+    }
     this.headers.Authorization = `Bearer ${token}`
   }
 
@@ -223,11 +233,15 @@ export class FunctionsClient {
         url.searchParams.set('forceFunctionRegion', region)
       }
       let body: any
+      const clientHeaders = lowercaseKeys(this.headers)
       // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
       // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
       const hasContentTypeHeader =
         !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
       if (functionArgs && !hasContentTypeHeader) {
+        // We pick the content type from the body, so ignore a client default such as one set
+        // in `global.headers` for PostgREST. On FormData it would also drop the multipart boundary.
+        delete clientHeaders['content-type']
         if (
           (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
           functionArgs instanceof ArrayBuffer
@@ -287,7 +301,7 @@ export class FunctionsClient {
         // 1. invoke-level headers
         // 2. client-level headers
         // 3. default Content-Type header
-        headers: { ..._headers, ...this.headers, ...headers },
+        headers: { ...lowercaseKeys(_headers), ...clientHeaders, ...lowercaseKeys(headers) },
         body,
         signal: effectiveSignal,
       }).catch((fetchError) => {
