@@ -740,3 +740,53 @@ export default class SupabaseClient<
     }
   }
 }
+
+/**
+ * The public surface of {@link SupabaseClient} as a structural type.
+ *
+ * `SupabaseClient` is a class with `protected` members, so TypeScript compares
+ * it nominally: a client created by one copy of `@supabase/supabase-js` is not
+ * assignable to the `SupabaseClient` type of another copy, even at the same
+ * version. That happens when an app and a library it uses resolve the package
+ * separately, for example through pnpm peer dependency variants.
+ *
+ * `SupabaseClientLike` keeps only the public members (`auth`, `from`, `rpc`,
+ * `schema`, `channel`, `storage`, `functions` and the rest) with the same
+ * types, so any `SupabaseClient` with the same public surface is assignable to
+ * it. Use it to type parameters in code that accepts a client from elsewhere.
+ * The type arguments match those of {@link createClient}.
+ *
+ * Members typed with classes from the sub-packages (for example
+ * `PostgrestQueryBuilder` or `RealtimeClient`) are still compared nominally,
+ * so the sub-packages need to resolve to the same copy.
+ *
+ * @example
+ * ```ts
+ * import type { SupabaseClientLike } from '@supabase/supabase-js'
+ * import type { Database } from './database.types'
+ *
+ * export async function listTodos(client: SupabaseClientLike<Database>) {
+ *   return client.from('todos').select('*')
+ * }
+ * ```
+ */
+export type SupabaseClientLike<
+  Database = any,
+  SchemaNameOrClientOptions extends
+    | (string & keyof Omit<Database, '__InternalSupabase'>)
+    | { PostgrestVersion: string } = 'public' extends keyof Omit<Database, '__InternalSupabase'>
+    ? 'public'
+    : string & keyof Omit<Database, '__InternalSupabase'>,
+  SchemaName extends string & keyof Omit<Database, '__InternalSupabase'> =
+    SchemaNameOrClientOptions extends string & keyof Omit<Database, '__InternalSupabase'>
+      ? SchemaNameOrClientOptions
+      : 'public' extends keyof Omit<Database, '__InternalSupabase'>
+        ? 'public'
+        : string & keyof Omit<Omit<Database, '__InternalSupabase'>, '__InternalSupabase'>,
+> = {
+  [Member in keyof SupabaseClient<Database, SchemaNameOrClientOptions, SchemaName>]: SupabaseClient<
+    Database,
+    SchemaNameOrClientOptions,
+    SchemaName
+  >[Member]
+}
