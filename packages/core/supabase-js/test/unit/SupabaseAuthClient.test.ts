@@ -81,6 +81,18 @@ test('createClient should accept auth.lockAcquireTimeout and wire it to auth cli
   expect((supa.auth as unknown as { lockAcquireTimeout: number }).lockAcquireTimeout).toBe(30_000)
 })
 
+test('createClient should accept auth.refreshMarginMs and wire it to auth client', () => {
+  const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey', {
+    auth: { refreshMarginMs: 300_000 },
+  })
+  expect((supa.auth as unknown as { refreshMarginMs: number }).refreshMarginMs).toBe(300_000)
+})
+
+test('createClient keeps the default refresh margin when auth.refreshMarginMs is not set', () => {
+  const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey')
+  expect((supa.auth as unknown as { refreshMarginMs: number }).refreshMarginMs).toBe(90_000)
+})
+
 test('createClient should accept auth.skipAutoInitialize and wire it to auth client', async () => {
   const initializeSpy = jest.spyOn(GoTrueClient.prototype, 'initialize')
   try {
