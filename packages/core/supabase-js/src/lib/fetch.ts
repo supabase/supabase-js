@@ -5,16 +5,26 @@ import {
   type TraceContext,
   type TracePropagationTarget,
 } from '@supabase/tracing'
+import { isCloudflareWorkers } from './constants'
 import { getTraceContextExtractor } from './tracingRegistry'
 import type { TracePropagationOptions } from './types'
 
 type Fetch = typeof fetch
 
 export const resolveFetch = (customFetch?: Fetch): Fetch => {
-  if (customFetch) {
-    return (...args: Parameters<Fetch>) => customFetch(...args)
+  const baseFetch: Fetch = customFetch ?? ((...args) => fetch(...args))
+  if (!isCloudflareWorkers()) {
+    return (...args) => baseFetch(...args)
   }
-  return (...args: Parameters<Fetch>) => fetch(...args)
+  return (input, init) => {
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined)
+    )
+    if (!headers.has('Accept-Encoding')) {
+      headers.set('Accept-Encoding', 'gzip')
+    }
+    return baseFetch(input, { ...init, headers })
+  }
 }
 
 export const resolveHeadersConstructor = () => {
