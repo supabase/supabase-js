@@ -5,6 +5,20 @@ import { CheckMatchingArrayTypes } from './types/types'
 import { ClientServerOptions, GenericSchema } from './types/common/common'
 import type { MaxAffectedEnabled } from './types/feature-flags'
 
+const WHITESPACE_REGEX = /\s/
+const ALL_WHITESPACE_REGEX = /\s+/g
+const QUOTED_OR_WHITESPACE_REGEX = /"[^"]*"?|\s+/g
+
+export function removeWhitespaceExceptQuoted(columns: string): string {
+  if (!WHITESPACE_REGEX.test(columns)) {
+    return columns
+  }
+  if (!columns.includes('"')) {
+    return columns.replace(ALL_WHITESPACE_REGEX, '')
+  }
+  return columns.replace(QUOTED_OR_WHITESPACE_REGEX, (match) => (match[0] === '"' ? match : ''))
+}
+
 export default class PostgrestTransformBuilder<
   ClientOptions extends ClientServerOptions,
   Schema extends GenericSchema,
@@ -102,19 +116,7 @@ export default class PostgrestTransformBuilder<
     ThrowOnError
   > {
     // Remove whitespaces except when quoted
-    let quoted = false
-    const cleanedColumns = (columns ?? '*')
-      .split('')
-      .map((c) => {
-        if (/\s/.test(c) && !quoted) {
-          return ''
-        }
-        if (c === '"') {
-          quoted = !quoted
-        }
-        return c
-      })
-      .join('')
+    const cleanedColumns = removeWhitespaceExceptQuoted(columns ?? '*')
     this.url.searchParams.set('select', cleanedColumns)
     this.headers.append('Prefer', 'return=representation')
     return this as unknown as PostgrestFilterBuilder<
