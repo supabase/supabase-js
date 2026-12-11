@@ -16,7 +16,6 @@ export const resolveFetch = (customFetch?: Fetch): Fetch => {
   if (!isCloudflareWorkers()) {
     return (...args) => baseFetch(...args)
   }
-  // Unlike browsers, Node, Deno and Bun, the Workers fetch does not ask for a compressed response.
   return (input, init) => {
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined)

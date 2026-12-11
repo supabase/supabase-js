@@ -49,10 +49,10 @@ describe('Accept-Encoding on the wire', () => {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     })
 
-    await client.from('t').select()
-    await client.storage.from('b').list()
-    await client.functions.invoke('fn')
-    await client.auth.signInWithPassword({ email: 'a@b.co', password: 'pw' })
+    await client.from('table').select()
+    await client.storage.from('bucket').list()
+    await client.functions.invoke('function-name')
+    await client.auth.signInWithPassword({ email: 'a@b.co', password: 'password' })
 
     return services.map((service) => seen.find((r) => r.path.startsWith(service))?.acceptEncoding)
   }
