@@ -1014,11 +1014,35 @@ export default class RealtimeChannel {
       )
     }
 
-    let errorMessage = response.statusText
+    let errorMessage = response.statusText.trim() || `HTTP ${response.status}`
     try {
       const errorBody = await response.json()
-      errorMessage = errorBody.error || errorBody.message || errorMessage
-    } catch {}
+      if (typeof errorBody?.error === 'string' && errorBody.error.trim()) {
+        errorMessage = errorBody.error
+      } else if (typeof errorBody?.message === 'string' && errorBody.message.trim()) {
+        errorMessage = errorBody.message
+      } else if (
+        errorBody?.errors &&
+        typeof errorBody.errors === 'object' &&
+        !Array.isArray(errorBody.errors)
+      ) {
+        const details: string[] = []
+        for (const [field, entries] of Object.entries(errorBody.errors)) {
+          const messages = Array.isArray(entries) ? entries : [entries]
+          for (const message of messages) {
+            if (typeof message === 'string' && message.trim()) {
+              details.push(`${field}: ${message}`)
+            }
+          }
+        }
+
+        if (details.length > 0) {
+          errorMessage = details.join('; ')
+        }
+      }
+    } catch {
+      // Some error responses have no JSON body. Keep statusText or the status code.
+    }
 
     return Promise.reject(new Error(errorMessage))
   }
