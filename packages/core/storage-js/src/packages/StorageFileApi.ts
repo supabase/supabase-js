@@ -751,6 +751,10 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   /**
    * Creates multiple signed URLs. Use a signed URL to share a file for a fixed amount of time.
    *
+   * The same image transformation can be applied to all files with `options.transform`.
+   * Transformations are embedded in the signed tokens and cannot be changed afterwards.
+   * Requires a Storage server that supports batch image transformations.
+   *
    * @category Storage
    * @subcategory File Buckets
    * @param paths The file paths to be downloaded, including the current file names. For example `['folder/image.png', 'folder2/image2.png']`.
@@ -797,7 +801,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
   async createSignedUrls(
     paths: string[],
     expiresIn: number,
-    options?: { download?: string | boolean; cacheNonce?: string }
+    options?: { download?: string | boolean; cacheNonce?: string; transform?: TransformOptions }
   ): Promise<
     | {
         data: {
@@ -817,7 +821,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
       const data = await post(
         this.fetch,
         `${this.url}/object/sign/${this.bucketId}`,
-        { expiresIn, paths },
+        { expiresIn, paths, ...(options?.transform ? { transform: options.transform } : {}) },
         { headers: this.headers }
       )
 
