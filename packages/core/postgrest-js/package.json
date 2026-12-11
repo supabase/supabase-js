@@ -69,7 +69,7 @@
     "type-fest": "^4.32.0",
     "typedoc": "catalog:",
     "typescript": "catalog:",
-    "zod": "^4.6.6"
+    "zod": "^3.25.76"
   },
   "engines": {
     "node": ">=22.0.0"
