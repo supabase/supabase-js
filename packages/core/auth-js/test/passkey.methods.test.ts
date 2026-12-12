@@ -1,8 +1,9 @@
 import { GoTrueAdminApi, GoTrueClient } from '../src/index'
+import { base64UrlToUint8Array, bytesToBase64URL, stringToBase64URL } from '../src/lib/base64url'
 import { AuthApiError, AuthSessionMissingError } from '../src/lib/errors'
 import { isWebAuthnError } from '../src/lib/webauthn.errors'
 import { memoryLocalStorageAdapter } from '../src/lib/local-storage'
-import { Session } from '../src/lib/types'
+import { AuthMFAChallengeWebauthnResponse, Session } from '../src/lib/types'
 import {
   webauthnAssertionCredentialResponse,
   webauthnAssertionMockCredential,
@@ -862,5 +863,273 @@ describe('mfa.webauthn.register cleanup after a failed enrollment', () => {
     const unenroll = await registerAgainstFailedEnroll([])
 
     expect(unenroll).not.toHaveBeenCalled()
+  })
+})
+
+describe('mfa.webauthn.challenge fallback user.name', () => {
+  let browser: ReturnType<typeof setupBrowserEnvironment>
+
+  beforeEach(() => {
+    browser = setupBrowserEnvironment()
+  })
+
+  afterEach(() => {
+    browser.restore()
+    jest.restoreAllMocks()
+  })
+
+  const createChallengeServerResponse = (userId: string) => ({
+    id: webauthnCreationCredentialResponse.challengeId,
+    type: 'webauthn' as const,
+    expires_at: Math.floor(Date.now() / 1000) + 300,
+    webauthn: {
+      type: 'create' as const,
+      credential_options: {
+        publicKey: {
+          ...serverCreationOptions,
+          user: {
+            id: userId,
+            name: '',
+            displayName: '',
+          },
+        },
+      },
+    },
+  })
+
+  it('decodes UTF-8 ArrayBuffer user.id when building fallback user.name with friendlyName', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    mockFetch.mockResolvedValueOnce(
+      jsonResponse(createChallengeServerResponse(stringToBase64URL(TEST_USER_UUID)))
+    )
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      friendlyName: 'My YubiKey',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.id).toBeInstanceOf(ArrayBuffer)
+    expect(createOptions.publicKey.user.name).toEqual(`${TEST_USER_UUID}:My YubiKey`)
+    expect(createOptions.publicKey.user.displayName).toEqual(`${TEST_USER_UUID}:My YubiKey`)
+  })
+
+  it('decodes UTF-8 ArrayBuffer user.id when friendlyName is omitted and falls back to getUser()', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse(createChallengeServerResponse(stringToBase64URL(TEST_USER_UUID)))
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ...TEST_USER,
+          email: '',
+          user_metadata: { name: 'Ada Lovelace' },
+        })
+      )
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.id).toBeInstanceOf(ArrayBuffer)
+    expect(createOptions.publicKey.user.name).toEqual(`${TEST_USER_UUID}:Ada Lovelace`)
+    expect(createOptions.publicKey.user.displayName).toEqual(`${TEST_USER_UUID}:Ada Lovelace`)
+  })
+
+  it('encodes opaque non-UTF-8 binary user.id as base64url', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    const opaqueHandle = bytesToBase64URL(new Uint8Array([0xff, 0x00, 0xab, 0xcd]))
+    mockFetch.mockResolvedValueOnce(jsonResponse(createChallengeServerResponse(opaqueHandle)))
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      friendlyName: 'Security Key',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.name).toEqual(`${opaqueHandle}:Security Key`)
+    expect(createOptions.publicKey.user.displayName).toEqual(`${opaqueHandle}:Security Key`)
+  })
+
+  it('encodes binary user.id containing ASCII control characters as base64url', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    const controlHandle = bytesToBase64URL(new Uint8Array([0x01, 0x02, 0x03, 0x04]))
+    mockFetch.mockResolvedValueOnce(jsonResponse(createChallengeServerResponse(controlHandle)))
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      friendlyName: 'Hardware Key',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.name).toEqual(`${controlHandle}:Hardware Key`)
+    expect(createOptions.publicKey.user.displayName).toEqual(`${controlHandle}:Hardware Key`)
+  })
+
+  it('decodes an ArrayBufferView user.id respecting byteOffset and byteLength', async () => {
+    const { client } = await createPasskeyClient({ withSession: true })
+    const padded = new TextEncoder().encode('XXuser-42YY')
+    const view = new Uint8Array(padded.buffer, 2, 7)
+
+    jest.spyOn(client.mfa, 'challenge').mockResolvedValueOnce({
+      data: {
+        id: webauthnCreationCredentialResponse.challengeId,
+        type: 'webauthn',
+        expires_at: Math.floor(Date.now() / 1000) + 300,
+        webauthn: {
+          type: 'create',
+          credential_options: {
+            publicKey: {
+              ...serverCreationOptions,
+              challenge: new Uint8Array([1, 2, 3]).buffer,
+              user: {
+                id: view,
+                name: '',
+                displayName: '',
+              },
+            },
+          },
+        },
+      },
+      error: null,
+    } as unknown as AuthMFAChallengeWebauthnResponse)
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      friendlyName: 'Work Key',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.id).toBe(view)
+    expect(createOptions.publicKey.user.name).toEqual('user-42:Work Key')
+    expect(createOptions.publicKey.user.displayName).toEqual('user-42:Work Key')
+  })
+
+  it.each([
+    ['bidi override (U+202E)', 'YWJj4oCu'],
+    ['zero-width space (U+200B)', stringToBase64URL('abc\u200b')],
+    ['line separator (U+2028)', stringToBase64URL('abc\u2028')],
+    ['replacement char (U+FFFD)', stringToBase64URL('abc\ufffd')],
+  ])(
+    'falls back to base64url for invisible/unsafe Unicode %s and preserves user.id reference',
+    async (_label, handle) => {
+      const { client } = await createPasskeyClient({ withSession: true })
+      const userIdBuffer = base64UrlToUint8Array(handle).buffer as ArrayBuffer
+
+      jest.spyOn(client.mfa, 'challenge').mockResolvedValueOnce({
+        data: {
+          id: webauthnCreationCredentialResponse.challengeId,
+          type: 'webauthn',
+          expires_at: Math.floor(Date.now() / 1000) + 300,
+          webauthn: {
+            type: 'create',
+            credential_options: {
+              publicKey: {
+                ...serverCreationOptions,
+                challenge: new Uint8Array([1, 2, 3]).buffer,
+                user: {
+                  id: userIdBuffer,
+                  name: '',
+                  displayName: '',
+                },
+              },
+            },
+          },
+        },
+        error: null,
+      } as unknown as AuthMFAChallengeWebauthnResponse)
+      browser.credentialsCreate.mockResolvedValueOnce(
+        browser.asPublicKeyCredential(webauthnCreationMockCredential)
+      )
+
+      const { error } = await client.mfa.webauthn.challenge({
+        factorId: TEST_PASSKEY_UUID,
+        friendlyName: 'My YubiKey',
+        webauthn: { rpId: 'localhost' },
+      })
+
+      expect(error).toBeNull()
+      const createOptions = browser.credentialsCreate.mock.calls[0][0]
+      expect(createOptions.publicKey.user.id).toBe(userIdBuffer)
+      expect(createOptions.publicKey.user.name).toEqual(`${handle}:My YubiKey`)
+      expect(createOptions.publicKey.user.displayName).toEqual(`${handle}:My YubiKey`)
+    }
+  )
+
+  it('uses friendlyName directly when user.id is an empty ArrayBuffer', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    mockFetch.mockResolvedValueOnce(jsonResponse(createChallengeServerResponse('')))
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { error } = await client.mfa.webauthn.challenge({
+      factorId: TEST_PASSKEY_UUID,
+      friendlyName: 'Backup Key',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.name).toEqual('Backup Key')
+    expect(createOptions.publicKey.user.displayName).toEqual('Backup Key')
+  })
+
+  it('populates decoded user.name end-to-end in mfa.webauthn.register()', async () => {
+    const { client, mockFetch } = await createPasskeyClient({ withSession: true })
+    mockFetch
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: TEST_PASSKEY_UUID,
+          type: 'webauthn',
+          friendly_name: 'My YubiKey',
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(createChallengeServerResponse(stringToBase64URL(TEST_USER_UUID)))
+      )
+      .mockResolvedValueOnce(jsonResponse(sessionServerResponse))
+    browser.credentialsCreate.mockResolvedValueOnce(
+      browser.asPublicKeyCredential(webauthnCreationMockCredential)
+    )
+
+    const { data, error } = await client.mfa.webauthn.register({
+      friendlyName: 'My YubiKey',
+      webauthn: { rpId: 'localhost' },
+    })
+
+    expect(error).toBeNull()
+    expect(data).not.toBeNull()
+    const createOptions = browser.credentialsCreate.mock.calls[0][0]
+    expect(createOptions.publicKey.user.id).toBeInstanceOf(ArrayBuffer)
+    expect(createOptions.publicKey.user.name).toEqual(`${TEST_USER_UUID}:My YubiKey`)
+    expect(createOptions.publicKey.user.displayName).toEqual(`${TEST_USER_UUID}:My YubiKey`)
   })
 })
