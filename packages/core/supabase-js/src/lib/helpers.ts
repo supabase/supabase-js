@@ -38,9 +38,14 @@ export function shortHash(input: string): string {
 
 /**
  * Default key under which `supabase.auth` persists its session for a project
- * URL: `sb-<hash>-auth-token`, where `<hash>` is {@link shortHash} of the URL
- * origin (scheme, host and port; the path is ignored). Two projects only share a
- * key when they share an origin.
+ * URL: `sb-<hash>-auth-token`, where `<hash>` is a short FNV-1a 32-bit hash of the URL
+ * origin (scheme, host and port) plus its path. A trailing slash on the path is
+ * normalized; the query string and fragment are ignored. Projects served from
+ * different paths on one origin (e.g. behind a path-routing proxy) get different
+ * keys.
+ *
+ * The hash only namespaces storage. It is not a security boundary: nothing that
+ * verifies tokens is keyed on it.
  *
  * Use this from server-side code or cookie adapters (e.g. `@supabase/ssr`) that
  * need to read the session written by a browser client created for the same URL.
@@ -55,7 +60,7 @@ export function shortHash(input: string): string {
  */
 export function getDefaultStorageKey(supabaseUrl: string | URL): string {
   const baseUrl = typeof supabaseUrl === 'string' ? validateSupabaseUrl(supabaseUrl) : supabaseUrl
-  return `sb-${shortHash(baseUrl.origin)}-auth-token`
+  return `sb-${shortHash(baseUrl.origin + ensureTrailingSlash(baseUrl.pathname))}-auth-token`
 }
 
 /**

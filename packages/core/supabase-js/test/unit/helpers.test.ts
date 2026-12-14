@@ -208,11 +208,24 @@ describe('getDefaultStorageKey', () => {
     )
   })
 
-  test('depends on the origin only', () => {
+  test('normalizes the trailing slash and ignores query and fragment', () => {
     const base = helpers.getDefaultStorageKey('https://project-ref.supabase.co')
     expect(helpers.getDefaultStorageKey('https://project-ref.supabase.co/')).toBe(base)
-    expect(helpers.getDefaultStorageKey('https://project-ref.supabase.co/some/path')).toBe(base)
     expect(helpers.getDefaultStorageKey(new URL('https://project-ref.supabase.co/'))).toBe(base)
+    expect(helpers.getDefaultStorageKey(new URL('https://project-ref.supabase.co'))).toBe(base)
+    expect(helpers.getDefaultStorageKey('https://project-ref.supabase.co/?a=b#c')).toBe(base)
+
+    const tenant = helpers.getDefaultStorageKey('https://proxy.example.com/tenant-a')
+    expect(helpers.getDefaultStorageKey('https://proxy.example.com/tenant-a/')).toBe(tenant)
+    expect(helpers.getDefaultStorageKey(new URL('https://proxy.example.com/tenant-a'))).toBe(tenant)
+  })
+
+  test('differs for different paths on the same origin', () => {
+    const base = helpers.getDefaultStorageKey('https://project-ref.supabase.co')
+    expect(helpers.getDefaultStorageKey('https://project-ref.supabase.co/some/path')).not.toBe(base)
+    expect(helpers.getDefaultStorageKey('https://proxy.example.com/tenant-a')).not.toBe(
+      helpers.getDefaultStorageKey('https://proxy.example.com/tenant-b')
+    )
   })
 
   test('differs for different ports and hosts', () => {
