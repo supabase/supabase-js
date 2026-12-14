@@ -230,12 +230,16 @@ async function lockNoOp<R>(name: string, acquireTimeout: number, fn: () => Promi
 /**
  * Caches JWKS values for all clients created in the same environment. This is
  * especially useful for shared-memory execution environments such as Vercel's
- * Fluid Compute, AWS Lambda or Supabase's Edge Functions. Regardless of how
- * many clients are created, if they share the same storage key they will use
- * the same JWKS cache, significantly speeding up getClaims() with asymmetric
- * JWTs.
+ * Fluid Compute, AWS Lambda or Supabase's Edge Functions. Clients that fetch
+ * the same JWKS URL share one cache entry, significantly speeding up
+ * getClaims() with asymmetric JWTs.
+ *
+ * The cache is keyed on the URL the keys were fetched from, never on the
+ * storage key. Storage keys are caller-chosen or derived from a short
+ * non-cryptographic hash, so two projects can share one; keying trust material
+ * on it would let one project's JWKS verify another project's JWTs.
  */
-const GLOBAL_JWKS: { [storageKey: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
+const GLOBAL_JWKS: { [jwksUrl: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
 
 // Warn once per JS realm, not per client instance — server-side apps can
 // construct many clients per process and must not be spammed.
@@ -280,22 +284,30 @@ export default class GoTrueClient {
   protected flowType: AuthFlowType
 
   /**
+   * URL of this project's JWKS. Also the key into {@link GLOBAL_JWKS}, so the
+   * cached keys and the endpoint they were fetched from can never diverge.
+   */
+  private get jwksUrl(): string {
+    return `${this.url}/.well-known/jwks.json`
+  }
+
+  /**
    * The JWKS used for verifying asymmetric JWTs
    */
   protected get jwks() {
-    return GLOBAL_JWKS[this.storageKey]?.jwks ?? { keys: [] }
+    return GLOBAL_JWKS[this.jwksUrl]?.jwks ?? { keys: [] }
   }
 
   protected set jwks(value: { keys: JWK[] }) {
-    GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], jwks: value }
+    GLOBAL_JWKS[this.jwksUrl] = { ...GLOBAL_JWKS[this.jwksUrl], jwks: value }
   }
 
   protected get jwks_cached_at() {
-    return GLOBAL_JWKS[this.storageKey]?.cachedAt ?? Number.MIN_SAFE_INTEGER
+    return GLOBAL_JWKS[this.jwksUrl]?.cachedAt ?? Number.MIN_SAFE_INTEGER
   }
 
   protected set jwks_cached_at(value: number) {
-    GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], cachedAt: value }
+    GLOBAL_JWKS[this.jwksUrl] = { ...GLOBAL_JWKS[this.jwksUrl], cachedAt: value }
   }
 
   protected autoRefreshToken: boolean
@@ -482,11 +494,6 @@ export default class GoTrueClient {
           `${this._logPrefix()} The "lock" option is deprecated and will be removed in v3. The client now coordinates session refreshes without a lock, so most apps can drop the option. See https://github.com/supabase/supabase-js/blob/master/packages/core/auth-js/migrations/lockless-coordination.md`
         )
       }
-    }
-
-    if (!this.jwks) {
-      this.jwks = { keys: [] }
-      this.jwks_cached_at = Number.MIN_SAFE_INTEGER
     }
 
     this.mfa = {
@@ -6745,7 +6752,7 @@ export default class GoTrueClient {
       return jwk
     }
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
-    const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
+    const { data, error } = await _request(this.fetch, 'GET', this.jwksUrl, {
       headers: this.headers,
     })
     if (error) {
