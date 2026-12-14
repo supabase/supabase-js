@@ -134,13 +134,16 @@ import { getVercelOidcToken } from '@vercel/oidc'
 import { createClient, createTokenExchangeAccessToken } from '@supabase/supabase-js'
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
-  accessToken: createTokenExchangeAccessToken({ subjectToken: getVercelOidcToken }),
+  accessToken: createTokenExchangeAccessToken({
+    projectRef: process.env.SUPABASE_PROJECT_REF,
+    subjectToken: getVercelOidcToken,
+  }),
 })
 
 const { data, error } = await supabase.auth.admin.listUsers()
 ```
 
-The token is cached until 60 seconds before it expires (`refreshMarginSeconds`), and concurrent calls share one request. A rejected exchange throws `TokenExchangeError` with the OAuth `error` code and HTTP `status`. With `accessToken` set, `supabase.auth.admin` is available but the rest of `supabase.auth` is not.
+The exchange goes to `https://api.supabase.com/v1/projects/{projectRef}/oauth/token`, and the subject token must be bound to that project. The token is cached until 60 seconds before it expires (`refreshMarginSeconds`), and concurrent calls share one request. A rejected exchange throws `TokenExchangeError` with the OAuth `error` code and HTTP `status`. With `accessToken` set, `supabase.auth.admin` is available but the rest of `supabase.auth` is not.
 
 ### Distributed Tracing with OpenTelemetry
 

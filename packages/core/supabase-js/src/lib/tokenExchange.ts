@@ -2,7 +2,7 @@ import { resolveFetch } from './fetch'
 
 type Fetch = typeof fetch
 
-const DEFAULT_TOKEN_EXCHANGE_URL = 'https://api.supabase.com/v1/oauth/token'
+const DEFAULT_API_URL = 'https://api.supabase.com'
 const GRANT_TYPE_TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange'
 const TOKEN_TYPE_JWT = 'urn:ietf:params:oauth:token-type:jwt'
 const DEFAULT_REFRESH_MARGIN_SECONDS = 60
@@ -11,6 +11,10 @@ const DEFAULT_REFRESH_MARGIN_SECONDS = 60
  * Options for {@link createTokenExchangeAccessToken}.
  */
 export type TokenExchangeOptions = {
+  /**
+   * Ref of the project to issue tokens for. The subject token must be bound to this project.
+   */
+  projectRef: string
   /**
    * Returns the token to exchange, such as a Vercel OIDC token from `getVercelOidcToken()`.
    * Called each time a new project token is needed.
@@ -21,11 +25,7 @@ export type TokenExchangeOptions = {
    */
   subjectTokenType?: string
   /**
-   * Project ref the token is for. The server rejects a value that does not match the subject token.
-   */
-  audience?: string
-  /**
-   * Token endpoint. Defaults to `https://api.supabase.com/v1/oauth/token`.
+   * Token endpoint. Defaults to `https://api.supabase.com/v1/projects/{projectRef}/oauth/token`.
    */
   url?: string
   /**
@@ -73,7 +73,10 @@ type CachedToken = { accessToken: string; refreshAt: number }
  * import { createClient, createTokenExchangeAccessToken } from '@supabase/supabase-js'
  *
  * const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
- *   accessToken: createTokenExchangeAccessToken({ subjectToken: getVercelOidcToken }),
+ *   accessToken: createTokenExchangeAccessToken({
+ *     projectRef: process.env.SUPABASE_PROJECT_REF!,
+ *     subjectToken: getVercelOidcToken,
+ *   }),
  * })
  *
  * const { data, error } = await supabase.auth.admin.listUsers()
@@ -83,7 +86,9 @@ export function createTokenExchangeAccessToken(
   options: TokenExchangeOptions
 ): () => Promise<string> {
   const fetch = resolveFetch(options.fetch)
-  const url = options.url ?? DEFAULT_TOKEN_EXCHANGE_URL
+  const url =
+    options.url ??
+    `${DEFAULT_API_URL}/v1/projects/${encodeURIComponent(options.projectRef)}/oauth/token`
   const refreshMarginMs = (options.refreshMarginSeconds ?? DEFAULT_REFRESH_MARGIN_SECONDS) * 1000
 
   let cached: CachedToken | null = null
@@ -95,9 +100,6 @@ export function createTokenExchangeAccessToken(
       subject_token: await options.subjectToken(),
       subject_token_type: options.subjectTokenType ?? TOKEN_TYPE_JWT,
     })
-    if (options.audience) {
-      body.set('audience', options.audience)
-    }
 
     const response = await fetch(url, {
       method: 'POST',
