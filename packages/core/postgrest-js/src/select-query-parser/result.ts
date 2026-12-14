@@ -319,7 +319,8 @@ type ColumnNullIfNullable<T> = [string | number | boolean | null] extends [T]
   ? never
   : NullIfNullable<T>
 
-// The cast a bare accessor implies, so an explicit cast can be told apart from none.
+// The parser records the same metadata for `->>x` and `->>x::text` (and `->x` / `->x::json`),
+// so a cast equal to the accessor default is treated as no explicit cast.
 type IsImplicitAccessorCast<CastType, Accessor> = Accessor extends '->>'
   ? CastType extends 'text'
     ? true
