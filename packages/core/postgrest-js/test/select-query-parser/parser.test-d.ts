@@ -86,6 +86,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'theme',
       castType: 'json',
       jsonPath: 'preferences.theme',
+      jsonAccessor: '->',
     },
   ])
 }
@@ -99,6 +100,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'theme',
       castType: 'text',
       jsonPath: 'preferences.theme',
+      jsonAccessor: '->>',
     },
   ])
 }
@@ -110,6 +112,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'theme',
       castType: 'text',
       jsonPath: 'preferences.theme',
+      jsonAccessor: '->>',
     },
     {
       type: 'field',
@@ -117,6 +120,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'some',
       castType: 'text',
       jsonPath: 'some',
+      jsonAccessor: '->>',
     },
     {
       type: 'field',
@@ -124,6 +128,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'biz',
       castType: 'text',
       jsonPath: 'foo.bar.biz',
+      jsonAccessor: '->>',
     },
   ])
 }
@@ -237,6 +242,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'theme',
       castType: 'text',
       jsonPath: 'settings.theme',
+      jsonAccessor: '->>',
     },
   ])
 }
@@ -374,6 +380,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
       alias: 'color',
       castType: 'json',
       jsonPath: 'preferences.theme.color',
+      jsonAccessor: '->',
     },
   ])
 }
@@ -511,7 +518,14 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
   expectType<ParseQuery<'id::text, created_at::date, data->age::int'>>([
     { type: 'field', name: 'id', castType: 'text' },
     { type: 'field', name: 'created_at', castType: 'date' },
-    { type: 'field', name: 'data', alias: 'age', castType: 'int', jsonPath: 'age' },
+    {
+      type: 'field',
+      name: 'data',
+      alias: 'age',
+      castType: 'int',
+      jsonPath: 'age',
+      jsonAccessor: '->',
+    },
   ])
 }
 
@@ -527,8 +541,22 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
 // select JSON accessor
 {
   expectType<ParseQuery<'data->foo->bar, data->foo->>baz'>>([
-    { type: 'field', name: 'data', alias: 'bar', castType: 'json', jsonPath: 'foo.bar' },
-    { type: 'field', name: 'data', alias: 'baz', castType: 'text', jsonPath: 'foo.baz' },
+    {
+      type: 'field',
+      name: 'data',
+      alias: 'bar',
+      castType: 'json',
+      jsonPath: 'foo.bar',
+      jsonAccessor: '->',
+    },
+    {
+      type: 'field',
+      name: 'data',
+      alias: 'baz',
+      castType: 'text',
+      jsonPath: 'foo.baz',
+      jsonAccessor: '->>',
+    },
   ])
 }
 
@@ -675,6 +703,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
           alias: 'baz',
           castType: 'text',
           jsonPath: 'bar.baz',
+          jsonAccessor: '->>',
         },
         {
           type: 'field',
@@ -682,6 +711,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
           alias: 'en',
           castType: 'text',
           jsonPath: 'en',
+          jsonAccessor: '->>',
         },
         {
           type: 'field',
@@ -689,6 +719,7 @@ import type { ParseQuery, ParserError } from '../../src/select-query-parser/pars
           alias: 'bar',
           castType: 'json',
           jsonPath: 'bar',
+          jsonAccessor: '->',
         },
       ],
     },

@@ -66,6 +66,11 @@ type PostgresSQLStringTypes =
   | 'timetz'
   | 'timestamp'
   | 'timestamptz'
+  | 'interval'
+  | 'inet'
+  | 'cidr'
+  | 'macaddr'
+  | 'money'
   | 'uuid'
   | 'vector'
 
