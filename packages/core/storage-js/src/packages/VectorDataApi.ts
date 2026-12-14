@@ -2,6 +2,7 @@ import { DEFAULT_HEADERS } from '../lib/constants'
 import { StorageError } from '../lib/common/errors'
 import { Fetch, vectorsApi } from '../lib/common/fetch'
 import BaseApiClient from '../lib/common/BaseApiClient'
+import { traceStorageOperation } from '../lib/common/diagnostics'
 import {
   ApiResponse,
   PutVectorsOptions,
@@ -35,21 +36,37 @@ export default class VectorDataApi extends BaseApiClient<StorageError> {
       throw new Error('Vector batch size must be between 1 and 500 items')
     }
 
-    return this.handleOperation(async () => {
-      const data = await vectorsApi.post(this.fetch, `${this.url}/PutVectors`, options, {
-        headers: this.headers,
-      })
-      return data || {}
-    })
+    return traceStorageOperation(
+      {
+        operation: 'vectors.putVectors',
+        bucket: options.vectorBucketName,
+        path: options.indexName,
+      },
+      () =>
+        this.handleOperation(async () => {
+          const data = await vectorsApi.post(this.fetch, `${this.url}/PutVectors`, options, {
+            headers: this.headers,
+          })
+          return data || {}
+        })
+    )
   }
 
   /** Retrieves vectors by their keys in batch */
   async getVectors(options: GetVectorsOptions): Promise<ApiResponse<GetVectorsResponse>> {
-    return this.handleOperation(async () => {
-      return await vectorsApi.post(this.fetch, `${this.url}/GetVectors`, options, {
-        headers: this.headers,
-      })
-    })
+    return traceStorageOperation(
+      {
+        operation: 'vectors.getVectors',
+        bucket: options.vectorBucketName,
+        path: options.indexName,
+      },
+      () =>
+        this.handleOperation(async () => {
+          return await vectorsApi.post(this.fetch, `${this.url}/GetVectors`, options, {
+            headers: this.headers,
+          })
+        })
+    )
   }
 
   /** Lists vectors in an index with pagination */
@@ -66,20 +83,36 @@ export default class VectorDataApi extends BaseApiClient<StorageError> {
       }
     }
 
-    return this.handleOperation(async () => {
-      return await vectorsApi.post(this.fetch, `${this.url}/ListVectors`, options, {
-        headers: this.headers,
-      })
-    })
+    return traceStorageOperation(
+      {
+        operation: 'vectors.listVectors',
+        bucket: options.vectorBucketName,
+        path: options.indexName,
+      },
+      () =>
+        this.handleOperation(async () => {
+          return await vectorsApi.post(this.fetch, `${this.url}/ListVectors`, options, {
+            headers: this.headers,
+          })
+        })
+    )
   }
 
   /** Queries for similar vectors using approximate nearest neighbor search */
   async queryVectors(options: QueryVectorsOptions): Promise<ApiResponse<QueryVectorsResponse>> {
-    return this.handleOperation(async () => {
-      return await vectorsApi.post(this.fetch, `${this.url}/QueryVectors`, options, {
-        headers: this.headers,
-      })
-    })
+    return traceStorageOperation(
+      {
+        operation: 'vectors.queryVectors',
+        bucket: options.vectorBucketName,
+        path: options.indexName,
+      },
+      () =>
+        this.handleOperation(async () => {
+          return await vectorsApi.post(this.fetch, `${this.url}/QueryVectors`, options, {
+            headers: this.headers,
+          })
+        })
+    )
   }
 
   /** Deletes vectors by their keys in batch (1-500 per request) */
@@ -89,11 +122,19 @@ export default class VectorDataApi extends BaseApiClient<StorageError> {
       throw new Error('Keys batch size must be between 1 and 500 items')
     }
 
-    return this.handleOperation(async () => {
-      const data = await vectorsApi.post(this.fetch, `${this.url}/DeleteVectors`, options, {
-        headers: this.headers,
-      })
-      return data || {}
-    })
+    return traceStorageOperation(
+      {
+        operation: 'vectors.deleteVectors',
+        bucket: options.vectorBucketName,
+        path: options.indexName,
+      },
+      () =>
+        this.handleOperation(async () => {
+          const data = await vectorsApi.post(this.fetch, `${this.url}/DeleteVectors`, options, {
+            headers: this.headers,
+          })
+          return data || {}
+        })
+    )
   }
 }

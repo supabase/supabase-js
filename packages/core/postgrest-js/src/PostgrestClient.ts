@@ -10,6 +10,12 @@ import {
   PostgrestResponseFailure,
   PostgrestSingleResponse,
 } from './types/types'
+import {
+  getPostgrestTracingChannel,
+  sanitizeUrlForDiagnostics,
+  setPostgrestTraceMeta,
+  type PostgrestTracingContext,
+} from './diagnostics'
 
 /**
  * Build the error for a failed OpenAPI request. PostgREST answers with a JSON
@@ -260,13 +266,16 @@ export default class PostgrestClient<
     }
 
     const url = new URL(`${this.url}/${relation}`)
-    return new PostgrestQueryBuilder(url, {
-      headers: new Headers(this.headers),
-      schema: this.schemaName,
-      fetch: options?.fetch ? this.decorateFetch(options.fetch) : this.fetch,
-      urlLengthLimit: options?.urlLengthLimit ?? this.urlLengthLimit,
-      retry: options?.retry ?? this.retry,
-    })
+    return setPostgrestTraceMeta(
+      new PostgrestQueryBuilder(url, {
+        headers: new Headers(this.headers),
+        schema: this.schemaName,
+        fetch: options?.fetch ? this.decorateFetch(options.fetch) : this.fetch,
+        urlLengthLimit: options?.urlLengthLimit ?? this.urlLengthLimit,
+        retry: options?.retry ?? this.retry,
+      }),
+      { relation }
+    )
   }
 
   /**
@@ -334,48 +343,73 @@ export default class PostgrestClient<
     })
 
     const fetchImpl = this.fetch ?? globalThis.fetch
-    let res: Response
-    try {
-      res = await fetchWithRetry(
-        fetchImpl,
-        `${this.url}/`,
-        { method: 'GET', headers: requestHeaders },
-        this.retry ?? true
-      )
-    } catch (fetchError) {
-      return toTransportFailure(fetchError, 0, '')
-    }
+    const requestUrl = `${this.url}/`
 
-    let body: string
-    try {
-      body = await res.text()
-    } catch (readError) {
-      return toTransportFailure(readError, res.status, res.statusText)
-    }
-
-    if (res.ok) {
+    const execute = async (): Promise<PostgrestSingleResponse<PostgrestOpenApiSpec>> => {
+      let res: Response
       try {
-        return {
-          success: true,
-          error: null,
-          data: JSON.parse(body) as PostgrestOpenApiSpec,
-          count: null,
-          status: res.status,
-          statusText: res.statusText,
+        res = await fetchWithRetry(
+          fetchImpl,
+          requestUrl,
+          { method: 'GET', headers: requestHeaders },
+          this.retry ?? true
+        )
+      } catch (fetchError) {
+        return toTransportFailure(fetchError, 0, '')
+      }
+
+      let body: string
+      try {
+        body = await res.text()
+      } catch (readError) {
+        return toTransportFailure(readError, res.status, res.statusText)
+      }
+
+      if (res.ok) {
+        try {
+          return {
+            success: true,
+            error: null,
+            data: JSON.parse(body) as PostgrestOpenApiSpec,
+            count: null,
+            status: res.status,
+            statusText: res.statusText,
+          }
+        } catch {
+          // A 2xx status does not guarantee a JSON body; report it like a failure.
         }
-      } catch {
-        // A 2xx status does not guarantee a JSON body; report it like a failure.
+      }
+
+      return {
+        success: false,
+        error: toOpenApiError(body, res.statusText),
+        data: null,
+        count: null,
+        status: res.status,
+        statusText: res.statusText,
       }
     }
 
-    return {
-      success: false,
-      error: toOpenApiError(body, res.statusText),
-      data: null,
-      count: null,
-      status: res.status,
-      statusText: res.statusText,
+    const tracingChannel = getPostgrestTracingChannel()
+    if (!tracingChannel?.hasSubscribers) {
+      return execute()
     }
+
+    const context: PostgrestTracingContext = {
+      method: 'GET',
+      url: sanitizeUrlForDiagnostics(requestUrl),
+      head: false,
+    }
+    if (this.schemaName !== undefined) {
+      context.schema = this.schemaName
+    }
+
+    let result!: PostgrestSingleResponse<PostgrestOpenApiSpec>
+    await tracingChannel.tracePromise(async () => {
+      result = await execute()
+      context.status = result.status
+    }, context)
+    return result
   }
 
   /**
@@ -602,15 +636,18 @@ export default class PostgrestClient<
       headers.set('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
-      method,
-      url,
-      headers,
-      schema: this.schemaName,
-      body,
-      fetch: this.fetch ?? fetch,
-      urlLengthLimit: this.urlLengthLimit,
-      retry: this.retry,
-    })
+    return setPostgrestTraceMeta(
+      new PostgrestFilterBuilder({
+        method,
+        url,
+        headers,
+        schema: this.schemaName,
+        body,
+        fetch: this.fetch ?? fetch,
+        urlLengthLimit: this.urlLengthLimit,
+        retry: this.retry,
+      }),
+      { rpc: fn, head }
+    )
   }
 }

@@ -1,4 +1,5 @@
 import { isStorageError } from '../lib/common/errors'
+import { getStorageTraceMeta, traceStorageOperation } from '../lib/common/diagnostics'
 import { DownloadResult } from '../lib/types'
 
 export default class StreamDownloadBuilder implements Promise<DownloadResult<ReadableStream>> {
@@ -37,23 +38,28 @@ export default class StreamDownloadBuilder implements Promise<DownloadResult<Rea
   }
 
   private async execute(): Promise<DownloadResult<ReadableStream>> {
-    try {
-      const result = await this.downloadFn()
+    const run = async (): Promise<DownloadResult<ReadableStream>> => {
+      try {
+        const result = await this.downloadFn()
 
-      return {
-        data: result.body as ReadableStream,
-        error: null,
-      }
-    } catch (error) {
-      if (this.shouldThrowOnError) {
+        return {
+          data: result.body as ReadableStream,
+          error: null,
+        }
+      } catch (error) {
+        if (this.shouldThrowOnError) {
+          throw error
+        }
+
+        if (isStorageError(error)) {
+          return { data: null, error }
+        }
+
         throw error
       }
-
-      if (isStorageError(error)) {
-        return { data: null, error }
-      }
-
-      throw error
     }
+
+    const meta = getStorageTraceMeta(this)
+    return meta ? traceStorageOperation(meta, run) : run()
   }
 }

@@ -176,6 +176,64 @@ const supabase = createClient('https://xyzcompany.supabase.co', 'public-anon-key
 })
 ```
 
+### Diagnostics Channels (Observability)
+
+In runtimes that provide `process.getBuiltinModule('node:diagnostics_channel')` (Node.js 20.16+ / 22+, Bun, Deno), each Supabase sub-client publishes request and lifecycle events on a dedicated [`TracingChannel`](https://nodejs.org/api/diagnostics_channel.html#class-tracingchannel). OpenTelemetry instrumentations, APMs (Datadog, Sentry, New Relic), and custom loggers can subscribe directly with zero extra SDK dependencies.
+
+`node:diagnostics_channel` is loaded lazily via `process.getBuiltinModule` with no static Node.js import, so browsers, React Native, and bundlers incur no polyfills or runtime overhead. When no subscriber is attached, the hot path skips context allocation entirely.
+
+Each channel publishes the standard `TracingChannel` async lifecycle (`start`, `end`, `asyncStart`, `asyncEnd`, and `error` on thrown/rejected operations) and binds `AsyncLocalStorage` stores across inner `fetch` calls. Credentials, JWTs, passwords, API keys, query parameter values, and response payloads are never placed on context objects (`context.result` is intentionally `undefined`).
+
+#### Channels and Context Objects
+
+| Channel              | Context on `start`                                                                                  | Fields added on completion      |
+| -------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `supabase:postgrest` | `{ method, schema?, relation? \| rpc?, url, count?, head }`                                         | `{ status, rows? }`             |
+| `supabase:auth`      | `{ operation, method }`                                                                             | `{ status }`                    |
+| `supabase:storage`   | `{ operation, bucket?, path? }`                                                                     | —                               |
+| `supabase:functions` | `{ name, region, method }`                                                                          | `{ status }`                    |
+| `supabase:realtime`  | `{ operation, topic?, private?, tries?, channels? }` (`join`, `leave`, `reconnect`, `auth_refresh`) | `{ status? }` (`join`, `leave`) |
+
+Notes on specific fields:
+
+- **`supabase:postgrest`**: `relation` is set for `.from(...)` queries and `rpc` for `.rpc(...)` calls (omitted for `getOpenApiSpec()`). `url` is sanitized to `origin + pathname` (omitting query strings and userinfo so filter values and GET RPC arguments are never published). `count` is populated when a `count` algorithm (`exact`, `planned`, `estimated`) is requested. `status` is the HTTP status code (`0` on transport errors). `rows` is populated for successful non-`HEAD` JSON responses (`data.length` for arrays, `1` for single non-null values, `0` for `maybeSingle()` returning `null`).
+- **`supabase:auth`**: `operation` matches the Auth method (`signInWithPassword`, `refreshSession`, `getUser`, `signOut`, `mfa.verify`, `admin.createUser`, etc.). `status` is the HTTP status code (`0` on network errors).
+- **`supabase:storage`**: `operation` matches the Storage method (`upload`, `update`, `download`, `list`, `remove`, `info`, `exists`, `getBucket`, `analytics.*`, `vectors.*`, etc.). `bucket` and `path` are populated when applicable.
+- **`supabase:functions`**: `name` is the invoked function name, `region` is the resolved `FunctionRegion` (default `'any'`), `method` defaults to `'POST'`, and `status` is the HTTP status code (`0` on `FunctionsFetchError`).
+- **`supabase:realtime`**:
+  - `join` (`channel.subscribe()`): `{ operation: 'join', topic, private }`, with `status` set to `'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED'` on completion (`error` also fires on `CHANNEL_ERROR`).
+  - `leave` (`channel.unsubscribe()`): `{ operation: 'leave', topic, private }`, with `status` set to `'ok' | 'timed out' | 'error'`.
+  - `reconnect`: `{ operation: 'reconnect', tries, channels }`.
+  - `auth_refresh` (`realtime.setAuth()`): `{ operation: 'auth_refresh', channels }`.
+
+#### Example subscriber
+
+```js
+import { tracingChannel } from 'node:diagnostics_channel'
+
+const postgrestChannel = tracingChannel('supabase:postgrest')
+
+postgrestChannel.subscribe({
+  start(ctx) {
+    ctx._startedAt = performance.now()
+  },
+  asyncEnd(ctx) {
+    const durationMs = performance.now() - ctx._startedAt
+    console.log({
+      target: ctx.relation ?? ctx.rpc ?? 'openapi',
+      method: ctx.method,
+      schema: ctx.schema,
+      status: ctx.status,
+      rows: ctx.rows,
+      durationMs: Math.round(durationMs),
+    })
+  },
+  error(ctx) {
+    console.error('PostgREST request failed', ctx.relation ?? ctx.rpc, ctx.status, ctx.error)
+  },
+})
+```
+
 ## Support Policy
 
 This section outlines the scope of support for various runtime environments in Supabase JavaScript client.

@@ -825,6 +825,7 @@ export default class GoTrueClient {
   async signInAnonymously(credentials?: SignInAnonymouslyCredentials): Promise<AuthResponse> {
     try {
       const res = await _request(this.fetch, 'POST', `${this.url}/signup`, {
+        operation: 'signInAnonymously',
         headers: this.headers,
         body: {
           data: credentials?.options?.data ?? {},
@@ -1044,6 +1045,7 @@ export default class GoTrueClient {
           ;[codeChallenge, codeChallengeMethod, flowId] = await this._getCodeChallengeAndMethod()
         }
         res = await _request(this.fetch, 'POST', `${this.url}/signup`, {
+          operation: 'signUp',
           headers: this.headers,
           redirectTo: this._maybeAppendFlowIdToRedirect(options?.emailRedirectTo, flowId),
           body: {
@@ -1059,6 +1061,7 @@ export default class GoTrueClient {
       } else if ('phone' in credentials) {
         const { phone, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/signup`, {
+          operation: 'signUp',
           headers: this.headers,
           body: {
             phone,
@@ -1241,6 +1244,7 @@ export default class GoTrueClient {
       if ('email' in credentials) {
         const { email, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=password`, {
+          operation: 'signInWithPassword',
           headers: this.headers,
           body: {
             email,
@@ -1252,6 +1256,7 @@ export default class GoTrueClient {
       } else if ('phone' in credentials) {
         const { phone, password, options } = credentials
         res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=password`, {
+          operation: 'signInWithPassword',
           headers: this.headers,
           body: {
             phone,
@@ -1796,6 +1801,7 @@ export default class GoTrueClient {
         'POST',
         `${this.url}/token?grant_type=web3`,
         {
+          operation: 'signInWithWeb3',
           headers: this.headers,
           body: {
             chain: 'ethereum',
@@ -1981,6 +1987,7 @@ export default class GoTrueClient {
         'POST',
         `${this.url}/token?grant_type=web3`,
         {
+          operation: 'signInWithWeb3',
           headers: this.headers,
           body: {
             chain: 'solana',
@@ -2060,6 +2067,7 @@ export default class GoTrueClient {
         'POST',
         `${this.url}/token?grant_type=pkce`,
         {
+          operation: 'exchangeCodeForSession',
           headers: this.headers,
           body: {
             auth_code: authCode,
@@ -2179,6 +2187,7 @@ export default class GoTrueClient {
       const { options, provider, token, access_token, nonce } = credentials
 
       const res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=id_token`, {
+        operation: 'signInWithIdToken',
         headers: this.headers,
         body: {
           provider,
@@ -2298,6 +2307,7 @@ export default class GoTrueClient {
           ;[codeChallenge, codeChallengeMethod, flowId] = await this._getCodeChallengeAndMethod()
         }
         const { error } = await _request(this.fetch, 'POST', `${this.url}/otp`, {
+          operation: 'signInWithOtp',
           headers: this.headers,
           body: {
             email,
@@ -2314,6 +2324,7 @@ export default class GoTrueClient {
       if ('phone' in credentials) {
         const { phone, options } = credentials
         const { data, error } = await _request(this.fetch, 'POST', `${this.url}/otp`, {
+          operation: 'signInWithOtp',
           headers: this.headers,
           body: {
             phone,
@@ -2485,6 +2496,7 @@ export default class GoTrueClient {
         captchaToken = params.options?.captchaToken
       }
       const { data, error } = await _request(this.fetch, 'POST', `${this.url}/verify`, {
+        operation: 'verifyOtp',
         headers: this.headers,
         body: {
           ...params,
@@ -2586,6 +2598,7 @@ export default class GoTrueClient {
       }
 
       const result = await _request(this.fetch, 'POST', `${this.url}/sso`, {
+        operation: 'signInWithSSO',
         body: {
           ...('providerId' in params ? { provider_id: params.providerId } : null),
           ...('domain' in params ? { domain: params.domain } : null),
@@ -2661,6 +2674,7 @@ export default class GoTrueClient {
         if (!session) throw new AuthSessionMissingError()
 
         const { error } = await _request(this.fetch, 'GET', `${this.url}/reauthenticate`, {
+          operation: 'reauthenticate',
           headers: this.headers,
           jwt: session.access_token,
         })
@@ -2745,6 +2759,7 @@ export default class GoTrueClient {
           ;[codeChallenge, codeChallengeMethod, flowId] = await this._getCodeChallengeAndMethod()
         }
         const { error } = await _request(this.fetch, 'POST', endpoint, {
+          operation: 'resend',
           headers: this.headers,
           body: {
             email,
@@ -2762,6 +2777,7 @@ export default class GoTrueClient {
       } else if ('phone' in credentials) {
         const { phone, type, options } = credentials
         const { data, error } = await _request(this.fetch, 'POST', endpoint, {
+          operation: 'resend',
           headers: this.headers,
           body: {
             phone,
@@ -3248,6 +3264,7 @@ export default class GoTrueClient {
     try {
       if (jwt) {
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
+          operation: 'getUser',
           headers: this.headers,
           jwt: jwt,
           xform: _userResponse,
@@ -3266,6 +3283,7 @@ export default class GoTrueClient {
         }
 
         return await _request(this.fetch, 'GET', `${this.url}/user`, {
+          operation: 'getUser',
           headers: this.headers,
           jwt: data.session?.access_token ?? undefined,
           xform: _userResponse,
@@ -3443,6 +3461,7 @@ export default class GoTrueClient {
         }
 
         const { data, error: userError } = await _request(this.fetch, 'PUT', `${this.url}/user`, {
+          operation: 'updateUser',
           headers: this.headers,
           redirectTo: this._maybeAppendFlowIdToRedirect(options?.emailRedirectTo, flowId),
           body: {
@@ -4551,6 +4570,7 @@ export default class GoTrueClient {
     }
     try {
       return await _request(this.fetch, 'POST', `${this.url}/recover`, {
+        operation: 'resetPasswordForEmail',
         body: {
           email,
           code_challenge: codeChallenge,
@@ -4696,6 +4716,7 @@ export default class GoTrueClient {
         )
         flowId = urlFlowId
         return await _request(this.fetch, 'GET', url, {
+          operation: 'linkIdentity',
           headers: this.headers,
           jwt: data.session?.access_token ?? undefined,
         })
@@ -4733,6 +4754,7 @@ export default class GoTrueClient {
         const { options, provider, token, access_token, nonce } = credentials
 
         const res = await _request(this.fetch, 'POST', `${this.url}/token?grant_type=id_token`, {
+          operation: 'linkIdentity',
           headers: this.headers,
           jwt: session?.access_token ?? undefined,
           body: {
@@ -4813,6 +4835,7 @@ export default class GoTrueClient {
           'DELETE',
           `${this.url}/user/identities/${identity.identity_id}`,
           {
+            operation: 'unlinkIdentity',
             headers: this.headers,
             jwt: data.session?.access_token ?? undefined,
           }
@@ -4850,6 +4873,7 @@ export default class GoTrueClient {
           this._debug(debugName, 'refreshing attempt', attempt)
 
           return await _request(this.fetch, 'POST', `${this.url}/token?grant_type=refresh_token`, {
+            operation: 'refreshSession',
             body: { refresh_token: refreshToken },
             headers: this.headers,
             xform: _sessionResponse,
@@ -5843,6 +5867,7 @@ export default class GoTrueClient {
         }
 
         return await _request(this.fetch, 'DELETE', `${this.url}/factors/${params.factorId}`, {
+          operation: 'mfa.unenroll',
           headers: this.headers,
           jwt: sessionData?.session?.access_token,
         })
@@ -5880,6 +5905,7 @@ export default class GoTrueClient {
         }
 
         const { data, error } = (await _request(this.fetch, 'POST', `${this.url}/factors`, {
+          operation: 'mfa.enroll',
           body,
           headers: this.headers,
           jwt: sessionData?.session?.access_token,
@@ -5959,6 +5985,7 @@ export default class GoTrueClient {
             'POST',
             `${this.url}/factors/${params.factorId}/verify`,
             {
+              operation: 'mfa.verify',
               body,
               headers: this.headers,
               jwt: sessionData?.session?.access_token,
@@ -6017,6 +6044,7 @@ export default class GoTrueClient {
             'POST',
             `${this.url}/factors/${params.factorId}/challenge`,
             {
+              operation: 'mfa.challenge',
               body: params,
               headers: this.headers,
               jwt: sessionData?.session?.access_token,
@@ -6243,6 +6271,7 @@ export default class GoTrueClient {
           'GET',
           `${this.url}/factors/recovery-codes`,
           {
+            operation: 'mfa.recoveryCodes.getStatus',
             headers: this.headers,
             jwt: sessionData?.session?.access_token,
           }
@@ -6280,6 +6309,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/factors/recovery-codes`,
           {
+            operation: 'mfa.recoveryCodes.generate',
             // The body is optional server-side; only send one when a name was given.
             body: params?.friendlyName ? { friendly_name: params.friendlyName } : undefined,
             headers: this.headers,
@@ -6320,6 +6350,7 @@ export default class GoTrueClient {
             'POST',
             `${this.url}/factors/recovery-codes/verify`,
             {
+              operation: 'mfa.recoveryCodes.verify',
               body: { code: params.code },
               headers: this.headers,
               jwt: sessionData?.session?.access_token,
@@ -6367,6 +6398,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/factors/recovery-codes/regenerate`,
           {
+            operation: 'mfa.recoveryCodes.regenerate',
             headers: this.headers,
             jwt: sessionData?.session?.access_token,
           }
@@ -6402,6 +6434,7 @@ export default class GoTrueClient {
           'DELETE',
           `${this.url}/factors/recovery-codes`,
           {
+            operation: 'mfa.recoveryCodes.unenroll',
             headers: this.headers,
             jwt: sessionData?.session?.access_token,
           }
@@ -6451,6 +6484,7 @@ export default class GoTrueClient {
           'GET',
           `${this.url}/oauth/authorizations/${authorizationId}`,
           {
+            operation: 'oauth.getAuthorizationDetails',
             headers: this.headers,
             jwt: session.access_token,
             xform: (data: any) => ({ data, error: null }),
@@ -6494,6 +6528,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/oauth/authorizations/${authorizationId}/consent`,
           {
+            operation: 'oauth.approveAuthorization',
             headers: this.headers,
             jwt: session.access_token,
             body: { action: 'approve' },
@@ -6547,6 +6582,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/oauth/authorizations/${authorizationId}/consent`,
           {
+            operation: 'oauth.denyAuthorization',
             headers: this.headers,
             jwt: session.access_token,
             body: { action: 'deny' },
@@ -6593,6 +6629,7 @@ export default class GoTrueClient {
         }
 
         return await _request(this.fetch, 'GET', `${this.url}/user/oauth/grants`, {
+          operation: 'oauth.listGrants',
           headers: this.headers,
           jwt: session.access_token,
           xform: (data: any) => ({ data, error: null }),
@@ -6630,6 +6667,7 @@ export default class GoTrueClient {
         }
 
         await _request(this.fetch, 'DELETE', `${this.url}/user/oauth/grants`, {
+          operation: 'oauth.revokeGrant',
           headers: this.headers,
           jwt: session.access_token,
           query: { client_id: options.clientId },
@@ -6664,6 +6702,7 @@ export default class GoTrueClient {
     }
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
     const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
+      operation: 'fetchJwks',
       headers: this.headers,
     })
     if (error) {
@@ -7019,6 +7058,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/passkeys/registration/options`,
           {
+            operation: 'passkey.startRegistration',
             headers: this.headers,
             jwt: session.access_token,
             body: {},
@@ -7061,6 +7101,7 @@ export default class GoTrueClient {
           'POST',
           `${this.url}/passkeys/registration/verify`,
           {
+            operation: 'passkey.verifyRegistration',
             headers: this.headers,
             jwt: session.access_token,
             body: {
@@ -7095,6 +7136,7 @@ export default class GoTrueClient {
         'POST',
         `${this.url}/passkeys/authentication/options`,
         {
+          operation: 'passkey.startAuthentication',
           headers: this.headers,
           body: {
             gotrue_meta_security: { captcha_token: params?.options?.captchaToken },
@@ -7126,6 +7168,7 @@ export default class GoTrueClient {
         'POST',
         `${this.url}/passkeys/authentication/verify`,
         {
+          operation: 'passkey.verifyAuthentication',
           headers: this.headers,
           body: {
             challenge_id: params.challengeId,
@@ -7167,6 +7210,7 @@ export default class GoTrueClient {
           return this._returnResult({ data: null, error: new AuthSessionMissingError() })
         }
         const { data, error } = await _request(this.fetch, 'GET', `${this.url}/passkeys`, {
+          operation: 'passkey.list',
           headers: this.headers,
           jwt: session.access_token,
           xform: (data: any) => ({ data, error: null }),
@@ -7205,6 +7249,7 @@ export default class GoTrueClient {
           'PATCH',
           `${this.url}/passkeys/${params.passkeyId}`,
           {
+            operation: 'passkey.update',
             headers: this.headers,
             jwt: session.access_token,
             body: { friendly_name: params.friendlyName },
@@ -7244,6 +7289,7 @@ export default class GoTrueClient {
           'DELETE',
           `${this.url}/passkeys/${params.passkeyId}`,
           {
+            operation: 'passkey.delete',
             headers: this.headers,
             jwt: session.access_token,
             noResolveJson: true,
