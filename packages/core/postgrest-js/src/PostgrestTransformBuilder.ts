@@ -4,6 +4,7 @@ import { GetResult } from './select-query-parser/result'
 import { CheckMatchingArrayTypes } from './types/types'
 import { ClientServerOptions, GenericSchema } from './types/common/common'
 import type { MaxAffectedEnabled } from './types/feature-flags'
+import { applyPreferences } from './prefer'
 
 export default class PostgrestTransformBuilder<
   ClientOptions extends ClientServerOptions,
@@ -1048,13 +1049,7 @@ export default class PostgrestTransformBuilder<
       ? this
       : InvalidMethodError<'maxAffected method only available on update or delete'>
     : InvalidMethodError<'maxAffected method only available on postgrest 13+'> {
-    // PostgREST uses the first value of a repeated preference, so replace earlier values.
-    const preferences = (this.headers.get('Prefer') ?? '')
-      .split(',')
-      .map((preference) => preference.trim())
-      .filter((preference) => preference && !/^(handling|max-affected)=/.test(preference))
-    preferences.push('handling=strict', `max-affected=${rows}`)
-    this.headers.set('Prefer', preferences.join(', '))
+    applyPreferences(this.headers, ['handling=strict', `max-affected=${rows}`])
     return this as unknown as MaxAffectedEnabled<ClientOptions['PostgrestVersion']> extends true
       ? Method extends 'PATCH' | 'DELETE' | 'RPC'
         ? this

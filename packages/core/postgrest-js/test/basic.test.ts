@@ -347,6 +347,52 @@ describe('custom prefer headers with ', () => {
     }) as any
     expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('tx=rollback, return=minimal')
   })
+  test('rpc with count and no client Prefer header', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL)
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('count=exact')
+  })
+  test('rpc with count and head with object args sets both preferences', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'timezone=Asia/Tashkent' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc('my_func' as any, { payload: { a: 1 } } as any, {
+      head: true,
+      count: 'exact',
+    }) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe(
+      'timezone=Asia/Tashkent, count=exact, return=minimal'
+    )
+  })
+  test('rpc keeps an unrelated client preference', async () => {
+    // The report in #2848: a client timezone must survive an rpc() count.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'timezone=Asia/Tashkent' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('timezone=Asia/Tashkent, count=exact')
+  })
+  test('rpc keeps a token that is not a key/value preference', async () => {
+    // PostgREST reports a bare token as an invalid preference under
+    // handling=strict. Leave it for the caller to see.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'anything, count=planned' },
+    })
+    const postgrestFilterBuilder = postgrest.rpc(
+      'get_status',
+      { name_param: 'supabot' },
+      { count: 'exact' }
+    ) as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('anything, count=exact')
+  })
 })
 
 test('switch schema', async () => {

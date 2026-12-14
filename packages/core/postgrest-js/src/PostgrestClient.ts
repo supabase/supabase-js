@@ -4,6 +4,7 @@ import { Fetch, GenericSchema, ClientServerOptions } from './types/common/common
 import { GetRpcFunctionFilterBuilderByArgs } from './types/common/rpc'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
+import { applyPreferences } from './prefer'
 import {
   PostgrestOpenApiSpec,
   PostgrestQueryBuilderOptions,
@@ -381,6 +382,12 @@ export default class PostgrestClient<
   /**
    * Perform a function call.
    *
+   * Keeps the `Prefer` header set on the client. A `count` option, and the
+   * `return=minimal` that a `head` call with object arguments needs, replace any
+   * earlier `count` or `return` preference, including one from the client
+   * headers. Every other client preference, such as `timezone=` or `tx=`, is
+   * left alone.
+   *
    * @param fn - The function name to call
    * @param args - The arguments to pass to the function call
    * @param options - Named parameters
@@ -599,15 +606,7 @@ export default class PostgrestClient<
     const preferences: string[] = []
     if (count) preferences.push(`count=${count}`)
     if (_hasObjectArg) preferences.push('return=minimal')
-    if (preferences.length > 0) {
-      // PostgREST uses the first value of a repeated preference, so replace client values for these keys.
-      const keys = preferences.map((preference) => preference.split('=')[0])
-      const kept = (headers.get('Prefer') ?? '')
-        .split(',')
-        .map((preference) => preference.trim())
-        .filter((preference) => preference && !keys.includes(preference.split('=')[0]))
-      headers.set('Prefer', [...kept, ...preferences].join(', '))
-    }
+    applyPreferences(headers, preferences)
 
     return new PostgrestFilterBuilder({
       method,
