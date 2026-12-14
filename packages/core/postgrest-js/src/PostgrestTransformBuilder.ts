@@ -949,8 +949,11 @@ export default class PostgrestTransformBuilder<
    * one transaction. For multi-statement transactional logic, use a
    * [database function](/docs/guides/database/functions) (`supabase.rpc(...)`).
    *
-   * Sets the `Prefer: tx=rollback` header. See PostgREST's docs on transaction
-   * preferences for the underlying mechanism.
+   * Sets the `Prefer: tx=rollback` header, replacing any earlier `tx`
+   * preference, including one from the client headers. PostgREST reads the
+   * first value of a repeated preference, so a client `tx=commit` would
+   * otherwise win and the work would be saved. See PostgREST's docs on
+   * transaction preferences for the underlying mechanism.
    *
    * @category Database
    * @subcategory Using modifiers
@@ -966,7 +969,7 @@ export default class PostgrestTransformBuilder<
    * ```
    */
   rollback(): this {
-    this.headers.append('Prefer', 'tx=rollback')
+    applyPreferences(this.headers, ['tx=rollback'])
     return this
   }
 

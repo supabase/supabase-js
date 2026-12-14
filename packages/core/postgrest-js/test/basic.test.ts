@@ -380,6 +380,27 @@ describe('custom prefer headers with ', () => {
     ) as any
     expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('timezone=Asia/Tashkent, count=exact')
   })
+  test('rollback replaces a client tx preference after an rpc count', async () => {
+    // PostgREST reads the first tx value, so appending tx=rollback behind a
+    // client tx=commit would commit a call the caller asked to roll back.
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=commit' },
+    })
+    const postgrestFilterBuilder = postgrest
+      .rpc('get_status', { name_param: 'supabot' }, { count: 'exact' })
+      .rollback() as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('count=exact, tx=rollback')
+  })
+  test('rollback replaces a client tx preference on a table mutation', async () => {
+    const postgrest = new PostgrestClient<Database>(REST_URL, {
+      headers: { Prefer: 'tx=commit' },
+    })
+    const postgrestFilterBuilder = postgrest
+      .from('users')
+      .insert({ username: 'dragarcia' })
+      .rollback() as any
+    expect(postgrestFilterBuilder.headers.get('Prefer')).toBe('tx=rollback')
+  })
   test('rpc keeps a token that is not a key/value preference', async () => {
     // PostgREST reports a bare token as an invalid preference under
     // handling=strict. Leave it for the caller to see.
