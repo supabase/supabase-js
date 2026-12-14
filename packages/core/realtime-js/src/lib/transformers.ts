@@ -250,7 +250,9 @@ export const toTimestampString = (value: RecordValue): RecordValue => {
 }
 
 export const httpEndpointURL = (socketUrl: string): string => {
-  const wsUrl = new URL(socketUrl)
+  // A relative endpoint ("/socket", "//host/socket") inherits host and protocol from the page.
+  const base = socketUrl.startsWith('/') ? globalThis.location?.href : undefined
+  const wsUrl = new URL(socketUrl, base)
 
   wsUrl.protocol = wsUrl.protocol.replace(/^ws/i, 'http')
 
