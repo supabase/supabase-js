@@ -1120,7 +1120,16 @@ export default class PostgrestQueryBuilder<
     }
 
     if (Array.isArray(values)) {
-      const columns = values.reduce((acc, x) => acc.concat(Object.keys(x)), [] as string[])
+      // JSON.stringify drops undefined values, so list only the keys the body carries
+      const columns = values.reduce(
+        (acc, x) =>
+          acc.concat(
+            Object.entries(x)
+              .filter(([, value]) => value !== undefined)
+              .map(([key]) => key)
+          ),
+        [] as string[]
+      )
       if (columns.length > 0) {
         const uniqueColumns = [...new Set(columns)].map((column) => `"${column}"`)
         url.searchParams.set('columns', uniqueColumns.join(','))
@@ -1401,7 +1410,16 @@ export default class PostgrestQueryBuilder<
     }
 
     if (Array.isArray(values)) {
-      const columns = values.reduce((acc, x) => acc.concat(Object.keys(x)), [] as string[])
+      // JSON.stringify drops undefined values, so list only the keys the body carries
+      const columns = values.reduce(
+        (acc, x) =>
+          acc.concat(
+            Object.entries(x)
+              .filter(([, value]) => value !== undefined)
+              .map(([key]) => key)
+          ),
+        [] as string[]
+      )
       if (columns.length > 0) {
         const uniqueColumns = [...new Set(columns)].map((column) => `"${column}"`)
         url.searchParams.set('columns', uniqueColumns.join(','))
