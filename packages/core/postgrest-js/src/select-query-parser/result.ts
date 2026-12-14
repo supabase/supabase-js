@@ -312,6 +312,13 @@ type ProcessFieldNode<
 // `unknown` and `any` already absorb null, so they get nothing added.
 type NullIfNullable<T> = unknown extends T ? never : null extends T ? null : never
 
+// A column typed as `Json` has a null member even when NOT NULL (a JSON null), and `Json | null`
+// is the same type, so its nullability is unknown. Matching every JSON scalar rather than `Json`
+// itself also covers generated `Json` aliases whose object member differs from ours.
+type ColumnNullIfNullable<T> = [string | number | boolean | null] extends [T]
+  ? never
+  : NullIfNullable<T>
+
 // The cast a bare accessor implies, so an explicit cast can be told apart from none.
 type IsImplicitAccessorCast<CastType, Accessor> = Accessor extends '->>'
   ? CastType extends 'text'
@@ -435,7 +442,7 @@ type ProcessSimpleField<
                 Field['jsonAccessor']
               >
             : // A cast keeps NULL as NULL.
-                TypeScriptTypes<Field['castType']> | NullIfNullable<Row[Field['name']]>
+                TypeScriptTypes<Field['castType']> | ColumnNullIfNullable<Row[Field['name']]>
           : Row[Field['name']]
       }
   : SelectQueryError<`column '${Field['name']}' does not exist on '${RelationName}'.`>

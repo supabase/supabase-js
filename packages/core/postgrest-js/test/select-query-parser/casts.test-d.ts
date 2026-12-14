@@ -115,6 +115,43 @@ const client = new PostgrestClient<Database>('http://localhost')
   expectType<TypeEqual<typeof result.data.text, string>>(true)
 }
 
+// A plain cast of a column typed as Json stays non-null: its null member is a JSON null, which
+// a NOT NULL column can hold, and `Json | null` is the same type
+{
+  type LegacyJson = string | number | boolean | null | { [key: string]: LegacyJson } | LegacyJson[]
+  const jsonClient = new PostgrestClient<{
+    public: {
+      Tables: {
+        docs: {
+          Row: {
+            data: Json
+            legacy: LegacyJson
+            required: NonNullable<Json>
+            meta: { a: number } | null
+          }
+          Insert: {}
+          Update: {}
+          Relationships: []
+        }
+      }
+      Views: {}
+      Functions: {}
+      Enums: {}
+      CompositeTypes: {}
+    }
+  }>('http://localhost')
+  const result = await jsonClient
+    .from('docs')
+    .select('data::text, legacy::text, required::text, meta::text')
+    .single()
+  if (result.error) throw new Error(result.error.message)
+  expectType<TypeEqual<typeof result.data.data, string>>(true)
+  expectType<TypeEqual<typeof result.data.legacy, string>>(true)
+  expectType<TypeEqual<typeof result.data.required, string>>(true)
+  // A narrower JSON type keeps its nullability
+  expectType<TypeEqual<typeof result.data.meta, string | null>>(true)
+}
+
 // Spread fields without a schema keep aggregate and cast types
 {
   const schemaless = new PostgrestClient('http://localhost')
