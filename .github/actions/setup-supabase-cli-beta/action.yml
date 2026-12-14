@@ -10,7 +10,8 @@ runs:
     - id: install
       shell: bash
       run: |
-        npm install --prefix "$RUNNER_TEMP/supabase-cli" supabase@beta
+        npm install --prefix "$RUNNER_TEMP/supabase-cli" --ignore-scripts supabase@beta
         binary="$RUNNER_TEMP/supabase-cli/node_modules/@supabase/cli-linux-x64/bin/supabase"
+        version=$("$binary" --version)
         echo "SUPABASE_CLI_BINARY_OVERRIDE=$binary" >> "$GITHUB_ENV"
-        echo "version=$("$binary" --version)" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
