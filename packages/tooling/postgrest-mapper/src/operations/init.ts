@@ -153,9 +153,8 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
   const projectDir = dirname(configFileName)
   const shown = (path: string): string => display(cwd, path)
   const out = resolve(cwd, input.out ?? resolve(projectDir, DEFAULT_OUT))
-  const index = resolve(projectDir, DEFAULT_INDEX)
+  let index = resolve(projectDir, DEFAULT_INDEX)
   const outRel = posix(relative(projectDir, out))
-  const indexRel = posix(relative(projectDir, index))
 
   let text: string
   try {
@@ -275,7 +274,17 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
   }
   if (mapperMode) {
     // the index file is what makes TypeScript run the content mapper: only the producer needs it, and it is ensured
-    // whether or not the entry is new (a project configured under an older compiler gets it on the upgrade)
+    // whether or not the entry is new (a project configured under an older compiler gets it on the upgrade). A project
+    // takes one index file: when its tsconfig already lists one, that is the file, not a second one next to it
+    const sets = await loadFileSets(fs, configFileName)
+    for (const set of [sets.files, sets.include]) {
+      const listed = set?.value.find((item) => item.endsWith(INDEX_EXTENSION) && !/[*?]/.test(item))
+      if (set && listed !== undefined) {
+        index = resolve(set.base, listed)
+        break
+      }
+    }
+    const indexRel = posix(relative(projectDir, index))
     if (!(await exists(index))) {
       await fs.mkdir(dirname(index))
       await fs.writeFile(index, INDEX_STUB)

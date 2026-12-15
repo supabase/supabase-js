@@ -600,6 +600,11 @@ describe('init leaves a working setup in one command', () => {
     expect(full.stdout).toContain('supabase/postgrest-schema.json: snapshot skipped')
     expect(full.stdout).toContain('the stack is down')
     expect(full.stdout).toContain('src/supabase.types.d.ts: generate skipped')
+    // nothing was generated: the file the line names is not there to supply anything yet
+    expect(full.stdout).toContain(
+      'src/supabase.types.d.ts supplies the declarations once it is generated'
+    )
+    expect(full.stdout).not.toMatch(/\.d\.ts supplies the declarations\n/)
     expect(full.stdout).toContain('package.json: added the postgrest:watch')
     expect(full.stdout).toMatch(/postgrest:check.*CI/)
     expect(full.stdout).toMatch(/postgrest:snapshot.*migration/)
@@ -764,6 +769,24 @@ describe('init gives a project exactly one declaration producer', () => {
     expect(JSON.parse(read('tsconfig.json')).files).toContain('src/supabase.pgrst-index')
   }, 60_000)
 
+  it('re-running init reuses the index file the tsconfig already lists instead of adding a second one', async () => {
+    installTypescript('7.1.0')
+    put('tsconfig.json', '{ "files": ["src/app.ts", "src/queries.pgrst-index"] }')
+    put('src/app.ts', SOURCE)
+    put('src/queries.pgrst-index', '// mine\n')
+
+    const first = await init(deps(), BARE)
+    expect(first.index).toBe(join(dir, 'src', 'queries.pgrst-index'))
+    const configured = read('tsconfig.json')
+
+    const again = await init(deps(), BARE)
+    expect(again.changes).toEqual([])
+    expect(read('tsconfig.json')).toBe(configured)
+    expect(JSON.parse(configured).files).toEqual(['src/app.ts', 'src/queries.pgrst-index'])
+    expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+    expect(read('src/queries.pgrst-index')).toBe('// mine\n')
+  }, 60_000)
+
   it('imports the generated types from @supabase/supabase-js when the project depends on it, else from postgrest-js', async () => {
     const importFromOf = (): unknown => JSON.parse(read('tsconfig.json')).contentMappers[0].options
     put('tsconfig.json', '{ "include": ["src"] }')
@@ -820,6 +843,18 @@ describe('init gives a project exactly one declaration producer', () => {
     expect(mapper.stdout).toContain('  postgrest:snapshot after each migration')
     expect(mapper.stdout).toContain('run tsc with --runExternalCode')
     expect(mapper.stdout).not.toMatch(/generate skipped|postgrest:(watch|check)/)
+  }, 60_000)
+
+  it('does not call a project set up while the scripts it was asked for could not be added', async () => {
+    installTypescript('7.1.0')
+    put('tsconfig.json', '{ "include": ["app"] }')
+    const args = ['--skip-snapshot', '--skip-generate']
+    expect((await cli(args)).stdout).toContain('tsconfig.json: added the .pgrst-index entry')
+
+    const again = await cli(args)
+    expect(again.code).toBe(0)
+    expect(again.stdout).not.toContain('already set up')
+    expect(again.stdout).toContain('scripts skipped: no package.json found at or above the project')
   }, 60_000)
 
   describe('with tsc 7.1', () => {

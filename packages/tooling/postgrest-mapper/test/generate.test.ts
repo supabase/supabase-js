@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createGenerator,
@@ -7,6 +7,7 @@ import {
   writeSnapshot,
   type AcquiredSchema,
 } from '../src'
+import { nodeGeneratorFs } from '../src/generate'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { countingDeps } from './support/counting-deps'
 import { TYPE_HELPERS, typecheckConsumer, type ConsumerResult } from './support/consumer'
@@ -81,6 +82,14 @@ async function project(files: Record<string, string>): Promise<TempProject> {
 afterEach(() => {
   for (const p of projects.splice(0)) p.remove()
 })
+
+async function until(predicate: () => boolean): Promise<void> {
+  const deadline = Date.now() + 60_000
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error('timed out')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
 
 const optionsOf = (p: TempProject, extra: Record<string, unknown> = {}) => ({
   ...p.options,
@@ -566,6 +575,113 @@ describe('caching and identity', () => {
       ])
       expect(broken.text).toBe(complete.text)
       expect(broken.identity).not.toBe(complete.identity)
+    } finally {
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('does not let a superseded open that finishes late replace the declarations an incomplete scan keeps', async () => {
+    const p = await project({ 'src/app.ts': `supabase.from('users').select('username')` })
+    const appPath = join(p.dir, 'src/app.ts')
+    let reads = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const generate = createProjectGenerator({
+      wasmPath: plannerWasmPath(),
+      cacheDirectory: false,
+      fs: {
+        ...nodeGeneratorFs,
+        // the first open reads the project as it was, and finishes after the others
+        readFile: async (path) => {
+          const text = await nodeGeneratorFs.readFile(path)
+          if (path === appPath && ++reads === 1) await gate
+          return text
+        },
+      },
+    })
+    const params = {
+      configFileName: p.configFileName,
+      projectHandle: 'a',
+      options: optionsOf(p) as never,
+      compilerOptions: {},
+    }
+    try {
+      const older = generate(params)
+      await until(() => reads === 1)
+      p.write('src/app.ts', `supabase.from('users').select('status')`)
+      const newer = await generate(params)
+      expect(newer.text).toContain("'r|public|users|status'")
+      release()
+      expect((await older).text).toContain("'r|public|users|username'")
+
+      p.write('src/broken.ts', `supabase.from('channels').select('id'\n`)
+      const broken = await generate(params)
+      expect(broken.diagnostics.map((d) => d.messageText)).toEqual([
+        'src/broken.ts has syntax errors: the selects it holds may be missing',
+      ])
+      expect(broken.text).toBe(newer.text)
+    } finally {
+      release()
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('gives two incomplete scans that serve different declarations different identities', async () => {
+    const p = await project({
+      'src/app.ts': `supabase.from('users').select('username')`,
+      'src/extra.ts': `supabase.from('users').select('status')`,
+    })
+    const generate = createProjectGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    const params = {
+      configFileName: p.configFileName,
+      projectHandle: 'a',
+      options: optionsOf(p) as never,
+      compilerOptions: {},
+    }
+    try {
+      const first = await generate(params)
+      expect(first.text).toContain("'r|public|users|status'")
+
+      // the scan that failed keeps what the first complete one declared
+      p.write('src/extra.ts', `export {}\n`)
+      p.write('src/broken.ts', `supabase.from('channels').select('id'\n`)
+      const keepsFirst = await generate(params)
+      expect(keepsFirst.text).toBe(first.text)
+
+      // the next complete scan declares less; failing the same way again keeps that
+      rmSync(join(p.dir, 'src/broken.ts'))
+      const second = await generate(params)
+      expect(second.diagnostics).toEqual([])
+      expect(second.text).not.toBe(first.text)
+      p.write('src/broken.ts', `supabase.from('channels').select('id'\n`)
+      const keepsSecond = await generate(params)
+      expect(keepsSecond.text).toBe(second.text)
+      expect(keepsSecond.identity).not.toBe(keepsFirst.identity)
+    } finally {
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('warns of a file whose dynamic selects pair with more tables than are planned', async () => {
+    const relations = ['users', 'messages', 'channels'].map(
+      (r) => `supabase.from('${r}').select('id')`
+    )
+    const selects = Array.from({ length: 22 }, (_, i) => `q.select('id, a${i}:id')`)
+    const p = await project({
+      'src/app.ts': `declare const supabase: any\nfunction f(q: any) { ${selects.join('; ')} }\n${relations.join('\n')}\n`,
+      'src/small.ts': `declare const supabase: any\nsupabase.from('users').select('username')\n`,
+    })
+    const generate = createProjectGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    try {
+      const result = await generate({
+        configFileName: p.configFileName,
+        projectHandle: 'a',
+        options: optionsOf(p) as never,
+        compilerOptions: {},
+      })
+      expect((result.warnings ?? []).filter((w) => w.includes('planned per file'))).toEqual([
+        'src/app.ts pairs more dynamic selects with tables than the 64 planned per file: the selects of the others are not typed',
+      ])
     } finally {
       await generate.close()
     }

@@ -21,7 +21,21 @@ function harness(
     count: number,
     edit: (path: string) => void,
     abort: () => void
-  ) => void | Promise<void> = () => undefined
+  ) => void | Promise<void> = () => undefined,
+  {
+    result = () => ({ files: [FILE], directories: [], entries: [], sources: [] }),
+    exists = () => true,
+  }: {
+    /** What the run of that number depends on */
+    result?: (count: number) => {
+      files: string[]
+      directories: string[]
+      entries: string[]
+      sources: string[]
+    }
+    /** Whether a directory can be watched: one that does not exist cannot */
+    exists?: (directory: string) => boolean
+  } = {}
 ) {
   const controller = new AbortController()
   const idle = deferred()
@@ -31,6 +45,7 @@ function harness(
   const log = { runs: 0, stats: [] as string[] }
   const finished = watchLoop({
     watch: (directory, onEvent): WatchHandle => {
+      if (!exists(directory)) throw new Error('ENOENT')
       events.set(directory, onEvent)
       if (events.size === 1) setImmediate(() => idle.resolve())
       return { close: () => events.delete(directory) }
@@ -46,8 +61,9 @@ function harness(
     signal: controller.signal,
     ignore: OUT,
     run: async () => {
-      await onRun(++log.runs, edit, () => controller.abort())
-      return { files: [FILE], directories: [], entries: [] }
+      const count = ++log.runs
+      await onRun(count, edit, () => controller.abort())
+      return result(count)
     },
   })
   return { controller, mtimes, events, log, finished, idle: idle.promise }
@@ -87,6 +103,50 @@ describe('watchLoop', () => {
     await h.finished
     expect(h.log.runs).toBe(3)
     expect(h.log.stats).toEqual([FILE])
+  })
+
+  it('runs again for a source the run read that is gone when its directory is watched', async () => {
+    const h = harness(undefined, {
+      result: (count) => ({
+        files: [FILE],
+        directories: [],
+        entries: [],
+        sources: count === 1 ? [FILE] : [],
+      }),
+    })
+    h.mtimes.delete(FILE)
+    await h.idle
+    h.controller.abort()
+    await h.finished
+    expect(h.log.runs).toBe(2)
+  })
+
+  it('runs again for a source gone from a directory that only an ancestor could be watched for', async () => {
+    const h = harness(undefined, {
+      exists: (directory) => directory !== SRC,
+      result: (count) => ({
+        files: [FILE],
+        directories: [SRC],
+        entries: [],
+        sources: count === 1 ? [FILE] : [],
+      }),
+    })
+    await h.idle
+    h.controller.abort()
+    await h.finished
+    expect(h.log.runs).toBe(2)
+  })
+
+  it('does not run again for a dependency the run never met, such as the refresh stamp', async () => {
+    const STAMP = '/project/.cache/stamp'
+    const h = harness(undefined, {
+      result: () => ({ files: [FILE, STAMP], directories: [], entries: [], sources: [FILE] }),
+    })
+    h.mtimes.set(FILE, Date.now() - 60_000)
+    await h.idle
+    h.controller.abort()
+    await h.finished
+    expect(h.log.runs).toBe(1)
   })
 
   it('leaves no watch behind when a run outlives the abort', async () => {

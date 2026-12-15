@@ -52,12 +52,14 @@ export interface WatchLoopOptions {
   /**
    * Runs one generation and returns what it depends on (absolute paths): the files, and the directories it scanned
    * for sources, where a created file or directory changes the result, and the entries the scan met in them (the
-   * ones it left out too): what a source file or directory is compared with to tell that it appeared after the scan
+   * ones it left out too): what a source file or directory is compared with to tell that it appeared after the scan,
+   * and the source files it read successfully, whose absence once they are watched tells that they were deleted
    */
   run(): Promise<{
     files: readonly string[]
     directories: readonly string[]
     entries: readonly string[]
+    sources: readonly string[]
   }>
   /** A file the loop itself writes: its events never retrigger */
   ignore: string
@@ -167,6 +169,7 @@ export async function watchLoop(options: WatchLoopOptions): Promise<void> {
     files: readonly string[],
     scannedDirectories: readonly string[],
     scannedEntries: readonly string[],
+    sources: readonly string[],
     startedAt: number
   ): Promise<void> => {
     if (stopped) return // a run that outlives the abort must not leave handles behind
@@ -198,6 +201,19 @@ export async function watchLoop(options: WatchLoopOptions): Promise<void> {
     )
     if (stamps.some((stamp) => stamp !== undefined && stamp >= startedAt - MTIME_MARGIN_MS)) {
       dirty = true
+    }
+    // What the run met and read is gone when its directory could not be watched at once (it was removed before the
+    // watch opened, so only an ancestor is watched, or nothing) or was watched just now: no event told. Neither is
+    // a file the run never found (the refresh stamp, a `files` root not created yet), which is exempt by never
+    // having been met: `sources` holds what was read, `scannedEntries` what was listed.
+    if (!dirty) {
+      const lost = [...new Set([...sources, ...scannedEntries])].filter((path) => {
+        if (path === ignore) return false
+        const handle = handles.get(dirname(path))
+        return !handle || handle.ancestor || added.has(dirname(path))
+      })
+      const stamps = await Promise.all(lost.map((path) => mtime(path)))
+      if (stamps.some((stamp) => stamp === undefined)) dirty = true
     }
     // The same goes for what appeared in a scanned directory after the scan listed it, or vanished from it: no
     // event told, and neither is in `files`. A source file or a directory the run did not meet is new, by
@@ -251,7 +267,7 @@ export async function watchLoop(options: WatchLoopOptions): Promise<void> {
       dirty = false
       const startedAt = clock.now()
       const ran = await options.run()
-      await sync(ran.files, ran.directories, ran.entries, startedAt)
+      await sync(ran.files, ran.directories, ran.entries, ran.sources, startedAt)
     } while (dirty && !stopped)
   }
   const trigger = (): void => {
@@ -344,11 +360,12 @@ export async function watch(
             files: result.watchedFiles,
             directories: result.scannedDirectories,
             entries: result.scannedEntries,
+            sources: result.scannedSources,
           }
         } catch (error) {
           // a broken tsconfig must not end the watch: report it and wait for the fix
           options.onEvent({ kind: 'error', configFileName, message: messageOf(error) })
-          return { files: [configFileName], directories: [], entries: [] }
+          return { files: [configFileName], directories: [], entries: [], sources: [] }
         }
       },
     })

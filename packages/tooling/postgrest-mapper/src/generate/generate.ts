@@ -30,6 +30,7 @@ import {
 } from '../printer'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
+import { FALLBACK_PAIR_LIMIT } from '../methods'
 import { scanFiles } from '../scanner'
 import { SchemaAcquisitionError, acquireSchema, connectPg, exposedSchemas } from '../schema'
 import { defaultFs } from '../schema/snapshot'
@@ -127,6 +128,12 @@ export interface GenerateOutput extends GenerateProjectResult {
    * scanning
    */
   scannedEntries: string[]
+  /**
+   * The source files the scan read successfully (absolute paths): one of them that is gone once it is watched was
+   * deleted after the scan. A file that was never there (an explicit `files` root not created yet) is not among
+   * them. Empty when the run stopped before scanning
+   */
+  scannedSources: string[]
   /**
    * Problems that do not stop the module: a configured or server release of another patch than the planner's
    * (another line is a `PlannerIncompatible` diagnostic and an empty module; the message names where the release was
@@ -595,6 +602,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     const diagnostics: MapperDiagnostic[] = []
     let scannedDirectories: string[] = []
     let scannedEntries: string[] = []
+    let scannedSources: string[] = []
     const report = (code: number, messageText: string): void => {
       diagnostics.push({ code, messageText, start: 0, length: 0 })
     }
@@ -616,6 +624,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       cache: 'disabled',
       scannedDirectories,
       scannedEntries,
+      scannedSources,
       warnings: [],
     })
 
@@ -682,13 +691,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         }
       })
     )
-    const scan = scanFiles(
-      sources.filter((s) => s !== undefined),
-      {
-        exposedSchemas: exposedSchemas(acquired.config),
-        ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
-      }
-    )
+    const read = sources.filter((s) => s !== undefined)
+    scannedSources = read.map((s) => s.fileName)
+    const scan = scanFiles(read, {
+      exposedSchemas: exposedSchemas(acquired.config),
+      ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
+    })
     for (const file of scan.files) {
       if (file.parseErrors > 0) {
         report(
@@ -910,6 +918,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       cache: planned.cache,
       scannedDirectories,
       scannedEntries,
+      scannedSources,
       warnings: [
         ...planned.warnings,
         ...scan.unresolved
@@ -917,6 +926,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           .map(
             (u) =>
               `unresolved select at ${displayPath(projectDir, u.location.fileName)}:${u.location.line}`
+          ),
+        ...scan.files
+          .filter((file) => file.fallbackTruncated)
+          .map(
+            (file) =>
+              `${displayPath(projectDir, file.fileName)} pairs more dynamic selects with tables than the ${FALLBACK_PAIR_LIMIT} planned per file: the selects of the others are not typed`
           ),
         ...planned.context.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.message),
       ],
@@ -976,17 +991,31 @@ export function createProjectGenerator(
   const generator = createGenerator(deps)
   /** The text of the last complete scan per handle: what an incomplete one keeps serving */
   const lastGood = new Map<string, string>()
+  /**
+   * The latest open per handle: one that was superseded or closed while it generated describes a state the project
+   * has left, and must not become what an incomplete scan keeps serving
+   */
+  const latest = new Map<string, symbol>()
   const run: ProjectGenerator = async ({ configFileName, projectHandle, options }) => {
+    const turn = Symbol(projectHandle)
+    latest.set(projectHandle, turn)
     const { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings } =
       await generator.generate({ configFileName, options, holder: projectHandle })
     // a scan that missed files would drop the declarations of what it did not see: keep the previous ones
     const incomplete = diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
-    if (!incomplete && diagnostics.length === 0 && optionDiagnostics.length === 0) {
+    if (
+      !incomplete &&
+      diagnostics.length === 0 &&
+      optionDiagnostics.length === 0 &&
+      latest.get(projectHandle) === turn
+    ) {
       lastGood.set(projectHandle, text)
     }
     const kept = incomplete ? lastGood.get(projectHandle) : undefined
     return {
-      identity,
+      // the identity covers the text served: the retained text is not the one it was computed from, and two scans
+      // that kept different declarations must not look alike to a consumer that re-transforms only on a change
+      identity: kept === undefined ? identity : hashOptions({ identity, kept }),
       watchedFiles,
       text: kept ?? text,
       diagnostics,
@@ -997,6 +1026,7 @@ export function createProjectGenerator(
   return Object.assign(run, {
     close: () => generator.close(),
     closeProject: (projectHandle: string) => {
+      latest.delete(projectHandle)
       lastGood.delete(projectHandle)
       generator.release(projectHandle)
     },
@@ -1051,6 +1081,7 @@ export async function generateFrom(
       cache: 'disabled',
       scannedDirectories: [],
       scannedEntries: [],
+      scannedSources: [],
       warnings: [],
     }
   }

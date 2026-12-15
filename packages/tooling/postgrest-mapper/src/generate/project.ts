@@ -284,6 +284,33 @@ function matcher(pattern: string, base: string, p: ProjectPath): (absolute: stri
 }
 
 /**
+ * A test on absolute directories: can something below the directory match the pattern (the one `matcher` builds)? A
+ * directory the pattern cannot reach need not be listed to find its files: a pattern naming `src/app.ts` has nothing to
+ * look for in `src/private`.
+ */
+function reaches(pattern: string, base: string, p: ProjectPath): (directory: string) => boolean {
+  const normalised = pattern.replace(/\\/g, '/')
+  const isFile = !/[*?]/.test(normalised) && /\.[a-z]+$/i.test(normalised.split('/').pop() ?? '')
+  const { anchor, rest } = splitPattern(pattern, base, p)
+  const globs = rest.map((segment) =>
+    segment === '**' ? undefined : new RegExp(`^${globSource(segment)}$`)
+  )
+  /** Whether a path below the `names` consumed so far can match `globs` from `at`; `at` past the end: all that is below */
+  const below = (at: number, names: string[], from: number): boolean => {
+    if (at === globs.length) return !isFile
+    if (from === names.length) return true
+    const glob = globs[at]
+    if (glob === undefined) return below(at + 1, names, from) || below(at, names, from + 1)
+    return glob.test(names[from]!) && below(at + 1, names, from + 1)
+  }
+  return (directory) => {
+    const rel = p.relative(anchor, directory)
+    if (rel === '..' || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel)) return false
+    return below(0, rel === '' ? [] : rel.split(p.sep), 0)
+  }
+}
+
+/**
  * The alternatives of a `scan` pattern's brace groups (`src/*.{ts,tsx}` is `src/*.ts` and `src/*.tsx`; groups may
  * nest or repeat), or `undefined` for an unbalanced brace. tsconfig patterns never go through this: TypeScript has
  * no braces in `include`.
@@ -324,6 +351,7 @@ async function walk(
   dir: string,
   isExcluded: (absolute: string) => boolean,
   visit: (file: string) => void,
+  descends: (directory: string) => boolean,
   warnings: string[],
   directories: Set<string>,
   entries: Set<string>,
@@ -347,9 +375,9 @@ async function walk(
     if (entry.isDirectory || SCRIPT_EXTENSIONS.some((ext) => entry.name.endsWith(ext)))
       entries.add(path)
     if (isExcluded(path)) continue
-    if (entry.isDirectory)
-      await walk(fs, path, isExcluded, visit, warnings, directories, entries, unlisted, p)
-    else visit(path)
+    if (!entry.isDirectory) visit(path)
+    else if (descends(path))
+      await walk(fs, path, isExcluded, visit, descends, warnings, directories, entries, unlisted, p)
   }
 }
 
@@ -406,6 +434,7 @@ export async function resolveProjectFiles(
     else if (!config.files) patterns.push({ pattern: '**/*', base: root })
   }
   const includes = patterns.map((entry) => matcher(entry.pattern, entry.base, p))
+  const reachable = patterns.map((entry) => reaches(entry.pattern, entry.base, p))
 
   const excludeBase = config.exclude?.base ?? root
   const excludes = (config.exclude?.value ?? []).map((pattern) => matcher(pattern, excludeBase, p))
@@ -439,6 +468,7 @@ export async function resolveProjectFiles(
         (file) => {
           if (isSource(file) && includes.some((m) => m(file))) found.add(file)
         },
+        (directory) => reachable.some((reach) => reach(directory)),
         warnings,
         directories,
         entries,

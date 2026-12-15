@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, win32 } from 'node:path'
 import { resolveProjectFiles, stripJsonc, type ProjectFs } from '../src'
@@ -275,6 +275,59 @@ describe('resolveProjectFiles on a real project tree', () => {
         projectDir: join(dir, 'app'),
       })
       expect(rel(out.files)).toEqual(['app/src/a.ts'])
+    })
+  })
+
+  describe('a directory that cannot be listed', () => {
+    const asRoot = process.getuid?.() === 0
+    const unlistable = (name: string): void => {
+      write(`${name}/hidden.ts`)
+      chmodSync(join(dir, name), 0o000)
+    }
+    afterEach(() => {
+      try {
+        chmodSync(join(dir, 'src/private'), 0o755) // or the directory cannot be removed
+      } catch {
+        // never created
+      }
+    })
+    const resolveWith = (tsconfig: object, scan?: string[]) => {
+      write('tsconfig.json', JSON.stringify(tsconfig))
+      return resolveProjectFiles(nodeProjectFs, {
+        configFileName: join(dir, 'tsconfig.json'),
+        projectDir: dir,
+        ...(scan ? { scan } : {}),
+      })
+    }
+    const it_ = asRoot ? it.skip : it
+
+    it_('is reported when a pattern can reach files in it', async () => {
+      write('src/app.ts')
+      unlistable('src/private')
+      for (const resolved of [
+        await resolveWith({ include: ['src'] }),
+        await resolveWith({ include: ['src/**/*.ts'] }),
+        await resolveWith({ include: ['src/*/hidden.ts'] }),
+        await resolveWith({}, ['src/**/*.ts']),
+      ]) {
+        expect(rel(resolved.unlisted)).toEqual(['src/private'])
+      }
+    })
+
+    it_('is left alone when no pattern can reach below it', async () => {
+      write('src/app.ts')
+      write('src/other/o.ts')
+      unlistable('src/private')
+      for (const resolved of [
+        await resolveWith({ include: ['src/app.ts'] }),
+        await resolveWith({ include: ['src/*.ts'] }),
+        await resolveWith({}, ['src/*.ts']),
+        await resolveWith({ include: ['src/other'] }),
+      ]) {
+        expect(resolved.unlisted).toEqual([])
+        expect(resolved.warnings).toEqual([])
+      }
+      expect(rel((await resolveWith({ include: ['src/app.ts'] })).files)).toEqual(['src/app.ts'])
     })
   })
 

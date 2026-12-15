@@ -291,6 +291,8 @@ describe('postgrest-mapper init', () => {
       '{\n  // keep me\n  "compilerOptions": {}, /* and me */\n  "include": ["lib"]\n}\n'
     )
     await writeSnapshot(join(p.dir, 'supabase', 'postgrest-schema.json'), acquired)
+    // a project without a package.json has its scripts step skipped, which is not "set up"
+    p.write('package.json', '{ "scripts": {} }\n')
     const first = await run(['init', '--project', 'tsconfig.json', '--out', 'types/supabase.d.ts'])
     expect(first.code).toBe(0)
     const text = readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')
@@ -344,6 +346,7 @@ describe('postgrest-mapper init', () => {
   it('adds compilerOptions.types next to a deno.json', async () => {
     const p = await setup({}, `{ "include": ["src"], "contentMappers": [${ENTRY}] }`)
     p.write('deno.json', '{\n  // deno\n  "tasks": {}\n}\n')
+    p.write('package.json', '{ "scripts": {} }\n')
     const args = ['init', '--project', 'tsconfig.json', '--out', 'types/supabase.d.ts']
     expect((await run(args)).code).toBe(0)
     const deno = readFileSync(join(p.dir, 'deno.json'), 'utf8')

@@ -46,6 +46,7 @@ export async function generateWith(
     watchedFiles: [...output.watchedFiles, config.configFileName],
     scannedDirectories: output.scannedDirectories,
     scannedEntries: output.scannedEntries,
+    scannedSources: output.scannedSources,
     cache: output.cache,
     identity: output.identity,
   }

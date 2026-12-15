@@ -101,6 +101,8 @@ export interface GenerateResult {
   scannedDirectories: string[]
   /** The directories and script files the scan met in them, left out ones included: what a later listing is compared with */
   scannedEntries: string[]
+  /** The source files the scan read successfully: what vanished from a directory that could not be watched at once is told by their absence */
+  scannedSources: string[]
   cache: CacheOutcome
   /** Fingerprint of everything that can change `text` */
   identity: string

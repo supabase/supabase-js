@@ -257,16 +257,21 @@ async function runInit(ctx: Context, flags: Flags): Promise<number> {
     )
   }
   const { snapshot: snap, generate: gen, scripts } = result
-  // nothing to edit is "set up" only when the steps that were asked for did not stop short: a snapshot or a
-  // declaration file that could not be written is still missing, and the reasons and next steps matter
-  if (result.changes.length === 0 && snap?.status !== 'skipped' && gen?.status !== 'skipped') {
+  // nothing to edit is "set up" only when the steps that were asked for did not stop short: a snapshot, a
+  // declaration file or the scripts that could not be written are still missing, and the reasons and next steps matter
+  if (
+    result.changes.length === 0 &&
+    snap?.status !== 'skipped' &&
+    gen?.status !== 'skipped' &&
+    scripts?.reason === undefined
+  ) {
     ctx.stdout.write(`${display(ctx.cwd, mapper ? result.index : result.out)} is already set up\n`)
     return 0
   }
   ctx.stdout.write(
     mapper
       ? `content mapper mode: ${result.producer.reason}. The index file supplies the declarations, so ${display(ctx.cwd, result.out)} is not included or generated, and no watch or check script is added\n`
-      : `generated file mode: ${result.producer.reason}. ${display(ctx.cwd, result.out)} supplies the declarations\n`
+      : `generated file mode: ${result.producer.reason}. ${display(ctx.cwd, result.out)} ${gen?.status === 'skipped' ? 'supplies the declarations once it is generated' : 'supplies the declarations'}\n`
   )
   if (snap?.status === 'skipped') {
     ctx.stdout.write(`${display(ctx.cwd, snap.file)}: snapshot skipped: ${snap.reason}\n`)
