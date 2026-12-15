@@ -43,14 +43,27 @@ type NameOf<I extends string> = I extends `${infer H}(${string}`
   : I extends `${string}->${string}`
     ? LastAfter<I, '>'>
     : I
+// The key a name outputs, as the request sends it: whitespace is dropped outside double quotes, and a name the quotes
+// wrap is the text inside. A name that still holds whitespace or a quote it doesn't wrap can't be told, so it may
+// output any key (`string`, as a spread does) rather than claim a column.
+type KeyOf<N extends string> =
+  Trim<N> extends infer T extends string
+    ? T extends `"${infer Q}"`
+      ? Q extends `${string}"${string}`
+        ? string
+        : Q
+      : T extends `${string}"${string}` | `${string}${Space}${string}`
+        ? string
+        : T
+    : never
 // A spread's fields are its embed's, so it may output any key: `string` drops every plain column before it.
 type OutKey<I extends string> = I extends `...${string}`
   ? string
   : I extends `${infer A}:${infer R}`
     ? R extends `:${string}`
-      ? NameOf<Trim<A>> // a cast keeps the name of what it casts
-      : Trim<A> // an alias
-    : NameOf<I>
+      ? KeyOf<NameOf<Trim<A>>> // a cast keeps the name of what it casts
+      : KeyOf<A> // an alias
+    : KeyOf<NameOf<I>>
 
 // ---------------------------------------------------------------- the plain columns
 // Walks the items from the last: the later item wins a repeated name (as `JSON.parse` keeps the last value), so a plain
@@ -137,7 +150,9 @@ type IsComputedFunction<Fn, Row> = Fn extends { Args: infer Args }
  */
 export type ComputedOf<Rel, Row, Fns> = 'ComputedFields' extends keyof Rel
   ? Rel extends { ComputedFields?: infer F extends string }
-    ? F
+    ? string extends F
+      ? never // the generic shapes (`GenericTable`) type it `string`: that names no field, and a `string` key drops the row's index
+      : F
     : never
   : [Fns] extends [never]
     ? never

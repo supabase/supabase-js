@@ -70,6 +70,31 @@ type _c10 = Expect<Equal<Data<typeof c10>, Mixed<Note>[]>>
 const c11 = supabase.from('notes').select('id, body->>id')
 type _c11 = Expect<Equal<Data<typeof c11>[number]['id'], any>>
 
+// ---- the name an item outputs is the one the request sends: whitespace outside quotes is gone, quotes are not part of it
+// ... a json path keeps its key next to the arrow, and the key replaces the column it names
+const f1 = supabase.from('notes').select('id, body ->> id')
+type _f1 = Expect<Equal<Data<typeof f1>[number]['id'], any>>
+const f2 = supabase.from('notes').select('id, body -> id ->> id')
+type _f2 = Expect<Equal<Data<typeof f2>[number]['id'], any>>
+// ... a quoted alias is the name it quotes
+const f3 = supabase.from('notes').select('id,"id":owner')
+type _f3 = Expect<Equal<Data<typeof f3>[number]['id'], any>>
+const f4 = supabase.from('notes').select('id, "id"::text')
+type _f4 = Expect<Equal<Data<typeof f4>[number]['id'], any>>
+// ... an alias spelled with a space is the name without it
+const f5 = supabase.from('notes').select('id, i d:owner')
+type _f5 = Expect<Equal<Data<typeof f5>[number]['id'], any>>
+// ... a spaced embed is named as the unspaced one
+const f6 = supabase.from('notes').select('id, id (x)')
+type _f6 = Expect<Equal<Data<typeof f6>[number]['id'], any>>
+// ... a name no one can establish (a quote that doesn't wrap it) drops every column before it
+const f7 = supabase.from('notes').select('id, body, "a"b:owner')
+type _f7 = Expect<Equal<keyof Data<typeof f7>[number], string | number>>
+type _f7i = Expect<Equal<Data<typeof f7>[number]['id'], any>>
+// ... a name that differs from the column keeps it
+const f8 = supabase.from('notes').select('id, body ->> other, "other":owner')
+type _f8 = Expect<Equal<Data<typeof f8>, Mixed<{ id: number }>[]>>
+
 // ---- a select that isn't a literal: unknown
 const d1 = supabase.from('notes').select(cols)
 type _d1 = Expect<Equal<Data<typeof d1>, unknown[]>>
