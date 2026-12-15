@@ -5,7 +5,6 @@ import PostgrestFilterBuilder from './PostgrestFilterBuilder'
 import PostgrestTransformBuilder from './PostgrestTransformBuilder'
 import PostgrestBuilder from './PostgrestBuilder'
 import PostgrestError from './PostgrestError'
-import { normalizeSelect } from './normalizeSelect'
 import { encodeFilterValue } from './encodeValue'
 
 export {
@@ -15,7 +14,6 @@ export {
   PostgrestTransformBuilder,
   PostgrestBuilder,
   PostgrestError,
-  normalizeSelect,
   encodeFilterValue,
 }
 export default {
@@ -36,12 +34,7 @@ export type {
   PostgrestOpenApiSpec,
 } from './types/types'
 export type { PgrstJson, PgrstJsonText } from './types/planner/json'
-export type {
-  DefaultDatabase,
-  GenericDatabase,
-  PgrstFeature,
-  SupabaseColumnType,
-} from './types/planner/globals'
+export type { DefaultDatabase, GenericDatabase, SupabaseColumnType } from './types/planner/globals'
 export type { RpcOptions, SelectOptions, MutOptions } from './types/planner/options'
 export type { InsertOptions, UpsertOptions } from './PostgrestQueryBuilder'
 export type { ExplainOptions, OrderOptions } from './PostgrestTransformBuilder'

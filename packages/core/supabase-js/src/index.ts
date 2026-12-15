@@ -23,7 +23,6 @@ export type {
   PgrstJsonText,
   DefaultDatabase,
   GenericDatabase,
-  PgrstFeature,
   SupabaseColumnType,
   RpcOptions,
   SelectOptions,
@@ -32,10 +31,12 @@ export type {
   UpsertOptions,
   ExplainOptions,
   OrderOptions,
+  FilterCondition,
+  FilterTree,
   InvalidMethodError,
   TextSearchOptions,
 } from '@supabase/postgrest-js'
-export { PostgrestError } from '@supabase/postgrest-js'
+export { PostgrestError, encodeFilterValue } from '@supabase/postgrest-js'
 export { StorageApiError } from '@supabase/storage-js'
 export type { FunctionInvokeOptions } from '@supabase/functions-js'
 export {

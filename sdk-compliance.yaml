@@ -426,7 +426,6 @@ features:
       - PostgrestTransformBuilder.select
     supporting_symbols:
       - SelectOptions
-      - normalizeSelect
       - PostgrestFilterBuilder.cast
       - PostgrestTransformBuilder.cast
   database.using_filters.contained_by:
@@ -1201,7 +1200,6 @@ supporting_symbols:
   - SchemaNameOf
   - DefaultSchemaNameOf
   - SupabaseColumnType
-  - PgrstFeature
   - PgrstJson
   - PgrstJsonText
   - InvalidMethodError
