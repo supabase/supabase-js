@@ -8,7 +8,8 @@
 - Your v2 code keeps compiling. A query without generated declarations is typed from the `Database` you pass to `createClient<Database>()`.
 - `createClient<Database, { PostgrestVersion: '12' }>()` and the schema-name forms are accepted. The options object is ignored.
 - Once declarations are generated, call `createClient(url, key)` with no type arguments. It reads the global `SupabaseDatabase`.
-- Set `SupabasePgrstStatus['unplanned'] = 'error'` to turn an ungenerated query into a type error.
+- Set the mapper option `unplanned: 'error'` in the `contentMappers` options of `tsconfig.json`, then regenerate, to turn an ungenerated select literal into a type error. It applies to a client typed with the generated `SupabaseDatabase`.
+- `@supabase/supabase-js` re-exports `FilterCondition` and `FilterTree` (the types of the list form of `.or()`) and `encodeFilterValue`.
 - `.returns<T>()`, `.overrideTypes<T>()`, `.single<T>()`, `.maybeSingle<T>()` and the `foreignTable` option still work but are deprecated. Use `.cast<Row>()` and `referencedTable`.
 - The `DatabaseWithoutInternals` type is still exported, and deprecated. Use `Omit<Database, '__InternalSupabase'>`.
 - An explicit row type on writes (`.insert<Row>(values)`, and the same on `upsert` and `update`) still compiles.

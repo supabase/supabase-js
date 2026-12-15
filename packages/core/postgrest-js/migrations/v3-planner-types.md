@@ -9,16 +9,22 @@ In the common case, v2 code compiles on v3 unchanged.
 
 A chain that the generated declarations don't cover types its rows from the `Database` you pass, for example `createClient<Database>()` with a `supabase gen types` Database:
 
-- A query gets the relation's `Row`. Its own keys keep their types, and any other key is `any`, because the select may alias or embed.
-- An rpc result comes from the function's `Returns`. An array `Returns` gives rows.
+- A query reads the relation's `Row`, according to its select:
+  - `select()` or `select('*')` gives the `Row`, minus the relation's computed fields (PostgREST leaves them out of `*`). A Database generated before relations declared `ComputedFields` has them inferred from the functions that take the row, as in v2.
+  - A select of plain columns only gives exactly those columns.
+  - A mixed select (an alias, an embed, a cast, a JSON path) gives the plain columns it names plus an open record for everything else, because the select may alias or embed.
+  - A select that is not a string literal gives `unknown` rows.
+- An rpc result comes from the function's `Returns`. Regenerate your Database types so each function carries `SetofOptions`: it tells a set of values (an array with a value per element) from a function that returns one array. Without it, an array `Returns` is read as a set, as in v2. A function that returns `void` has `null` data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload of the function requires arguments.
 - A Database without named columns, or no Database at all, gives `Record<string, unknown>` rows.
 
 ```ts
 // notes: { id: number; body: string | null; owner: string }
 const { data } = await supabase.from('notes').select('id, body, mine:owner')
-// data: ({ id: number; body: string | null; owner: string } & { [k: string]: any })[]
+// data: ({ id: number } & { [k: string]: any })[]
 // data[0].id is number, data[0].mine is any
 ```
+
+This fallback applies to a client whose Database is not the generated one. Once declarations are generated, the generated module brands the global `SupabaseDatabase`, and planned types apply only to a client typed with it. A client typed with another Database, such as a hand-written one or older generated types, uses types derived from that Database, and strict mode (Step 2) does not apply to it.
 
 ## What's new
 
@@ -26,7 +32,9 @@ The real PostgREST planner (upstream PostgREST compiled to wasm) now types your 
 
 See [How supabase-js v3 types database queries](../../../../docs/PLANNER_TYPES.md) for the details.
 
-`.or()` also takes a list of conditions instead of a string. Each column is checked like the column of `.eq()`, each value like the value of the matching filter method, and the values are encoded for you, so user input can't change the filter:
+The planned types assume the caller can see the rows an embed, a spread or a traced rpc refers to. A row hidden by row-level security makes a to-one embed `null` at runtime even when the foreign key is `NOT NULL`, `!inner` changes which parents are returned, and `.cast<T>()` asserts a type without checking it. This is the same as v2.
+
+`.or()` also takes a list of conditions instead of a string. Each column is checked like the column of `.eq()`, each value like the value of the matching filter method, and the values are encoded for you, so user input can't change the filter. `in` requires an array and `is` requires `true`, `false` or `null`, checked by type and by a runtime `TypeError`:
 
 ```ts
 .or([
@@ -38,15 +46,18 @@ See [How supabase-js v3 types database queries](../../../../docs/PLANNER_TYPES.m
 
 The string form is unchanged.
 
+A filter on an embed name takes only a test for null: `.is('author', null)`, `.not('author', 'is', null)`, or an `or()` condition with `is` and `null`. Any other filter on the embed itself is a type error. Filters on the embed's columns (`author.name`) are unchanged.
+
 ## Step 1: set up generation
 
-Run the mapper's `init` command in your project:
+Install the mapper, then run its `init` command in your project:
 
 ```sh
-npx postgrest-mapper init
+pnpm add -D @supabase/postgrest-mapper
+pnpm exec postgrest-mapper init
 ```
 
-It configures the project and writes the schema snapshot `supabase/postgrest-schema.json` from your running local stack. It then picks one producer of the declarations from the TypeScript your project resolves. On TypeScript 7.1 or later the content mapper supplies them, so no declaration file is generated or included, and it adds only the `postgrest:snapshot` package script; a declaration file that already exists is reported for you to delete. On older TypeScript (or Deno) it generates the declarations once and adds the `postgrest:watch`, `postgrest:check` and `postgrest:snapshot` scripts. A step that cannot run (for example, the stack is down) is reported as skipped. `--skip-snapshot`, `--skip-generate` and `--skip-scripts` turn a step off.
+It configures the project and writes the schema snapshot `supabase/postgrest-schema.json` from your running local stack. It then picks one producer of the declarations from the TypeScript your project resolves. On TypeScript 7.1 or later the content mapper supplies them, so no declaration file is generated or included, and it adds only the `postgrest:snapshot` package script; a declaration file that already exists is reported for you to delete. On older TypeScript (or Deno) it generates the declarations once and adds the `postgrest:watch`, `postgrest:check` and `postgrest:snapshot` scripts. When the project depends on `@supabase/supabase-js`, `init` also sets the `importFrom` option of the `contentMappers` entry to `@supabase/supabase-js`, the module the generated declarations import their types from. A step that cannot run (for example, the stack is down) is reported as skipped. `--skip-snapshot`, `--skip-generate` and `--skip-scripts` turn a step off.
 
 Then:
 
@@ -55,6 +66,10 @@ Then:
 - On older TypeScript, during development, run `postgrest:watch`. It polls the live schema and regenerates on change. On TypeScript 7.1, `tsc --runExternalCode` and the language server read the schema themselves, so neither script exists.
 
 The `@supabase/postgrest-mapper` package must be a dependency of the project, because the scripts call its binary.
+
+`init` has no switch between the two producers: it follows the TypeScript version. On TypeScript 7.1 the generated file stays available as an alternative, for CI or an editor that can't enable external code. Delete the `src/supabase.pgrst-index` stub and its `include` entry, run `postgrest-mapper generate --project tsconfig.json --out src/supabase.types.d.ts`, and include that file. Only one of the two may be in the project: both declare the same globals, which TypeScript reports as TS2717.
+
+The mapper prints warnings as `warning: …` (the content mapper logs them on stderr). One to act on is `unresolved select at <file>:<line>`: the mapper resolves only bindings in the same file, so a select passed through an imported constant is not planned and falls back. If a source file can't be read or has a syntax error, or a directory can't be listed (diagnostic 2004), the CLI writes nothing and the content mapper keeps the last complete declarations.
 
 Once declarations exist, you can drop the type arguments. `createClient(url, key)` reads the global `SupabaseDatabase`:
 
@@ -65,16 +80,26 @@ Once declarations exist, you can drop the type arguments. `createClient(url, key
 
 ## Step 2: opt into strictness
 
-The Database fallback lasts until a chain is generated. Once every chain is generated, make an ungenerated chain a type error. This also disables the fallback:
+The Database fallback lasts until a chain is generated. Once every chain is generated, make an ungenerated chain a type error. This also disables the fallback. Set the mapper option `unplanned: 'error'` in the `options` of the `contentMappers` entry of `tsconfig.json`, then regenerate:
 
-```ts
-declare global {
-  interface SupabasePgrstStatus {
-    unplanned: 'error'
-  }
+```jsonc
+{
+  "contentMappers": [
+    {
+      "package": "@supabase/postgrest-mapper",
+      "extensions": [".pgrst-index"],
+      "options": {
+        "unplanned": "error",
+        // ...the options `init` wrote
+      },
+    },
+  ],
 }
-export {}
 ```
+
+Do not redeclare `SupabasePgrstStatus` in your own code: the generated declarations already declare it, and a second declaration with a different `unplanned` is error TS2717.
+
+In strict mode, an unplanned select literal is a type error. A select that is not a literal is `unknown`, because it has no key that could be missing. Strict mode applies to a client typed with the generated `SupabaseDatabase`, not to one typed with another Database.
 
 ## Step 3: replace deprecated forms
 
@@ -119,8 +144,8 @@ The type argument now means `.cast<T>()` before the call. Write that instead.
 ### Explicit row type on writes
 
 `.insert<Row>(values)`, `.upsert<Row>(values)` and `.update<Row>(values)` still compile, and the values are checked
-against `Row`. `Row` must fit the table's `Insert` or `Update` type. Without it, the values are checked against the
-table directly, so you can drop it.
+against `Row`. `Row` must fit the table's `Insert` or `Update` type. A `count` option stays in the response type as
+`number | null`. Without the type argument, the values are checked against the table directly, so you can drop it.
 
 ### `foreignTable`
 

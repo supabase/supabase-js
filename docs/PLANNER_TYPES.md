@@ -194,7 +194,7 @@ flowchart LR
   d --> e{"key in<br/>SupabaseSelects?"}
   e -- yes --> f["row type from the entry,<br/>then filters, .single(), count…"]
   e -- "no: unplanned" --> g{"SupabasePgrstStatus<br/>unplanned"}
-  g -- loose --> h["the relation's Row<br/>(other keys any)"]
+  g -- loose --> h["columns read from the<br/>relation's Row"]
   g -- error --> i["type error:<br/>run postgrest-mapper"]
 ```
 
@@ -219,13 +219,21 @@ Everything the builders need lives in global interfaces in one generated file. G
 
 | Global                | Content                                                                                                                                                                            |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SupabaseDatabase`    | Per schema: `Tables` / `Views` (`Row`, `Insert`, `Update`), `Functions`, `Enums`. Used for `select('*')`, write payloads and plain-column filters.                                 |
+| `SupabaseDatabase`    | Per schema: `Tables` / `Views` (`Row`, `Insert`, `Update`), `Functions`, `Enums`. Used for `select('*')`, write payloads and plain-column filters. Carries a type-only brand.      |
 | `SupabaseSelects`     | One entry per select key the project uses: reads, mutations with `.select()`, and rpc calls.                                                                                       |
 | `SupabaseOperands`    | Filter targets that are not plain columns of the row: embedded columns (`author.name`), JSON paths, embeds tested with `is null`. Keyed by the select key followed by the operand. |
 | `SupabasePgrstStatus` | `state`, the `unplanned` policy (`'loose'` or `'error'`) and feature flags.                                                                                                        |
 | `SupabaseColumnTypes` | **User-owned.** Never generated. Overrides the type of a column by `schema.table.column`.                                                                                          |
 
-A bare `select('*')` has no entry: the builder takes the `Row` from `SupabaseDatabase`.
+A bare `select('*')` has no entry: the builder takes the `Row` from `SupabaseDatabase`. A `Row` leaves out the relation's
+computed fields, as PostgREST's `*` does.
+
+The brand on `SupabaseDatabase` is a private `unique symbol` property, declared in the generated module. The builders look
+up planned entries only for a client whose `Database` carries it, which is what `createClient()` without a type argument
+gets. A client typed with another `Database` (one written by hand, or types from an older `supabase gen types`) never
+matches the planned entries by accident, even when its relations share names with planned ones: it reads types derived
+from that `Database` (see [When there is no plan](#when-there-is-no-plan)), and the strict policy does not apply to it. A
+client with no `Database` at all (`PostgrestClient<any>`) is unchanged.
 
 ## Two ways to deliver the declarations
 
@@ -248,11 +256,29 @@ Both use the same options, read from the `contentMappers` entry in `tsconfig.jso
 }
 ```
 
-`postgrest-mapper init` sets up a project in one command. It writes this entry, saves a schema snapshot from the running
-local stack, and picks one producer of the declarations from the TypeScript the project resolves: the content mapper on
-7.1 and later (it adds the `src/supabase.pgrst-index` stub to `include`), otherwise a generated file, which it writes
-once. It also adds `postgrest:watch`, `postgrest:check` and `postgrest:snapshot` package scripts (only `postgrest:snapshot`
-for the content mapper). A step that cannot run, for example because the stack is down, is reported as skipped.
+`postgrest-mapper init` sets up a project in one command. Install the package first, because the scripts it adds call its
+binary:
+
+```bash
+pnpm add -D @supabase/postgrest-mapper
+pnpm exec postgrest-mapper init
+```
+
+`init` writes this entry, saves a schema snapshot from the running local stack, and picks one producer of the declarations
+from the TypeScript the project resolves: the content mapper on 7.1 and later, otherwise a generated file, which it writes
+once. Only in content mapper mode does it create the `src/supabase.pgrst-index` stub and add it to `include`; running
+`init` again after an upgrade to 7.1 adds it then. It also adds `postgrest:watch`, `postgrest:check` and
+`postgrest:snapshot` package scripts (only `postgrest:snapshot` for the content mapper). When the project depends on
+`@supabase/supabase-js`, the entry gets the option `"importFrom": "@supabase/supabase-js"`: the module the generated
+declarations import `SupabaseColumnType` from, `@supabase/postgrest-js` by default. A step that cannot run, for example
+because the stack is down, is reported as skipped, and `init` says `already set up` only when nothing changed and no step
+was skipped.
+
+`init` has no switch between the two producers: it follows the TypeScript version. On 7.1 the generated file stays
+available, for CI or an editor that cannot enable external code. Leave out (or delete) the `.pgrst-index` stub and its
+`include` entry, run `postgrest-mapper generate --project tsconfig.json --out src/supabase.types.d.ts` and include that file
+(path A below). Exactly one of the two must be in the project, because both declare the same globals and TypeScript
+reports TS2717.
 
 ### A. Generated file (TypeScript 5.1 and later, Deno)
 
@@ -346,7 +372,16 @@ Each acquisition has three parts:
    enums, casts, and aggregate overloads. It runs in a `READ ONLY` transaction that is rolled back.
 3. **Versions**: the PostgREST release and the Postgres version. The mapper refuses a schema from another PostgREST
    `major.minor` line than the planner's (diagnostic 2006), because the planner's answers would not describe that server.
-   A different patch release is only a warning.
+   A different patch release is only a warning. The message says where the release was read: the local stack's PostgREST
+   release (the server's own), the PostgREST image the schema was dumped with (database-URL mode: that is the tool that
+   dumped the schema, not a check of the server you deploy), or the snapshot's recorded release.
+
+**Warnings and scan failures.** Problems that do not stop the module are warnings: the CLI prints them
+as `warning: …`, and the content mapper logs them on stderr. The release mismatches above and
+`unresolved select at <file>:<line>` (see [When there is no plan](#when-there-is-no-plan)) are warnings. Diagnostic 2004
+means the scan was incomplete: a source file could not be read or has a syntax error, or a directory could not be listed.
+The CLI then writes nothing, and the content mapper keeps serving the last complete text of the project, so a half-typed
+file does not wipe the declarations.
 
 ```mermaid
 flowchart LR
@@ -460,6 +495,25 @@ supabase.from('posts').select('title').eq('status', 'announced') // error: not a
 supabase.from('posts').select('title').eq('views', 'many') // error: views is an integer
 ```
 
+### What the types assume about visibility
+
+The planner types embeds, spreads and traced rpc results as if the caller can see every row they reference. PostgREST
+joins an embed with `LEFT JOIN LATERAL`, so a row that row-level security hides makes a to-one embed `null` at runtime,
+even when the foreign key column is `NOT NULL` and the type says the embed is non-null. `!inner` changes which parents
+are returned (a parent whose embed is hidden is dropped), and `.cast<T>()` asserts a type without checking it. v2 behaves
+the same way. If a policy can hide the target of a foreign key from the caller, treat that embed as possibly `null`.
+
+### Filters on embeds and in `or()`
+
+A filter on an embed name takes only a test for null: `.is('editor', null)`, `.not('editor', 'is', null)`, or an `or()`
+condition with the `is` operator and `null`. Any other filter on the embed itself is a type error, because the embed has no
+value to compare. The columns inside it (`editor.name`) are ordinary columns. The printed operand of an embed tested this
+way carries `kind: 'embed'`.
+
+The list form of `or()` checks its values by type and at runtime. `in` requires an array and `is` requires `true`, `false`
+or `null`. Anything else is a type error, and a value that gets past the types (through `any`) throws a `TypeError` before
+the request is sent.
+
 ## RPC
 
 An rpc entry has one `calls` element per set of argument keys and HTTP method the project actually uses. The builder
@@ -476,6 +530,13 @@ await supabase.rpc('find_posts', { author_id: 'one' }) // error: bigint expected
 A function returning rows accepts `.select()`, embeds and filters, like a table. With `{ get: true }`, arguments travel in
 the query string. An argument the query string cannot carry, such as an object for a `jsonb` parameter, is a type error
 that names the key. At runtime the same call returns the error `PGRSTJS01` instead of sending the request.
+
+For a client typed with a `Database` the planner did not describe, the call is read from that `Database`'s `Functions`.
+Generated function metadata carries `SetofOptions` (regenerate types made before it was added): `Returns` alone cannot say
+whether an array is a set of values or the one value of a function that returns an array. A set is an array with a value
+per element, which `.single()` takes one of. Without `SetofOptions` an array `Returns` is read as a set, as in v2. A
+function that returns `void` has `null` as its data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload
+of the function requires arguments, since PostgREST would pick an overload that takes none.
 
 ## Writes
 
@@ -494,23 +555,39 @@ const { data } = await supabase
 `.single()`, `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()` and `.throwOnError()` reshape the response
 around the planned row as before. v2's explicit type argument on `insert`, `upsert` and `update`
 (`.insert<Row>(values)`) is still accepted: the type must fit the table's `Insert` or `Update`, and the values are
-checked against it.
+checked against it. Naming the row type this way keeps a `count` option in the response type, as `number | null`, because
+the options are no longer inferred from the call.
 
 ## When there is no plan
 
 A chain is **unplanned** when the generated file has no entry for its key. That happens when:
 
 - the select string is not a literal (`select(columns.join(','))`). No tool can know it before the program runs.
+- the mapper cannot prove the select is a literal. It resolves only bindings in the same file, so a select passed through
+  an imported constant is unresolved. The mapper warns `unresolved select at <file>:<line>` (the CLI prints it, the content
+  mapper logs it on stderr) and the chain falls back.
 - the code is new and `generate` has not run yet. `--watch` closes this gap within a moment of saving.
 
 Unplanned chains follow the `unplanned` option:
 
-- `'loose'` (default): rows come from the relation's `Row` in the client's `Database` (the generated `SupabaseDatabase`,
-  or a v2 `Database` passed as `createClient<Database>()`). Its columns keep their types and any other key is `any`,
-  because the select may alias or embed. An unplanned rpc gets the function's `Returns`. With no `Database` the rows are
-  `Record<string, unknown>`. The code still compiles either way.
-- `'error'`: an unplanned chain is a type error, and the fallback is off. Use this in CI together with
-  `generate --check`.
+- `'loose'` (default): the rows come from the relation's `Row` in the client's `Database` (the generated
+  `SupabaseDatabase`, or a v2 `Database` passed as `createClient<Database>()`), according to the select:
+  - `select()` or `select('*')`: the `Row`, minus the relation's computed fields.
+  - only plain columns (`select('id, title')`): exactly those columns, with their types.
+  - a mix (`select('id, mine:owner, tags(id)')`): the plain columns it names, plus an open record
+    (`{ [k: string]: any }`) for everything else, because the select may alias or embed.
+  - a select that is not a literal: `unknown`.
+
+  An unplanned rpc gets the function's `Returns`. With no `Database` the rows are `Record<string, unknown>`. The code
+  still compiles either way.
+
+- `'error'`: an unplanned select literal is a type error, and the fallback is off. Use this in CI together with
+  `generate --check`. It applies to clients whose `Database` is the generated one. A select that is not a literal is
+  `unknown` in strict mode too, because it has no key that could be missing.
+
+`*` leaves out computed fields because PostgREST does. A `Database` generated with a `ComputedFields` list per relation
+says which they are. For a `Database` generated before that list existed, the fallback infers them from the functions that
+take the relation's row and are named like a column of it, as v2 does.
 
 A select the planner **rejects** (an unknown column, an ambiguous relationship) gets an `{ error }` entry. The builder
 shows the PostgREST error message, for example `PGRST200: Could not find a relationship …`, as a type error at the call.
@@ -561,7 +638,7 @@ know:
 | `.not('editor', 'is', null)` on an embed                | Root columns only                                                                 | Narrows the embed to non-null                                                         |
 | rpc `{ get: true }` with an argument read as a filter   | Not checked                                                                       | Type error naming the key                                                             |
 | Unknown column or relationship                          | A parser error type                                                               | PostgREST's own error, e.g. `PGRST200: Could not find a relationship …`               |
-| Select string that is not a literal                     | Error type                                                                        | The relation's `Row`, other keys `any`; an error with `unplanned: 'error'`            |
+| Select string that is not a literal                     | Error type                                                                        | `unknown` rows, with or without `unplanned: 'error'`                                  |
 | Column type the database does not describe              | `.returns<T>()` / `.overrideTypes<T>()` per call                                  | `SupabaseColumnTypes` once per column, or `.cast<T>()` per call                       |
 
 More generally, any PostgREST behaviour the parser did not reimplement was wrong or missing in v2. In v3 it is right by
@@ -574,7 +651,9 @@ passed to `createClient<Database>()` (see [When there is no plan](#when-there-is
 `.overrideTypes<T>()`, `.single<T>()`, `.maybeSingle<T>()`, the `foreignTable` option, v2's `createClient` type
 arguments and the `DatabaseWithoutInternals` type are kept as deprecated forms, and the explicit row type on writes is
 still accepted. The [migration guide](../packages/core/postgrest-js/migrations/v3-planner-types.md) lists the steps
-(`postgrest-mapper init`, then `unplanned: 'error'`) and the few remaining breaking changes.
+(`postgrest-mapper init`, then `unplanned: 'error'`) and the few remaining breaking changes. `@supabase/supabase-js` re-exports the types `FilterCondition` and `FilterTree`
+(the list form of `or()`) and the function `encodeFilterValue`. `normalizeSelect` and the `PgrstFeature` type are internal
+and not exported.
 
 ### Performance
 
@@ -711,19 +790,19 @@ other 72 are more precise in v3.
 
 ### Developer experience
 
-|                            | v2                                               | v3, TypeScript 5.1 to 7.0, Deno                                       | v3, TypeScript 7.1                       |
-| -------------------------- | ------------------------------------------------ | --------------------------------------------------------------------- | ---------------------------------------- |
-| Setup                      | `supabase gen types`, `createClient<Database>()` | `postgrest-mapper init` once, no type argument                        | Same, plus `--runExternalCode`           |
-| A new or edited select     | Typed as you type                                | The table's `Row` until you save, then exact after `generate --watch` | Typed by the compiler itself, no watcher |
-| Schema change              | Run `supabase gen types` again                   | Automatic with a live source; `snapshot` again for a snapshot         | Same                                     |
-| Generated file in the repo | `database.types.ts`                              | `supabase.types.d.ts`                                                 | None, only the `.pgrst-index` stub       |
-| CI                         | `tsc`                                            | `generate --check`, then `tsc` with `unplanned: 'error'`              | `tsc --runExternalCode`                  |
-| Errors                     | Parser error types                               | PostgREST's messages at the call                                      | Same                                     |
+|                            | v2                                               | v3, TypeScript 5.1 to 7.0, Deno                                         | v3, TypeScript 7.1                       |
+| -------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------- |
+| Setup                      | `supabase gen types`, `createClient<Database>()` | `postgrest-mapper init` once, no type argument                          | Same, plus `--runExternalCode`           |
+| A new or edited select     | Typed as you type                                | Read from the `Row` until you save, then exact after `generate --watch` | Typed by the compiler itself, no watcher |
+| Schema change              | Run `supabase gen types` again                   | Automatic with a live source; `snapshot` again for a snapshot           | Same                                     |
+| Generated file in the repo | `database.types.ts`                              | `supabase.types.d.ts`                                                   | None, only the `.pgrst-index` stub       |
+| CI                         | `tsc`                                            | `generate --check`, then `tsc` with `unplanned: 'error'`                | `tsc --runExternalCode`                  |
+| Errors                     | Parser error types                               | PostgREST's messages at the call                                        | Same                                     |
 
 The main cost is the watcher. Below TypeScript 7.1, the generated file only knows the queries that existed at the last
 generation, so `generate --watch` has to run during development (the example's `pnpm types:watch`). Between a keystroke
-and the next save, a new select reads the table's `Row` (other keys `any`) rather than its exact type, and `--check` with
-`unplanned: 'error'` keeps a stale file out of CI. TypeScript 7.1 removes the watcher and the generated file, and `init`
+and the next save, a new select reads the columns it names from the table's `Row` (any other key `any`) rather than its exact
+type, and `--check` with `unplanned: 'error'` keeps a stale file out of CI. TypeScript 7.1 removes the watcher and the generated file, and `init`
 picks the content mapper when the project resolves 7.1 or later.
 
 ## Known limits
@@ -732,7 +811,7 @@ picks the content mapper when the project resolves 7.1 or later.
   property; use `SupabaseColumnTypes` when a column holds null elements or nested arrays.
 - **Aggregates** assume Postgres' builtin `count`, `sum`, `avg`, `min` and `max`. A user function of the same name that
   Postgres would pick instead is only detected in the common cases.
-- **Dynamic select strings** are always unplanned (see above).
+- **Dynamic select strings** are always unplanned, and their rows are `unknown` (see above).
 - **An rpc called with a union of function names** gets no `Returns` fallback when it is unplanned.
 - **After `.explain()` or `.geojson()`**, `.cast<T>()`, `.returns<T>()` and `.overrideTypes<T>()` are not available;
   assert the type on the awaited `data` instead.

@@ -57,11 +57,14 @@ Every chain is commented with what to hover and what it shows.
 
 ### The loose fallback
 
-A chain the generated file has no entry for is typed loosely (rows are `unknown` / `Record<string, unknown>`), because the mapper
-sets `unplanned: 'loose'` in the file it generates (set the option `unplanned: 'error'` in the `contentMappers` options of
-`tsconfig.json` to make an unplanned chain a type error instead). That happens in two cases: the select is not a string literal
-(`dynamic` in `src/overrides.ts`: no tool can know it), or you just wrote a new literal and `pnpm types` has not run yet.
-Add a chain to any file of `src/`, hover it (loose), save with `pnpm types:watch` running, hover again (precise).
+A chain the generated file has no entry for is read from the `Database` of the client, because the mapper sets `unplanned: 'loose'` by default (set the option `unplanned: 'error'` in the `contentMappers` options of `tsconfig.json` and regenerate to make an unplanned select literal a type error instead). What it reads depends on the select:
+
+- `select()` and `select('*')`: the table's `Row`, minus its computed fields.
+- Plain columns only (`'id, body'`): exactly those columns, with their types.
+- A mix (`'id, mine:owner, tags(id)'`): the plain columns it names, plus an open record (`{ [k: string]: any }`) for the rest.
+- A select that is not a string literal (`dynamic` in `src/overrides.ts`: no tool can know it): `unknown`, in strict mode too.
+
+A chain is unplanned when its select is not a literal, when the mapper cannot prove it is one (it resolves only bindings in the same file, so an imported constant is unresolved and the mapper warns `unresolved select at <file>:<line>`), or when you just wrote a new literal and `pnpm types` has not run yet. Add a chain to any file of `src/`, hover it (loose), save with `pnpm types:watch` running, hover again (precise). Planned types, and strict mode, apply only to a client typed with the generated `SupabaseDatabase`, which is what `src/client.ts` creates.
 
 ## The schema snapshot
 
