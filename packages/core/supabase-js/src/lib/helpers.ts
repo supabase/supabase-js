@@ -24,7 +24,8 @@ export const isBrowser = () => typeof window !== 'undefined'
 
 /**
  * Merges header records, later sources winning. Header names are case-insensitive, so a later
- * name replaces any earlier name that differs only in case, keeping the later spelling. A plain
+ * value replaces any earlier name that differs only in case. The first spelling is kept, so code
+ * that later sets a header by its usual name (such as `Authorization`) still replaces it. A plain
  * object spread keeps both, and `fetch` then sends them as one comma-joined header.
  *
  * @internal
@@ -36,10 +37,8 @@ export function mergeHeaders(
   for (const source of sources) {
     for (const [name, value] of Object.entries(source ?? {})) {
       const lower = name.toLowerCase()
-      for (const existing of Object.keys(result)) {
-        if (existing.toLowerCase() === lower) delete result[existing]
-      }
-      result[name] = value
+      const existing = Object.keys(result).find((key) => key.toLowerCase() === lower)
+      result[existing ?? name] = value
     }
   }
   return result

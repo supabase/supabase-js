@@ -5,10 +5,10 @@ import { createClient } from '../../src/index'
 import { mergeHeaders } from '../../src/lib/helpers'
 
 describe('mergeHeaders', () => {
-  test('a later name replaces an earlier one that differs only in case', () => {
+  test('a later value replaces an earlier name that differs only in case, keeping its spelling', () => {
     expect(
       mergeHeaders({ 'X-Client-Info': 'sdk', apikey: 'k' }, { 'x-client-info': 'mine' })
-    ).toEqual({ apikey: 'k', 'x-client-info': 'mine' })
+    ).toEqual({ 'X-Client-Info': 'mine', apikey: 'k' })
   })
 
   test('skips undefined sources and keeps unrelated headers', () => {
@@ -75,5 +75,18 @@ describe('global.headers with lowercase names on the wire', () => {
     const request = seen.find((r) => r.path.startsWith('/auth/v1/'))
     expect(request).toBeDefined()
     expect(request!.headers['authorization']).toBe('Bearer caller-token')
+  })
+
+  test('a JWT passed to auth.getUser replaces a lowercase global authorization', async () => {
+    const client = createClient(url, 'some.fake.key', {
+      global: { headers: { authorization: 'Bearer caller-token' } },
+      auth,
+    })
+
+    await client.auth.getUser('user-jwt')
+
+    const request = seen.find((r) => r.path.startsWith('/auth/v1/user'))
+    expect(request).toBeDefined()
+    expect(request!.headers['authorization']).toBe('Bearer user-jwt')
   })
 })
