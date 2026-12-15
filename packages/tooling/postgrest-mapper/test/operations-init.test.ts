@@ -835,6 +835,59 @@ describe('init gives a project exactly one declaration producer', () => {
       await reused('src/queries.pgrst-index')
     }, 60_000)
 
+    it('prefers an index file the project takes to a default it does not take', async () => {
+      // `include: ["app"]` takes app/queries.pgrst-index; a default outside it would be a second program root
+      installTypescript('7.1.0')
+      put('tsconfig.json', '{ "include": ["app"] }')
+      put('app/queries.pgrst-index', '// mine\n')
+      put('src/supabase.pgrst-index', '// default\n')
+      const first = await init(deps(), BARE)
+      expect(first.index).toBe(join(dir, 'app', 'queries.pgrst-index'))
+      expect(JSON.parse(read('tsconfig.json')).include).toEqual(['app'])
+      expect((await init(deps(), BARE)).changes).toEqual([])
+    }, 60_000)
+
+    it('keeps an existing default the project takes, next to another index it takes', async () => {
+      installTypescript('7.1.0')
+      put('tsconfig.json', '{ "include": ["src"] }')
+      put('src/aaa.pgrst-index', '// other\n')
+      put('src/supabase.pgrst-index', '// default\n')
+      expect((await init(deps(), BARE)).index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+    }, 60_000)
+
+    it('does not reuse an index file that exclude removes, a file or a directory root', async () => {
+      for (const tsconfig of [
+        '{ "include": ["src"], "exclude": ["src/legacy.pgrst-index"] }',
+        '{ "include": ["src", "legacy"], "exclude": ["legacy"] }',
+      ]) {
+        rmSync(dir, { recursive: true, force: true })
+        mkdirSync(dir, { recursive: true })
+        installTypescript('7.1.0')
+        put('tsconfig.json', tsconfig)
+        put('src/app.ts', SOURCE)
+        put(
+          tsconfig.includes('legacy"]') ? 'legacy/queries.pgrst-index' : 'src/legacy.pgrst-index',
+          '// x\n'
+        )
+        const result = await init(deps(), BARE)
+        expect(result.index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+        expect(read('src/supabase.pgrst-index')).toMatch(/^\/\/ postgrest-mapper index file/)
+      }
+    }, 60_000)
+
+    it('does not reuse a hidden-directory index file an implicit include skips, an explicit include takes it', async () => {
+      setUp('{}', '.config/queries.pgrst-index')
+      const implicit = await init(deps(), BARE)
+      expect(implicit.index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+
+      rmSync(dir, { recursive: true, force: true })
+      mkdirSync(dir, { recursive: true })
+      setUp('{ "include": [".config/**/*"] }', '.config/queries.pgrst-index')
+      const explicit = await init(deps(), BARE)
+      expect(explicit.index).toBe(join(dir, '.config', 'queries.pgrst-index'))
+      expect(JSON.parse(read('tsconfig.json')).include).toEqual(['.config/**/*'])
+    }, 60_000)
+
     it('keeps the default when the index file that exists is not in the file set', async () => {
       // not covered by include, below an excluded directory, or covered only by a pattern that names no index file
       for (const [tsconfig, index] of [

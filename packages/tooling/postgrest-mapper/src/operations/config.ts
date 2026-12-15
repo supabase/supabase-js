@@ -1,6 +1,6 @@
 import { dirname, relative, resolve, sep } from 'node:path'
 import type { OptionDiagnostic } from '../content-mapper'
-import { stripJsonc } from '../generate'
+import { INDEX_EXTENSION, stripJsonc } from '../generate'
 import { locate, parseJsonc, positionOf } from './jsonc'
 import {
   OperationError,
@@ -10,8 +10,7 @@ import {
   type SchemaOverrides,
 } from './types'
 
-/** The extension the mapper's index file has. */
-export const INDEX_EXTENSION = '.pgrst-index'
+export { INDEX_EXTENSION }
 
 export const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)

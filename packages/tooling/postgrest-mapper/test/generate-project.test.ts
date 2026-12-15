@@ -167,6 +167,24 @@ describe('resolveProjectFiles', () => {
     expect(dirname(at('missing.json'))).toBe(DIR)
   })
 
+  it('lists the index files the traversal met and the exclude left in, which are never sources', async () => {
+    const indexes = {
+      [at('src/a.pgrst-index')]: '',
+      [at('src/legacy.pgrst-index')]: '',
+      [at('src/skip/b.pgrst-index')]: '',
+      [at('legacy/c.pgrst-index')]: '',
+      [at('other/d.pgrst-index')]: '',
+      [at('node_modules/pkg/e.pgrst-index')]: '',
+    }
+    const { files, indexFiles } = await resolveWith(
+      `{ "include": ["src", "legacy"], "exclude": ["src/legacy.pgrst-index", "src/skip", "legacy"] }`,
+      undefined,
+      indexes
+    )
+    expect(indexFiles).toEqual([at('src/a.pgrst-index')])
+    expect(files.some((file) => file.endsWith('.pgrst-index'))).toBe(false)
+  })
+
   describe('the configs it read', () => {
     it('is the config itself when it extends nothing', async () => {
       const { configFiles } = await resolveWith(`{ "include": ["src"] }`)

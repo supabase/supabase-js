@@ -37,6 +37,11 @@ export interface ProjectFiles {
    * that appeared from one the scan already saw and left out
    */
   entries: string[]
+  /**
+   * Absolute paths, sorted: the index files (`.pgrst-index`) in the listed directories that the `exclude` leaves in.
+   * They are not sources, so `files` never has them; whether an `include` takes one is for the caller to say
+   */
+  indexFiles: string[]
   /** Problems met while resolving (an unreadable tsconfig, an `extends` that cannot be resolved) */
   warnings: string[]
   /**
@@ -45,6 +50,9 @@ export interface ProjectFiles {
    */
   unlisted: string[]
 }
+
+/** The extension of the content mapper's index file */
+export const INDEX_EXTENSION = '.pgrst-index'
 
 /** The path operations the resolver works with: the platform's own, or `path.win32` / `path.posix` for a project of the other kind. */
 export type ProjectPath = PlatformPath
@@ -355,6 +363,7 @@ async function walk(
   warnings: string[],
   directories: Set<string>,
   entries: Set<string>,
+  indexFiles: Set<string>,
   unlisted: string[],
   p: ProjectPath
 ): Promise<void> {
@@ -375,9 +384,24 @@ async function walk(
     if (entry.isDirectory || SCRIPT_EXTENSIONS.some((ext) => entry.name.endsWith(ext)))
       entries.add(path)
     if (isExcluded(path)) continue
-    if (!entry.isDirectory) visit(path)
-    else if (descends(path))
-      await walk(fs, path, isExcluded, visit, descends, warnings, directories, entries, unlisted, p)
+    if (!entry.isDirectory) {
+      if (entry.name.endsWith(INDEX_EXTENSION)) indexFiles.add(path)
+      visit(path)
+    } else if (descends(path)) {
+      await walk(
+        fs,
+        path,
+        isExcluded,
+        visit,
+        descends,
+        warnings,
+        directories,
+        entries,
+        indexFiles,
+        unlisted,
+        p
+      )
+    }
   }
 }
 
@@ -454,6 +478,7 @@ export async function resolveProjectFiles(
   const found = new Set<string>([...explicit].filter(isSource))
   const directories = new Set<string>()
   const entries = new Set<string>()
+  const indexFiles = new Set<string>()
   const unlisted: string[] = []
   if (includes.length > 0) {
     // walk from the directories the patterns can reach: the bases, pruned by the excludes
@@ -472,6 +497,7 @@ export async function resolveProjectFiles(
         warnings,
         directories,
         entries,
+        indexFiles,
         unlisted,
         p
       )
@@ -482,6 +508,7 @@ export async function resolveProjectFiles(
     configFiles: [...configs].sort(),
     directories: [...directories].sort(),
     entries: [...entries].sort(),
+    indexFiles: [...indexFiles].sort(),
     warnings,
     unlisted: [...new Set(unlisted)].sort(),
   }

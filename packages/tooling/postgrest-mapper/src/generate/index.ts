@@ -28,6 +28,7 @@ export {
 } from './cache'
 export type { CacheFile, PlanCache, StoredPlan } from './cache'
 export {
+  INDEX_EXTENSION,
   displayPath,
   findSupabaseConfigDir,
   loadFileSets,

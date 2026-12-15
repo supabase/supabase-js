@@ -143,37 +143,29 @@ export function entryCovers(entry: string, file: string): boolean {
 }
 
 /**
- * An index file the tsconfig takes without naming it: in a directory its file set reaches (`include`, `files` and
- * `exclude` as the project resolver reads them), and matched by an `include` entry (a directory or a glob), or by a
- * tsconfig that lists no `include` and no `files`. The resolver lists the directories; it does not list a file of an
- * extension it does not read, so the directories are read here. A pattern that excludes the file itself, rather than
- * its directory, is not seen.
+ * The index files the tsconfig takes without naming them, sorted: those in the directories its file set reaches,
+ * that `exclude` leaves in (the project resolver lists them, a file of an extension it does not read included), and
+ * that an `include` entry (a directory or a glob) matches, or `**\/*` does when the tsconfig lists no `include` and
+ * no `files`, which skips a dot-directory.
  */
-async function findCoveredIndex(
+async function coveredIndexes(
   fs: ProjectFs,
   configFileName: string,
   sets: Awaited<ReturnType<typeof loadFileSets>>
-): Promise<string | undefined> {
+): Promise<string[]> {
   const projectDir = dirname(configFileName)
-  const patterns = (sets.include?.value ?? []).map((entry) =>
-    posix(relative(projectDir, resolve(sets.include!.base, entry)))
-  )
+  const patterns = sets.include
+    ? sets.include.value.map(
+        (entry) => posix(relative(projectDir, resolve(sets.include!.base, entry))) || '.'
+      )
+    : ['**/*']
   // `files` entries are program roots whatever they are, and were looked at already
-  if (sets.include ? patterns.length === 0 : sets.files !== undefined) return undefined
-  const { directories } = await resolveProjectFiles(fs, { configFileName, projectDir })
-  const found: string[] = []
-  for (const directory of directories) {
-    const listing = await fs.readdir(directory).catch(() => [])
-    for (const entry of listing) {
-      const file = join(directory, entry.name)
-      if (entry.isDirectory || !entry.name.endsWith(INDEX_EXTENSION)) continue
-      const rel = posix(relative(projectDir, file))
-      if (!sets.include || patterns.some((pattern) => entryCovers(pattern || '.', rel))) {
-        found.push(file)
-      }
-    }
-  }
-  return found.sort()[0]
+  if (sets.include ? patterns.length === 0 : sets.files !== undefined) return []
+  const { indexFiles } = await resolveProjectFiles(fs, { configFileName, projectDir })
+  return indexFiles.filter((file) => {
+    const rel = posix(relative(projectDir, file))
+    return patterns.some((pattern) => entryCovers(pattern, rel))
+  })
 }
 
 /**
@@ -326,9 +318,10 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
         break
       }
     }
-    // else one a directory or a glob of the tsconfig takes (the default, when it is there, is that file)
-    if (!named && !(await exists(index))) {
-      index = (await findCoveredIndex(fs, configFileName, sets)) ?? index
+    // else one a directory or a glob of the tsconfig takes: the default when it is one of those, else the first of them
+    if (!named) {
+      const covered = await coveredIndexes(fs, configFileName, sets)
+      if (!covered.includes(index)) index = covered[0] ?? index
     }
     const indexRel = posix(relative(projectDir, index))
     if (!(await exists(index))) {
