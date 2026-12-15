@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 const POSTGREST_JS_SRC = resolve(__dirname, '../../../../core/postgrest-js/src/index.ts')
-// the workspace TypeScript (the `typescript` catalog entry), not the 7.1 beta the content mapper tests run
+// the workspace TypeScript (the `typescript` catalog entry), not the 7.1 RC the content mapper tests run
 const TSC = require.resolve('typescript/bin/tsc')
 
 export interface ConsumerProject {

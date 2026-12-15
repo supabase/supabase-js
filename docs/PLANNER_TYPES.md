@@ -559,7 +559,7 @@ know:
 | `sum`, `avg`, `min`, `max`                              | `number`                                                                          | `number \| null`: they are null on an empty set                                       |
 | A filter on an embedded column, `.eq('author.name', …)` | Result type unchanged, so `author` stays non-null though PostgREST returns `null` | `author` becomes nullable                                                             |
 | `.not('editor', 'is', null)` on an embed                | Root columns only                                                                 | Narrows the embed to non-null                                                         |
-| rpc `{ get: true }` with an object argument             | Not checked                                                                       | Type error naming the key                                                             |
+| rpc `{ get: true }` with an argument read as a filter   | Not checked                                                                       | Type error naming the key                                                             |
 | Unknown column or relationship                          | A parser error type                                                               | PostgREST's own error, e.g. `PGRST200: Could not find a relationship …`               |
 | Select string that is not a literal                     | Error type                                                                        | The relation's `Row`, other keys `any`; an error with `unplanned: 'error'`            |
 | Column type the database does not describe              | `.returns<T>()` / `.overrideTypes<T>()` per call                                  | `SupabaseColumnTypes` once per column, or `.cast<T>()` per call                       |
@@ -580,30 +580,29 @@ still accepted. The [migration guide](../packages/core/postgrest-js/migrations/v
 
 The same queries were type-checked with each version: 500 chains over the example project's schema (selects with embeds,
 aliases, casts, spreads and `!inner`, filters, writes, rpc calls, and some long nested selects). v2 is
-`@supabase/supabase-js` 2.118.0 with a `Database` type from postgres-meta, the generator behind `supabase gen types`. v3
-is this branch with the generated file. Both compile with zero errors. Results are the median of 7 runs of
-`tsc --noEmit --extendedDiagnostics` on an Apple M3, measured on 2026-10-26. Other work was running on the machine, so
+`@supabase/supabase-js` 2.120.1 with a `Database` type from `supabase gen types` (Supabase CLI 3.6.0). v3 is this branch
+with the generated file. Both compile with zero errors. Results are the median of 7 runs of
+`tsc --noEmit --extendedDiagnostics` on an Apple M3, measured on 2026-12-15. Other work was running on the machine, so
 the ratios are more reliable than the absolute times.
 
 | TypeScript | v2 check time | v3 check time | v2 instantiations | v3 instantiations | v2 peak memory | v3 peak memory |
 | ---------- | ------------- | ------------- | ----------------- | ----------------- | -------------- | -------------- |
-| 5.8        | 6.47 s        | 0.45 s        | 14.6 M            | 258 k             | 898 MB         | 372 MB         |
-| 6.0        | 4.26 s        | 0.49 s        | 5.5 M             | 232 k             | 1181 MB        | 372 MB         |
-| 7.0        | 0.94 s        | 0.09 s        | 5.8 M             | 276 k             | 682 MB         | 159 MB         |
-| 7.1 beta   | 0.70 s        | 0.07 s        | 5.7 M             | 277 k             | 480 MB         | 126 MB         |
+| 5.8        | 6.00 s        | 0.40 s        | 14.6 M            | 265 k             | 720 MB         | 376 MB         |
+| 6.0        | 4.45 s        | 0.42 s        | 5.5 M             | 240 k             | 1021 MB        | 376 MB         |
+| 7.0        | 0.80 s        | 0.07 s        | 5.8 M             | 284 k             | 676 MB         | 163 MB         |
+| 7.1 RC     | 0.36 s        | 0.04 s        | 5.7 M             | 280 k             | 237 MB         | 94 MB          |
 
-- **9 to 14 times faster** to check, with 21 to 57 times fewer type instantiations, on every TypeScript version.
-- **Each extra query** costs about 13 ms in v2 and 0.8 ms in v3 (TypeScript 5.8). In v3 the cost does not depend on the
+- **10 to 15 times faster** to check, with 20 to 55 times fewer type instantiations, on every TypeScript version.
+- **Each extra query** costs about 12 ms in v2 and 0.7 ms in v3 (TypeScript 5.8). In v3 the cost does not depend on the
   length of the select string.
-- **Hover in the editor** (TypeScript 5.8 language service, a long select in a 200-query project): 158 ms in v2 and 3 ms
-  in v3 once warm, 225 ms and 20 ms right after an edit.
-- **Generating the types** with the mapper, from a snapshot: 0.71 s for 500 queries from an empty cache, 0.29 s after
+- **Hover in the editor** (TypeScript 5.8 language service, a long select in a 200-query project): 151 ms in v2 and 3 ms
+  in v3 once warm, 207 ms and 22 ms right after an edit.
+- **Generating the types** with the mapper, from a snapshot: 0.73 s for 500 queries from an empty cache, 0.19 s after
   editing one select. The generated file is 386 KB.
 
 The schema is small (three tables and a view). v2's cost also grows with the size of the `Database` type, which v3's
-lookup does not depend on, so on a real project the gap is likely wider. 412 of the 500 result types are identical in both
-versions. The other 88 differ because v3 is more precise (the `NOT VALID` foreign key, view columns, filters, write
-responses).
+lookup does not depend on, so on a real project the gap is likely wider. 428 of the 500 result types are identical in both
+versions. The other 72 differ because v3 is more precise (the `NOT VALID` foreign key, filters, write responses).
 
 #### Full results
 
@@ -612,8 +611,8 @@ chains. The 500-chain corpus holds 132 selects with embeds, 126 flat selects, 74
 `.single()` or `.maybeSingle()` calls, 71 rpc calls and 9 long nested selects, for 462 distinct select strings. Each
 configuration runs `tsc --noEmit --extendedDiagnostics` under `/usr/bin/time -l`. All configurations run round-robin, so
 machine drift hits them alike, after one discarded warm-up. Each number is the median of 7 runs. The machine is an Apple
-M3 (8 cores, 24 GB) on Node 24.22.1, with a load average between 5 and 13 during the run. TypeScript versions are 5.8.3,
-6.0.3, 7.0.2 and 7.1.0-beta. v3 uses the generated file unless a row says otherwise.
+M3 (8 cores, 24 GB) on Node 24.17.0, with a load average falling from about 30 to 8 during the run. TypeScript versions
+are 5.8.3, 6.0.3, 7.0.2 and 7.1.1-rc. v3 uses the generated file unless a row says otherwise.
 
 Check time is the compiler's own `Check time`. Instantiations are `Instantiations`. Peak memory is the process's peak
 resident set size. The ratio columns are v2 divided by v3.
@@ -622,93 +621,93 @@ TypeScript 5.8.3:
 
 | Chains | v2 check | v3 check | Ratio | v2 instantiations | v3 instantiations | Ratio | v2 peak memory | v3 peak memory |
 | ------ | -------- | -------- | ----- | ----------------- | ----------------- | ----- | -------------- | -------------- |
-| 1      | 0.09 s   | 0.04 s   | 2.3x  | 25 k              | 1 k               | 17.9x | 215 MB         | 174 MB         |
-| 50     | 0.61 s   | 0.13 s   | 4.7x  | 946 k             | 38 k              | 25.1x | 329 MB         | 234 MB         |
-| 200    | 3.05 s   | 0.29 s   | 10.5x | 5.67 M            | 112 k             | 50.5x | 549 MB         | 312 MB         |
-| 500    | 6.47 s   | 0.45 s   | 14.4x | 14.58 M           | 258 k             | 56.5x | 898 MB         | 372 MB         |
+| 1      | 0.07 s   | 0.03 s   | 2.3x  | 25 k              | 1 k               | 17.9x | 189 MB         | 163 MB         |
+| 50     | 0.54 s   | 0.11 s   | 4.9x  | 946 k             | 38 k              | 24.7x | 331 MB         | 221 MB         |
+| 200    | 2.74 s   | 0.24 s   | 11.4x | 5.67 M            | 115 k             | 49.5x | 536 MB         | 309 MB         |
+| 500    | 6.00 s   | 0.40 s   | 15.0x | 14.58 M           | 265 k             | 55.0x | 720 MB         | 376 MB         |
 
 TypeScript 6.0.3:
 
 | Chains | v2 check | v3 check | Ratio | v2 instantiations | v3 instantiations | Ratio | v2 peak memory | v3 peak memory |
 | ------ | -------- | -------- | ----- | ----------------- | ----------------- | ----- | -------------- | -------------- |
-| 1      | 0.08 s   | 0.03 s   | 2.7x  | 14 k              | 1 k               | 10.8x | 188 MB         | 172 MB         |
-| 50     | 0.45 s   | 0.12 s   | 3.8x  | 430 k             | 34 k              | 12.7x | 324 MB         | 238 MB         |
-| 200    | 1.77 s   | 0.29 s   | 6.1x  | 2.23 M            | 101 k             | 22.0x | 603 MB         | 317 MB         |
-| 500    | 4.26 s   | 0.49 s   | 8.7x  | 5.46 M            | 232 k             | 23.5x | 1181 MB        | 372 MB         |
+| 1      | 0.06 s   | 0.02 s   | 3.0x  | 14 k              | 1 k               | 10.8x | 187 MB         | 169 MB         |
+| 50     | 0.45 s   | 0.11 s   | 4.1x  | 430 k             | 35 k              | 12.4x | 327 MB         | 234 MB         |
+| 200    | 1.57 s   | 0.24 s   | 6.5x  | 2.23 M            | 104 k             | 21.5x | 522 MB         | 309 MB         |
+| 500    | 4.45 s   | 0.42 s   | 10.6x | 5.46 M            | 240 k             | 22.8x | 1021 MB        | 376 MB         |
 
 TypeScript 7.0.2 (checks on several threads by default):
 
 | Chains | v2 check | v3 check | Ratio | v2 instantiations | v3 instantiations | Ratio | v2 peak memory | v3 peak memory |
 | ------ | -------- | -------- | ----- | ----------------- | ----------------- | ----- | -------------- | -------------- |
-| 1      | 0.008 s  | 0.002 s  | 4.0x  | 15 k              | 1 k               | 10.3x | 65 MB          | 60 MB          |
-| 50     | 0.109 s  | 0.019 s  | 5.7x  | 446 k             | 42 k              | 10.6x | 124 MB         | 75 MB          |
-| 200    | 0.380 s  | 0.039 s  | 9.7x  | 2.35 M            | 136 k             | 17.2x | 341 MB         | 111 MB         |
-| 500    | 0.943 s  | 0.087 s  | 10.8x | 5.75 M            | 276 k             | 20.8x | 682 MB         | 159 MB         |
+| 1      | 0.007 s  | 0.002 s  | 3.5x  | 15 k              | 1 k               | 10.3x | 64 MB          | 60 MB          |
+| 50     | 0.101 s  | 0.017 s  | 5.9x  | 446 k             | 43 k              | 10.4x | 123 MB         | 75 MB          |
+| 200    | 0.328 s  | 0.033 s  | 9.9x  | 2.35 M            | 139 k             | 16.9x | 335 MB         | 110 MB         |
+| 500    | 0.796 s  | 0.072 s  | 11.1x | 5.75 M            | 284 k             | 20.2x | 676 MB         | 163 MB         |
 
 TypeScript 7.0.2 with `--singleThreaded`:
 
 | Chains | v2 check | v3 check | Ratio | v2 instantiations | v3 instantiations | Ratio | v2 peak memory | v3 peak memory |
 | ------ | -------- | -------- | ----- | ----------------- | ----------------- | ----- | -------------- | -------------- |
-| 1      | 0.012 s  | 0.002 s  | 6.0x  | 14 k              | 1 k               | 10.8x | 61 MB          | 57 MB          |
-| 50     | 0.167 s  | 0.025 s  | 6.7x  | 430 k             | 34 k              | 12.6x | 116 MB         | 68 MB          |
-| 200    | 0.857 s  | 0.079 s  | 10.8x | 2.23 M            | 103 k             | 21.7x | 303 MB         | 96 MB          |
-| 500    | 2.054 s  | 0.173 s  | 11.9x | 5.46 M            | 236 k             | 23.1x | 612 MB         | 144 MB         |
+| 1      | 0.008 s  | 0.002 s  | 4.0x  | 14 k              | 1 k               | 10.8x | 61 MB          | 57 MB          |
+| 50     | 0.158 s  | 0.023 s  | 6.9x  | 430 k             | 35 k              | 12.3x | 115 MB         | 68 MB          |
+| 200    | 0.792 s  | 0.076 s  | 10.4x | 2.23 M            | 105 k             | 21.2x | 304 MB         | 96 MB          |
+| 500    | 2.024 s  | 0.161 s  | 12.6x | 5.46 M            | 243 k             | 22.4x | 614 MB         | 144 MB         |
 
-TypeScript 7.1.0-beta:
+TypeScript 7.1.1-rc:
 
 | Chains | v2 check | v3 check | Ratio | v2 instantiations | v3 instantiations | Ratio | v2 peak memory | v3 peak memory |
 | ------ | -------- | -------- | ----- | ----------------- | ----------------- | ----- | -------------- | -------------- |
-| 1      | 0.007 s  | 0.002 s  | 3.5x  | 14 k              | 1 k               | 10.8x | 56 MB          | 53 MB          |
-| 50     | 0.080 s  | 0.020 s  | 4.0x  | 445 k             | 34 k              | 13.0x | 97 MB          | 62 MB          |
-| 200    | 0.287 s  | 0.042 s  | 6.8x  | 2.32 M            | 123 k             | 18.9x | 234 MB         | 87 MB          |
-| 500    | 0.699 s  | 0.073 s  | 9.6x  | 5.71 M            | 277 k             | 20.6x | 480 MB         | 126 MB         |
+| 1      | 0.005 s  | 0.001 s  | 5.0x  | 14 k              | 1 k               | 10.8x | 52 MB          | 51 MB          |
+| 50     | 0.043 s  | 0.010 s  | 4.3x  | 445 k             | 35 k              | 12.9x | 75 MB          | 56 MB          |
+| 200    | 0.145 s  | 0.022 s  | 6.6x  | 2.32 M            | 124 k             | 18.7x | 133 MB         | 69 MB          |
+| 500    | 0.358 s  | 0.037 s  | 9.7x  | 5.72 M            | 280 k             | 20.4x | 237 MB         | 94 MB          |
 
 v3 through the TypeScript 7.1 content mapper (`tsc --runExternalCode`, no generated file) checks about as fast as with
 the generated file. Its wall time includes the planner, which runs inside the compiler:
 
 | Chains | Check   | Total wall time | Instantiations | Peak memory |
 | ------ | ------- | --------------- | -------------- | ----------- |
-| 1      | 0.002 s | 0.14 s          | 1 k            | 65 MB       |
-| 50     | 0.021 s | 0.17 s          | 36 k           | 71 MB       |
-| 200    | 0.047 s | 0.22 s          | 130 k          | 94 MB       |
-| 500    | 0.100 s | 0.35 s          | 284 k          | 136 MB      |
+| 1      | 0.001 s | 0.13 s          | 1 k            | 64 MB       |
+| 50     | 0.012 s | 0.15 s          | 36 k           | 70 MB       |
+| 200    | 0.025 s | 0.19 s          | 130 k          | 77 MB       |
+| 500    | 0.049 s | 0.28 s          | 288 k          | 97 MB       |
 
 **Cost of each extra query**, the difference between 500 and 1 chains divided by 499:
 
 | TypeScript                    | v2 check | v3 check | v2 instantiations | v3 instantiations |
 | ----------------------------- | -------- | -------- | ----------------- | ----------------- |
-| 5.8.3                         | 12.79 ms | 0.82 ms  | 29 k              | 514               |
-| 6.0.3                         | 8.38 ms  | 0.92 ms  | 11 k              | 463               |
-| 7.0.2                         | 1.87 ms  | 0.17 ms  | 12 k              | 551               |
-| 7.0.2 with `--singleThreaded` | 4.09 ms  | 0.34 ms  | 11 k              | 470               |
-| 7.1.0-beta                    | 1.39 ms  | 0.14 ms  | 11 k              | 553               |
+| 5.8.3                         | 11.88 ms | 0.74 ms  | 29 k              | 529               |
+| 6.0.3                         | 8.80 ms  | 0.80 ms  | 11 k              | 477               |
+| 7.0.2                         | 1.58 ms  | 0.14 ms  | 12 k              | 567               |
+| 7.0.2 with `--singleThreaded` | 4.04 ms  | 0.32 ms  | 11 k              | 485               |
+| 7.1.1-rc                      | 0.71 ms  | 0.07 ms  | 11 k              | 559               |
 
-**Spread.** At 500 chains, the 7 v2 runs on TypeScript 5.8 ranged from 6.05 s to 6.97 s, plus one outlier (14.25 s)
-while other work loaded the machine. The v3 runs were 0.41 s to 0.61 s, plus one outlier (0.85 s). On 7.1 beta, v2
-ranged from 0.65 s to 0.77 s, plus one outlier (1.82 s), and v3 from 0.07 s to 0.09 s, plus one outlier (0.13 s).
+**Spread.** At 500 chains, the 7 v2 runs on TypeScript 5.8 ranged from 5.86 s to 7.94 s while other work loaded the
+machine, and the v3 runs from 0.39 s to 0.49 s. On 7.1 RC, v2 ranged from 0.34 s to 0.36 s, plus one outlier (0.70 s),
+and v3 from 0.030 s to 0.045 s.
 
-**Generating with the mapper** (`postgrest-mapper generate` from a snapshot, median of 7, including about 80 ms of
+**Generating with the mapper** (`postgrest-mapper generate` from a snapshot, median of 7, including about 50 ms of
 process startup):
 
 | Chains | Planned entries | Empty cache | Warm cache, nothing changed | Warm cache, one select edited | Generated file     |
 | ------ | --------------- | ----------- | --------------------------- | ----------------------------- | ------------------ |
-| 1      | 1               | 0.28 s      | 0.06 s                      | 0.15 s                        | 11 KB, 230 lines   |
-| 50     | 52              | 0.30 s      | 0.07 s                      | 0.15 s                        | 53 KB, 648 lines   |
-| 200    | 194             | 0.47 s      | 0.09 s                      | 0.19 s                        | 169 KB, 1789 lines |
-| 500    | 467             | 0.71 s      | 0.14 s                      | 0.29 s                        | 386 KB, 3931 lines |
+| 1      | 1               | 0.28 s      | 0.06 s                      | 0.14 s                        | 11 KB, 230 lines   |
+| 50     | 52              | 0.26 s      | 0.07 s                      | 0.14 s                        | 53 KB, 648 lines   |
+| 200    | 194             | 0.39 s      | 0.08 s                      | 0.16 s                        | 169 KB, 1789 lines |
+| 500    | 467             | 0.73 s      | 0.12 s                      | 0.19 s                        | 386 KB, 3931 lines |
 
 **Hover** on a long select through the language service API, in the 200-chain project, median of 7:
 
 | Version | TypeScript | First hover, including startup | Second hover, another chain | After editing that file | In another file, after the edit |
 | ------- | ---------- | ------------------------------ | --------------------------- | ----------------------- | ------------------------------- |
-| v2      | 5.8.3      | 508 ms                         | 158 ms                      | 225 ms                  | 142 ms                          |
-| v2      | 6.0.3      | 461 ms                         | 83 ms                       | 134 ms                  | 74 ms                           |
-| v3      | 5.8.3      | 250 ms                         | 3 ms                        | 20 ms                   | 2 ms                            |
-| v3      | 6.0.3      | 265 ms                         | 4 ms                        | 29 ms                   | 3 ms                            |
+| v2      | 5.8.3      | 417 ms                         | 151 ms                      | 207 ms                  | 131 ms                          |
+| v2      | 6.0.3      | 361 ms                         | 67 ms                       | 116 ms                  | 63 ms                           |
+| v3      | 5.8.3      | 233 ms                         | 3 ms                        | 22 ms                   | 2 ms                            |
+| v3      | 6.0.3      | 229 ms                         | 3 ms                        | 26 ms                   | 2 ms                            |
 
 **Sanity checks.** Both versions compile every corpus with no diagnostics. A probe hovered all 500 result types in each
-version: none is `any`, `unknown`, `never`, an error type or a loose record. 412 are identical in both versions, and the
-other 88 are more precise in v3.
+version: none is `any`, `unknown`, `never`, an error type or a loose record. 428 are identical in both versions, and the
+other 72 are more precise in v3.
 
 ### Developer experience
 

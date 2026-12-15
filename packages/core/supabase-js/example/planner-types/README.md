@@ -87,19 +87,19 @@ in memory from `src/supabase.pgrst-index`, so there is no generated `.d.ts` to k
 `tsconfig.content-mapper.json` is the project for that path (the `contentMappers` entry is in `tsconfig.json`, shared with the CLI).
 
 ```sh
-pnpm check:content-mapper    # tsc 7.1.0-beta --runExternalCode: the same checks as `pnpm check`, with no generated file
+pnpm check:content-mapper    # tsc 7.1.1-rc --runExternalCode: the same checks as `pnpm check`, with no generated file
 ```
 
 What works today, tested here:
 
-- The command line works: `typescript@7.1.0-beta` (installed as `typescript-7.1`) with `--runExternalCode` type-checks the project with
+- The command line works: `typescript@7.1.1-rc` (installed as `typescript-7.1`) with `--runExternalCode` type-checks the project with
   the planner's types and every `@ts-expect-error` holds. Without the flag it refuses (TS18068), and the loose types make every
   `@ts-expect-error` unused.
 - The 7.1 language server works too: `tsc --lsp -stdio` answers a hover on `embeds` with the planner's type once the client sends
   `initializationOptions: { "runExternalCode": true }` in `initialize`; without that option, the hover is `Record<string, unknown>[] | null` and
   the tsconfig reports TS18068. There is no command line flag for the server, only that option.
 - `@typescript/native-preview` from npm (`tsgo`, `7.0.0-dev.20260707.2`) does not know content mappers: `--runExternalCode` is an unknown
-  option, so it only sees the loose types. TypeScript 7.0.2 (`latest` on npm) does not either. 7.1 is on npm as the `beta` tag.
+  option, so it only sees the loose types. TypeScript 7.0.2 (`latest` on npm) does not either. 7.1 is on npm as the `rc` tag (7.1.1-rc).
 - Editors: the VS Code extension "TypeScript 7" (`TypeScriptTeam.native-preview`, 1.0.1) has a setting `js/ts.contentMappers.enabled` (default on,
   experimental) and `js/ts.tsdk.path` / `typescript.native-preview.tsdk` to choose the compiler. That is what an editor needs, but
   **it was not verified in an editor here** (no GUI session): pointing it at `./node_modules/typescript-7.1` and at

@@ -635,7 +635,7 @@ describe('init gives a project exactly one declaration producer', () => {
   }
 
   it('TypeScript 7.1: the content mapper is the producer, so the declaration file is neither included nor generated', async () => {
-    installTypescript('7.1.0-beta')
+    installTypescript('7.1.1-rc')
     put('supabase/config.toml', 'project_id = "test"\n')
     put('tsconfig.json', '{ "include": ["app"] }')
     put('package.json', '{ "name": "app" }\n')
@@ -644,7 +644,7 @@ describe('init gives a project exactly one declaration producer', () => {
     const result = await init(deps({ schema: { exec: downExec } }))
     expect(result.producer).toEqual({
       kind: 'content-mapper',
-      reason: 'TypeScript 7.1.0-beta resolves from the project',
+      reason: 'TypeScript 7.1.1-rc resolves from the project',
     })
     const tsconfig = JSON.parse(read('tsconfig.json'))
     expect(tsconfig.contentMappers).toHaveLength(1)
