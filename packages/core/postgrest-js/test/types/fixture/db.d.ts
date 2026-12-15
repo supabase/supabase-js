@@ -481,7 +481,7 @@ declare global {
       embeds: {}
     }
     'w|public|messages|id, channels(id)': {
-      row: PgrstObject<{ id: number; channels: PgrstObject<{ id: number }> }>
+      row: PgrstObject<{ id: number; channels: PgrstObject<{ id: number }> | null }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {

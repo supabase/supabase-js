@@ -129,7 +129,8 @@ const mut = supabase
   .update({ message: 'x' })
   .select('id, channels(id)')
   .limit(1, { referencedTable: table })
-type _17t = Expect<Equal<Data<typeof mut>, Plain>>
+// ... and the to-one embed of a write response can be null
+type _17t = Expect<Equal<Data<typeof mut>, { id: number; channels: { id: number } | null }[]>>
 
 // an empty referencedTable is falsy at runtime: `.filter`, `.or` and `.order` send an unprefixed key, so the column
 // belongs to the root again and its operand facts apply
