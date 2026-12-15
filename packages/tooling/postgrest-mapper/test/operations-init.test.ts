@@ -906,6 +906,107 @@ describe('init gives a project exactly one declaration producer', () => {
     }, 60_000)
   })
 
+  describe('init takes an index file only when the file set and the mapper entry take it', () => {
+    const reset = (tsconfig: string, files: Record<string, string>): void => {
+      rmSync(dir, { recursive: true, force: true })
+      mkdirSync(dir, { recursive: true })
+      installTypescript('7.1.0')
+      put('tsconfig.json', tsconfig)
+      put('src/app.ts', SOURCE)
+      for (const [name, text] of Object.entries(files)) put(name, text)
+    }
+
+    it('refuses an excluded default, existing or not, and edits nothing', async () => {
+      const tsconfig = '{ "include": ["src"], "exclude": ["src/supabase.pgrst-index"] }'
+      for (const files of [{ 'src/supabase.pgrst-index': '// mine\n' }, {}] as Record<
+        string,
+        string
+      >[]) {
+        reset(tsconfig, files)
+        await expect(init(deps(), BARE)).rejects.toMatchObject({
+          code: 'config-invalid',
+          message: expect.stringContaining('src/supabase.pgrst-index is excluded by exclude'),
+        })
+        expect(read('tsconfig.json')).toBe(tsconfig)
+        expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(
+          Object.keys(files).length > 0
+        )
+      }
+    }, 60_000)
+
+    it('applies exclude to a literal include entry naming an index file, not to a files entry', async () => {
+      reset(
+        '{ "include": ["src", "src/legacy.pgrst-index"], "exclude": ["src/legacy.pgrst-index"] }',
+        {
+          'src/legacy.pgrst-index': '// x\n',
+        }
+      )
+      expect((await init(deps(), BARE)).index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+
+      reset(
+        '{ "files": ["src/app.ts", "src/legacy.pgrst-index"], "exclude": ["src/legacy.pgrst-index"] }',
+        {
+          'src/legacy.pgrst-index': '// x\n',
+        }
+      )
+      const result = await init(deps(), BARE)
+      expect(result.index).toBe(join(dir, 'src', 'legacy.pgrst-index'))
+      expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+    }, 60_000)
+
+    // `include` of a contentMappers entry narrows the files the mapper handles
+    const MAPPER = (include: string): string =>
+      JSON.stringify({
+        package: '@supabase/postgrest-mapper',
+        extensions: ['.pgrst-index'],
+        include: [include],
+        options: {
+          postgrest: '16.8',
+          schema: { source: 'snapshot', path: 'postgrest-schema.json' },
+        },
+      })
+
+    it('takes an index file the mapper entry takes, and includes the default it takes when none else is', async () => {
+      reset(
+        `{ "include": ["app", "src/**/*.ts"], "contentMappers": [${MAPPER('src/**/*.pgrst-index')}] }`,
+        { 'app/queries.pgrst-index': '// app\n', 'src/supabase.pgrst-index': '// default\n' }
+      )
+      const first = await init(deps(), BARE)
+      expect(first.index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+      expect(JSON.parse(read('tsconfig.json')).include).toEqual([
+        'app',
+        'src/**/*.ts',
+        'src/supabase.pgrst-index',
+      ])
+      expect((await init(deps(), BARE)).changes).toEqual([])
+
+      // an index file the project takes and the entry takes is reused, a literal one in files included
+      reset(
+        `{ "include": ["app", "src"], "contentMappers": [${MAPPER('src/**/*.pgrst-index')}] }`,
+        { 'app/queries.pgrst-index': '// app\n', 'src/queries.pgrst-index': '// src\n' }
+      )
+      expect((await init(deps(), BARE)).index).toBe(join(dir, 'src', 'queries.pgrst-index'))
+      reset(
+        `{ "files": ["src/app.ts", "app/queries.pgrst-index"], "contentMappers": [${MAPPER('src/**/*.pgrst-index')}] }`,
+        { 'app/queries.pgrst-index': '// app\n' }
+      )
+      expect((await init(deps(), BARE)).index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+    }, 60_000)
+
+    it('refuses a default the mapper entry does not take, and edits nothing', async () => {
+      const tsconfig = `{ "include": ["src"], "contentMappers": [${MAPPER('app/**/*.pgrst-index')}] }`
+      reset(tsconfig, {})
+      await expect(init(deps(), BARE)).rejects.toMatchObject({
+        code: 'config-invalid',
+        message: expect.stringContaining(
+          'src/supabase.pgrst-index is outside the include of the .pgrst-index contentMappers entry'
+        ),
+      })
+      expect(read('tsconfig.json')).toBe(tsconfig)
+      expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+    }, 60_000)
+  })
+
   it('imports the generated types from @supabase/supabase-js when the project depends on it, else from postgrest-js', async () => {
     const importFromOf = (): unknown => JSON.parse(read('tsconfig.json')).contentMappers[0].options
     put('tsconfig.json', '{ "include": ["src"] }')

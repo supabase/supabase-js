@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join, resolve } from 'node:path'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { createTempProject, type TempProject } from './support/project'
-import type { AcquiredSchema } from '../src'
+import { init, type AcquiredSchema } from '../src'
 
 const PACKAGE_DIR = join(__dirname, '..')
 const TSC = join(PACKAGE_DIR, 'node_modules', 'typescript-7.1', 'bin', 'tsc')
@@ -21,6 +21,10 @@ interface Scenario {
   /** Replaces the default options (a snapshot source with `defaultSchema: 'public'`) */
   options?: (defaults: Record<string, unknown>) => unknown
   files: Record<string, string>
+  /** Replaces the default tsconfig */
+  tsconfig?: (defaults: Record<string, unknown>) => unknown
+  /** Runs once the tsconfig is written, before tsc */
+  prepare?: (dir: string) => Promise<void>
 }
 
 /**
@@ -28,7 +32,7 @@ interface Scenario {
  * schema; returns tsc 7.1's verdict. The planner is the pinned build the tests run against, handed to the mapper
  * process through the environment.
  */
-async function check({ options, files }: Scenario) {
+async function check({ options, files, tsconfig, prepare }: Scenario) {
   if (!existsSync(join(PACKAGE_DIR, 'dist', 'main', 'generate', 'index.js'))) {
     throw new Error('dist is missing: run `pnpm nx build postgrest-mapper` first')
   }
@@ -38,29 +42,31 @@ async function check({ options, files }: Scenario) {
   mkdirSync(dirname(link), { recursive: true })
   symlinkSync(PACKAGE_DIR, link, 'dir')
   const defaults = { ...project.options, defaultSchema: 'public', unplanned: 'error' }
+  const defaultConfig = {
+    compilerOptions: {
+      strict: true,
+      noEmit: true,
+      module: 'esnext',
+      moduleResolution: 'bundler',
+      target: 'es2022',
+      lib: ['es2022', 'dom'],
+      types: [],
+      paths: { '@supabase/postgrest-js': [POSTGREST_JS_SRC] },
+    },
+    include: ['src'],
+    contentMappers: [
+      {
+        package: '@supabase/postgrest-mapper',
+        extensions: ['.pgrst-index'],
+        options: options ? options(defaults) : defaults,
+      },
+    ],
+  }
   writeFileSync(
     join(dir, 'tsconfig.json'),
-    JSON.stringify({
-      compilerOptions: {
-        strict: true,
-        noEmit: true,
-        module: 'esnext',
-        moduleResolution: 'bundler',
-        target: 'es2022',
-        lib: ['es2022', 'dom'],
-        types: [],
-        paths: { '@supabase/postgrest-js': [POSTGREST_JS_SRC] },
-      },
-      include: ['src'],
-      contentMappers: [
-        {
-          package: '@supabase/postgrest-mapper',
-          extensions: ['.pgrst-index'],
-          options: options ? options(defaults) : defaults,
-        },
-      ],
-    })
+    JSON.stringify(tsconfig ? tsconfig(defaultConfig) : defaultConfig)
   )
+  await prepare?.(dir)
   const wasm = plannerWasmPath()
   const run = spawnSync(
     process.execPath,
@@ -192,4 +198,46 @@ describe('tsc 7.1 with the content mapper', () => {
       /src\/(supabase|other)\.pgrst-index\(1,1\): error postgrest-mapper2001: Only one index file/
     )
   })
+
+  it('runs on the index file init takes when the mapper entry narrows the files it handles', async () => {
+    const result = await check({
+      // the project takes `app` and the `.ts` files below `src`, the mapper only the index files below `src`
+      tsconfig: (defaults) => {
+        const [entry] = defaults['contentMappers'] as Record<string, unknown>[]
+        return {
+          ...defaults,
+          include: ['app', 'src/**/*.ts'],
+          contentMappers: [{ ...entry, include: ['src/**/*.pgrst-index'] }],
+        }
+      },
+      files: {
+        'app/queries.pgrst-index': '# app: not handled by the mapper\n',
+        ...INDEX,
+        'app/main.ts': [
+          ...CLIENT,
+          "export const q = supabase.from('users').select('username')",
+          'export async function run() {',
+          '  const { data, error } = await q',
+          '  if (error) return',
+          '  const name: string | null = data[0]!.username',
+          '  return name',
+          '}',
+        ].join('\n'),
+      },
+      prepare: async (dir) => {
+        // the compiler `init` resolves from the project decides the producer
+        const typescript = join(dir, 'node_modules', 'typescript')
+        mkdirSync(typescript, { recursive: true })
+        writeFileSync(
+          join(typescript, 'package.json'),
+          JSON.stringify({ name: 'typescript', version: '7.1.0' })
+        )
+        await init(
+          { cwd: dir, env: { ...process.env } },
+          { snapshot: false, generate: false, scripts: false }
+        )
+      },
+    })
+    expect(result).toEqual({ status: 0, output: '' })
+  }, 180_000)
 })

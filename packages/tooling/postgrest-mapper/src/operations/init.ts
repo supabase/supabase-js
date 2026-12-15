@@ -143,17 +143,15 @@ export function entryCovers(entry: string, file: string): boolean {
 }
 
 /**
- * The index files the tsconfig takes without naming them, sorted: those in the directories its file set reaches,
- * that `exclude` leaves in (the project resolver lists them, a file of an extension it does not read included), and
- * that an `include` entry (a directory or a glob) matches, or `**\/*` does when the tsconfig lists no `include` and
- * no `files`, which skips a dot-directory.
+ * The index files the tsconfig takes without naming them, sorted: those in `indexFiles` (the directories its file set
+ * reaches, that `exclude` leaves in) that an `include` entry (a directory or a glob) matches, or `**\/*` does when the
+ * tsconfig lists no `include` and no `files`, which skips a dot-directory.
  */
-async function coveredIndexes(
-  fs: ProjectFs,
-  configFileName: string,
+function coveredIndexes(
+  indexFiles: string[],
+  projectDir: string,
   sets: Awaited<ReturnType<typeof loadFileSets>>
-): Promise<string[]> {
-  const projectDir = dirname(configFileName)
+): string[] {
   const patterns = sets.include
     ? sets.include.value.map(
         (entry) => posix(relative(projectDir, resolve(sets.include!.base, entry))) || '.'
@@ -161,7 +159,6 @@ async function coveredIndexes(
     : ['**/*']
   // `files` entries are program roots whatever they are, and were looked at already
   if (sets.include ? patterns.length === 0 : sets.files !== undefined) return []
-  const { indexFiles } = await resolveProjectFiles(fs, { configFileName, projectDir })
   return indexFiles.filter((file) => {
     const rel = posix(relative(projectDir, file))
     return patterns.some((pattern) => entryCovers(pattern, rel))
@@ -299,30 +296,61 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
       () => false
     )
 
+  if (mapperMode) {
+    // a project takes one index file, chosen before anything is written so that a refusal leaves it as it was: one the
+    // project's file set takes and the entry's own `include` (which narrows the files the mapper handles) lets through
+    const sets = await loadFileSets(fs, configFileName)
+    const project = await resolveProjectFiles(fs, { configFileName, projectDir })
+    const narrowed = (existingEntry as { include?: unknown } | undefined)?.include
+    const handled = (file: string): boolean =>
+      !Array.isArray(narrowed) ||
+      narrowed.some(
+        (pattern) =>
+          typeof pattern === 'string' && entryCovers(pattern, posix(relative(projectDir, file)))
+      )
+    // `exclude` removes a file from `include`, not from `files`
+    const taken = (file: string): boolean => handled(file) && !project.isExcluded(file)
+    let chosen: string | undefined
+    for (const [set, usable] of [
+      [sets.files, handled],
+      [sets.include, taken],
+    ] as const) {
+      const listed = set?.value.find(
+        (item) =>
+          item.endsWith(INDEX_EXTENSION) && !/[*?]/.test(item) && usable(resolve(set.base, item))
+      )
+      if (set && listed !== undefined) {
+        chosen = resolve(set.base, listed)
+        break
+      }
+    }
+    // else one a directory or a glob of the tsconfig takes: the default when it is one of those, else the first of them
+    if (chosen === undefined) {
+      const covered = coveredIndexes(project.indexFiles, projectDir, sets).filter(handled)
+      chosen = covered.includes(index) ? index : covered[0]
+    }
+    // else the default, which `include` below adds to the tsconfig
+    if (chosen === undefined) {
+      if (!(key === 'files' ? handled : taken)(index)) {
+        const rel = posix(relative(projectDir, index))
+        throw new OperationError(
+          'config-invalid',
+          project.isExcluded(index)
+            ? `${shown(configFileName)}: the index file ${rel} is excluded by exclude, so no index file supplies the declarations. Remove it from exclude, or include another ${INDEX_EXTENSION} file`
+            : `${shown(configFileName)}: the index file ${rel} is outside the include of the ${INDEX_EXTENSION} contentMappers entry, so the mapper would not handle it. Add it to that include, or include another ${INDEX_EXTENSION} file the entry takes`
+        )
+      }
+      chosen = index
+    }
+    index = chosen
+  }
+
   if (entry !== undefined) {
     await edit(configFileName, `added the ${INDEX_EXTENSION} entry to contentMappers`, (current) =>
       addToArray(current, ['contentMappers'], entry, () => false)
     )
   }
   if (mapperMode) {
-    // the index file is what makes TypeScript run the content mapper: only the producer needs it, and it is ensured
-    // whether or not the entry is new (a project configured under an older compiler gets it on the upgrade). A project
-    // takes one index file: when its tsconfig already lists one, that is the file, not a second one next to it
-    const sets = await loadFileSets(fs, configFileName)
-    let named = false
-    for (const set of [sets.files, sets.include]) {
-      const listed = set?.value.find((item) => item.endsWith(INDEX_EXTENSION) && !/[*?]/.test(item))
-      if (set && listed !== undefined) {
-        index = resolve(set.base, listed)
-        named = true
-        break
-      }
-    }
-    // else one a directory or a glob of the tsconfig takes: the default when it is one of those, else the first of them
-    if (!named) {
-      const covered = await coveredIndexes(fs, configFileName, sets)
-      if (!covered.includes(index)) index = covered[0] ?? index
-    }
     const indexRel = posix(relative(projectDir, index))
     if (!(await exists(index))) {
       await fs.mkdir(dirname(index))

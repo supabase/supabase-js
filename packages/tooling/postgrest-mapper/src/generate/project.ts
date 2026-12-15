@@ -42,6 +42,8 @@ export interface ProjectFiles {
    * They are not sources, so `files` never has them; whether an `include` takes one is for the caller to say
    */
   indexFiles: string[]
+  /** Whether the tsconfig's `exclude` (`node_modules` and `outDir` included) removes an absolute path, one that does not exist yet too */
+  isExcluded: (absolute: string) => boolean
   /** Problems met while resolving (an unreadable tsconfig, an `extends` that cannot be resolved) */
   warnings: string[]
   /**
@@ -509,6 +511,7 @@ export async function resolveProjectFiles(
     directories: [...directories].sort(),
     entries: [...entries].sort(),
     indexFiles: [...indexFiles].sort(),
+    isExcluded,
     warnings,
     unlisted: [...new Set(unlisted)].sort(),
   }
