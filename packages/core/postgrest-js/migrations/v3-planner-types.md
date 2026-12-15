@@ -14,14 +14,14 @@ A chain that the generated declarations don't cover types its rows from the `Dat
   - A select of plain columns only gives exactly those columns.
   - A mixed select (an alias, an embed, a cast, a JSON path) gives the plain columns it names plus an open record for everything else, because the select may alias or embed.
   - A select that is not a string literal gives `unknown` rows.
-- An rpc result comes from the function's `Returns`. Regenerate your Database types so each function carries `SetofOptions`: it tells a set of values (an array with a value per element) from a function that returns one array. Without it, an array `Returns` is read as a set, as in v2. A function that returns `void` has `null` data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload of the function requires arguments.
+- An rpc result comes from the function's `Returns`. Regenerate your Database types so each function that returns a set or an array carries `SetofOptions` (a function that returns one non-array value has none): it tells a set of values (an array with a value per element) from a function that returns one array. Without it, an array `Returns` is read as a set, as in v2. A function that returns `void` has `null` data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload of the function requires arguments.
 - A Database without named columns, or no Database at all, gives `Record<string, unknown>` rows.
 
 ```ts
 // notes: { id: number; body: string | null; owner: string }
 const { data } = await supabase.from('notes').select('id, body, mine:owner')
-// data: ({ id: number } & { [k: string]: any })[]
-// data[0].id is number, data[0].mine is any
+// data: ({ id: number; body: string | null } & { [k: string]: any })[]
+// data[0].id is number, data[0].body is string | null, data[0].mine is any
 ```
 
 This fallback applies to a client whose Database is not the generated one. Once declarations are generated, the generated module brands the global `SupabaseDatabase`, and planned types apply only to a client typed with it. A client typed with another Database, such as a hand-written one or older generated types, uses types derived from that Database, and strict mode (Step 2) does not apply to it.
@@ -67,7 +67,7 @@ Then:
 
 The `@supabase/postgrest-mapper` package must be a dependency of the project, because the scripts call its binary.
 
-`init` has no switch between the two producers: it follows the TypeScript version. On TypeScript 7.1 the generated file stays available as an alternative, for CI or an editor that can't enable external code. TypeScript 7.1 refuses a tsconfig with a `contentMappers` entry unless external code is enabled (TS18068), so move the entry to a tsconfig that only the mapper reads (for example `tsconfig.pgrst.json`, extending `tsconfig.json`). Delete the `src/supabase.pgrst-index` stub and its `include` entry, run `postgrest-mapper generate --project tsconfig.pgrst.json --out src/supabase.types.d.ts`, and include that file. Only one of the two may be in the project: both declare the same globals, which TypeScript reports as TS2717.
+`init` has no switch between the two producers: it follows the TypeScript version. On TypeScript 7.1 the generated file stays available as an alternative, for CI or an editor that can't enable external code. TypeScript 7.1 refuses a tsconfig with a `contentMappers` entry unless external code is enabled (TS18068), so move the entry to a tsconfig that only the mapper reads (for example `tsconfig.pgrst.json`, extending `tsconfig.json`). Delete the `src/supabase.pgrst-index` stub and its `include` (or `files`) entry, run `postgrest-mapper generate --project tsconfig.pgrst.json --out src/supabase.types.d.ts`, and include that file. Only one of the two may be in the project: both declare the same globals, which TypeScript reports as TS2717. From then on every mapper command (`generate`, with `--watch` or `--check`, and `refresh`) and every package script that runs one takes `--project tsconfig.pgrst.json`, because `tsconfig.json` no longer holds the `contentMappers` entry, and the strictness option of Step 2 goes in the entry of `tsconfig.pgrst.json`.
 
 The mapper prints warnings as `warning: …` (the content mapper logs them on stderr). One to act on is `unresolved select at <file>:<line>`: the mapper resolves only bindings in the same file, so a select passed through an imported constant is not planned and falls back. If a source file can't be read or has a syntax error, or a directory can't be listed (diagnostic 2004), the CLI writes nothing and the content mapper keeps the last complete declarations.
 
@@ -80,7 +80,7 @@ Once declarations exist, you can drop the type arguments. `createClient(url, key
 
 ## Step 2: opt into strictness
 
-The Database fallback lasts until a chain is generated. Once every chain is generated, make an ungenerated chain a type error. This also disables the fallback. Set the mapper option `unplanned: 'error'` in the `options` of the `contentMappers` entry of `tsconfig.json`, then regenerate:
+The Database fallback lasts until a chain is generated. Once every chain is generated, make an ungenerated chain a type error. This also disables the fallback. Set the mapper option `unplanned: 'error'` in the `options` of the `contentMappers` entry, then regenerate. The entry is in `tsconfig.json`, or in `tsconfig.pgrst.json` if you moved it there for the generated-file alternative (Step 1):
 
 ```jsonc
 {

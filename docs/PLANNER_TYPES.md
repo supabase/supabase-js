@@ -278,9 +278,14 @@ was skipped.
 available, for CI or an editor that cannot enable external code. TypeScript 7.1 refuses a tsconfig with a `contentMappers`
 entry unless external code is enabled (TS18068), so the entry moves to a tsconfig that only the mapper reads, for example a
 `tsconfig.pgrst.json` that extends `tsconfig.json` and holds only the `contentMappers` entry. Delete the `.pgrst-index` stub
-and its `include` entry, run `postgrest-mapper generate --project tsconfig.pgrst.json --out src/supabase.types.d.ts` and
-include that file (path A below). Exactly one of the two producers must be in the project, because both declare the same
+and its `include` (or `files`) entry, run `postgrest-mapper generate --project tsconfig.pgrst.json --out src/supabase.types.d.ts`
+and include that file (path A below). Exactly one of the two producers must be in the project, because both declare the same
 globals and TypeScript reports TS2717.
+
+From then on `tsconfig.pgrst.json` is the project the mapper reads: every command of path A (`generate`, with `--watch` or
+`--check`, and `refresh`) and every package script that runs one takes `--project tsconfig.pgrst.json`, because
+`tsconfig.json` no longer has a `contentMappers` entry (`no-mapper-entry`). The `unplanned` option and the rest of the entry's
+`options` are edited there too: putting the entry back in `tsconfig.json` brings back TS18068.
 
 ### A. Generated file (TypeScript 5.1 and later, Deno)
 
