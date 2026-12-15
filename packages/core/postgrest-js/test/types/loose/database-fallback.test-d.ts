@@ -1,4 +1,5 @@
 import type { GenericDatabase, PostgrestClient } from '../../../src/index'
+import type { GenericFunction, GenericTable, GenericView } from '../../../src/types/common/common'
 import { supabase } from '../client'
 import type { Count, Data, Equal, Expect } from '../helpers'
 declare const cols: string
@@ -88,6 +89,32 @@ const g2 = generic.from('anything').select(cols).single()
 type _g2 = Expect<Equal<Data<typeof g2>, unknown>>
 const g3 = generic.rpc('anything')
 type _g3 = Expect<Equal<Data<typeof g3>, unknown>>
+// ... a bare `*` keeps the index too: the generic shapes declare `ComputedFields?: string`, which names no field
+const g4 = generic.from('anything').select()
+type _g4 = Expect<Equal<Data<typeof g4>, Record<string, unknown>[]>>
+const g5 = generic.from('anything').select('*').single()
+type _g5 = Expect<Equal<Data<typeof g5>, Record<string, unknown>>>
+type _g5i = Expect<Equal<Data<typeof g5>['username'], unknown>>
+// ... also for a Database typed with the generic shapes, whatever its schema is called
+type Shaped = {
+  app: {
+    Tables: { [relation: string]: GenericTable }
+    Views: { [relation: string]: GenericView }
+    Functions: { [fn: string]: GenericFunction }
+  }
+}
+declare const shaped: PostgrestClient<Shaped>
+const g6 = shaped.from('anything').select()
+type _g6 = Expect<Equal<Data<typeof g6>, Record<string, unknown>[]>>
+const g7 = shaped.from('anything').select('*')
+type _g7 = Expect<Equal<Data<typeof g7>, Record<string, unknown>[]>>
+
+// ---- rpc with no planned call and an unnamed json parameter: it takes the whole POST body, whatever the keys
+const u1 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
+type _u1 = Expect<Equal<Data<typeof u1>, string>>
+supabase.rpc('polymorphic_function_with_unnamed_jsonb', { any: 'object' })
+supabase.rpc('polymorphic_function_with_unnamed_jsonb')
+supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { test: 'value' } })
 
 // ---- rpc with no planned call
 // a scalar

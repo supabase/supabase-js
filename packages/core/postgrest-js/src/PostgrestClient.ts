@@ -92,9 +92,9 @@ type RpcArgs<
       ] extends [never]
       ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
         ? A
-        : [ArgsMismatch<A, FnDefs<Database, SchemaName>[F]>] extends [never]
+        : [ArgsMismatch<A, FnDefs<Database, SchemaName>[F], O>] extends [never]
           ? A
-          : ArgsMismatch<A, FnDefs<Database, SchemaName>[F]> // wrong value types: the error points at the offending property
+          : ArgsMismatch<A, FnDefs<Database, SchemaName>[F], O> // wrong value types: the error points at the offending property
       : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>, SchemaOf<Database, SchemaName>>
     : ReadRefusal<A, O>
 
@@ -571,9 +571,9 @@ export default class PostgrestClient<
         ] extends [never]
         ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
           ? F
-          : [NoArgsReject<F, FnDefs<Database, SchemaName>[F]>] extends [never]
+          : [NoArgsReject<F, FnDefs<Database, SchemaName>, O>] extends [never]
             ? F
-            : NoArgsReject<F, FnDefs<Database, SchemaName>[F]>
+            : NoArgsReject<F, FnDefs<Database, SchemaName>, O>
         : CallReject<
             CallsOf<SchemaOf<Database, SchemaName>, F, A, O>,
             SchemaOf<Database, SchemaName>

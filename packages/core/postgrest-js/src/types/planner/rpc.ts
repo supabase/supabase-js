@@ -226,12 +226,35 @@ export type ArgsForSet<K extends string, Defs> = [FitSet<K, Defs>] extends [neve
 export type SentUnder<A, K extends string> = {
   [P in K & keyof A]-?: Exclude<A[P], undefined>
 }
+// An overload with a single unnamed json or jsonb parameter (`Args: { '': Json }`, the key `supabase gen types` gives it):
+// PostgREST hands it the whole POST body, whatever keys the body has, when no overload is named by them. An unnamed
+// text parameter takes a `text/plain` body, not this one, and GET and HEAD have no body to hand.
+type IsBodyOverload<D> = D extends { Args: infer X }
+  ? [X] extends [{ '': infer V }]
+    ? [keyof X] extends ['']
+      ? [{}] extends [V]
+        ? true
+        : false
+      : false
+    : false
+  : false
+// whether the request is a POST and one of the overloads takes the body as its one parameter
+type TakesBody<Defs, O> = [RequestedOf<O>] extends ['POST']
+  ? true extends IsBodyOverload<Defs>
+    ? true
+    : false
+  : false
 // the argument object checked against the overloads that fit each key set it can serialize to, as PostgREST picks
-// one per request: the expected Args of every set whose values fit none of them
-type SetMismatch<A, Defs, KS> = KS extends [infer K extends string]
+// one per request: the expected Args of every set whose values fit none of them. `Body`: a set no named overload fits
+// is the body of the unnamed one
+type SetMismatch<A, Defs, KS, Body> = KS extends [infer K extends string]
   ? [SentUnder<A, K>] extends [ArgsForSet<K, Defs>]
     ? never
-    : ArgsForSet<K, Defs>
+    : Body extends true
+      ? [FitSet<K, Defs>] extends [never]
+        ? never
+        : ArgsForSet<K, Defs>
+      : ArgsForSet<K, Defs>
   : never
 // no key sets to enumerate (an index signature or too many maybe-keys): the sure keys pick the candidate overloads
 type FitArgs<A, Defs> = Defs extends { Args: infer X }
@@ -247,16 +270,21 @@ type ArgsFor<A, Defs> = [FitArgs<A, Defs>] extends [never]
     : never
   : FitArgs<A, Defs>
 // per member of an argument union: its own expected Args when its sent values don't fit them
-export type ArgsMismatch<A, Defs> = A extends unknown
+export type ArgsMismatch<A, Defs, O = {}> = A extends unknown
   ? [string] extends KeySetsOf<A>
     ? [Sent<A>] extends [ArgsFor<A, Defs>]
       ? never
-      : ArgsFor<A, Defs>
-    : SetMismatch<A, Defs, KeySetsOf<A>>
+      : TakesBody<Defs, O> extends true
+        ? [FitArgs<A, Defs>] extends [never]
+          ? never
+          : ArgsFor<A, Defs>
+        : ArgsFor<A, Defs>
+    : SetMismatch<A, Defs, KeySetsOf<A>, TakesBody<Defs, O>>
   : never
-// Zero argument names (omitted, or `{}`): PostgREST picks the overload that takes none, so one of them has to. Held
-// against the Database's overloads like the named key sets are (`FitSet`), for a literal function name only: a name that
-// is not one (`string`) may be any function. The rejection lands on the name, there being no `args` to flag.
+// Zero argument names (omitted, or `{}`): PostgREST picks the overload that takes none, so one of them has to, or the
+// unnamed json parameter takes the empty body of a POST. Held against the Database's overloads like the named key sets
+// are (`FitSet`), for a literal function name only: a name that is not one (`string`) may be any function. The
+// rejection lands on the name, there being no `args` to flag.
 export type NoArgsMessage<F extends string> =
   `no overload of '${F}' takes no arguments: pass the required ones`
 // (`Args: never`, which gen types give a function it can't name the arguments of, takes none for this purpose)
@@ -265,13 +293,22 @@ type UnnamedArgs<Defs> = Defs extends { Args: infer X }
     ? true
     : false
   : false
-export type NoArgsReject<F extends string, Defs> = [F] extends [UnionToIntersection<F>]
-  ? [FitSet<never, Defs>] extends [never]
-    ? true extends UnnamedArgs<Defs>
+type NoArgsOne<F extends string, Defs, O> = [FitSet<never, Defs>] extends [never]
+  ? true extends UnnamedArgs<Defs>
+    ? never
+    : TakesBody<Defs, O> extends true
       ? never
       : NoArgsMessage<F>
-    : never
   : never
+// `Fns` is the schema's functions. Each name of a finite union is held to its own definitions; a union of every
+// function is a name that failed to infer (the rejected call says so), and is left to that error.
+export type NoArgsReject<F extends string, Fns, O = {}> = [F] extends [UnionToIntersection<F>]
+  ? NoArgsOne<F, Fns[F & keyof Fns], O>
+  : [keyof Fns & string] extends [F]
+    ? never
+    : F extends string
+      ? NoArgsOne<F, Fns[F & keyof Fns], O>
+      : never
 // the keys of a chain before its calls are known: what `CallsOf` looks them up with
 type RpcKeys<S extends string, F extends string, A, O> = BS<
   'f',
