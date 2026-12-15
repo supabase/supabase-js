@@ -11,6 +11,7 @@ import type {
   CallReject,
   CallsOf,
   FnDefs,
+  NoArgsReject,
   ReadRefusal,
   RelDefs,
   ReturnsOf,
@@ -558,7 +559,11 @@ export default class PostgrestClient<
     // with no arguments there is no `args` to flag: the rejection lands on the name
     fn: [AllKeys<A>] extends [never]
       ? [CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>] extends [never]
-        ? F
+        ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
+          ? F
+          : [NoArgsReject<F, FnDefs<Database, SchemaName>[F]>] extends [never]
+            ? F
+            : NoArgsReject<F, FnDefs<Database, SchemaName>[F]>
         : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>
       : F,
     // a rest tuple: an optional parameter next to a conditional type would infer A one union member at a time, and an

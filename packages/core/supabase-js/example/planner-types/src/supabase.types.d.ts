@@ -184,24 +184,48 @@ declare global {
               title: string | null
               views: number | null
             }[]
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
               term: string
             }
             Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'posts'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
         posts_matching: {
           Args: {
             criteria: JsonIn
           }
           Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'posts'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         recent_posts: {
           Args: {
             max_rows?: number
           }
           Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'posts'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
       }
       Enums: {

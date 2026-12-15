@@ -274,6 +274,9 @@ export type CallSources<Call, Star extends boolean> = Call extends { sources: in
           : {}
       : {}
     : {}
+// An array that is one value: what a function returns as a scalar array (`int[]`), the Database says so with
+// `SetofOptions.isSetofReturn: false` (`ReturnsOf`). A plain array is rows, as a set is.
+export type ValueArray<R> = { readonly '~valueArray': R }
 // the data of an rpc no planned call matches: the function's `Returns` from the Database. An array is rows (the
 // setof / table form), anything else the one value; without a known `Returns` the call form is unknown, so is the data
 export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
@@ -294,6 +297,7 @@ type ReturnsRow<R, Star extends boolean, Q extends string, Sx extends boolean> =
     : R extends object
       ? UnplannedRows<R, R, Q, R, Sx>
       : R
+// A function that returns nothing (`void`, which the Database spells `undefined` or `void`) answers with a null body.
 export type ReturnsDesc<
   Ret,
   Star extends boolean = true,
@@ -305,9 +309,13 @@ export type ReturnsDesc<
     ? Desc<any, {}, {}, 'one'>
     : [unknown] extends [Ret]
       ? Desc<unknown, {}, {}, 'one'>
-      : Ret extends readonly (infer U)[]
-        ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
-        : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
+      : Ret extends ValueArray<infer V>
+        ? Desc<V, {}, {}, 'one'>
+        : Ret extends readonly (infer U)[]
+          ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
+          : Ret extends undefined | void
+            ? Desc<null, {}, {}, 'one'>
+            : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
 export type RpcDesc<
   En,
   Star extends boolean = false,

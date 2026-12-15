@@ -110,7 +110,7 @@ const r2x = supabase.rpc('db_only_rows', { owner: 'x' }).cast<{ id: number }>()
 type _r2x = Expect<Equal<Data<typeof r2x>, { id: number }[]>>
 // no arguments, `undefined` returns
 const r3 = supabase.rpc('db_only_nothing')
-type _r3 = Expect<Equal<Data<typeof r3>, undefined>>
+type _r3 = Expect<Equal<Data<typeof r3>, null>>
 // overloads: the union of their returns
 const r4 = supabase.rpc('db_only_poly', { a: 'x' })
 type _r4 = Expect<Equal<Data<typeof r4>, { a_id: number }[] | string>>

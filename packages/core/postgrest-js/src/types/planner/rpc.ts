@@ -11,6 +11,7 @@ import type {
   StrictOf,
   Unplanned,
   Untyped,
+  ValueArray,
 } from './lookup'
 import type { IsPlanned, UnplannedRpcMessage } from './globals'
 import type { RequestedOf } from './options'
@@ -158,9 +159,25 @@ export type FnDefs<DB, S extends string> =
         ? Fs
         : {}
       : {}
+// What an overload of a function in the Database answers with, as `SupabaseDatabase` says it. `SetofOptions` is what
+// `supabase gen types` writes: `isSetofReturn: true` is a set, whose `Returns` is the array of rows (written the legacy
+// way, with `isOneToOne: true`, `Returns` is one row and the set wraps it, as upstream reads it); `false` is one value,
+// so an array is the value and not rows (`ValueArray`). Without it an array can be either: it is read as rows.
+type Returns<D> = D extends { Returns: infer R }
+  ? D extends { SetofOptions: infer S }
+    ? S extends { isSetofReturn: true }
+      ? S extends { isOneToOne: true }
+        ? R[]
+        : R
+      : S extends { isSetofReturn: false }
+        ? R extends readonly unknown[]
+          ? ValueArray<R>
+          : R
+        : R
+    : R
+  : never
 // the `Returns` of every overload of a function in the Database. A name that failed to infer widens to every function
 // of the schema (a rejected call): the returns of all of them are no one's, so they stay unknown.
-type Returns<D> = D extends { Returns: infer R } ? R : never
 export type ReturnsOf<DB, S extends string, F extends string> = [
   keyof FnDefs<DB, S> & string,
 ] extends [F]
@@ -236,6 +253,24 @@ export type ArgsMismatch<A, Defs> = A extends unknown
       ? never
       : ArgsFor<A, Defs>
     : SetMismatch<A, Defs, KeySetsOf<A>>
+  : never
+// Zero argument names (omitted, or `{}`): PostgREST picks the overload that takes none, so one of them has to. Held
+// against the Database's overloads like the named key sets are (`FitSet`), for a literal function name only: a name that
+// is not one (`string`) may be any function. The rejection lands on the name, there being no `args` to flag.
+export type NoArgsMessage<F extends string> =
+  `no overload of '${F}' takes no arguments: pass the required ones`
+// (`Args: never`, which gen types give a function it can't name the arguments of, takes none for this purpose)
+type UnnamedArgs<Defs> = Defs extends { Args: infer X }
+  ? [X] extends [never]
+    ? true
+    : false
+  : false
+export type NoArgsReject<F extends string, Defs> = [F] extends [UnionToIntersection<F>]
+  ? [FitSet<never, Defs>] extends [never]
+    ? true extends UnnamedArgs<Defs>
+      ? never
+      : NoArgsMessage<F>
+    : never
   : never
 // the keys of a chain before its calls are known: what `CallsOf` looks them up with
 type RpcKeys<S extends string, F extends string, A, O> = BS<

@@ -158,6 +158,29 @@ export type NoArgs = Expect<Equal<F['void_func'], { Args: Record<string, never>;
 type Value<R> = { [K in keyof R]: R[K] | null }
 // a set-returning function over a table returns composite values
 export type SetOf = Expect<Equal<F['get_user_messages']['Returns'], Value<SupabaseDatabase['public']['Tables']['messages']['Row']>[]>>
+// a set keeps its multiplicity beside \`Returns\` (\`SetofOptions\`, as \`supabase gen types\` has it): over a table, it names it
+export type SetOfOptions = Expect<Equal<F['get_user_messages']['SetofOptions'], {
+  from: '*'
+  to: 'messages'
+  isOneToOne: false
+  isSetofReturn: true
+}>>
+// ... one over no table (\`RETURNS TABLE\`) names none
+export type TableOptions = Expect<Equal<F['get_username_and_status']['SetofOptions'], {
+  from: '*'
+  to: ''
+  isOneToOne: false
+  isSetofReturn: true
+}>>
+// ... and an array is the value of a function returning one, not a set
+export type ArrayOptions = Expect<Equal<F['int_array_upto']['SetofOptions'], {
+  from: '*'
+  to: ''
+  isOneToOne: false
+  isSetofReturn: false
+}>>
+// a function that returns one value says nothing of the kind
+export type NoOptions = Expect<Equal<'SetofOptions' extends keyof F['get_status'] | keyof F['void_func'] ? true : false, false>>
 // a function of a table row takes the composite value
 type UserRow = SupabaseDatabase['public']['Tables']['users']['Row']
 export type RowArg = Expect<Equal<F['get_user_messages']['Args'], { user_row: { [K in keyof UserRow]: (K extends 'data' ? JsonIn : UserRow[K]) | null } }>>

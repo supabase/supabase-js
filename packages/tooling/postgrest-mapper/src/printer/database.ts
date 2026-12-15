@@ -392,6 +392,25 @@ export function printDatabase(input: PrintDatabaseInput): string {
     return `${ts} | null`
   }
 
+  // What `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
+  // with a row per element, while an array is the one value of a function returning it. A set over a table names it.
+  const setofOptionsOf = (fn: SupplementaryFunction, indent: string): string | undefined => {
+    const { setof, type } = fn.returns
+    const outRows =
+      (fn.returns.kind === 'scalar' || type === 'record') && (fn.outColumns?.length ?? 0) > 0
+    const c = outRows ? undefined : classifyType(type, ctx)
+    if (!setof && (c === undefined || c.dims === 0)) return undefined
+    return object(
+      [
+        { name: 'from', type: quote('*') },
+        { name: 'to', type: quote(setof && c?.kind === 'relation' ? c.name : '') },
+        { name: 'isOneToOne', type: 'false' },
+        { name: 'isSetofReturn', type: String(setof) },
+      ],
+      indent
+    )
+  }
+
   const argsOf = (fn: SupplementaryFunction, indent: string): string => {
     if (fn.argTypes.length === 0) return 'Record<string, never>'
     const params = matchParams(fn, dump)
@@ -426,7 +445,10 @@ export function printDatabase(input: PrintDatabaseInput): string {
       overloads.sort((a, b) => compare(a.argTypes.join(','), b.argTypes.join(',')))
       const members = overloads.map((fn) => {
         const memberIndent = overloads.length === 1 ? inner : inner + '  '
-        const body = `${memberIndent}  Args: ${argsOf(fn, memberIndent + '  ')}\n${memberIndent}  Returns: ${returnsOf(fn, memberIndent + '  ')}`
+        const setofOptions = setofOptionsOf(fn, memberIndent + '  ')
+        const body =
+          `${memberIndent}  Args: ${argsOf(fn, memberIndent + '  ')}\n${memberIndent}  Returns: ${returnsOf(fn, memberIndent + '  ')}` +
+          (setofOptions === undefined ? '' : `\n${memberIndent}  SetofOptions: ${setofOptions}`)
         return `{\n${body}\n${memberIndent}}`
       })
       return `${inner}${key(name)}: ${union(members, inner)}`

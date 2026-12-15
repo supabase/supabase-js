@@ -146,6 +146,12 @@ declare global {
           Returns: {
             id: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         underscore_mood: {
           Args: Record<string, never>
@@ -1322,12 +1328,24 @@ declare global {
           Returns: {
             n: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         count_mood_shadowed: {
           Args: Record<string, never>
           Returns: {
             n: string | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         da_default_first: {
           Args: {
@@ -1395,6 +1413,12 @@ declare global {
         function_returning_set_of_rows: {
           Args: Record<string, never>
           Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         function_returning_single_row: {
           Args: {
@@ -1407,6 +1431,12 @@ declare global {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
           Returns: { id: number | null; username: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'user_profiles'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         function_using_table_returns: {
           Args: {
@@ -1431,6 +1461,12 @@ declare global {
             active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_messages: 
           | {
@@ -1438,32 +1474,68 @@ declare global {
               channel_row: { id: number | null; data: JsonIn | null; slug: string | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
         get_messages_by_username: {
           Args: {
             search_username: string
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_personal_users: {
           Args: Record<string, never>
           Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_recent_messages_by_username: {
           Args: {
             search_username: string
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'recent_messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_remote_users: {
           Args: Record<string, never>
           Returns: { username: string | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'remote_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_status: {
           Args: {
@@ -1476,12 +1548,24 @@ declare global {
             active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'recent_messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_user_messages: {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_user_profile: {
           Args: {
@@ -1494,6 +1578,12 @@ declare global {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
           Returns: { id: number | null; username: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'user_profiles'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_user_recent_messages: 
           | {
@@ -1501,16 +1591,34 @@ declare global {
               active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'recent_messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'recent_messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
         get_user_status_counts: {
           Args: Record<string, never>
           Returns: { status: SupabaseDatabase['public']['Enums']['user_status'] | null; total: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'user_status_counts'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         get_username_and_status: {
           Args: {
@@ -1520,6 +1628,12 @@ declare global {
             username: string | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         inference_case_label: {
           Args: {
@@ -1532,12 +1646,24 @@ declare global {
             n: number
           }
           Returns: number[] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+          }
         }
         message_channel: {
           Args: {
             message_row: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
           }
           Returns: { id: number | null; data: Json | null; slug: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'channels'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         note: {
           Args: Record<string, never>
@@ -1580,18 +1706,36 @@ declare global {
           Returns: {
             doubled: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         output_base_type_of_domain: {
           Args: Record<string, never>
           Returns: {
             b: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         output_same_domain: {
           Args: Record<string, never>
           Returns: {
             b: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         output_text_and_bigint_from_varchar_and_integer: {
           Args: Record<string, never>
@@ -1599,12 +1743,24 @@ declare global {
             label: string | null
             total: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         output_text_from_jsonb: {
           Args: Record<string, never>
           Returns: {
             payload: string | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         output_time_from_timestamptz: {
           Args: Record<string, never>
@@ -1612,6 +1768,12 @@ declare global {
             t: string | null
             n: number | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         polymorphic_function_with_different_return: {
           Args: {
@@ -1680,6 +1842,12 @@ declare global {
               profile_id: number
             }
             Returns: { id: number | null; username: string | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'user_profiles'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
@@ -1687,6 +1855,12 @@ declare global {
               search?: string
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
@@ -1699,6 +1873,12 @@ declare global {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
           }
           | {
             Args: {
@@ -1736,12 +1916,24 @@ declare global {
         return_only_amounts: {
           Args: Record<string, never>
           Returns: number[] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+          }
         }
         set_users_offline: {
           Args: {
             name_param: string
           }
           Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         single_unnamed_out: {
           Args: Record<string, never>
@@ -1768,10 +1960,22 @@ declare global {
         user_statuses_online: {
           Args: Record<string, never>
           Returns: SupabaseDatabase['public']['Enums']['user_status'][] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+          }
         }
         user_statuses_online_set: {
           Args: Record<string, never>
           Returns: (SupabaseDatabase['public']['Enums']['user_status'][] | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         users_payload_and_name: {
           Args: Record<string, never>
@@ -1779,6 +1983,12 @@ declare global {
             payload: Json | null
             name: string | null
           }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         void_func: {
           Args: Record<string, never>
@@ -3315,6 +3525,14 @@ declare global {
       base: 'inherit'
       sources: { 'column whitespace': 'column whitespace'; id: 'id' }
       embeds: {}
+    }
+    'w|public|messages|id, channels(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
     }
     'w|public|users|status': {
       row: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
