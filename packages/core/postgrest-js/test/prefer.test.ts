@@ -1,6 +1,8 @@
+import PostgrestClient from '../src/PostgrestClient'
 import { applyPreferences } from '../src/prefer'
 
 const prefer = (value?: string) => new Headers(value === undefined ? {} : { Prefer: value })
+const REST_URL = 'http://localhost:3000'
 
 describe('applyPreferences', () => {
   test('leaves the header untouched when there is nothing to apply', () => {
@@ -59,5 +61,66 @@ describe('applyPreferences', () => {
     headers.append('Prefer', 'count=planned')
     applyPreferences(headers, ['count=exact'])
     expect(headers.get('Prefer')).toBe('tx=rollback, count=exact')
+  })
+})
+
+describe('query builder per-call Prefer overrides', () => {
+  test('select replaces client count preference while keeping unrelated preferences', () => {
+    const postgrest = new PostgrestClient(REST_URL, {
+      headers: { Prefer: 'tx=rollback, count=planned' },
+    })
+    const query = postgrest.from('users').select('*', { count: 'exact' }) as any
+    expect(query.headers.get('Prefer')).toBe('tx=rollback, count=exact')
+  })
+
+  test('insert().select() replaces client count, missing, and return preferences', () => {
+    const postgrest = new PostgrestClient(REST_URL, {
+      headers: { Prefer: 'tx=rollback, count=planned, missing=null, return=minimal' },
+    })
+    const query = postgrest
+      .from('users')
+      .insert({ username: 'dragarcia' }, { count: 'exact', defaultToNull: false })
+      .select() as any
+    expect(query.headers.get('Prefer')).toBe(
+      'tx=rollback, count=exact, missing=default, return=representation'
+    )
+  })
+
+  test('upsert().select() replaces client resolution, count, missing, and return preferences', () => {
+    const postgrest = new PostgrestClient(REST_URL, {
+      headers: {
+        Prefer:
+          'tx=rollback, resolution=merge-duplicates, count=planned, missing=null, return=minimal',
+      },
+    })
+    const query = postgrest
+      .from('users')
+      .upsert(
+        { username: 'dragarcia' },
+        { ignoreDuplicates: true, count: 'exact', defaultToNull: false }
+      )
+      .select() as any
+    expect(query.headers.get('Prefer')).toBe(
+      'tx=rollback, resolution=ignore-duplicates, count=exact, missing=default, return=representation'
+    )
+  })
+
+  test('update().select() replaces client count and return preferences', () => {
+    const postgrest = new PostgrestClient(REST_URL, {
+      headers: { Prefer: 'tx=rollback, count=planned, return=minimal' },
+    })
+    const query = postgrest
+      .from('users')
+      .update({ username: 'dragarcia' }, { count: 'exact' })
+      .select() as any
+    expect(query.headers.get('Prefer')).toBe('tx=rollback, count=exact, return=representation')
+  })
+
+  test('delete().select() replaces client count and return preferences', () => {
+    const postgrest = new PostgrestClient(REST_URL, {
+      headers: { Prefer: 'tx=rollback, count=planned, return=minimal' },
+    })
+    const query = postgrest.from('users').delete({ count: 'exact' }).select() as any
+    expect(query.headers.get('Prefer')).toBe('tx=rollback, count=exact, return=representation')
   })
 })

@@ -1,4 +1,5 @@
 import PostgrestFilterBuilder from './PostgrestFilterBuilder'
+import { applyPreferences } from './prefer'
 import { GetResult } from './select-query-parser/result'
 import {
   ClientServerOptions,
@@ -949,7 +950,7 @@ export default class PostgrestQueryBuilder<
     url.searchParams.set('select', cleanedColumns)
 
     if (count) {
-      headers.append('Prefer', `count=${count}`)
+      applyPreferences(headers, [`count=${count}`])
     }
 
     return new PostgrestFilterBuilder({
@@ -1112,12 +1113,14 @@ export default class PostgrestQueryBuilder<
     const method = 'POST'
     const { url, headers } = this.cloneRequestState()
 
+    const preferences: string[] = []
     if (count) {
-      headers.append('Prefer', `count=${count}`)
+      preferences.push(`count=${count}`)
     }
     if (!defaultToNull) {
-      headers.append('Prefer', `missing=default`)
+      preferences.push('missing=default')
     }
+    applyPreferences(headers, preferences)
 
     if (Array.isArray(values)) {
       const columns = values.reduce((acc, x) => acc.concat(Object.keys(x)), [] as string[])
@@ -1390,15 +1393,16 @@ export default class PostgrestQueryBuilder<
     const method = 'POST'
     const { url, headers } = this.cloneRequestState()
 
-    headers.append('Prefer', `resolution=${ignoreDuplicates ? 'ignore' : 'merge'}-duplicates`)
+    const preferences = [`resolution=${ignoreDuplicates ? 'ignore' : 'merge'}-duplicates`]
 
     if (onConflict !== undefined) url.searchParams.set('on_conflict', onConflict)
     if (count) {
-      headers.append('Prefer', `count=${count}`)
+      preferences.push(`count=${count}`)
     }
     if (!defaultToNull) {
-      headers.append('Prefer', 'missing=default')
+      preferences.push('missing=default')
     }
+    applyPreferences(headers, preferences)
 
     if (Array.isArray(values)) {
       const columns = values.reduce((acc, x) => acc.concat(Object.keys(x)), [] as string[])
@@ -1591,7 +1595,7 @@ export default class PostgrestQueryBuilder<
     const { url, headers } = this.cloneRequestState()
 
     if (count) {
-      headers.append('Prefer', `count=${count}`)
+      applyPreferences(headers, [`count=${count}`])
     }
 
     return new PostgrestFilterBuilder({
@@ -1750,7 +1754,7 @@ export default class PostgrestQueryBuilder<
     const { url, headers } = this.cloneRequestState()
 
     if (count) {
-      headers.append('Prefer', `count=${count}`)
+      applyPreferences(headers, [`count=${count}`])
     }
 
     return new PostgrestFilterBuilder({
