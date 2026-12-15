@@ -95,6 +95,33 @@ type _f7i = Expect<Equal<Data<typeof f7>[number]['id'], any>>
 const f8 = supabase.from('notes').select('id, body ->> other, "other":owner')
 type _f8 = Expect<Equal<Data<typeof f8>, Mixed<{ id: number }>[]>>
 
+// ... a json path that ends in an index outputs the last key before it, else the column: the index names nothing
+const f9 = supabase.from('notes').select('id, body, body->>0')
+type _f9 = Expect<Equal<Data<typeof f9>, Mixed<{ id: number }>[]>>
+const f10 = supabase.from('notes').select('id, body, body->0')
+type _f10 = Expect<Equal<Data<typeof f10>, Mixed<{ id: number }>[]>>
+const f11 = supabase.from('notes').select('id, owner, body->id->>0')
+type _f11 = Expect<Equal<Data<typeof f11>, Mixed<{ owner: string }>[]>>
+const f12 = supabase.from('notes').select('id, body, body->0->0')
+type _f12 = Expect<Equal<Data<typeof f12>, Mixed<{ id: number }>[]>>
+const f13 = supabase.from('notes').select('id, owner, body->id->0->>-1')
+type _f13 = Expect<Equal<Data<typeof f13>, Mixed<{ owner: string }>[]>>
+// ... an index before a key doesn't name it
+const f14 = supabase.from('notes').select('id, body, body->0->>owner')
+type _f14 = Expect<Equal<Data<typeof f14>, Mixed<{ id: number; body: string | null }>[]>>
+// ... a quoted number is a key
+const f15 = supabase.from('notes').select('id, body, body->>"0"')
+type _f15 = Expect<Equal<Data<typeof f15>, Mixed<{ id: number; body: string | null }>[]>>
+// ... the whitespace around an index is dropped from the request, so it's still an index
+const f16 = supabase.from('notes').select('id, body, body ->> 0')
+type _f16 = Expect<Equal<Data<typeof f16>, Mixed<{ id: number }>[]>>
+const f17 = supabase.from('notes').select('id, body, body->>0 ')
+type _f17 = Expect<Equal<Data<typeof f17>, Mixed<{ id: number }>[]>>
+const f18 = supabase.from('notes').select('id, body, body ->>0')
+type _f18 = Expect<Equal<Data<typeof f18>, Mixed<{ id: number }>[]>>
+const f19 = supabase.from('notes').select('id, body, body->>0::text')
+type _f19 = Expect<Equal<Data<typeof f19>, Mixed<{ id: number }>[]>>
+
 // ---- a select that isn't a literal: unknown
 const d1 = supabase.from('notes').select(cols)
 type _d1 = Expect<Equal<Data<typeof d1>, unknown[]>>

@@ -36,12 +36,33 @@ type Split<
 type LastAfter<S extends string, C extends string> = S extends `${string}${C}${infer R}`
   ? LastAfter<R, C>
   : S
+type Digit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+type Digits<S extends string> = S extends `${Digit}${infer R}`
+  ? R extends ''
+    ? true
+    : Digits<R>
+  : false
+// a json path segment that is an array index (`0`, `-1`, whitespace aside): `"0"` is a key
+type IsIndex<S extends string> =
+  Trim<S> extends infer T extends string
+    ? T extends `-${infer D}`
+      ? Digits<Trim<D>>
+      : Digits<T>
+    : never
+type AfterArrow<S extends string> = S extends `>${infer R}` ? R : S
+// the name a json path outputs, walking its segments: a key names the path, an index leaves the name as it was, so
+// the path is named after its last key, else the column (`data->a->0` is `a`, `data->>0` is `data`)
+type PathName<T extends string, Name extends string> = T extends `${infer S}->${infer R}`
+  ? PathName<AfterArrow<R>, IsIndex<S> extends true ? Name : S>
+  : IsIndex<T> extends true
+    ? Name
+    : T
 // the name of an item with no alias: an embed or an aggregate (`tags!inner(id)` is `tags`, `id.count()` is `count`),
-// the last segment of a json path (`data->a->>b` is `b`), else the item itself
+// a json path (`data->a->>b` is `b`), else the item itself
 type NameOf<I extends string> = I extends `${infer H}(${string}`
   ? LastAfter<H extends `${infer N}!${string}` ? N : H, '.'>
-  : I extends `${string}->${string}`
-    ? LastAfter<I, '>'>
+  : I extends `${infer C}->${infer T}`
+    ? PathName<AfterArrow<T>, C>
     : I
 // The key a name outputs, as the request sends it: whitespace is dropped outside double quotes, and a name the quotes
 // wrap is the text inside. A name that still holds whitespace or a quote it doesn't wrap can't be told, so it may
