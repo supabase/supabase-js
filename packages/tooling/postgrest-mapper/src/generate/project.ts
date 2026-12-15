@@ -277,12 +277,19 @@ function splitPattern(
  * A tsconfig-style pattern relative to `base`, as a test on absolute paths. A pattern without a wildcard and
  * extension names a directory (everything below it) or a file. The glob is matched against the path relative to the
  * pattern's own directory, `/`-separated, so a drive letter or a separator never takes part in the comparison.
+ * With `below`, a match also takes everything below it, whatever the last segment looks like: that is how TypeScript
+ * reads `exclude`, where `.config` is a directory.
  */
-function matcher(pattern: string, base: string, p: ProjectPath): (absolute: string) => boolean {
+function matcher(
+  pattern: string,
+  base: string,
+  p: ProjectPath,
+  below = false
+): (absolute: string) => boolean {
   const normalised = pattern.replace(/\\/g, '/')
   const hasWildcard = /[*?]/.test(normalised)
   const lastSegment = normalised.split('/').pop() ?? ''
-  const isFile = !hasWildcard && /\.[a-z]+$/i.test(lastSegment)
+  const isFile = !below && !hasWildcard && /\.[a-z]+$/i.test(lastSegment)
   const { anchor, rest } = splitPattern(pattern, base, p)
   const body = globSource(rest.join('/'))
   const regexp = new RegExp(isFile ? `^${body}$` : body === '' ? '^.*$' : `^${body}(?:/.*)?$`)
@@ -463,7 +470,9 @@ export async function resolveProjectFiles(
   const reachable = patterns.map((entry) => reaches(entry.pattern, entry.base, p))
 
   const excludeBase = config.exclude?.base ?? root
-  const excludes = (config.exclude?.value ?? []).map((pattern) => matcher(pattern, excludeBase, p))
+  const excludes = (config.exclude?.value ?? []).map((pattern) =>
+    matcher(pattern, excludeBase, p, true)
+  )
   if (options.scan === undefined && config.outDir) excludes.push(matcher('.', config.outDir, p))
   const isExcluded = (absolute: string): boolean =>
     absolute.split(p.sep).includes('node_modules') || excludes.some((m) => m(absolute))

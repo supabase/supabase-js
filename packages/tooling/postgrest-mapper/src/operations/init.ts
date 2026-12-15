@@ -107,9 +107,11 @@ const DOUBLE_ASTERISK = `(/${NOT_A_PACKAGE_FOLDER}[^/.][^/]*)*?`
 const wildcard = (match: string): string =>
   match === '*' ? SINGLE_ASTERISK : match === '?' ? '[^/]' : `\\${match}`
 
-function includePattern(entry: string): RegExp | undefined {
-  // absolute under a fake root, so `..` and `.` segments collapse the way TypeScript's normalisation does
-  const components = ['', ...posixPath.resolve('/root', entry).split('/').filter(Boolean)]
+/** `dir` as an absolute `/` path, a drive letter becoming its first segment, so `..` and `.` collapse as in TypeScript */
+const rooted = (dir: string): string => posixPath.resolve('/', posix(dir))
+
+function includePattern(entry: string, dir: string): RegExp | undefined {
+  const components = ['', ...posixPath.resolve(rooted(dir), entry).split('/').filter(Boolean)]
   const lastComponent = components[components.length - 1]!
   if (lastComponent === '**') return undefined // TypeScript matches nothing for a trailing `**`
   if (!/[.*?]/.test(lastComponent)) components.push('**', '*')
@@ -137,9 +139,9 @@ function includePattern(entry: string): RegExp | undefined {
   return new RegExp(`^(${pattern})$`)
 }
 
-/** Does a tsconfig `include` / `files` entry already cover `file` (relative to the tsconfig, `/`-separated)? */
-export function entryCovers(entry: string, file: string): boolean {
-  return includePattern(entry)?.test(posixPath.resolve('/root', file)) ?? false
+/** Does a tsconfig `include` / `files` entry already cover `file`? Both are relative to `dir`, the tsconfig's directory. */
+export function entryCovers(entry: string, file: string, dir: string): boolean {
+  return includePattern(entry, dir)?.test(posixPath.resolve(rooted(dir), file)) ?? false
 }
 
 /**
@@ -161,7 +163,7 @@ function coveredIndexes(
   if (sets.include ? patterns.length === 0 : sets.files !== undefined) return []
   return indexFiles.filter((file) => {
     const rel = posix(relative(projectDir, file))
-    return patterns.some((pattern) => entryCovers(pattern, rel))
+    return patterns.some((pattern) => entryCovers(pattern, rel, projectDir))
   })
 }
 
@@ -277,13 +279,13 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
   }
   const include = async (rel: string): Promise<void> => {
     if (key === undefined || rel.startsWith('..')) return
-    if (inheritedAll.some((item) => entryCovers(item, rel))) return
+    if (inheritedAll.some((item) => entryCovers(item, rel, projectDir))) return
     await edit(configFileName, `added ${rel} to ${key}`, (current) => {
       let next = current
       for (const value of [...inherited, rel]) {
         next =
           addToStringArray(next, [key!], value, (existing) =>
-            existing.some((item) => item === value || entryCovers(item, value))
+            existing.some((item) => item === value || entryCovers(item, value, projectDir))
           ) ?? next
       }
       return next
@@ -306,7 +308,8 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
       !Array.isArray(narrowed) ||
       narrowed.some(
         (pattern) =>
-          typeof pattern === 'string' && entryCovers(pattern, posix(relative(projectDir, file)))
+          typeof pattern === 'string' &&
+          entryCovers(pattern, posix(relative(projectDir, file)), projectDir)
       )
     // `exclude` removes a file from `include`, not from `files`
     const taken = (file: string): boolean => handled(file) && !project.isExcluded(file)
@@ -335,7 +338,7 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
         const rel = posix(relative(projectDir, index))
         throw new OperationError(
           'config-invalid',
-          project.isExcluded(index)
+          key !== 'files' && project.isExcluded(index)
             ? `${shown(configFileName)}: the index file ${rel} is excluded by exclude, so no index file supplies the declarations. Remove it from exclude, or include another ${INDEX_EXTENSION} file`
             : `${shown(configFileName)}: the index file ${rel} is outside the include of the ${INDEX_EXTENSION} contentMappers entry, so the mapper would not handle it. Add it to that include, or include another ${INDEX_EXTENSION} file the entry takes`
         )

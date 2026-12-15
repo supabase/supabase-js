@@ -185,6 +185,17 @@ describe('resolveProjectFiles', () => {
     expect(files.some((file) => file.endsWith('.pgrst-index'))).toBe(false)
   })
 
+  it('excludes everything below an excluded path, even one named like a file', async () => {
+    const { isExcluded } = await resolveWith(
+      `{ "include": ["src"], "exclude": [".config", "src/skip"] }`
+    )
+    expect(isExcluded(at('.config'))).toBe(true)
+    expect(isExcluded(at('.config/queries.pgrst-index'))).toBe(true)
+    expect(isExcluded(at('src/skip/c.ts'))).toBe(true)
+    expect(isExcluded(at('.configs/queries.pgrst-index'))).toBe(false)
+    expect(isExcluded(at('src/a.ts'))).toBe(false)
+  })
+
   describe('the configs it read', () => {
     it('is the config itself when it extends nothing', async () => {
       const { configFiles } = await resolveWith(`{ "include": ["src"] }`)

@@ -240,7 +240,7 @@ describe('init sets a fresh project up so that generate succeeds', () => {
           .map((f) => f.slice(dir.length + 1))
       )
       for (const file of files) {
-        if (entryCovers(entry, file) !== taken.has(file)) {
+        if (entryCovers(entry, file, dir) !== taken.has(file)) {
           disagreements.push(`${entry} ${file}: TypeScript ${taken.has(file) ? 'takes' : 'skips'}`)
         }
       }
@@ -954,6 +954,13 @@ describe('init gives a project exactly one declaration producer', () => {
       expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
     }, 60_000)
 
+    it('applies exclude to a literal include entry below an excluded directory, whatever its name looks like', async () => {
+      reset('{ "include": ["src", ".config/queries.pgrst-index"], "exclude": [".config"] }', {
+        '.config/queries.pgrst-index': '// x\n',
+      })
+      expect((await init(deps(), BARE)).index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+    }, 60_000)
+
     // `include` of a contentMappers entry narrows the files the mapper handles
     const MAPPER = (include: string): string =>
       JSON.stringify({
@@ -1004,6 +1011,32 @@ describe('init gives a project exactly one declaration producer', () => {
       })
       expect(read('tsconfig.json')).toBe(tsconfig)
       expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+    }, 60_000)
+
+    it('blames the mapper entry, not exclude, for a files root exclude cannot remove', async () => {
+      reset(
+        `{ "files": ["src/app.ts"], "exclude": ["**/*.pgrst-index"], "contentMappers": [${MAPPER('app/**/*.pgrst-index')}] }`,
+        {}
+      )
+      await expect(init(deps(), BARE)).rejects.toMatchObject({
+        code: 'config-invalid',
+        message: expect.stringContaining('outside the include of the .pgrst-index contentMappers'),
+      })
+    }, 60_000)
+
+    it('resolves a mapper include that climbs out of a nested project against the real directory', async () => {
+      const nested = join(dir, 'packages', 'web')
+      mkdirSync(nested, { recursive: true })
+      writeFileSync(
+        join(nested, 'tsconfig.json'),
+        `{ "include": ["src"], "contentMappers": [${MAPPER('../../packages/*/src/*.pgrst-index')}] }`
+      )
+      mkdirSync(join(nested, 'src'), { recursive: true })
+      writeFileSync(join(nested, 'src', 'app.ts'), SOURCE)
+      writeFileSync(join(nested, 'src', 'supabase.pgrst-index'), '// mine\n')
+      installTypescript('7.1.0')
+      const result = await init(deps(), { project: 'packages/web/tsconfig.json', ...BARE })
+      expect(result.index).toBe(join(nested, 'src', 'supabase.pgrst-index'))
     }, 60_000)
   })
 
