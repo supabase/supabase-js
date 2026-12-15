@@ -18,8 +18,16 @@ const SEARCH_OPERATORS: ReadonlySet<string> = new Set(['fts', 'plfts', 'phfts', 
 const encodeCondition = (condition: FilterCondition, negated: boolean): string => {
   const { column, operator, value, config } = condition
   const sign = negated ? 'not.' : ''
-  if (operator === 'in') return `${column}.${sign}in.(${encodeInList(value as readonly unknown[])})`
-  if (operator === 'is') return `${column}.${sign}is.${String(value)}`
+  if (operator === 'in') {
+    if (!Array.isArray(value)) throw new TypeError(`or(): \`in\` on \`${column}\` takes an array`)
+    return `${column}.${sign}in.(${encodeInList(value)})`
+  }
+  if (operator === 'is') {
+    if (value !== true && value !== false && value !== null) {
+      throw new TypeError(`or(): \`is\` on \`${column}\` takes true, false or null`)
+    }
+    return `${column}.${sign}is.${value}`
+  }
   const name =
     SEARCH_OPERATORS.has(operator) && config !== undefined ? `${operator}(${config})` : operator
   return `${column}.${sign}${name}.${encodeListValue(value)}`
@@ -48,7 +56,15 @@ import type {
   HasRef,
   HitsRoot,
 } from './types/planner/facts'
-import type { BState, ColArg, MatchArg, MState, ValueOf } from './types/planner/lookup'
+import type {
+  BState,
+  ColArg,
+  IsNullTest,
+  MatchArg,
+  MState,
+  NullTestColArg,
+  ValueOf,
+} from './types/planner/lookup'
 import type { RefOpts } from './types/planner/options'
 import type { OrArg, OrColumns } from './types/planner/or'
 
@@ -79,14 +95,25 @@ export type FilterOperator =
   | 'match'
   | 'imatch'
 
-/** One filter of an `or()` tree: a column, one of the operators `filter()` takes, and a value of the type that operator takes. */
-export type FilterCondition = {
-  column: string
-  operator: FilterOperator
-  value: unknown
-  /** The text search configuration (`english`): only for `fts`, `plfts`, `phfts` and `wfts`. */
-  config?: string
-}
+/**
+ * One filter of an `or()` tree: a column, one of the operators `filter()` takes, and a value of the type that operator
+ * takes: `in` a list, `is` a boolean or `null`, any other operator a value of its own.
+ */
+export type FilterCondition =
+  | {
+      column: string
+      operator: 'in'
+      value: readonly unknown[]
+      /** The text search configuration (`english`): only for `fts`, `plfts`, `phfts` and `wfts`. */
+      config?: string
+    }
+  | { column: string; operator: 'is'; value: boolean | null; config?: string }
+  | {
+      column: string
+      operator: Exclude<FilterOperator, 'in' | 'is'>
+      value: unknown
+      config?: string
+    }
 
 /** A tree of filters for `or()`: a condition, an `and` or `or` group of trees, or the negation of one of those. */
 export type FilterTree =
@@ -713,7 +740,7 @@ export default class PostgrestFilterBuilder<
    * ```
    */
   is<const C extends string, const V extends boolean | null>(
-    column: ColArg<B, C>,
+    column: NullTestColArg<B, C, IsNullTest<'is', V>>,
     value: V
   ): PostgrestFilterBuilder<
     B,
@@ -1768,7 +1795,7 @@ export default class PostgrestFilterBuilder<
    * ```
    */
   not<const C extends string, const Op extends FilterOperator | (string & {}), const V>(
-    column: ColArg<B, C>,
+    column: NullTestColArg<B, C, IsNullTest<Op, V>>,
     operator: Op,
     value: V
   ): PostgrestFilterBuilder<
@@ -2137,7 +2164,7 @@ export default class PostgrestFilterBuilder<
     const O extends RefOpts = {},
   >(
     // a referencedTable filter column belongs to the embed: not checked against the root
-    column: HasRef<O> extends true ? C : ColArg<B, C>,
+    column: HasRef<O> extends true ? C : NullTestColArg<B, C, IsNullTest<Op, V, 'is' | 'not.is'>>,
     operator: Op,
     value: V,
     options?: O

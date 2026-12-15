@@ -241,7 +241,10 @@ export type OperandInput =
       order?: true
     }
 
-type OperandType = { type: string; embed?: string[] } | { ok: true } | { error: string }
+type OperandType =
+  | { type: string; embed?: string[]; kind?: 'embed' }
+  | { ok: true }
+  | { error: string }
 
 /** The columns every table has and PostgREST's catalog doesn't list. */
 const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
@@ -270,7 +273,7 @@ function operandTypeOf(
 ): OperandType {
   const filter = plan.filters[0]
   if (!filter) return { type: 'unknown' }
-  if (filter.kind === 'embed') return { type: 'unknown', embed: filter.tested }
+  if (filter.kind === 'embed') return { type: 'unknown', embed: filter.tested, kind: 'embed' }
   const embed = filter.embed.length > 0 ? { embed: filter.embed } : {}
   const prov = filter.provenance
   if (prov.kind === 'unresolved') {
@@ -327,11 +330,15 @@ const operandMembers = (t: OperandType): string[] =>
     ? [`error: ${quoteDouble(t.error)}`]
     : 'ok' in t
       ? ['ok: true']
-      : [`type: ${t.type}`, ...(t.embed ? [`embed: ${tuple(t.embed)}`] : [])]
+      : [
+          `type: ${t.type}`,
+          ...(t.embed ? [`embed: ${tuple(t.embed)}`] : []),
+          ...(t.kind ? [`kind: ${quote(t.kind)}`] : []),
+        ]
 
 /**
  * `interface SupabaseOperands { ... }`, indented for `declare global { ... }`, entries sorted by key (the first of a
- * key repeated wins). A relation's entry is `{ type, embed? }` or `{ error }`, `{ ok: true }` or `{ error }` for an
+ * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` or `{ error }` for an
  * `.order()` column (the key starts with `order|`); an RPC's is `{ calls }` matched by the same dispatch as the call.
  * Empty without entries.
  */

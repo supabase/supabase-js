@@ -498,7 +498,7 @@ declare global {
     'order@comments|r|public|posts|title, comments(commenter, likes)|likes': { ok: true }
     'r|public|posts|title, author:authors!author_id(name)|author.name': { type: SupabaseColumnType<'public.authors.name', string>; embed: ['author'] }
     'r|public|posts|title, comments(commenter, likes)|comments.likes': { type: SupabaseColumnType<'public.comments.likes', number>; embed: ['comments'] }
-    'r|public|posts|title, editor:authors!editor_id(name)|editor': { type: unknown; embed: ['editor'] }
+    'r|public|posts|title, editor:authors!editor_id(name)|editor': { type: unknown; embed: ['editor']; kind: 'embed' }
   }
 
   interface SupabasePgrstStatus {

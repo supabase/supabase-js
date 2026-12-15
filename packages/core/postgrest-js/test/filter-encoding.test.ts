@@ -1,4 +1,5 @@
 import { PostgrestClient, encodeFilterValue } from '../src/index'
+import type { FilterCondition } from '../src/index'
 import { runInNewContext } from 'node:vm'
 import { encodeValue } from '../src/encodeValue'
 
@@ -262,6 +263,39 @@ describe('filter values round trip', () => {
         query.or([{ column: 'note', operator: 'eq', value: 'x' }, { not: { and: [] } }])
       ).toThrow(TypeError)
       expect(queryUrl(query)).toBe(url)
+    })
+
+    test('an `in` without a list and an `is` without true, false or null throw and leave the query unchanged', () => {
+      const query = rows()
+      const url = queryUrl(query)
+      // the types reject these: a value from outside the type system gets here
+      const or = (condition: unknown) => query.or([condition as FilterCondition])
+      for (const value of ['a', 1, null, undefined, { 0: 'a' }]) {
+        expect(() => or({ column: 'note', operator: 'in', value })).toThrow(TypeError)
+      }
+      for (const value of ['unknown', 'true', 1, 0, undefined, []]) {
+        expect(() => or({ column: 'note', operator: 'is', value })).toThrow(TypeError)
+      }
+      expect(() =>
+        query.or([
+          { column: 'note', operator: 'eq', value: 'x' },
+          { not: { and: [{ column: 'note', operator: 'is', value: 'x' } as never] } },
+        ])
+      ).toThrow(TypeError)
+      expect(queryUrl(query)).toBe(url)
+      // what they do take
+      expect(
+        decodeURIComponent(
+          queryUrl(
+            rows().or([
+              { column: 'a', operator: 'in', value: [] },
+              { column: 'b', operator: 'is', value: true },
+              { column: 'c', operator: 'is', value: false },
+              { column: 'd', operator: 'is', value: null },
+            ])
+          )
+        )
+      ).toContain('or=(a.in.(),b.is.true,c.is.false,d.is.null)')
     })
 
     test('the URL', () => {

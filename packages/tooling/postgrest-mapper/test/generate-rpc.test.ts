@@ -179,7 +179,7 @@ describe('rpc entries and operands of a project', () => {
       "'r|public|messages|id, channels(id, slug)|channels.slug': { type: SupabaseColumnType<'public.channels.slug', string>; embed: ['channels'] }"
     )
     expect(text).toContain(
-      "'r|public|messages|id, channels(id)|channels': { type: unknown; embed: ['channels'] }"
+      "'r|public|messages|id, channels(id)|channels': { type: unknown; embed: ['channels']; kind: 'embed' }"
     )
     expect(text).not.toContain('|username, data|username')
     expect(text).not.toMatch(/\|get_username_and_status\|\*\|username/)

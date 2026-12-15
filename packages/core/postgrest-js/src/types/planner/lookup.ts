@@ -386,14 +386,51 @@ export type OperandReject<B extends BState, C extends string> = EntryReject<
   UnplannedOperandMessage
 >
 
-export type ColArg<B extends BState, C extends string> =
+// An embed named as a filter column (`channels`, `channels.channel_details`) is printed with `kind: 'embed'`: it has no
+// value to compare, only a null test (`is.null`, `not.is.null`) to take. The message names the embed it rejects.
+type EmbedOnly<C extends string> =
+  `PGRST100 at '${C}': an embedded resource can only be tested for null (is.null, not.is.null)`
+// per member of the select: the message that rejects the embed `C`, or never when no member holds it as an embed
+type EmbedReject<B extends BState, C extends string> =
+  OperandEntry<B, C> extends infer En
+    ? En extends { kind: 'embed' }
+      ? EmbedOnly<C>
+      : never
+    : never
+
+// The column argument of a filter. `Null` says whether the filter is a null test, the only one an embed takes.
+type FilterColumn<B extends BState, C extends string, Null extends boolean> =
   true extends IsDynamic<C>
     ? C
     : C extends keyof B['row']
       ? C
       : [OperandReject<B, C>] extends [never]
-        ? C
+        ? Null extends true
+          ? C
+          : [EmbedReject<B, C>] extends [never]
+            ? C
+            : EmbedReject<B, C>
         : OperandReject<B, C>
+
+/** The column argument of a filter that is not a null test: an embed is rejected. */
+export type ColArg<B extends BState, C extends string> = FilterColumn<B, C, false>
+/** The column argument of a filter that may be a null test (`Null`): an embed is accepted if it is one. */
+export type NullTestColArg<B extends BState, C extends string, Null extends boolean> = FilterColumn<
+  B,
+  C,
+  Null
+>
+
+// whether the filter `operator.value` is a null test of an embed: `is` (or one of `Ops`) with `null`. The raw `null`
+// text is one too, as the operator and the value of `filter()` and `not()` are sent as they are. An operator that
+// isn't a literal can't be told, so it is let through.
+export type IsNullTest<Op, V, Ops extends string = 'is'> = string extends Op
+  ? true
+  : [Op] extends [Ops]
+    ? [V] extends [null | 'null']
+      ? true
+      : false
+    : false
 
 // ---------------------------------------------------------------- order columns
 // an `.order()` column has the grammar of an order (`channels(id)` is a to-one embed's column, not a filter), so it is

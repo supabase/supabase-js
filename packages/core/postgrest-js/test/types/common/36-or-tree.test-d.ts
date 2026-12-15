@@ -1,11 +1,15 @@
 import { supabase } from '../client'
-import type { FilterTree } from '../../../src/index'
+import type { FilterCondition, FilterTree } from '../../../src/index'
+import type { GenericDatabase, PostgrestClient } from '../../../src/index'
 import type { Data, Equal, Expect, Status } from '../helpers'
 declare const input: string
 declare const terms: string[]
 declare const col: string
 declare const raw: string
 declare const tree: FilterTree[]
+declare const generic: PostgrestClient<GenericDatabase>
+declare const anyValue: unknown
+declare const flag: boolean
 declare const maybeRef: { referencedTable?: string }
 
 // `.or([...])` checks each condition like the filter method of its operator: the column like `.eq()`'s, the value like
@@ -70,7 +74,7 @@ supabase.from('users').select('username').or([{ column: 'username', operator: 'i
 // @ts-expect-error Type '"AWAY"' is not assignable to type
 supabase.from('users').select('username').or([{ column: 'status', operator: 'in', value: ['AWAY'] }])
 // prettier-ignore
-// @ts-expect-error Type 'string' is not assignable to type 'boolean | null'.
+// @ts-expect-error Type 'string' is not assignable to type 'boolean | null
 supabase.from('users').select('username').or([{ column: 'username', operator: 'is', value: 'x' }])
 // prettier-ignore
 // @ts-expect-error Type 'number' is not assignable to type 'string'.
@@ -116,7 +120,7 @@ supabase.from('messages').select('id, channels(id)').or([{ and: [{ column: 'chan
 // @ts-expect-error 'not' does not exist
 supabase.from('users').select('username').or([{ not: { not: { column: 'username', operator: 'eq', value: 'a' } } }])
 // prettier-ignore
-// @ts-expect-error Type '"equals"' is not assignable to type 'FilterOperator'.
+// @ts-expect-error Type '"equals"' is not assignable to type '"match" | "eq"
 supabase.from('users').select('username').or([{ column: 'username', operator: 'equals', value: 'a' }])
 
 // ---- an array built at run time compiles
@@ -139,7 +143,7 @@ supabase
 supabase.from('users').select('username').or(tree)
 // a condition has to say which operator it is (`as const`): a widened `string` is none
 const widened = { column: 'username', operator: 'eq', value: 'a' }
-// @ts-expect-error Type 'string' is not assignable to type 'FilterOperator'.
+// @ts-expect-error Type 'string' is not assignable to type '"match" | "eq"
 supabase.from('users').select('username').or([widened])
 
 // ---- with a referencedTable the columns belong to the embed: not checked against the root, nor narrowed by it
@@ -203,3 +207,45 @@ const dyn = supabase
   .select('id, channels(id)')
   .or([{ column: col, operator: 'eq', value: 'x' }])
 type _36h = Expect<Equal<Data<typeof dyn>, { id: number; channels: { id: number } | null }[]>>
+
+// ---- `in` takes an array and `is` a boolean or null, in the planned and the fallback path alike, and in the types
+// that describe a tree
+// prettier-ignore
+// @ts-expect-error Type 'string' is not assignable to type 'readonly
+generic.from('t').select('a').or([{ column: 'a', operator: 'in', value: 'x' }])
+// prettier-ignore
+// @ts-expect-error Type 'number' is not assignable to type 'readonly
+generic.from('t').select('a').or([{ column: 'a', operator: 'in', value: 1 }])
+// prettier-ignore
+// @ts-expect-error Type 'string' is not assignable to type 'boolean | null
+generic.from('t').select('a').or([{ column: 'a', operator: 'is', value: 'x' }])
+// prettier-ignore
+// @ts-expect-error Type 'number' is not assignable to type 'boolean | null
+generic.from('t').select('a').or([{ not: { column: 'a', operator: 'is', value: 1 } }])
+generic
+  .from('t')
+  .select('a')
+  .or([
+    { column: 'a', operator: 'in', value: [1, 'x'] },
+    { column: 'a', operator: 'is', value: true },
+    { column: 'a', operator: 'is', value: null },
+  ])
+const inOk: FilterCondition = { column: 'a', operator: 'in', value: [1, 2] }
+const isOk: FilterCondition = { column: 'a', operator: 'is', value: flag }
+const isNull: FilterCondition = { column: 'a', operator: 'is', value: null }
+// @ts-expect-error Type 'string' is not assignable to type 'readonly unknown[]'.
+const inBad: FilterCondition = { column: 'a', operator: 'in', value: 'x' }
+// @ts-expect-error Type 'string' is not assignable to type 'boolean | null
+const isBad: FilterCondition = { column: 'a', operator: 'is', value: 'unknown' }
+// @ts-expect-error Type 'undefined' is not assignable to type 'readonly unknown[]'.
+const inUndefined: FilterCondition = { column: 'a', operator: 'in', value: undefined }
+// any other operator takes any value
+const eqAny: FilterCondition = { column: 'a', operator: 'eq', value: anyValue }
+// a tree typed `FilterTree[]` holds them too
+// @ts-expect-error Type 'string' is not assignable to type 'readonly unknown[]'.
+const badTree: FilterTree[] = [{ and: [{ column: 'a', operator: 'in', value: 'x' }] }]
+const okTree: FilterTree[] = [{ not: { column: 'a', operator: 'is', value: false } }]
+supabase.from('users').select('username').or(okTree)
+// ... and a list of `FilterCondition`s
+declare const conditions: FilterCondition[]
+supabase.from('users').select('username').or(conditions)

@@ -804,9 +804,14 @@ declare global {
     'r|public|messages|id, ...channels(channel_key:id)|channels': {
       type: unknown
       embed: ['channels']
+      kind: 'embed'
     }
     'r|public|messages|id, ...channels(slug)|channels.id': { type: number; embed: ['channels'] }
-    'r|public|messages|id, ...channels(slug)|channels': { type: unknown; embed: ['channels'] }
+    'r|public|messages|id, ...channels(slug)|channels': {
+      type: unknown
+      embed: ['channels']
+      kind: 'embed'
+    }
     // rpc operands: matched by the same dispatch as the call, value type = union over the possible calls
     'f|public|find_messages|*|channels.id': {
       calls: [
@@ -832,7 +837,11 @@ declare global {
       embed: ['channels']
     }
     'w|public|messages|id, channels(id)|channels.id': { type: number; embed: ['channels'] }
-    'r|public|messages|id, chan:channels(id)|chan': { type: unknown; embed: ['chan'] }
+    'r|public|messages|id, chan:channels(id)|chan': {
+      type: unknown
+      embed: ['chan']
+      kind: 'embed'
+    }
     'r|public|messages|id, chan:channels(id)|chan.id': { type: number; embed: ['chan'] }
     'r|public|users|username, messages(id, channels(id))|messages.channels.id': {
       type: number
@@ -857,6 +866,7 @@ declare global {
     'r|public|users|username, ...messages(channels(id))|messages.channels': {
       type: unknown
       embed: ['messages', 'channels']
+      kind: 'embed'
     }
     'r|public|messages|id, channels(id, channel_details(id))|channels.channel_details.id': {
       type: number
@@ -866,6 +876,7 @@ declare global {
     'r|public|messages|id, channels(id, channel_details(id))|channels.channel_details': {
       type: unknown
       embed: ['channels', 'channel_details']
+      kind: 'embed'
     }
     'r|public|messages|id, channels(id, channel_details!inner(id))|channels.channel_details.id': {
       type: number
@@ -876,7 +887,11 @@ declare global {
       embed: ['messages', 'channels']
     }
     // the embed itself (`.not('channels', 'is', null)`)
-    'r|public|messages|id, channels(id)|channels': { type: unknown; embed: ['channels'] }
+    'r|public|messages|id, channels(id)|channels': {
+      type: unknown
+      embed: ['channels']
+      kind: 'embed'
+    }
     'r|public|messages|id, channels!inner(id)|channels.id': {
       type: SupabaseColumnType<'public.channels.id', number>
       embed: ['channels']

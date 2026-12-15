@@ -1,6 +1,6 @@
-import type { FilterOperator, FilterTree } from '../../PostgrestFilterBuilder'
+import type { FilterCondition, FilterOperator, FilterTree } from '../../PostgrestFilterBuilder'
 import type { HasRef } from './facts'
-import type { BState, ColArg, ValueOf } from './lookup'
+import type { BState, IsNullTest, NullTestColArg, ValueOf } from './lookup'
 
 // ---------------------------------------------------------------- `.or([...])`
 // The structured form of `or()`: a tree of `{ column, operator, value }` conditions. Each node is checked like the
@@ -37,8 +37,9 @@ type IsEmbedPath<C extends string> = (
   ? true
   : false
 
-type RootColumn<B extends BState, C extends string> =
-  IsEmbedPath<C> extends true ? EmbedPathInTree<C> : ColArg<B, C>
+// `Null`: the condition is a null test, the only filter an embed takes
+type RootColumn<B extends BState, C extends string, Null extends boolean> =
+  IsEmbedPath<C> extends true ? EmbedPathInTree<C> : NullTestColArg<B, C, Null>
 
 type CheckCondition<B extends BState, X, O> = X extends {
   column: infer C extends string
@@ -47,7 +48,9 @@ type CheckCondition<B extends BState, X, O> = X extends {
   ? {
       // with a referencedTable the column belongs to the embed: not checked against the root, nor is its value. The
       // value of a column that is rejected isn't checked either: one error says what is wrong
-      column: HasRef<O> extends true ? C : RootColumn<B, C>
+      column: HasRef<O> extends true
+        ? C
+        : RootColumn<B, C, IsNullTest<Op, X extends { value: infer V } ? V : unknown>>
       operator: Op
       value: ConditionValue<
         Op,
@@ -78,16 +81,18 @@ type Fixed<T> = [T][T extends unknown ? 0 : never]
 /**
  * The argument of `.or(...)`, given the tree or string `N` it was inferred as and the options `O` of the call: `N`
  * itself when it checks out, otherwise the checked tree, so the error names the node and says why. A string is the
- * raw PostgREST form and goes through as is, and so does a tree typed as the general `FilterTree[]`: nothing in its
- * type can be checked, and walking that recursive type would not end.
+ * raw PostgREST form and goes through as is, and so does a tree typed as the general `FilterTree[]` (or conditions typed
+ * `FilterCondition[]`): nothing in its type can be checked, and walking that recursive type would not end.
  */
 export type OrArg<B extends BState, N, O> = [N] extends [string]
   ? N
   : [FilterTree] extends [ElementOf<N>]
     ? N
-    : [N] extends [CheckNodes<B, Fixed<N>, O>]
+    : [FilterCondition] extends [ElementOf<N>]
       ? N
-      : CheckNodes<B, Fixed<N>, O>
+      : [N] extends [CheckNodes<B, Fixed<N>, O>]
+        ? N
+        : CheckNodes<B, Fixed<N>, O>
 
 // a tree typed as the general `FilterTree` names any column
 type TreeColumns<X> = [FilterTree] extends [X] ? string : ColumnsOf<X>
