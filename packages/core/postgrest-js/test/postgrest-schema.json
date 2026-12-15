@@ -1523,6 +1523,46 @@
       },
       {
         "argNames": null,
+        "argTypes": [
+          "public.orb_invoices"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "line_items_with_quantity",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "jsonb"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT jsonb_path_query_array($1.line_items, '$[*] ? (@.quantity != 0)')\n",
+        "volatility": "s"
+      },
+      {
+        "argNames": [
+          "message_row"
+        ],
+        "argTypes": [
+          "public.messages"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "message_channel",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.channels"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.channels WHERE id = message_row.channel_id;\n",
+        "volatility": "s"
+      },
+      {
+        "argNames": null,
         "argTypes": [],
         "defaults": 0,
         "language": "sql",
@@ -3978,6 +4018,86 @@
             "identity": null,
             "name": "id",
             "notNull": false,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "line_items",
+            "notNull": false,
+            "type": "jsonb"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "metadata",
+            "notNull": false,
+            "type": "jsonb"
+          }
+        ],
+        "kind": "v",
+        "name": "orb_invoices",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    line_items,\n    metadata\n   FROM public.orb_invoices_raw;"
+      },
+      {
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "line_items",
+            "notNull": true,
+            "type": "jsonb"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "metadata",
+            "notNull": false,
+            "type": "jsonb"
+          }
+        ],
+        "kind": "r",
+        "name": "orb_invoices_raw",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
             "type": "integer"
           },
           {
@@ -5567,6 +5687,20 @@
       },
       {
         "base": null,
+        "element": "public.orb_invoices",
+        "kind": "b",
+        "name": "_orb_invoices",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.orb_invoices_raw",
+        "kind": "b",
+        "name": "_orb_invoices_raw",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.out_domain_row",
         "kind": "b",
         "name": "_out_domain_row",
@@ -5920,6 +6054,20 @@
         "element": null,
         "kind": "c",
         "name": "non_updatable_view",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "orb_invoices",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "orb_invoices_raw",
         "schema": "public"
       },
       {
@@ -7277,6 +7425,27 @@
             },
             "relFunction": {
               "qiName": "function_returning_single_row",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": true,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "channels",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "message_channel",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -12300,6 +12469,45 @@
       ],
       [
         {
+          "qiName": "message_channel",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "message_channel",
+            "pdParams": [
+              {
+                "ppName": "message_row",
+                "ppReq": true,
+                "ppType": "public.messages",
+                "ppTypeMaxLength": "public.messages",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "channels",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "echo_bigint_as_text",
           "qiSchema": "public"
         },
@@ -12506,6 +12714,56 @@
           "tableIsView": false,
           "tableName": "remote_users",
           "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "orb_invoices",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "line_items": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "line_items",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            },
+            "metadata": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "metadata",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "orb_invoices",
+          "tablePKCols": [
+            "id"
+          ],
           "tableSchema": "public",
           "tableUpdatable": true
         }
@@ -12768,6 +13026,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "shops",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "orb_invoices_raw",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "line_items": {
+              "colDefault": "'[]'::jsonb",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "line_items",
+              "colNominalType": "jsonb",
+              "colNullable": false,
+              "colType": "jsonb"
+            },
+            "metadata": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "metadata",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "orb_invoices_raw",
           "tablePKCols": [
             "id"
           ],

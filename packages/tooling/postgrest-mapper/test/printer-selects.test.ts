@@ -1,6 +1,7 @@
 import type { ResultShape, ShapeEmbed, ShapeField } from '@supabase/postgrest-planner'
 import {
   createSelectsContext,
+  printOperands,
   printRpcEntry,
   printSelects,
   type CallPlan,
@@ -218,5 +219,273 @@ describe('the rows of an rpc call', () => {
     ])
     expect(entry?.body).toContain('row: number | null\n')
     expect(entry?.body).not.toContain('PgrstObject')
+  })
+})
+
+describe('a computed relationship that returns a table of another schema than the request', () => {
+  // `public.related(public.users) returns setof <schema>.messages`: upstream finds the keys and the computed
+  // relationships under the rows by (the request's schema, `messages`), so for a table of another schema the trace of
+  // the function does not speak for what the planner proved
+  const field = (schema: string, name: string): ShapeField => ({
+    name,
+    pgType: 'int4',
+    nullable: true,
+    reason: 'function-rows',
+    provenance: {
+      kind: 'plain',
+      functionRows: true,
+      source: { schema, relation: 'messages', column: name },
+    },
+  })
+  const relation = (name: string, schema = 'public') => ({ schema, name })
+  const embedOf = (
+    name: string,
+    over: Partial<ShapeEmbed> & { shape: ResultShape; target: ShapeEmbed['target'] }
+  ): ShapeEmbed => ({
+    name,
+    alias: null,
+    key: name,
+    spread: false,
+    empty: false,
+    path: [name],
+    outputs: [[name]],
+    join: 'left',
+    cardinality: 'one',
+    relationship: null,
+    nullable: true,
+    reason: 'function-rows',
+    fkProven: true,
+    ...over,
+  })
+
+  function printedRow(returned: string): string {
+    const messages = (name: string): ShapeField => field(returned, name)
+    const context = createSelectsContext({
+      supplementary: supplementary({
+        relations: [
+          table('public', 'users', [column('id', 'integer', 1)]),
+          table(returned, 'messages', [
+            column('id', 'integer', 1),
+            column('channel_id', 'integer', 2),
+          ]),
+          table('public', 'channels', [column('id', 'integer', 1)]),
+        ],
+      }),
+      plans: new Map(),
+      traces: new Map(),
+      jsonSchemas: new Map(),
+      functions: new Map([
+        [
+          'public.related',
+          [
+            {
+              argNames: ['u'],
+              argTypes: ['public.users'],
+              setof: true,
+              snapshot: true,
+              columns: [
+                [
+                  'id',
+                  {
+                    nullable: false,
+                    source: { schema: returned, relation: 'messages', column: 'id' },
+                  },
+                ],
+                [
+                  'channel_id',
+                  {
+                    nullable: false,
+                    source: { schema: returned, relation: 'messages', column: 'channel_id' },
+                  },
+                ],
+              ],
+            },
+          ],
+        ],
+        [
+          // the one the trace would take for a parent of the returned table, were it matched by its schema
+          'public.message_channel',
+          [
+            {
+              argNames: ['m'],
+              argTypes: [`${returned}.messages`],
+              setof: true,
+              snapshot: true,
+              columns: [
+                [
+                  'id',
+                  {
+                    nullable: false,
+                    source: { schema: 'public', relation: 'channels', column: 'id' },
+                  },
+                ],
+              ],
+            },
+          ],
+        ],
+      ]),
+    })
+    const channels = shapeOfRelation('channels', [
+      {
+        ...field('public', 'id'),
+        provenance: {
+          kind: 'plain',
+          source: { schema: 'public', relation: 'channels', column: 'id' },
+        },
+        nullable: false,
+        reason: undefined,
+      },
+    ])
+    const channelEmbed = embedOf('channels', {
+      target: { schema: 'public', name: 'channels', kind: 'table' },
+      relationship: {
+        kind: 'm2o',
+        fkSide: 'origin',
+        constraint: 'messages_channel_id_fkey',
+        columns: [{ from: 'channel_id', to: 'id' }],
+        junction: null,
+        function: null,
+      },
+      shape: channels,
+    })
+    const computedChannel = embedOf('message_channel', {
+      target: { schema: 'public', name: 'channels', kind: 'function' },
+      cardinality: 'many',
+      nullable: false,
+      reason: 'array',
+      fkProven: false,
+      relationship: {
+        kind: 'computed',
+        fkSide: null,
+        constraint: null,
+        columns: [],
+        junction: null,
+        function: { schema: 'public', name: 'message_channel' },
+      },
+      shape: shapeOfRelation('channels', [
+        {
+          ...field('public', 'id'),
+          provenance: {
+            kind: 'plain',
+            functionRows: true,
+            source: { schema: 'public', relation: 'channels', column: 'id' },
+          },
+        },
+      ]),
+    })
+    const related = embedOf('related', {
+      target: { schema: returned, name: 'messages', kind: 'function' },
+      cardinality: 'many',
+      nullable: false,
+      reason: 'array',
+      fkProven: false,
+      relationship: {
+        kind: 'computed',
+        fkSide: null,
+        constraint: null,
+        columns: [],
+        junction: null,
+        function: { schema: 'public', name: 'related' },
+      },
+      shape: {
+        relation: relation('messages', returned),
+        fields: [messages('id')],
+        embeds: [channelEmbed, computedChannel],
+      },
+    })
+    const text = printSelects(context, [
+      {
+        key: 'r|public|users|id,related(id,channels(id),message_channel(id))',
+        shape: shapeOfRelation(
+          'users',
+          [
+            {
+              ...field('public', 'id'),
+              provenance: {
+                kind: 'plain',
+                source: { schema: 'public', relation: 'users', column: 'id' },
+              },
+              nullable: false,
+              reason: undefined,
+            },
+          ],
+          [related]
+        ),
+      },
+    ])
+    return /row: (.*)\n/.exec(text)![1]!
+  }
+
+  function shapeOfRelation(
+    name: string,
+    fields: ShapeField[],
+    embeds: ShapeEmbed[] = []
+  ): ResultShape {
+    return { relation: relation(name), fields, embeds }
+  }
+
+  it('restores the key and traces the function of a table of the request schema', () => {
+    const row = printedRow('public')
+    // the key is on a stored column of `public.messages`, and so is the overload the parent row selects
+    expect(row).toContain(
+      "channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>;"
+    )
+    expect(row).toContain(
+      "message_channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>[]"
+    )
+  })
+
+  it('leaves the embed nullable and the nested function untraced for a table of another schema', () => {
+    const row = printedRow('archive')
+    expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
+    expect(row).toContain(
+      "message_channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> | null }>[]"
+    )
+  })
+})
+
+describe('printOperands on a set-returning computed field', () => {
+  // the planner's reason names the function as stored: a quoted name may hold spaces
+  const unresolved = (column: string, name: string) => ({
+    plan: {
+      form: null,
+      shape: null,
+      rpc: null,
+      routine: null,
+      returns: null,
+      degraded: [],
+      filters: [
+        {
+          kind: 'column' as const,
+          embed: [],
+          column,
+          jsonPath: [],
+          pgType: null,
+          nullable: true,
+          provenance: {
+            kind: 'unresolved' as const,
+            reason: `function public.${name} returns a set`,
+          },
+          logic: [],
+        },
+      ],
+    },
+  })
+
+  it('accepts it as an order column, whatever the function is named, and rejects it as a filter', () => {
+    const outcome = unresolved('rank values', 'rank values')
+    const text = printOperands(context, [
+      {
+        key: 'order|r|public|messages|id|rank values',
+        operand: 'rank values',
+        outcome,
+        order: true,
+      },
+      { key: 'r|public|messages|id|rank values', operand: 'rank values', outcome },
+    ])
+    expect(text).toContain("'order|r|public|messages|id|rank values': { ok: true }")
+    expect(text).toContain(
+      '\'r|public|messages|id|rank values\': { error: "unresolved filter `rank values`: function public.rank values returns a set" }'
+    )
   })
 })

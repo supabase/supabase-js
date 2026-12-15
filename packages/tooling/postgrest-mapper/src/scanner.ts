@@ -12,6 +12,7 @@ import {
 } from './methods'
 import {
   isUndefinedLiteral,
+  isUndefinedValue,
   objectKeys,
   objectProperty,
   resolveBoolean,
@@ -100,7 +101,7 @@ export function selectRequestKey(r: SelectRequest): string {
   return JSON.stringify([targetKey(r.target), r.select])
 }
 export function operandRequestKey(r: OperandRequest): string {
-  return JSON.stringify([targetKey(r.target), r.select, r.via, r.operand])
+  return JSON.stringify([targetKey(r.target), r.select, r.via, r.operand, r.table ?? null])
 }
 
 class LineIndex {
@@ -197,9 +198,9 @@ type RefTable =
 function refTableOf(options: Node | undefined, scope: Scope): RefTable {
   if (!options || isUndefinedLiteral(options)) return { none: true }
   for (const name of ['referencedTable', 'foreignTable']) {
-    const p = objectProperty(options, scope, name)
+    const p = objectProperty(options, scope, name, true)
     if (p === 'unknown') return { unknown: true }
-    if (p === 'absent' || isUndefinedLiteral(p.value)) continue
+    if (p === 'absent' || isUndefinedValue(p.value, p.scope)) continue
     const values = resolveStrings(p.value, p.scope)
     if (!values) return { unresolved: true }
     // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root
@@ -460,9 +461,17 @@ export class FileScanner {
     select: string,
     operand: string,
     via: OperandRequest['via'],
-    location: SourceLocation
+    location: SourceLocation,
+    table?: string
   ): void {
-    const request: OperandRequest = { target, select, operand, via, locations: [] }
+    const request: OperandRequest = {
+      target,
+      select,
+      operand,
+      via,
+      ...(table === undefined ? {} : { table }),
+      locations: [],
+    }
     const key = operandRequestKey(request)
     const existing = this.acc.operands.get(key) ?? request
     this.acc.operands.set(key, existing)
@@ -492,7 +501,12 @@ export class FileScanner {
   private recordOperands(name: string, args: Node[], recv: Chain, scope: Scope): void {
     const targets = this.targets(recv)
     if (targets.length === 0 || !recv.select) return
-    const candidates: { operand: string; via: OperandRequest['via']; at: SourceLocation }[] = []
+    const candidates: {
+      operand: string
+      via: OperandRequest['via']
+      at: SourceLocation
+      table?: string
+    }[] = []
 
     let ref: RefTable = { none: true }
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
@@ -510,6 +524,18 @@ export class FileScanner {
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
       for (const c of columns ?? []) candidates.push({ operand: c, via, at })
+    } else if (
+      name === 'order' &&
+      'tables' in ref &&
+      !ref.root &&
+      ref.tables.length === 1 &&
+      args[0]
+    ) {
+      // the one embed the column can belong to: the consumer checks it there. Any other option leaves it unchecked
+      const at = this.locateNode(args[0])
+      for (const c of resolveStrings(args[0], scope) ?? []) {
+        candidates.push({ operand: c, via: 'order', at, table: ref.tables[0]! })
+      }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
       for (const c of objectKeys(args[0], scope) ?? []) {
@@ -517,9 +543,15 @@ export class FileScanner {
       }
     }
 
+    // `*` holds no embed: on an rpc or a mutation builder it is the select that `.select(q)` has yet to set, which
+    // decides the embeds, so the consumer leaves a column of an embed there unchecked (the type reads no entry for it)
+    const reads = recv.root?.type === 'relation' && recv.root.method === 'GET'
     for (const target of targets) {
       for (const select of recv.select) {
-        for (const c of candidates) this.addOperand(target, select, c.operand, c.via, c.at)
+        for (const c of candidates) {
+          if (c.table !== undefined && !reads && select === '*') continue
+          this.addOperand(target, select, c.operand, c.via, c.at, c.table)
+        }
       }
     }
   }

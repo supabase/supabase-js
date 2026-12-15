@@ -325,7 +325,7 @@ export interface ShapeEmbedRelationship {
  * by a nullable to-one spread) and what `fkProven: false` stands for: `computed`, `inverse-o2o`,
  * `view-origin`, `view-target`, `nullable-fk-column`, `fk-not-validated`, `fk-unknown` (the catalog does not
  * say whether the key is validated), `unknown-relationship`. `function-rows`: a to-one embed of the rows of an
- * RPC (first level only, not `!inner`): the row it hangs from may not satisfy the key, whatever `fkProven` says.
+ * RPC (first level only, not `!inner`, and not `filtered` or `nested-inner`, which win): the row it hangs from may not satisfy the key, whatever `fkProven` says.
  * A printer that traces a `STABLE` or `IMMUTABLE` function down to the table can restore the embed when
  * `fkProven`.
  */

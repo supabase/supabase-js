@@ -6,6 +6,7 @@ import PostgrestTransformBuilder from './PostgrestTransformBuilder'
 import PostgrestBuilder from './PostgrestBuilder'
 import PostgrestError from './PostgrestError'
 import { normalizeSelect } from './normalizeSelect'
+import { encodeFilterValue } from './encodeValue'
 
 export {
   PostgrestClient,
@@ -15,6 +16,7 @@ export {
   PostgrestBuilder,
   PostgrestError,
   normalizeSelect,
+  encodeFilterValue,
 }
 export default {
   PostgrestClient,

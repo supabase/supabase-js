@@ -1,4 +1,14 @@
 import PostgrestTransformBuilder from './PostgrestTransformBuilder'
+import { encodeListValue, encodeValue } from './encodeValue'
+
+// The comma-separated list inside `in.(...)`. Upstream turns the list `[""]` into `= ANY('{}')` (empty membership,
+// SqlFragment.hs: `[""] -> "= ANY('{}') "`), so a lone empty string is sent twice, which it formats as
+// `= ANY('{"",""}')` and matches an empty-string value.
+const encodeInList = (values: readonly unknown[]): string => {
+  const encoded = Array.from(new Set(values)).map(encodeListValue)
+  if (encoded.length === 1 && encoded[0] === '""') encoded.push('""')
+  return encoded.join(',')
+}
 import type {
   Gate,
   MultiOpFacts,
@@ -40,8 +50,6 @@ export type FilterOperator =
   | 'match'
   | 'imatch'
 
-const PostgrestReservedCharsRegexp = new RegExp('[,()]')
-
 export type InvalidMethodError<S extends string> = { Error: S }
 
 export type TextSearchOptions = { config?: string; type?: 'plain' | 'phrase' | 'websearch' }
@@ -54,6 +62,10 @@ export default class PostgrestFilterBuilder<
 > extends PostgrestTransformBuilder<B, E, F, M> {
   /**
    * Match only rows where `column` is equal to `value`.
+   *
+   * A JS array is always sent as a Postgres array literal. To compare a `json` or `jsonb` column with a JSON array,
+   * pass `JSON.stringify(value)`: the array literal is not valid JSON (the empty array is sent as `{{}}`, which a
+   * `jsonb` column rejects rather than reading it as an empty JSON object).
    *
    * To check if the value of `column` is NULL, you should use `.is()` instead.
    *
@@ -103,7 +115,7 @@ export default class PostgrestFilterBuilder<
     value: V
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
   eq(column: string, value: unknown): any {
-    this.url.searchParams.append(column as string, `eq.${value}`)
+    this.url.searchParams.append(column as string, `eq.${encodeValue(value)}`)
     return this
   }
 
@@ -163,7 +175,7 @@ export default class PostgrestFilterBuilder<
     value: V
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   neq(column: string, value: unknown): any {
-    this.url.searchParams.append(column as string, `neq.${value}`)
+    this.url.searchParams.append(column as string, `neq.${encodeValue(value)}`)
     return this
   }
 
@@ -220,7 +232,7 @@ export default class PostgrestFilterBuilder<
     value: NonNullable<ValueOf<B, C>>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   gt(column: string, value: unknown): any {
-    this.url.searchParams.append(column, `gt.${value}`)
+    this.url.searchParams.append(column, `gt.${encodeValue(value)}`)
     return this
   }
 
@@ -277,7 +289,7 @@ export default class PostgrestFilterBuilder<
     value: NonNullable<ValueOf<B, C>>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   gte(column: string, value: unknown): any {
-    this.url.searchParams.append(column, `gte.${value}`)
+    this.url.searchParams.append(column, `gte.${encodeValue(value)}`)
     return this
   }
 
@@ -330,7 +342,7 @@ export default class PostgrestFilterBuilder<
     value: NonNullable<ValueOf<B, C>>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   lt(column: string, value: unknown): any {
-    this.url.searchParams.append(column, `lt.${value}`)
+    this.url.searchParams.append(column, `lt.${encodeValue(value)}`)
     return this
   }
 
@@ -387,7 +399,7 @@ export default class PostgrestFilterBuilder<
     value: NonNullable<ValueOf<B, C>>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   lte(column: string, value: unknown): any {
-    this.url.searchParams.append(column, `lte.${value}`)
+    this.url.searchParams.append(column, `lte.${encodeValue(value)}`)
     return this
   }
 
@@ -458,7 +470,7 @@ export default class PostgrestFilterBuilder<
     patterns: readonly string[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   likeAllOf(column: string, patterns: readonly string[]): any {
-    this.url.searchParams.append(column, `like(all).{${patterns.join(',')}}`)
+    this.url.searchParams.append(column, `like(all).${encodeValue(patterns)}`)
     return this
   }
 
@@ -476,7 +488,7 @@ export default class PostgrestFilterBuilder<
     patterns: readonly string[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   likeAnyOf(column: string, patterns: readonly string[]): any {
-    this.url.searchParams.append(column, `like(any).{${patterns.join(',')}}`)
+    this.url.searchParams.append(column, `like(any).${encodeValue(patterns)}`)
     return this
   }
 
@@ -547,7 +559,7 @@ export default class PostgrestFilterBuilder<
     patterns: readonly string[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   ilikeAllOf(column: string, patterns: readonly string[]): any {
-    this.url.searchParams.append(column, `ilike(all).{${patterns.join(',')}}`)
+    this.url.searchParams.append(column, `ilike(all).${encodeValue(patterns)}`)
     return this
   }
 
@@ -565,7 +577,7 @@ export default class PostgrestFilterBuilder<
     patterns: readonly string[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   ilikeAnyOf(column: string, patterns: readonly string[]): any {
-    this.url.searchParams.append(column, `ilike(any).{${patterns.join(',')}}`)
+    this.url.searchParams.append(column, `ilike(any).${encodeValue(patterns)}`)
     return this
   }
 
@@ -687,7 +699,7 @@ export default class PostgrestFilterBuilder<
     value: NonNullable<ValueOf<B, C>>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   isDistinct(column: string, value: unknown): any {
-    this.url.searchParams.append(column, `isdistinct.${value}`)
+    this.url.searchParams.append(column, `isdistinct.${encodeValue(value)}`)
     return this
   }
 
@@ -744,15 +756,7 @@ export default class PostgrestFilterBuilder<
     values: readonly V[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
   in(column: string, values: readonly unknown[]): any {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
-    this.url.searchParams.append(column, `in.(${cleanedValues})`)
+    this.url.searchParams.append(column, `in.(${encodeInList(values)})`)
     return this
   }
 
@@ -767,15 +771,7 @@ export default class PostgrestFilterBuilder<
     values: readonly V[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   notIn(column: string, values: readonly unknown[]): any {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
-    this.url.searchParams.append(column, `not.in.(${cleanedValues})`)
+    this.url.searchParams.append(column, `not.in.(${encodeInList(values)})`)
     return this
   }
 
@@ -913,17 +909,8 @@ export default class PostgrestFilterBuilder<
     value: string | readonly unknown[] | Record<string, unknown>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   contains(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
-    if (typeof value === 'string') {
-      // range types can be inclusive '[', ']' or exclusive '(', ')' so just
-      // keep it simple and accept a string
-      this.url.searchParams.append(column, `cs.${value}`)
-    } else if (Array.isArray(value)) {
-      // array
-      this.url.searchParams.append(column, `cs.{${value.join(',')}}`)
-    } else {
-      // json
-      this.url.searchParams.append(column, `cs.${JSON.stringify(value)}`)
-    }
+    // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
+    this.url.searchParams.append(column, `cs.${encodeValue(value)}`)
     return this
   }
 
@@ -1062,16 +1049,8 @@ export default class PostgrestFilterBuilder<
     value: string | readonly unknown[] | Record<string, unknown>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
-    if (typeof value === 'string') {
-      // range
-      this.url.searchParams.append(column, `cd.${value}`)
-    } else if (Array.isArray(value)) {
-      // array
-      this.url.searchParams.append(column, `cd.{${value.join(',')}}`)
-    } else {
-      // json
-      this.url.searchParams.append(column, `cd.${JSON.stringify(value)}`)
-    }
+    // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
+    this.url.searchParams.append(column, `cd.${encodeValue(value)}`)
     return this
   }
 
@@ -1498,13 +1477,8 @@ export default class PostgrestFilterBuilder<
     value: string | readonly unknown[]
   ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
   overlaps(column: string, value: string | readonly unknown[]): any {
-    if (typeof value === 'string') {
-      // range
-      this.url.searchParams.append(column, `ov.${value}`)
-    } else {
-      // array
-      this.url.searchParams.append(column, `ov.{${value.join(',')}}`)
-    }
+    // a string is a range literal and goes as is, an array becomes an array literal
+    this.url.searchParams.append(column, `ov.${encodeValue(value)}`)
     return this
   }
 
@@ -1679,13 +1653,13 @@ export default class PostgrestFilterBuilder<
     query: MatchArg<B, Q>
   ): PostgrestFilterBuilder<B, E, F & Gate<B, MultiOpFacts<B, keyof Q & string>>, M>
   match(query: Record<string, unknown>): any {
-    Object.entries(query)
+    // every value is encoded before any is appended, so a value that throws leaves the builder unchanged
+    const filters = Object.entries(query)
       // columns with `undefined` value needs to be filtered out, otherwise it'll
       // show up as `?column=eq.undefined`
       .filter(([_, value]) => value !== undefined)
-      .forEach(([column, value]) => {
-        this.url.searchParams.append(column, `eq.${value}`)
-      })
+      .map(([column, value]) => [column, `eq.${encodeValue(value)}`] as const)
+    for (const [column, filter] of filters) this.url.searchParams.append(column, filter)
     return this
   }
 

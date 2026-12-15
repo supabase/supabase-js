@@ -742,6 +742,20 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_orb_invoices",
+            "schema": "public",
+            "element": "public.orb_invoices"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_orb_invoices_raw",
+            "schema": "public",
+            "element": "public.orb_invoices_raw"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_out_domain_row",
             "schema": "public",
             "element": "public.out_domain_row"
@@ -1093,6 +1107,20 @@
             "base": null,
             "kind": "c",
             "name": "non_updatable_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "orb_invoices",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "orb_invoices_raw",
             "schema": "public",
             "element": null
         },
@@ -2156,6 +2184,36 @@
             "defaults": 0,
             "outColumns": null,
             "volatility": "i"
+        },
+        {
+            "name": "line_items_with_quantity",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "jsonb",
+                "setof": false
+            },
+            "argTypes": [
+                "public.orb_invoices"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "message_channel",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.channels",
+                "setof": true
+            },
+            "argTypes": [
+                "public.messages"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
         },
         {
             "name": "note",
@@ -3606,6 +3664,42 @@
                 {
                     "name": "username",
                     "attnum": 1
+                }
+            ]
+        },
+        {
+            "name": "orb_invoices",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "line_items",
+                    "attnum": 2
+                },
+                {
+                    "name": "metadata",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "name": "orb_invoices_raw",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "line_items",
+                    "attnum": 2
+                },
+                {
+                    "name": "metadata",
+                    "attnum": 3
                 }
             ]
         },

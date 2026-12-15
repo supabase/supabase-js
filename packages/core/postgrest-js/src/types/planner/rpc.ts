@@ -43,7 +43,6 @@ export type Sent<A> = A extends unknown
 
 // GET and HEAD carry the arguments in the query string, where upstream reads some keys and values as something else.
 // The runtime refuses such a request client-side, so the argument check rejects what the types prove it would refuse:
-// - a value that is certainly an object (a non-null object, or an array whose elements are certainly objects);
 // - a string literal that starts with an operator expression (upstream's grammar as a finite template-literal union,
 //   not a parser; a plain `string` is accepted and checked at run time). `OpName` mirrors `RPC_READ_OPERATOR_PATTERN`
 //   in `src/rpcReadRefusal.ts`, which is the runtime's source of truth with the reserved keys; keep them in sync;
@@ -51,11 +50,6 @@ export type Sent<A> = A extends unknown
 //   `offset`, `and` or `or` (`x.limit` is, `color` isn't). Only literal keys.
 // Maybe-keys are checked too, on the value type without `undefined`: whenever one is sent the runtime refuses.
 export type All<T> = [T] extends [never] ? false : false extends T ? false : true
-export type IsObj<V> = V extends readonly (infer U)[]
-  ? All<IsObj<U>>
-  : V extends object
-    ? true
-    : false
 export type OpName =
   | 'not'
   | 'in'
@@ -87,9 +81,6 @@ export type KeyRefusal<A, K> = K extends keyof A & string
     ? never
     :
         | (IsReserved<K> extends true ? `GET and HEAD refuse the reserved key '${K}'` : never)
-        | (All<IsObj<Exclude<A[K], undefined>>> extends true
-            ? `GET and HEAD refuse an object value for '${K}'`
-            : never)
         | (All<IsOp<Exclude<A[K], undefined>>> extends true
             ? `GET and HEAD refuse a value read as a filter for '${K}'`
             : never)

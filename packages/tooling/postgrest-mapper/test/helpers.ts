@@ -15,12 +15,15 @@ export function selects(result: ScanResult): string[] {
   })
 }
 
-/** `kind|schemas|name|select|operand` per operand request. */
+/**
+ * `kind|schemas|name|select|operand` per operand request; the column of an order through a `referencedTable` reads
+ * `table#column`.
+ */
 export function operands(result: ScanResult): string[] {
   return result.operands.map((o) => {
     const t = o.target
     const schemas = t.schemas === 'exposed' ? '*' : t.schemas.join(',')
     const name = t.kind === 'f' ? t.function : t.relation
-    return `${t.kind}|${schemas}|${name}|${o.select}|${o.operand}`
+    return `${t.kind}|${schemas}|${name}|${o.select}|${o.table === undefined ? '' : `${o.table}#`}${o.operand}`
   })
 }

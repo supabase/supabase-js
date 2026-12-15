@@ -23,15 +23,18 @@ export function operandKey(
 /**
  * The key of a `SupabaseOperands` entry for an `.order()` column: `order|` before the select key
  * (`OrdKey` in `lookup.ts`). A select key starts with its kind (`r`, `w` or `f`), so no filter operand key can be one
- * of these, whatever the column is called.
+ * of these, whatever the column is called. The column of an order through `{ referencedTable: table }` belongs to that
+ * embed: its key is `order@${table}|` before the select key, so it can't be the key of a root order column (which
+ * starts with `order|`) whatever the table or the column is called.
  */
 export function orderKey(
   target: PlanTarget,
   schema: string,
   select: string,
-  column: string
+  column: string,
+  table?: string
 ): string {
-  return `order|${operandKey(target, schema, select, column)}`
+  return `order${table === undefined ? '' : `@${table}`}|${operandKey(target, schema, select, column)}`
 }
 
 /** Every concrete key of a request, one per schema (`'exposed'` has none until it is expanded). */
@@ -40,7 +43,9 @@ export function requestKeys(request: SelectRequest | OperandRequest): string[] {
   if (target.schemas === 'exposed') return []
   return target.schemas.map((schema) =>
     'operand' in request
-      ? (request.via === 'order' ? orderKey : operandKey)(target, schema, select, request.operand)
+      ? request.via === 'order'
+        ? orderKey(target, schema, select, request.operand, request.table)
+        : operandKey(target, schema, select, request.operand)
       : selectKey(target, schema, select)
   )
 }

@@ -116,6 +116,11 @@ export function isUndefinedLiteral(node: Node): boolean {
   return n.type === 'Identifier' && n.name === 'undefined'
 }
 
+/** `undefined` itself, or an unannotated `const` that is: TypeScript types it `undefined`, so it is as absent as the literal. */
+export function isUndefinedValue(node: Node, scope: Scope): boolean {
+  return isUndefinedLiteral(followConst(node, scope).node)
+}
+
 /** A property's key as a string, `undefined` for computed keys that don't resolve to exactly one string. */
 export function propertyKey(prop: Node, scope: Scope): string | undefined {
   const key = prop.key as Node
@@ -145,20 +150,52 @@ export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   return [...keys].sort()
 }
 
-/** An object literal's property by key (the last one wins, as at run time); `'unknown'` if the object isn't plain. */
+/** How many spreads deep `objectProperty` follows an object before it gives up (`const a = { ...a }` has no end). */
+const SPREAD_DEPTH = 8
+
+/**
+ * An object literal's property by key, as at run time: the last write wins. A property written after the last spread
+ * (or computed key) that doesn't resolve is definite; a later one may overwrite it, so it is `'unknown'`, as it is when
+ * it comes first and nothing is written after. `'unknown'` too when the object isn't an object literal.
+ *
+ * With `followSpreads`, a spread of an object literal (or of an identifier whose `const` initializer is one) writes its
+ * own properties, so it overwrites `name` only when it has it. Only for a caller that reads the value as a string: a
+ * property that comes through a spread may have a type TypeScript widened (`const flags = { get: true }` spreads
+ * `get: boolean`), which a reader of literal booleans can't tell from the AST.
+ */
 export function objectProperty(
   node: Node,
   scope: Scope,
-  name: string
+  name: string,
+  followSpreads = false,
+  depth = 0
 ): { value: Node; scope: Scope } | 'absent' | 'unknown' {
   const { node: n, scope: s } = followConst(node, scope)
   if (n.type !== 'ObjectExpression') return 'unknown'
   let found: { value: Node; scope: Scope } | undefined
+  let unsure = false
   for (const p of n.properties as Node[]) {
-    if (p.type !== 'Property') return 'unknown'
-    const k = propertyKey(p, s)
-    if (k === undefined) return 'unknown'
-    if (k === name) found = { value: p.value as Node, scope: s }
+    if (p.type === 'SpreadElement') {
+      const spread =
+        followSpreads && depth < SPREAD_DEPTH
+          ? objectProperty(p.argument as Node, s, name, true, depth + 1)
+          : 'unknown'
+      if (spread === 'absent') continue
+      if (spread === 'unknown') {
+        found = undefined
+        unsure = true
+      } else {
+        found = spread
+      }
+      continue
+    }
+    const k = p.type === 'Property' ? propertyKey(p, s) : undefined
+    if (k === undefined) {
+      found = undefined
+      unsure = true
+    } else if (k === name) {
+      found = { value: p.value as Node, scope: s }
+    }
   }
-  return found ?? 'absent'
+  return found ?? (unsure ? 'unknown' : 'absent')
 }

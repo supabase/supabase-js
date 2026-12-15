@@ -24,8 +24,7 @@ mut $P/rpc.ts "s/^export type KeyMethods<A, O> = A extends unknown\$/export type
 mut $P/rpc.ts "s/? \[SureKeys<A> | X\]/? [SureKeys<A>]/" loose "rpc maybe-keys dropped from the key set"
 mut $P/facts.ts "s/^  ? Spread extends true\$/  ? Spread extends 0/" loose "spread .not narrows like an ordinary embed"
 mut test/types/common/13-spread.test-d.ts "s/channel_key: number | null }\[\]>>/channel_key: number }[]>>/" loose "spread widening expectation flipped"
-mut $P/rpc.ts "s/K extends NeverKeys<A> ? never : //g" loose "never-keys treated as maybe-keys"
-mut $P/rpc.ts "s/All<IsObj<Exclude<A\[K\], undefined>>> extends true/All<IsObj<Exclude<A[K], undefined>>> extends 0/" loose "object values no longer rejected under GET and HEAD"
+mut $P/rpc.ts "/-?: K extends NeverKeys<A>$/{n;s/? never/? K/;}" loose "never-keys treated as maybe-keys"
 mut $P/rpc.ts "s/All<IsOp<Exclude<A\[K\], undefined>>> extends true/All<IsOp<Exclude<A[K], undefined>>> extends 0/" loose "operator-looking strings no longer rejected under GET and HEAD"
 mut $P/rpc.ts "s/: LastSegment<K> extends/: K extends/" loose "reserved last-segment rule weakened to exact match"
 mut $P/options.ts "s/    : 'HEAD' | NoHeadOne<G>/    : NoHeadOne<G>/" loose "non-literal head flag yields one method"
@@ -37,5 +36,10 @@ mut $P/rpc.ts "s/Calls extends { method: 'HEAD' }/Calls extends { method: 'NONE'
 mut $P/rpc.ts "s/? KeyRefusal<A, SureKeys<A> | MaybeKeys<A>>/? KeyRefusal<A, SureKeys<A>>/" loose "maybe-keys no longer checked under GET and HEAD"
 mut $P/lookup.ts "s/{ \[K in keyof R \& F\]: K }/{ [K in keyof R \& string]: K }/" loose "star sources not limited to FactColumns"
 mut $P/facts.ts "/string extends T\$/{n;s/{ wide: true }/{}/;}" loose "non-literal referencedTable doesn't widen"
+mut $P/lookup.ts "s/        ? RefOrderArg<B, C, T>/        ? C/" loose "the column of an order through a literal referencedTable is not checked"
+mut $P/lookup.ts "s/> = \`order\${T extends '' ? '' : \`@\${T}\`}|/> = \`order|/" strict "the order key of an embed's column is the root's"
+mut $P/lookup.ts "s/^    : Q extends '\*'\$/    : [B['q']] extends ['*']/" strict "the star exception of an order through a referencedTable is read over the whole projection, not per branch"
+mut $P/lookup.ts "s/^    : Q extends '\*'\$/    : Q extends never/" loose "an order through a referencedTable is checked before the select of an rpc or a mutation is set"
+mut src/PostgrestTransformBuilder.ts "s/    \.\.\.options: \[\] | \[options: O\]/    options?: O/" strict "an order option bag that may be absent loses its undefined"
 rm -rf .mut
 exit $rc

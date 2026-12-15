@@ -28,6 +28,8 @@ export interface SelectsContext {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
   functions: ReadonlyMap<string, readonly TracedFunction[]>
+  /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
+  tables: ReadonlySet<string>
   jsonSchemas: ReadonlyMap<string, string>
   /** The module the helper types (`PgrstJson`, `PgrstJsonText`) are imported from */
   importFrom: string
@@ -65,6 +67,11 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
     plans: input.plans,
     traces: input.traces,
     functions: input.functions ?? new Map(),
+    tables: new Set(
+      supplementary.relations
+        .filter((r) => r.kind === 'r' || r.kind === 'p')
+        .map((r) => relationKey(r.schema, r.name))
+    ),
     jsonSchemas: input.jsonSchemas,
     importFrom: input.importFrom ?? '@supabase/postgrest-js',
   }

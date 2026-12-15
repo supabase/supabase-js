@@ -21,8 +21,8 @@
 -- An RPC plan adds @rpc@ (function, volatility from the supplementary catalog, and the @source@ of its rows:
 -- a relation, a composite type or the @RETURNS TABLE@ columns). Its rows are function rows: every field is
 -- nullable (a function can return rows the table constraints would refuse) and so is every first-level
--- to-one embed, with the reason @function-rows@; the embed keeps @fkProven@ for a printer that can trace the
--- function. Scalar returns have no rows: @shape@ and @source@ are @null@. The rows of a computed relationship
+-- to-one embed, with the reason @function-rows@ (@filtered@ or @nested-inner@ when the embed's own row can go
+-- away); the embed keeps @fkProven@ for a printer that can trace the function. Scalar returns have no rows: @shape@ and @source@ are @null@. The rows of a computed relationship
 -- are function rows too: its fields and its first-level to-one embeds are nullable with the same reason.
 --
 -- @filters@ lists the target of every filter of the plan ('filtersOf'): the column it tests, or the embed
@@ -342,6 +342,10 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | joinInner = (False, "inner-join")
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
       | evWrite = (True, "write")
+      -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
+      -- from the trace (only reason @function-rows@) must not see these
+      | pFunctionRows par, filtered = (True, "filtered")
+      | pFunctionRows par, nestedInner = (True, "nested-inner")
       | pFunctionRows par = (True, "function-rows")
       | Left r <- proof = (True, r)
       | filtered = (True, "filtered")

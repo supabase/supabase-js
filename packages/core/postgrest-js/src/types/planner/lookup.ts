@@ -1,5 +1,5 @@
 import type { Strict, UnplannedOperandMessage, UnplannedSelectMessage } from './globals'
-import type { OutMap } from './facts'
+import type { HasRef, HitsRoot, OutMap, RefTables } from './facts'
 import type { RelDefs, SchemaOf } from './rpc'
 
 // ---------------------------------------------------------------- state
@@ -68,8 +68,15 @@ export type SetM<M extends MState, P> = {
 // ---------------------------------------------------------------- §4.3 lookup
 export type Key<B extends BState, Q extends string> = `${B['k']}|${B['s']}|${B['r']}|${Q}`
 export type OKey<B extends BState, Q extends string, C extends string> = `${Key<B, Q>}|${C}`
-// the key of an `.order()` column: it starts with `order|`, a select key with its kind, so the two never meet
-export type OrdKey<B extends BState, Q extends string, C extends string> = `order|${OKey<B, Q, C>}`
+// the key of an `.order()` column: it starts with `order|`, a select key with its kind, so the two never meet. The
+// column of an order through a single literal `referencedTable` belongs to that embed, whose key starts with
+// `order@${table}|` instead: no root key can be one of these whatever the table or the column is called
+export type OrdKey<
+  B extends BState,
+  Q extends string,
+  C extends string,
+  T extends string = '',
+> = `order${T extends '' ? '' : `@${T}`}|${OKey<B, Q, C>}`
 export type Unplanned = { unplanned: true }
 // the message that rejects one planned entry (distributes over a union): its own `error` wins, else an unplanned entry
 // is rejected with `Missing` in the strict policy only
@@ -346,19 +353,30 @@ export type ColArg<B extends BState, C extends string> =
 // ---------------------------------------------------------------- order columns
 // an `.order()` column has the grammar of an order (`channels(id)` is a to-one embed's column, not a filter), so it is
 // planned as an order and read from its own entries; an entry only says whether the planner accepts the column
-export type OrderEntry<B extends BState, C extends string> =
+export type OrderEntry<B extends BState, C extends string, T extends string = ''> =
   IsUntyped<B> extends true
     ? { ok: true }
     : true extends IsDynamic<B['q']>
       ? { ok: true }
       : B['q'] extends infer Q extends string
         ? Q extends unknown
-          ? Resolve<B, StoredOp<OrdKey<B, Q, C>>>
+          ? EmbedOnStar<B, Q, T> extends true
+            ? { ok: true }
+            : Resolve<B, StoredOp<OrdKey<B, Q, C, T>>>
           : never
         : never
+// `*` holds no embed on an rpc or a mutation builder: its `.select()` is still to come and decides the embeds, so the
+// column of an embed (`T` is a table) is not looked up for that branch of the projection, as the scanner records none
+type EmbedOnStar<B extends BState, Q extends string, T extends string> = T extends ''
+  ? false
+  : B['k'] extends 'r'
+    ? false
+    : Q extends '*'
+      ? true
+      : false
 
-export type OrderReject<B extends BState, C extends string> = EntryReject<
-  OrderEntry<B, C>,
+export type OrderReject<B extends BState, C extends string, T extends string = ''> = EntryReject<
+  OrderEntry<B, C, T>,
   UnplannedOperandMessage
 >
 
@@ -370,6 +388,36 @@ export type OrderArg<B extends BState, C extends string> =
       : [OrderReject<B, C>] extends [never]
         ? C
         : OrderReject<B, C>
+
+// the column of an `.order()` through `{ referencedTable: T }` belongs to the embed `T` of the select, not to the root:
+// the planner's entry for it decides (a table that is not an embedded resource of the select fails like it does on
+// the server)
+type RefOrderArg<B extends BState, C extends string, T extends string> =
+  true extends IsDynamic<C> ? C : [OrderReject<B, C, T>] extends [never] ? C : OrderReject<B, C, T>
+type IsOne<T extends string, U extends string = T> = T extends unknown
+  ? [U] extends [T]
+    ? true
+    : false
+  : never
+// the column argument of `.order(column, options)`: the root's when the option names no table; the embed's when it
+// names exactly one literal, no member of the bag sends the column to the root (a bag that may be absent does) and the
+// select can hold embeds. Anything else (a non-literal, a union of literals, a key or a bag that may be absent) can't be
+// pinned to one embed: the column is not checked, nor is it for the `*` branch of a projection on an rpc or a mutation
+// builder (`OrderEntry`).
+export type OrderColumn<B extends BState, C extends string, O> =
+  HasRef<O> extends false
+    ? OrderArg<B, C>
+    : HitsRoot<O> extends true
+      ? C
+      : EmbedOrderColumn<B, C, O>
+type EmbedOrderColumn<B extends BState, C extends string, O> =
+  RefTables<O> extends infer T extends string
+    ? true extends IsDynamic<T>
+      ? C
+      : IsOne<T> extends true
+        ? RefOrderArg<B, C, T>
+        : C
+    : C
 
 // `.match({ ... })`: each key is checked like the column of `.eq(key, value)`. A known key takes its value type (or
 // `undefined`, which the runtime drops); one the operand lookup rejects takes the rejection message as its type, so the

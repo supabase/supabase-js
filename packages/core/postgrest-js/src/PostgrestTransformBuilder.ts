@@ -3,7 +3,7 @@ import type PostgrestFilterBuilder from './PostgrestFilterBuilder'
 import { normalizeSelect } from './normalizeSelect'
 import type { InvalidMethodError } from './PostgrestFilterBuilder'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
-import type { Gate, HasRef, RefFacts } from './types/planner/facts'
+import type { Gate, RefFacts } from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
 import type {
   BState,
@@ -11,7 +11,7 @@ import type {
   Descs,
   IsAny,
   MState,
-  OrderArg,
+  OrderColumn,
   Reselect,
   SetM,
 } from './types/planner/lookup'
@@ -170,13 +170,18 @@ export default class PostgrestTransformBuilder<
    * You can order referenced tables, but it only affects the ordering of the
    * parent table if you use `!inner` in the query.
    *
-   * @param column - The column to order by
+   * @param column - The column to order by. With the generated planner types,
+   * it is checked against the table's row, or against the embed that
+   * `options.referencedTable` names when that is one string literal and the
+   * select can hold embeds (an rpc or a mutation before `.select()` leaves it
+   * unchecked)
    * @param options - Named parameters
    * @param options.ascending - If `true`, the result will be in ascending order
    * @param options.nullsFirst - If `true`, `null`s appear first. If `false`,
    * `null`s appear last.
    * @param options.referencedTable - Set this to order a referenced table by
-   * its columns
+   * its columns. It must be an embedded resource of the select (a dotted path
+   * for a nested one)
    * @param options.foreignTable - Deprecated, use `options.referencedTable`
    *
    * @category Database
@@ -350,10 +355,11 @@ export default class PostgrestTransformBuilder<
    * }
    * ```
    */
-  order<const C extends string, const O extends OrderOptions = {}>(
-    // a referencedTable order column belongs to the embed: not checked against the root
-    column: HasRef<O> extends true ? C : OrderArg<B, C>,
-    options?: O
+  order<const C extends string, const O extends OrderOptions | undefined = {}>(
+    column: OrderColumn<B, C, O>,
+    // a rest tuple: an optional parameter would drop `undefined` from the inferred `O`, and an option bag that may be
+    // absent orders the root
+    ...options: [] | [options: O]
   ): PostgrestFilterBuilder<B, E, F, M>
   order(
     column: string,

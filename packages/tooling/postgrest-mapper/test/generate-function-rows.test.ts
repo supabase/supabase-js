@@ -1,5 +1,5 @@
-import type { AcquiredSchema } from '../src'
-import { acquireFromStack } from './support/acquired'
+import { createPlannerHost, type AcquiredSchema, type PlannerHost } from '../src'
+import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { typecheckConsumer } from './support/consumer'
 import { generateText, withThemeCheck } from './support/declarations'
 
@@ -178,5 +178,159 @@ describe('an overload set of a function only partly traced', () => {
     expect(rowOf(await declarationsOf(SOURCE, withUntracedProfileOverload(true)), KEY)).toBe(
       untraced
     )
+  }, 180_000)
+})
+
+describe('the rows of a computed relationship', () => {
+  /** The same schema with the overload of `name` whose first argument is `argName` made untraced (not SQL) */
+  function withUntraced(name: string, argName: string): AcquiredSchema {
+    return {
+      ...acquired,
+      supplementary: {
+        ...acquired.supplementary,
+        functions: acquired.supplementary.functions.map((f) =>
+          f.name === name && f.argNames?.[0] === argName
+            ? { ...f, language: 'plpgsql', source: null }
+            : f
+        ),
+      },
+    }
+  }
+
+  const embeddedRow = (text: string, select: string, from = 'users'): string =>
+    rowOf(text, `r|public|${from}|${select}`)
+
+  it('keeps the nullability of the table for a SETOF table function the tracer proves', async () => {
+    const select = 'username, user_messages:get_messages(*)'
+    const text = await declarationsOf(`supabase.from('users').select('${select}')`)
+    const row = embeddedRow(text, select)
+    // NOT NULL columns pass through `SELECT * FROM messages` untouched, nullable ones stay nullable
+    expect(row).toContain("id: SupabaseColumnType<'public.messages.id', number>;")
+    expect(row).toContain("username: SupabaseColumnType<'public.messages.username', string>;")
+    expect(row).toContain("channel_id: SupabaseColumnType<'public.messages.channel_id', number>")
+    expect(row).toContain("message: SupabaseColumnType<'public.messages.message', string> | null;")
+    expect(row).toContain("data: SupabaseColumnType<'public.messages.data', Json> | null;")
+    expect(row).toMatch(/\}>\[\] \}>$/)
+    expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
+      []
+    )
+  }, 180_000)
+
+  it('takes the overload whose argument is the parent row, and leaves the rows of an untraced one nullable', async () => {
+    const forUsers = 'username, user_messages:get_messages(id)'
+    const forChannels = 'id, channel_messages:get_messages(id)'
+    const source = `
+      supabase.from('users').select('${forUsers}')
+      supabase.from('channels').select('${forChannels}')
+    `
+    const stored = "id: SupabaseColumnType<'public.messages.id', number>"
+    const traced = await declarationsOf(source)
+    expect(embeddedRow(traced, forUsers)).toContain(`${stored} }`)
+    expect(embeddedRow(traced, forChannels, 'channels')).toContain(`${stored} }`)
+    // only the overload of `users` loses its trace: the one of `channels` is told apart by its argument type
+    const text = await declarationsOf(source, withUntraced('get_messages', 'user_row'))
+    expect(embeddedRow(text, forUsers)).toContain(`${stored} | null }`)
+    expect(embeddedRow(text, forChannels, 'channels')).toContain(`${stored} }`)
+  }, 180_000)
+
+  it('keeps every field of a function that returns one composite nullable', async () => {
+    const select = 'username, profile:get_user_profile(id, username)'
+    const text = await declarationsOf(`supabase.from('users').select('${select}')`)
+    const row = embeddedRow(text, select)
+    // Postgres expands a null composite to a row of nulls, so even the NOT NULL `id` can be null; the embed is never null
+    expect(row).toContain("id: SupabaseColumnType<'public.user_profiles.id', number> | null;")
+    expect(row).toMatch(/profile: PgrstObject<\{[^}]*\}> \}>$/)
+  }, 180_000)
+
+  it('traces a computed relationship inside a computed relationship for its own rows', async () => {
+    const select = 'username, user_messages:get_messages(id, channel:message_channel(id, slug))'
+    const source = `supabase.from('users').select('${select}')`
+    const row = embeddedRow(await declarationsOf(source), select)
+    expect(row).toContain("id: SupabaseColumnType<'public.messages.id', number>;")
+    // the inner function is traced for the channel's own columns; no key proves its row, so the embed is nullable
+    expect(row).toContain(
+      "channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; slug: SupabaseColumnType<'public.channels.slug', string> | null }> | null"
+    )
+    // each function is traced for its own rows: without the inner trace only the channel's columns widen
+    const inner = embeddedRow(
+      await declarationsOf(source, withUntraced('message_channel', 'message_row')),
+      select
+    )
+    expect(inner).toContain("id: SupabaseColumnType<'public.messages.id', number>;")
+    expect(inner).toContain(
+      "channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> | null;"
+    )
+    // and without the outer one, the message's columns widen but the channel's stay
+    const outer = embeddedRow(
+      await declarationsOf(source, withUntraced('get_messages', 'user_row')),
+      select
+    )
+    expect(outer).toContain("id: SupabaseColumnType<'public.messages.id', number> | null;")
+    expect(outer).toContain(
+      "channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>;"
+    )
+  }, 180_000)
+
+  describe('the to-one embeds of the rows', () => {
+    const select = 'id, channel_messages:get_messages(id, channels(id, slug))'
+    const source = `supabase.from('channels').select('${select}')`
+    const embed = /channels: PgrstObject<\{(?<fields>[^}]*)\}>(?<nullable> \| null)?/
+
+    it('are restored by a foreign key for a STABLE function, and keep the key of their own columns', async () => {
+      const row = embeddedRow(await declarationsOf(source), select, 'channels')
+      const match = embed.exec(row)
+      expect(match).not.toBeNull()
+      expect(match!.groups!['nullable']).toBeUndefined()
+      // the columns of a plain embed are those of its table, not of the rows of the function around it
+      expect(match!.groups!['fields']).toContain(
+        "id: SupabaseColumnType<'public.channels.id', number>"
+      )
+    }, 180_000)
+
+    it('stay nullable for a VOLATILE function, and for one that is not traced', async () => {
+      for (const schema of [
+        withVolatility('get_messages', 'v'),
+        withUntraced('get_messages', 'channel_row'),
+      ]) {
+        const match = embed.exec(
+          embeddedRow(await declarationsOf(source, schema), select, 'channels')
+        )
+        expect(match!.groups!['nullable']).toBe(' | null')
+        expect(match!.groups!['fields']).toContain(
+          "id: SupabaseColumnType<'public.channels.id', number>"
+        )
+      }
+    }, 180_000)
+
+    it('stay nullable when the embed is filtered, whatever the key proves', async () => {
+      // the filter can drop the embedded row: the real planner answers `filtered` for it, not `function-rows`
+      const filtered = (url: string): string =>
+        url.includes('get_messages') ? `${url}&channel_messages.channels.id=eq.-1` : url
+      const createHost = (): PlannerHost => {
+        const host = createPlannerHost({ wasmPath: plannerWasmPath() })
+        return {
+          ...host,
+          close: () => host.close(),
+          plan: (r) => host.plan({ ...r, url: filtered(r.url) }),
+          planMany: (rs) => host.planMany(rs.map((r) => ({ ...r, url: filtered(r.url) }))),
+        }
+      }
+      const text = await generateText(acquired, source, { createHost })
+      expect(embed.exec(embeddedRow(text, select, 'channels'))!.groups!['nullable']).toBe(' | null')
+      // the key restores it without the filter
+      const unfiltered = await declarationsOf(source)
+      expect(embed.exec(embeddedRow(unfiltered, select, 'channels'))!.groups!['nullable']).toBe(
+        undefined
+      )
+    }, 180_000)
+  })
+
+  it('reads through the view a function returns, but proves no foreign key of its rows', async () => {
+    const select = 'username, recent_messages:get_user_recent_messages(id, channels(id))'
+    const text = await declarationsOf(`supabase.from('users').select('${select}')`)
+    const row = embeddedRow(text, select)
+    expect(row).toContain("id: SupabaseColumnType<'public.messages.id', number>;")
+    // there is no table for the trace to find the key column in
+    expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
   }, 180_000)
 })

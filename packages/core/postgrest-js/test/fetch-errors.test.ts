@@ -164,20 +164,20 @@ describe('Fetch error handling', () => {
     await expect(postgrest.from('users').select().throwOnError()).rejects.toThrow('fetch failed')
   })
 
-  test('rpc with head: true and object args is refused client-side, never switching to POST', async () => {
+  test('rpc with head: true and a reserved key is refused client-side, never switching to POST', async () => {
     const mockFetch = jest.fn()
 
     const postgrest = new PostgrestClient('https://example.com', {
       fetch: mockFetch as any,
     })
 
-    const res = await postgrest.rpc('my_func' as any, { obj_arg: { nested: 'value' } } as any, {
+    const res = await postgrest.rpc('my_func' as any, { select: 'value' } as any, {
       head: true,
     })
 
     expect(mockFetch).not.toHaveBeenCalled()
     expect(res.error!.code).toBe('PGRSTJS01')
-    expect(res.error!.message).toBe("GET and HEAD refuse an object value for 'obj_arg'")
+    expect(res.error!.message).toBe("GET and HEAD refuse the reserved key 'select'")
   })
 
   test('PostgrestError serializes message with JSON.stringify', () => {

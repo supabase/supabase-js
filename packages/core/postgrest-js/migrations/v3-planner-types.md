@@ -145,7 +145,20 @@ The v3 form takes no type arguments once declarations are generated.
 - **`overrideTypes<T, {}>()` now merges.** v2 replaced when you passed an explicit empty options object. Pass `{ merge: false }` to replace.
 - **`.rpc(fn, args, { get: true })` can fail with `PGRSTJS01`.** `GET` and `HEAD` send the arguments in the query string, so the client refuses a call it can't encode faithfully, before any network call. The result is `{ data: null, error }` with `error.code === 'PGRSTJS01'` (it throws after `.throwOnError()`). It happens for:
   - a reserved key: `select`, `columns`, `on_conflict`, or a key ending in `.order`, `.limit`, `.offset`, `.and` or `.or`
-  - an object value, or an array containing one
-  - a string value PostgREST would read as a filter, such as `'eq.x'` or `'in.(1,2)'`
+  - a value whose encoded text PostgREST would read as a filter, such as the string `'eq.x'` or `'in.(1,2)'`
+  - a value that can't be serialized, such as an invalid `Date` or a circular object (`GET and HEAD cannot encode the value of '<key>': ...`)
 
-  Use `POST` (no `get`) for those calls. The same refusal applies to `head: true`.
+  Use `POST` (no `get`) for the first two. Under `POST` the body is JSON: a circular object makes `JSON.stringify` throw, so fix the input, and an invalid `Date` is sent as `null`, so the function receives NULL. The same refusal applies to `head: true`.
+
+- **Filter and rpc values are encoded.** Filters (`eq`, `contains`, `in`, ...) and `GET`/`HEAD` rpc arguments now turn a JS value into query-string text in one place: an array becomes a quoted Postgres array literal (`['a,b', 'c']` is sent as `{"a,b",c}`), an object becomes JSON, and a `Date` becomes an ISO string. Other class instances, such as a `URL`, keep their string form. v2 joined array elements with commas and left quoting to you, so if you hand-quoted elements, pass the raw values now:
+
+  ```diff
+  - .contains('tags', ['"a,b"'])
+  + .contains('tags', ['a,b'])
+  ```
+
+  A JS array is always sent as a Postgres array literal. For a `json` or `jsonb` column or argument, pass a JSON array as `JSON.stringify(value)`: the array literal isn't JSON, so the filter fails (the empty array is sent as `{{}}`, which no `jsonb` value equals). When you build an `or()` or `and()` string by hand, or the list of `filter('col', 'in', ...)`, wrap each value in `encodeFilterValue` so commas and parentheses can't end it early:
+
+  ```ts
+  .or(`name.eq.${encodeFilterValue('Smith, John (Jr.)')},status.eq.active`)
+  ```

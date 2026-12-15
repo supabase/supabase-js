@@ -180,6 +180,53 @@ supabase.from('messages').select('id').order('channels(id)')
 // a to-many embed cannot order its parent
 // @ts-expect-error PGRST118: a related order on messages is not possible
 supabase.from('users').select('username, messages(id)').order('messages(id)')
+
+// through a referencedTable the column is the embed's: users has no \`message\`, messages has
+supabase.from('users').select('username, messages(id, message)').order('message', { referencedTable: 'messages' })
+supabase.from('users').select('username, messages(id)').order('message', { foreignTable: 'messages' })
+// a column messages does not have, though users does
+// @ts-expect-error unresolved order column: messages has no status
+supabase.from('users').select('username, messages(id)').order('status', { referencedTable: 'messages' })
+// a nested embed, by its dotted path
+supabase.from('users').select('username, messages(id, channels(id, slug))').order('slug', { referencedTable: 'messages.channels' })
+// @ts-expect-error unresolved order column: channels has no message
+supabase.from('users').select('username, messages(id, channels(id))').order('message', { referencedTable: 'messages.channels' })
+// a related order of the embed
+supabase.from('users').select('username, messages(id, channels(id))').order('channels(id)', { referencedTable: 'messages' })
+// a JSON path of the embed's column
+supabase.from('messages').select('id, users(username)').order('data->theme', { referencedTable: 'users' })
+supabase.from('channels').select('id, messages(id)').order('id', { referencedTable: 'messages', ascending: false })
+// a table that is not an embed of the select fails as it does on the server
+// @ts-expect-error PGRST108: messages is not an embedded resource in this request
+supabase.from('users').select('username').order('id', { referencedTable: 'messages' })
+// @ts-expect-error PGRST108: channels is not an embedded resource in this request
+supabase.from('users').select('username, messages(id)').order('id', { referencedTable: 'channels' })
+// a table the type can't pin to one embed leaves the column unchecked
+declare const table: string
+supabase.from('users').select('username, messages(id)').order('nope', { referencedTable: table })
+supabase.from('users').select('username, messages(id)').order('nope', { referencedTable: Math.random() > 0.5 ? 'messages' : 'other' })
+supabase.from('users').select('username, messages(id)').order('nope', Math.random() > 0.5 ? { referencedTable: 'messages' } : {})
+
+// a computed field is a column of the row it is computed on, the root's or the embed's
+supabase.from('messages').select('id').order('blurb_message')
+supabase.from('users').select('username, messages(id)').order('blurb_message', { referencedTable: 'messages' })
+// what the planner's catalog leaves out and PostgreSQL accepts is not rejected: system columns, a computed field that returns a set
+supabase.from('messages').select('id').order('ctid')
+supabase.from('users').select('username, messages(id)').order('xmin', { referencedTable: 'messages' })
+supabase.from('messages').select('id').order('message_channel')
+supabase.from('users').select('username, messages(id)').order('message_channel', { referencedTable: 'messages' })
+// an embed the order names as a column is inconclusive: neither accepted for sure nor rejected
+supabase.from('messages').select('id, channels(id)').order('channels')
+supabase.from('users').select('username, messages(id, channels(id))').order('channels', { referencedTable: 'messages' })
+
+// an rpc or a mutation checks a column of an embed once its select is set: before it, the later select decides
+supabase.rpc('get_messages_by_username', { search_username: 'a' }).order('nope', { referencedTable: 'channels' }).select('id, channels(id)')
+supabase.from('users').update({ status: 'ONLINE' }).order('nope', { referencedTable: 'messages' }).select('username, messages(id)')
+supabase.from('users').update({ status: 'ONLINE' }).order('nope', { referencedTable: 'messages' })
+// @ts-expect-error unresolved order column: messages has no status
+supabase.from('users').update({ status: 'ONLINE' }).select('username, messages(id)').order('status', { referencedTable: 'messages' })
+// @ts-expect-error unresolved order column: channels has no nada
+supabase.rpc('get_messages_by_username', { search_username: 'a' }).select('id, channels(id)').order('nada', { referencedTable: 'channels' })
 `
 
 describe('order columns', () => {
@@ -207,9 +254,76 @@ describe('order columns', () => {
       expect(result.text).toMatch(
         /'order\|r\|public\|users\|username, messages\(id\)\|messages\(id\)': \{ error: "PGRST118/
       )
+      const entry = (key: string) =>
+        result.text.split('\n').find((line) => line.trim().startsWith(`'${key}'`))
+      expect(
+        entry('order@messages|r|public|users|username, messages(id, message)|message')
+      ).toContain('{ ok: true }')
+      expect(entry('order@messages|r|public|users|username, messages(id)|message')).toContain(
+        '{ ok: true }'
+      )
+      expect(entry('order@messages|r|public|users|username, messages(id)|status')).toContain(
+        'error: "unresolved order column `status`: no column or computed field status on public.messages"'
+      )
+      expect(
+        entry(
+          'order@messages.channels|r|public|users|username, messages(id, channels(id, slug))|slug'
+        )
+      ).toContain('{ ok: true }')
+      expect(entry('order@messages|r|public|users|username|id')).toContain('error: "PGRST108: ')
+      // a table the type can't pin to one embed has no entry of its own
+      expect(result.text).not.toMatch(/'order@[^']*\|nope'/)
+      expect(entry('order@users|r|public|messages|id, users(username)|data->theme')).toContain(
+        '{ ok: true }'
+      )
+      // computed fields, system columns and set-returning computed fields are accepted
+      for (const key of [
+        'order|r|public|messages|id|blurb_message',
+        'order@messages|r|public|users|username, messages(id)|blurb_message',
+        'order|r|public|messages|id|ctid',
+        'order@messages|r|public|users|username, messages(id)|xmin',
+        'order|r|public|messages|id|message_channel',
+        'order@messages|r|public|users|username, messages(id)|message_channel',
+        // an embed named as a column
+        'order|r|public|messages|id, channels(id)|channels',
+        'order@messages|r|public|users|username, messages(id, channels(id))|channels',
+      ]) {
+        expect([key, entry(key)]).toEqual([key, expect.stringContaining('{ ok: true }')])
+      }
+      // an order before the select of an rpc or a mutation has no entry: the later select decides
+      expect(result.text).not.toMatch(/'order@messages\|[fw]\|[^']*\|\*\|nope'/)
+      expect(entry('order@messages|w|public|users|username, messages(id)|status')).toContain(
+        'error: "unresolved order column `status`'
+      )
+      expect(result.text).toMatch(
+        /'order@channels\|f\|public\|get_messages_by_username\|id, channels\(id\)\|nada': \{\s+calls: \[\s+\{[^}]*error: "unresolved order column `nada`/
+      )
     },
     120_000
   )
+})
+
+describe('filters on what an order accepts', () => {
+  it('rejects a filter on a set-returning computed field, which only an order accepts', async () => {
+    const source = `supabase.from('messages').select('id').is('message_channel', null)\nsupabase.from('messages').select('id').is('ctid', null)`
+    const p = await project({ 'src/app.ts': source })
+    const result = await generateDeclarations({
+      configFileName: p.configFileName,
+      options: optionsOf(p),
+      deps: { wasmPath: plannerWasmPath() },
+    })
+    expect(result.diagnostics).toEqual([])
+    const entry = (column: string) =>
+      result.text
+        .split('\n')
+        .find((line) => line.trim().startsWith(`'r|public|messages|id|${column}'`))
+    // PostgreSQL rejects a set-returning function in WHERE, so the filter keeps the planner's error
+    expect(entry('message_channel')).toContain(
+      'error: "unresolved filter `message_channel`: function public.message_channel returns a set"'
+    )
+    // a system column is accepted in a filter as in an order
+    expect(entry('ctid')).toContain('{ type: unknown }')
+  }, 120_000)
 })
 
 describe('schemas of a chain', () => {

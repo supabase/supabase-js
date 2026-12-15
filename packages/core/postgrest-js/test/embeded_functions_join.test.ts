@@ -6,7 +6,6 @@ const REST_URL = 'http://localhost:54321/rest/v1'
 const postgrest = new PostgrestClient(REST_URL)
 
 type MessagesRow = SupabaseDatabase['public']['Tables']['messages']['Row']
-type NullableFields<T> = { [K in keyof T]: T[K] | null }
 
 describe('embeded functions select', () => {
   test('embeded_setof_function - function returning a setof embeded table', async () => {
@@ -80,8 +79,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { id: number; all_channels_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { id: number; all_channels_messages: MessagesRow[] }[]
     // Assert over the keys of the expected and result objects to ensure consistency between versions of types
     // should always fallback to a SelectQueryError if the relation cannot be found
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
@@ -136,13 +135,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         id: z.number(),
         all_channels_messages: z.array(
           z.object({
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
           })
         ),
@@ -234,8 +233,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { username: string; all_user_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { username: string; all_user_messages: MessagesRow[] }[]
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
@@ -295,13 +294,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         all_user_messages: z.array(
           z.object({
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
           })
         ),
@@ -371,13 +370,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         all_user_messages: z.array(
           z.object({
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
             blurb_message: z.string().nullable(),
           })
@@ -430,13 +429,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         setof_rows_one: z
           .object({
-            id: z.number().nullable(),
+            id: z.number(),
             username: z.string().nullable(),
           })
           .nullable(),
@@ -540,12 +539,12 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         user_called_profile_not_null: z.object({
-          id: z.number().nullable(),
+          id: z.number(),
           username: z.string().nullable(),
         }),
       })
@@ -682,20 +681,19 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         id: z.number(),
         all_channels_messages: z.array(
           z.object({
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
-            channels: z
-              .object({
-                id: z.number(),
-                slug: z.string().nullable(),
-              })
-              .nullable(),
+            // a message the function returns is a stored one: its channel exists
+            channels: z.object({
+              id: z.number(),
+              slug: z.string().nullable(),
+            }),
           })
         ),
       })
@@ -786,8 +784,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { username: string; user_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { username: string; user_messages: MessagesRow[] }[]
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
@@ -869,8 +867,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { username: string; active_user_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { username: string; active_user_messages: MessagesRow[] }[]
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
@@ -956,8 +954,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { username: string; recent_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { username: string; recent_messages: MessagesRow[] }[]
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
@@ -1039,8 +1037,8 @@ describe('embeded functions select', () => {
         ),
       })
     )
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
-    type Expected = { username: string; recent_messages: NullableFields<MessagesRow>[] }[]
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
+    type Expected = { username: string; recent_messages: MessagesRow[] }[]
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
@@ -1104,13 +1102,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         user_messages: z.array(
           z.object({
-            id: z.number().nullable(),
+            id: z.number(),
             message: z.string().nullable(),
             blurb_message: z.string().nullable(),
           })
@@ -1121,6 +1119,32 @@ describe('embeded functions select', () => {
     expectType<TypeEqual<keyof Expected[number], keyof Result[number]>>(true)
     expectType<TypeEqual<Result, Expected>>(true)
     ExpectedSchema.parse(res.data)
+  })
+
+  test('embeded_function_in_embeded_function - each computed relationship narrows its own rows', async () => {
+    const res = await postgrest
+      .from('users')
+      .select('username, user_messages:get_messages(id, channel:message_channel(id, slug))')
+      .eq('username', 'supabot')
+    expect(res.data).toEqual([
+      {
+        username: 'supabot',
+        user_messages: [
+          { id: 1, channel: { id: 1, slug: 'public' } },
+          { id: 2, channel: { id: 2, slug: 'random' } },
+          { id: 3, channel: { id: 3, slug: 'other' } },
+          { id: 4, channel: { id: 3, slug: 'other' } },
+        ],
+      },
+    ])
+    type Result = Exclude<typeof res.data, null>
+    // both functions are traced: the message id and the channel id are the stored NOT NULL ones. A computed
+    // relationship has no foreign key that proves its row, so the nested embed stays nullable
+    type Expected = {
+      username: string
+      user_messages: { id: number; channel: { id: number; slug: string | null } | null }[]
+    }[]
+    expectType<TypeEqual<Result, Expected>>(true)
   })
 
   test('embeded_function_returning_row - Cannot embed an function that is not a setofOptions one', async () => {
@@ -1339,13 +1363,13 @@ describe('embeded functions select', () => {
       }
     `)
     type Result = Exclude<typeof res.data, null>
-    // Computed-relationship rows are function rows: their fields (and first-level to-one embeds) are nullable
+    // The trace of the function body proves the NOT NULL columns it passes through: the others stay nullable
     const ExpectedSchema = z.array(
       z.object({
         username: z.string(),
         profile: z
           .object({
-            id: z.number().nullable(),
+            id: z.number(),
             username: z.string().nullable(),
           })
           .nullable(),

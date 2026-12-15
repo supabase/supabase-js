@@ -65,7 +65,7 @@ import {
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 12
+export const GENERATOR_REVISION = 13
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -815,7 +815,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       if (!outcome) continue
       if (k.kind !== 'f') {
         const columns = planned.context.plans.get(relationKey(k.schema, k.relation))
-        if (columns?.some((f) => f.name === k.operand)) continue // a column of the row: the consumer reads the row
+        // a column of the row: the consumer reads the row (not that of an embed's order)
+        if (k.table === undefined && columns?.some((f) => f.name === k.operand)) continue
         if ('error' in outcome) {
           if (k.select !== '*' && 'error' in (outcomeOf(k.selectEntry) ?? {})) continue // the select reports it
           if (codeOf(k.id) === 'PGRST205' && k.schemaCount > 1) continue
@@ -835,7 +836,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       }
       rpcOperands.set(k.entry, group)
       group.calls.push({ keys: k.keys, method: k.method, outcome })
-      if (!rootFieldsOf(callIdOf(k, '*'))?.has(k.operand)) group.plain = false
+      if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
+        group.plain = false
     }
     for (const [key, group] of rpcOperands) {
       if (group.plain) continue // a column of every call's row: the consumer reads the row

@@ -53,9 +53,10 @@ describe('rpc method', () => {
     const { fetchMock, call } = setup()
     await call({ a: 1 }, { head: true })
     await call({ a: 1 }, { head: true, get: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     for (const [url, init] of fetchMock.mock.calls) {
       expect(init.method).toBe('HEAD')
-      expect(new URL(url).search).toBe('?a=1')
+      expect(url).toBe(`${BASE}/rpc/fn?a=1`)
     }
   })
 
@@ -67,6 +68,89 @@ describe('rpc method', () => {
     )
     expect(res.error).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('arrays, dates and objects are encoded into the query string, on GET and HEAD alike', async () => {
+    const { fetchMock, call } = setup()
+    const args = {
+      list: ['a,b', 'say "hi"', 'C:\\dir', 'x y', 'NULL', '', null, 3],
+      nested: [
+        [1, 2],
+        ['p q', 'r'],
+      ],
+      day: new Date('2020-01-02T03:04:05.678Z'),
+      days: [new Date(0)],
+      obj: { x: [1, 'a,b'], y: null },
+      objs: [{ x: 1 }],
+      nul: null,
+    }
+    await call(args, { get: true })
+    await call(args, { head: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual(['GET', 'HEAD'])
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url.startsWith(`${BASE}/rpc/fn?`)).toBe(true)
+      expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+        list: '{"a,b","say \\"hi\\"","C:\\\\dir","x y","NULL","",NULL,3}',
+        nested: '{{1,2},{"p q",r}}',
+        day: '2020-01-02T03:04:05.678Z',
+        days: '{1970-01-01T00:00:00.000Z}',
+        obj: '{"x":[1,"a,b"],"y":null}',
+        objs: '{"{\\"x\\":1}"}',
+        nul: 'null',
+      })
+      expect(init.body).toBeUndefined()
+    }
+  })
+
+  test('the exact query string of the encoded arguments', async () => {
+    const { fetchMock, call } = setup()
+    await call({ list: ['a,b', 'c'], day: new Date(0), obj: { x: 1 } }, { get: true })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(init.method).toBe('GET')
+    expect(url).toBe(
+      `${BASE}/rpc/fn?list=%7B%22a%2Cb%22%2Cc%7D&day=1970-01-01T00%3A00%3A00.000Z&obj=%7B%22x%22%3A1%7D`
+    )
+  })
+
+  test('a bigint inside an object is sent as a string, like in a POST body', async () => {
+    const { fetchMock, call } = setup()
+    await call({ payload: { n: 10n } }, { get: true })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('payload')).toBe('{"n":"10"}')
+  })
+
+  describe.each([
+    ['GET', { get: true }],
+    ['HEAD', { head: true }],
+  ])('%s with a value that cannot be serialized', (_method, options) => {
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    const cases: [string, string, unknown][] = [
+      ['an invalid date', 'when', new Date(NaN)],
+      ['a circular object', 'loop', circular],
+      ['an invalid date in an array', 'days', [new Date(NaN)]],
+    ]
+
+    test.each(cases)('%s returns a PGRSTJS01 error and never fetches', async (_n, key, value) => {
+      const { fetchMock, call } = setup()
+      const res = await call({ ok: 1, [key]: value }, options)
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(res.data).toBeNull()
+      expect(res.error).toBeInstanceOf(PostgrestError)
+      expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
+      expect(res.error.message).toMatch(
+        new RegExp(`^GET and HEAD cannot encode the value of '${key}': .+`)
+      )
+    })
+
+    test('rejects with throwOnError()', async () => {
+      const { fetchMock, call } = setup()
+      const promise = call({ when: new Date(NaN) }, options).throwOnError()
+      await expect(promise).rejects.toMatchObject({ code: 'PGRSTJS01' })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
   })
 
   test('count sets Prefer on GET', async () => {
@@ -87,11 +171,6 @@ describe('rpc GET and HEAD refusals', () => {
     ['and', { and: 'x' }, "GET and HEAD refuse the reserved key 'and'"],
     ['or', { or: 'x' }, "GET and HEAD refuse the reserved key 'or'"],
     ['dotted key', { 'x.limit': 1 }, "GET and HEAD refuse the reserved key 'x.limit'"],
-    ['object value', { v: { x: 1 } }, "GET and HEAD refuse an object value for 'v'"],
-    ['Date value', { v: new Date(0) }, "GET and HEAD refuse an object value for 'v'"],
-    ['array of objects', { v: [{ x: 1 }] }, "GET and HEAD refuse an object value for 'v'"],
-    ['mixed array', { v: [1, { x: 1 }] }, "GET and HEAD refuse an object value for 'v'"],
-    ['nested array of objects', { v: [[{ x: 1 }]] }, "GET and HEAD refuse an object value for 'v'"],
     ['eq.', { v: 'eq.1' }, "GET and HEAD refuse a value read as a filter for 'v'"],
     ['eq(any).', { v: 'eq(any).1' }, "GET and HEAD refuse a value read as a filter for 'v'"],
     ['not.', { v: 'not.eq.1' }, "GET and HEAD refuse a value read as a filter for 'v'"],
@@ -119,6 +198,77 @@ describe('rpc GET and HEAD refusals', () => {
       expect(res.error.message).toBe(message)
     })
 
+    test('refuses a non-string value whose encoded text reads as a filter', async () => {
+      const { fetchMock, call } = setup()
+      class Status {
+        toString() {
+          return 'eq.active'
+        }
+      }
+      const res = await call({ v: new Status() }, options)
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
+      expect(res.error.message).toBe("GET and HEAD refuse a value read as a filter for 'v'")
+    })
+
+    test('refuses a reserved key without serializing any argument', async () => {
+      const { fetchMock, call } = setup()
+      const toJSON = jest.fn(() => {
+        throw Object.create(null)
+      })
+      const res = await call({ select: { toJSON }, v: { toJSON }, w: 'eq.active' }, options)
+      expect(toJSON).not.toHaveBeenCalled()
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
+      expect(res.error.message).toBe(
+        "GET and HEAD refuse the reserved key 'select'; GET and HEAD refuse a value read as a filter for 'w'"
+      )
+    })
+
+    test('an Error cause whose message getter throws is a PGRSTJS01 result, not a throw', async () => {
+      const { fetchMock, call } = setup()
+      const cause = new Error()
+      Object.defineProperty(cause, 'message', {
+        get() {
+          throw new Error('getter')
+        },
+      })
+      const res = await call(
+        {
+          v: {
+            toJSON() {
+              throw cause
+            },
+          },
+        },
+        options
+      )
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
+      expect(res.error.message).toBe(
+        "GET and HEAD cannot encode the value of 'v': unserializable value"
+      )
+    })
+
+    test('a non-serializable value whose thrown cause has no string form is a PGRSTJS01 result, not a throw', async () => {
+      const { fetchMock, call } = setup()
+      const res = await call(
+        {
+          v: {
+            toJSON() {
+              throw Object.create(null)
+            },
+          },
+        },
+        options
+      )
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
+      expect(res.error.message).toBe(
+        "GET and HEAD cannot encode the value of 'v': unserializable value"
+      )
+    })
+
     test('throws with throwOnError() and still never fetches', async () => {
       const { fetchMock, call } = setup()
       const promise = call({ select: 'x' }, options).throwOnError()
@@ -127,33 +277,11 @@ describe('rpc GET and HEAD refusals', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
 
-    // an object the refusal names can't be coerced to a string: the refusal is returned, never a synchronous TypeError
-    describe.each([
-      ['a toString that is not callable', () => ({ toString: 'value' })],
-      ['a null prototype', () => Object.create(null)],
-    ])('an object with %s', (_name, make) => {
-      test('is refused, not thrown while building the request', async () => {
-        const { fetchMock, call } = setup()
-        const res = await call({ payload: make() }, options)
-        expect(fetchMock).not.toHaveBeenCalled()
-        expect(res.error).toBeInstanceOf(PostgrestError)
-        expect(res.error.code).toBe(RPC_READ_REFUSAL_CODE)
-        expect(res.error.message).toBe("GET and HEAD refuse an object value for 'payload'")
-      })
-
-      test('rejects with throwOnError()', async () => {
-        const { fetchMock, call } = setup()
-        const promise = call({ payload: make() }, options).throwOnError()
-        await expect(promise).rejects.toMatchObject({ code: RPC_READ_REFUSAL_CODE })
-        expect(fetchMock).not.toHaveBeenCalled()
-      })
-    })
-
     test('names every offending key', async () => {
       const { call } = setup()
       const res = await call({ select: 'x', v: { x: 1 }, w: 'eq.1', ok: 1 }, options)
       expect(res.error.message).toBe(
-        "GET and HEAD refuse the reserved key 'select'; GET and HEAD refuse an object value for 'v'; GET and HEAD refuse a value read as a filter for 'w'"
+        "GET and HEAD refuse the reserved key 'select'; GET and HEAD refuse a value read as a filter for 'w'"
       )
     })
 

@@ -128,7 +128,7 @@ declare global {
         poly_src:
           | { Args: { a: string }; Returns: { shared: number; only_a: string }[] }
           | { Args: { b: number }; Returns: { shared: string }[] }
-        // GET / HEAD refuse object values, operator-looking strings and reserved keys (JSON values, reserved keys)
+        // GET / HEAD refuse operator-looking strings and reserved keys (JSON values, reserved keys)
         probe: { Args: { v: JsonIn }; Returns: string }
         probe_opt: { Args: { a: number; v?: JsonIn }; Returns: string }
         polymorphic_function_with_unnamed_jsonb: { Args: { '': JsonIn }; Returns: string }
@@ -710,7 +710,7 @@ declare global {
         { keys: 'a' | 'v'; method: 'POST'; form: 'single-scalar'; row: 'post-av'; source: never },
       ]
     }
-    // the unnamed jsonb parameter: every method planned, so only the argument check can refuse an object under HEAD
+    // the unnamed jsonb parameter: every method planned, so only the argument check can refuse an operator-looking string under HEAD
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         { keys: ''; method: 'GET'; form: 'single-scalar'; row: 'get'; source: never },
@@ -894,6 +894,46 @@ declare global {
     }
     'order|r|public|users|username, messages(id, channels(id))|messages(id)': {
       error: "PGRST118: A related order on 'messages' is not possible. Hint: 'users' and 'messages' do not form a many-to-one or one-to-one relationship."
+    }
+    // the column of an order through a single literal `referencedTable` is the embed's: `order@${table}|`, so it
+    // can't meet a root order column of the same name
+    'order@channels|r|public|messages|id, channels(id)|id': { ok: true }
+    'order@channels|r|public|messages|id, channels(id)|slug': { ok: true }
+    'order@channels|r|public|messages|id, channels(id)|message': {
+      error: 'unresolved order column `message`: no column or computed field message on public.channels'
+    }
+    'order@channels|r|public|messages|id|id': {
+      error: "PGRST108: 'channels' is not an embedded resource in this request Hint: Verify that 'channels' is included in the 'select' query parameter."
+    }
+    'order@messages|r|public|users|username, messages(id, channels(id))|message': { ok: true }
+    'order@messages|r|public|users|username, messages(id, channels(id))|slug': {
+      error: 'unresolved order column `slug`: no column or computed field slug on public.messages'
+    }
+    'order@messages.channels|r|public|users|username, messages(id, channels(id))|slug': { ok: true }
+    'order@messages.channels|r|public|users|username, messages(id, channels(id))|message': {
+      error: 'unresolved order column `message`: no column or computed field message on public.channels'
+    }
+    // an order through a `referencedTable` on an rpc or a mutation builder: `*` is the select it carries before its
+    // `.select()`, which the mapper doesn't plan (the entries at `*` are here to show that the type doesn't read them)
+    'order@channels|f|public|get_user_messages|*|nope': {
+      calls: [{ keys: 'user_name'; method: 'POST'; error: 'read before the select is set' }]
+    }
+    'order@channels|f|public|get_user_messages|id|nope': {
+      calls: [
+        {
+          keys: 'user_name'
+          method: 'POST'
+          error: "PGRST108: 'channels' is not an embedded resource in this request"
+        },
+      ]
+    }
+    'order@channels|r|public|messages|*|id': {
+      error: "PGRST108: 'channels' is not an embedded resource in this request"
+    }
+    'order@channels|w|public|messages|*|nope': { error: 'read before the select is set' }
+    'order@channels|w|public|messages|id, channels(id)|id': { ok: true }
+    'order@channels|w|public|messages|id, channels(id)|nope': {
+      error: 'unresolved order column `nope`: no column or computed field nope on public.channels'
     }
     // same JSON path operand on a root column
     'r|public|users|username, data|data->theme': { type: string }

@@ -7,7 +7,8 @@ declare global {
   interface SupabaseSelects {}
   /**
    * Planned filter operands, `${kind}|${schema}|${relation}|${select}|${column}` -> entry, and planned `.order()`
-   * columns, `order|${kind}|${schema}|${relation}|${select}|${column}` -> entry
+   * columns, `order|${kind}|${schema}|${relation}|${select}|${column}` -> entry (`order@${table}|${kind}|...` for the
+   * column of an order through a single literal `referencedTable`, the embed `table` of the select)
    */
   interface SupabaseOperands {}
   /** The database types (`supabase gen types typescript` shape) the client reads. */

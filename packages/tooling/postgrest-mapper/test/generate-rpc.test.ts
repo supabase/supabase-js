@@ -68,6 +68,10 @@ const o6 = supabase.rpc('function_returning_set_of_rows').select('username, mess
 // @ts-expect-error the value is compared with messages.message, a string
 const o6w = supabase.rpc('function_returning_set_of_rows').select('username, messages(id, message)').eq('messages.message', 5)
 const o7 = supabase.rpc('function_returning_set_of_rows').select('username, data').eq('data->theme', 'x')
+// the order column of an embed of an rpc's select is the embed's
+const o8 = supabase.rpc('function_returning_set_of_rows').select('username, messages(id, message)').order('message', { referencedTable: 'messages' })
+// @ts-expect-error unresolved order column: messages has no status
+const o8w = supabase.rpc('function_returning_set_of_rows').select('username, messages(id, message)').order('status', { referencedTable: 'messages' })
 `
 
 // overloads PostgREST cannot call are not in the database type: only a lone unnamed json, jsonb, text, xml or bytea

@@ -275,6 +275,8 @@ describe('rpc', () => {
       supabase.rpc('g', {}, { get: flag })
       supabase.rpc('h', {}, viaFlag)
       supabase.rpc('i', {}, { head: false } satisfies Opts)
+      // a flag through a spread may be widened (\`{ ...mutable }\` has \`get: boolean\`): every method
+      supabase.rpc('j', {}, { ...mutable })
     `)
     expect(selects(r)).toEqual([
       'f|*|a():GET|*',
@@ -288,6 +290,9 @@ describe('rpc', () => {
       'f|*|h():GET|*',
       'f|*|h():POST|*',
       'f|*|i():POST|*',
+      'f|*|j():GET|*',
+      'f|*|j():HEAD|*',
+      'f|*|j():POST|*',
     ])
   })
 
@@ -378,13 +383,136 @@ describe('operands', () => {
         .or('x.eq.1', { referencedTable: 'e' })
         .filter('y', 'eq', 1, { referencedTable: 'e' })
     `)
-    expect(operands(r)).toEqual(['r|*|t|a, e(id)|@e'])
-    expect(r.operands[0].via).toBe('referencedTable')
+    expect(operands(r)).toEqual(['r|*|t|a, e(id)|e#x', 'r|*|t|a, e(id)|@e'])
+    expect(r.operands.map((o) => o.via)).toEqual(['order', 'referencedTable'])
   })
 
   it('accepts the deprecated foreignTable option', () => {
     const r = scan(`supabase.from('t').select('a').order('x', { foreignTable: 'e' })`)
-    expect(operands(r)).toEqual(['r|*|t|a|@e'])
+    expect(operands(r)).toEqual(['r|*|t|a|e#x', 'r|*|t|a|@e'])
+  })
+
+  it('records the column of an order through one literal table apart from the root one', () => {
+    const r = scan(`
+      supabase.from('t').select('a, e(id, f(id))')
+        .order('x')
+        .order('x', { referencedTable: 'e' })
+        .order('y', { referencedTable: 'e.f', ascending: false })
+        .order('x', { referencedTable: 'e' })
+    `)
+    expect(operands(r)).toEqual([
+      'r|*|t|a, e(id, f(id))|e#x',
+      'r|*|t|a, e(id, f(id))|x',
+      'r|*|t|a, e(id, f(id))|e.f#y',
+      'r|*|t|a, e(id, f(id))|@e',
+      'r|*|t|a, e(id, f(id))|@e.f',
+    ])
+  })
+
+  it('records the column of an order through foreignTable only when referencedTable is absent', () => {
+    const r = scan(`
+      supabase.from('t').select('a')
+        .order('x', { foreignTable: 'e' })
+        .order('y', { referencedTable: 'f', foreignTable: 'e' })
+        .order('z', { referencedTable: undefined, foreignTable: 'g' })
+    `)
+    expect(operands(r)).toEqual([
+      'r|*|t|a|e#x',
+      'r|*|t|a|f#y',
+      'r|*|t|a|g#z',
+      'r|*|t|a|@e',
+      'r|*|t|a|@f',
+      'r|*|t|a|@g',
+    ])
+  })
+
+  it('keeps a definite option over a spread whose keys resolve and omit it, and lets one that writes it win', () => {
+    const r = scan(`
+      const DESC = { ascending: false } as const
+      const OTHER = { referencedTable: 'f' } as const
+      const NONE = { referencedTable: undefined } as const
+      declare const rest: { referencedTable?: string }
+      supabase.from('t').select('a, e(id), f(id)')
+        .order('a1', { referencedTable: 'e' as const, ...{ ascending: false } })
+        .order('a2', { referencedTable: 'e', ...DESC })
+        .order('a3', { referencedTable: 'e', ...{ ...DESC } })
+        .order('b1', { referencedTable: 'e', ...OTHER })
+        .order('b2', { foreignTable: 'e', ...OTHER })
+        .order('b3', { referencedTable: 'e', ...NONE })
+        .order('c1', { referencedTable: 'e', ...rest })
+    `)
+    // `...rest` has keys the scan can't see: it may overwrite the table, as before
+    expect(operands(r)).toEqual([
+      'r|*|t|a, e(id), f(id)|e#a1',
+      'r|*|t|a, e(id), f(id)|e#a2',
+      'r|*|t|a, e(id), f(id)|e#a3',
+      'r|*|t|a, e(id), f(id)|f#b1',
+      'r|*|t|a, e(id), f(id)|f#b2',
+      'r|*|t|a, e(id), f(id)|b3',
+      'r|*|t|a, e(id), f(id)|c1',
+      'r|*|t|a, e(id), f(id)|@e',
+      'r|*|t|a, e(id), f(id)|@f',
+    ])
+  })
+
+  it('records the column of no order whose table is not one literal', () => {
+    const r = scan(`
+      supabase.from('t').select('a')
+        .order('x', { referencedTable: c ? 'e' : 'f' })
+        .order('y', { referencedTable: c ? '' : 'e' })
+        .order('z', { referencedTable: dyn })
+    `)
+    expect(operands(r)).toEqual(['r|*|t|a|y', 'r|*|t|a|@e', 'r|*|t|a|@f'])
+  })
+
+  it('reads an option written after a spread as definite, and one before it as unknown', () => {
+    const r = scan(`
+      declare const rest: { ascending?: boolean; referencedTable?: string }
+      supabase.from('t').select('a, e(id)')
+        .order('x', { ...{ ascending: false }, referencedTable: 'e' })
+        .order('y', { ...rest, referencedTable: 'e' })
+        .order('z', { referencedTable: 'e', ...rest })
+    `)
+    // the last write wins, as at run time: `...rest` after `referencedTable` may overwrite it
+    expect(operands(r)).toEqual([
+      'r|*|t|a, e(id)|e#x',
+      'r|*|t|a, e(id)|e#y',
+      'r|*|t|a, e(id)|z',
+      'r|*|t|a, e(id)|@e',
+    ])
+  })
+
+  it('takes a const undefined referencedTable as absent, like the literal', () => {
+    const r = scan(`
+      const none = undefined
+      supabase.from('t').select('a')
+        .order('x', { referencedTable: none, foreignTable: 'e' })
+        .order('y', { referencedTable: undefined, foreignTable: 'e' })
+    `)
+    expect(operands(r)).toEqual(['r|*|t|a|e#x', 'r|*|t|a|e#y', 'r|*|t|a|@e'])
+  })
+
+  it('leaves the order of an embed unplanned on an rpc or a mutation before its select', () => {
+    const r = scan(`
+      supabase.rpc('f').order('a', { referencedTable: 'e' }).select('id, e(id)')
+      supabase.from('t').update({ x: 1 }).order('b', { referencedTable: 'e' }).select('id, e(id)')
+      supabase.from('t').update({ x: 1 }).order('c', { referencedTable: 'e' })
+      supabase.rpc('f').select('id, e(id)').order('d', { referencedTable: 'e' })
+      supabase.from('t').update({ x: 1 }).select('id, e(id)').order('f', { referencedTable: 'e' })
+      supabase.from('t').select().order('g', { referencedTable: 'e' })
+      supabase.rpc('f').order('h')
+    `)
+    expect(operands(r)).toEqual([
+      'f|*|f|*|h',
+      'f|*|f|*|@e',
+      'f|*|f|id, e(id)|e#d',
+      'f|*|f|id, e(id)|@e',
+      'r|*|t|*|e#g',
+      'r|*|t|*|@e',
+      'w|*|t|*|@e',
+      'w|*|t|id, e(id)|e#f',
+      'w|*|t|id, e(id)|@e',
+    ])
   })
 
   it('resolves referencedTable through consts and conditionals', () => {

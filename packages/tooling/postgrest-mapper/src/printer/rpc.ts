@@ -149,7 +149,13 @@ function callMembers(
   if (!plan.shape)
     throw new CallError(`the planner returned no result shape for this call${degradedNotes(plan)}`)
   const rows = functionRowsOf(context, plan)
-  const printed = printResultShape(context, plan.shape, plan.degraded, rows)
+  const printed = printResultShape(
+    context,
+    plan.shape,
+    plan.degraded,
+    rows,
+    plan.rpc?.function.schema
+  )
   const members = [
     `form: ${plan.form === 'rowset' ? "'rows'" : "'single-row'"}`,
     `row: ${printed.row}`,
@@ -162,7 +168,8 @@ function callMembers(
       context,
       star.plan.shape,
       star.plan.degraded,
-      functionRowsOf(context, star.plan)
+      functionRowsOf(context, star.plan),
+      star.plan.rpc?.function.schema
     )
   }
   members.push(
@@ -236,6 +243,21 @@ export type OperandInput =
 
 type OperandType = { type: string; embed?: string[] } | { ok: true } | { error: string }
 
+/** The columns every table has and PostgREST's catalog doesn't list. */
+const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
+  'ctid',
+  'xmin',
+  'xmax',
+  'cmin',
+  'cmax',
+  'tableoid',
+])
+/**
+ * The planner's reason for a computed field that is a set-returning function (`baseExpr` in `ResultShape.hs`):
+ * `function <schema>.<name> returns a set`, the name as stored, so it may hold spaces.
+ */
+const SET_FUNCTION_REASON = /^function .+ returns a set$/s
+
 /**
  * The type a filter on `operand` compares against, from the planner's `filters` of the `is.null` request. `what` names
  * the use of the column in a failure.
@@ -252,10 +274,14 @@ function operandTypeOf(
   const embed = filter.embed.length > 0 ? { embed: filter.embed } : {}
   const prov = filter.provenance
   if (prov.kind === 'unresolved') {
-    // without a catalog (or for a scalar function) the planner cannot tell a missing column from a computed one
+    // without a catalog (or for a scalar function) the planner cannot tell a missing column from a computed one; nor
+    // can it place what its catalog leaves out but PostgreSQL accepts: the system columns, and for an order a computed
+    // field that returns a set (`function public.f returns a set`; a filter on it is rejected in WHERE)
     const unknowable =
       plan.degraded.some((d) => d.startsWith('computed-field:') || d.startsWith('rpc-columns:')) ||
-      prov.reason === 'the function returns a scalar'
+      prov.reason === 'the function returns a scalar' ||
+      SYSTEM_COLUMNS.has(filter.column) ||
+      (what === 'order column' && SET_FUNCTION_REASON.test(prov.reason))
     if (unknowable) return { type: 'unknown', ...embed }
     return { error: `unresolved ${what} \`${operand}\`: ${prov.reason}` }
   }

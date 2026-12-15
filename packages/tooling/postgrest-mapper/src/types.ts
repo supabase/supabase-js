@@ -80,15 +80,21 @@ export interface SelectRequest {
  *   the scanner doesn't know the relation's columns, planning skips plain ones);
  * - `via: 'order'`: `operand` is the cooked column of an `.order()` (`channels(id)`, `metadata->theme`, a plain column
  *   too). It is a request of its own: an order column has another grammar than a filter column and is planned as an
- *   `order` parameter;
- * - `via: 'referencedTable'`: the call carried `{ referencedTable: t }` and `operand` is `@t`. The column of such an
- *   `.order()` / `.filter()` belongs to the embed `t`, so it isn't recorded.
+ *   `order` parameter. With `table`, the call carried a single literal `{ referencedTable: t }` (or `foreignTable`):
+ *   the column belongs to the embed `t` (a dotted path for a nested embed) and is planned as `t.order`. On an rpc or a
+ *   mutation builder an embed's column is recorded only against an explicit select: before `.select()` the builder's
+ *   select is `*`, which holds no embed;
+ * - `via: 'referencedTable'`: the call carried `{ referencedTable: t }` and `operand` is `@t`. The column of such a
+ *   `.filter()` belongs to the embed `t`, so it isn't recorded; nor is that of an `.order()` unless `t` is the only
+ *   table the option can name (see `via: 'order'`).
  */
 export interface OperandRequest {
   target: PlanTarget
   select: string
   operand: string
   via: 'column' | 'order' | 'referencedTable'
+  /** the embed an `via: 'order'` column belongs to, when the call names exactly one */
+  table?: string
   locations: SourceLocation[]
 }
 

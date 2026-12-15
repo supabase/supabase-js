@@ -13,7 +13,8 @@ declare const members: { v: 1 } | { v: { x: number } }
 
 // The method is exactly what the options ask for: `get: true` GET, `head: true` HEAD, otherwise POST. Value types never
 // change it. Under GET or HEAD the argument check rejects (TS2345 on args, the message names the key) what the types
-// prove the runtime would refuse: a certainly-object value, an operator-looking string literal, a reserved key.
+// prove the runtime would refuse: an operator-looking string literal, a reserved key. Objects, arrays and dates are
+// encoded into the query string, so they are accepted.
 
 // ---- 1. the method follows the options
 const g1 = supabase.rpc('probe', { v: 1 }, { get: true })
@@ -29,17 +30,13 @@ type _18d = Expect<Equal<Data<typeof g4>, 'get' | 'post'>>
 declare const mixedOpts: { get: true } | { head: false }
 const g4b = supabase.rpc('probe', { v: 1 }, mixedOpts)
 type _18d2 = Expect<Equal<Data<typeof g4b>, 'get' | 'post'>>
-// `{ head: boolean }` gives HEAD | POST: the HEAD part has no body
-const g5 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': 'x' }, { head: flag })
-type _18e = Expect<Equal<Data<typeof g5>, 'post' | null>>
-const g6 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': 'x' }, { head: true })
+// `{ head: boolean }` gives HEAD | POST: `ping` plans both, and neither returns data
+const g5 = supabase.rpc('ping', { n: 1 }, { head: flag })
+type _18e = Expect<Equal<Data<typeof g5>, null>>
+const g6 = supabase.rpc('ping', { n: 1 }, { head: true })
 type _18f = Expect<Equal<Data<typeof g6>, null>>
 // head wins over get
-const g7 = supabase.rpc(
-  'polymorphic_function_with_unnamed_jsonb',
-  { '': 'x' },
-  { head: true, get: true }
-)
+const g7 = supabase.rpc('ping', { n: 1 }, { head: true, get: true })
 type _18g = Expect<Equal<Data<typeof g7>, null>>
 // the matched calls' method is exact: probe has an (error) HEAD call, so a call that sends HEAD is rejected, and so is
 // the HEAD branch of a non-literal flag
@@ -49,14 +46,16 @@ supabase.rpc('probe', { v: 1 }, { head: true })
 supabase.rpc('probe', { v: 1 }, { head: flag })
 // @ts-expect-error PGRST202 Could not find the function public.probe(v) in the schema cache (HEAD)
 supabase.rpc('probe', { v: 1 }, { head: true, get: true })
-// maybe-keys are checked on the value type without `undefined`: whenever one is sent, the runtime refuses
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe_opt', { a: 1, v: maybeObj }, { get: true })
+// maybe-keys are checked on the value type without `undefined`: whenever one is sent, the runtime refuses what it
+// refuses. An object is not refused
+const g7b = supabase.rpc('probe_opt', { a: 1, v: maybeObj }, { get: true })
+type _18g2 = Expect<Equal<Data<typeof g7b>, 'get-a' | 'get-av'>>
 declare const optObj: { a: number; v?: { x: number } }
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe_opt', optObj, { get: true })
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe_opt', optObj, { get: flag })
+const g7c = supabase.rpc('probe_opt', optObj, { get: true })
+type _18g3 = Expect<Equal<Data<typeof g7c>, 'get-a' | 'get-av'>>
+// a never-key (its value type is exactly `undefined`) is not sent: only the call without it matches
+const g7d = supabase.rpc('probe_opt', { a: 1, v: undefined }, { get: true })
+type _18g4 = Expect<Equal<Data<typeof g7d>, 'get-a'>>
 // ... under POST they are accepted: both key sets, two calls
 const g8 = supabase.rpc('probe_opt', { a: 1, v: maybeObj })
 type _18h = Expect<Equal<Data<typeof g8>, 'post-a' | 'post-av'>>
@@ -74,9 +73,9 @@ supabase.rpc('probe_opt', { a: 1, v: maybeOp }, { get: true })
 const g9 = supabase.rpc('probe_opt', { a: 1, v: { x: 1 } })
 type _18i = Expect<Equal<Data<typeof g9>, 'post-av'>>
 
-// ---- 2. certainly-object values are refused under HEAD and GET, accepted under POST
-// @ts-expect-error GET and HEAD refuse an object value for ''
-supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { test: 'value' } }, { head: true })
+// ---- 2. objects, arrays of objects and dates are sent encoded under GET and HEAD, and as JSON under POST
+// an unnamed argument (key '') can't be sent under GET or HEAD upstream (the empty key fails the field grammar), so
+// only the named `probe` takes an object there (o2b below); the unnamed function is exercised under POST
 const o1 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { test: 'value' } })
 type _18j = Expect<Equal<Data<typeof o1>, 'post'>>
 const o2 = supabase.rpc(
@@ -85,33 +84,25 @@ const o2 = supabase.rpc(
   { get: false }
 )
 type _18k = Expect<Equal<Data<typeof o2>, 'post'>>
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', { v: { x: 1 } }, { get: true })
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', { v: obj }, { get: true })
-// an array whose elements are certainly objects
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', { v: objs }, { get: true })
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', { v: [{ x: 1 }] }, { get: true })
-// a branch of a non-literal flag that is refused rejects the call
-// @ts-expect-error GET and HEAD refuse an object value for ''
-supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { test: 'value' } }, { head: flag })
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', { v: { x: 1 } }, { get: flag })
-// head wins over get: the refusal still applies
-supabase.rpc(
-  'polymorphic_function_with_unnamed_jsonb',
-  // @ts-expect-error GET and HEAD refuse an object value for ''
-  { '': { test: 'value' } },
-  { head: true, get: true }
-)
-// each member of an argument union is checked on its own: any refused member rejects args under GET
-// @ts-expect-error GET and HEAD refuse an object value for 'v'
-supabase.rpc('probe', members, { get: true })
+const o2b = supabase.rpc('probe', { v: { x: 1 } }, { get: true })
+type _18k2 = Expect<Equal<Data<typeof o2b>, 'get'>>
+const o2c = supabase.rpc('probe', { v: obj }, { get: true })
+type _18k3 = Expect<Equal<Data<typeof o2c>, 'get'>>
+const o2d = supabase.rpc('probe', { v: objs }, { get: true })
+type _18k4 = Expect<Equal<Data<typeof o2d>, 'get'>>
+const o2e = supabase.rpc('probe', { v: [{ x: 1 }] }, { get: true })
+type _18k5 = Expect<Equal<Data<typeof o2e>, 'get'>>
+// a non-literal flag: both branches are planned, so the call types
+const o2f = supabase.rpc('ping', { n: 1 }, { head: flag })
+type _18k6 = Expect<Equal<Data<typeof o2f>, null>>
+const o2g = supabase.rpc('probe', { v: { x: 1 } }, { get: flag })
+type _18k7 = Expect<Equal<Data<typeof o2g>, 'get' | 'post'>>
+// every member of an argument union is accepted under GET
+const o3g = supabase.rpc('probe', members, { get: true })
+type _18l2 = Expect<Equal<Data<typeof o3g>, 'get'>>
 const o3 = supabase.rpc('probe', members)
 type _18l = Expect<Equal<Data<typeof o3>, 'post'>>
-// not certainly objects: numbers, booleans, null, arrays of those, strings, Json-like unions
+// numbers, booleans, null, arrays of those, strings, Json-like unions
 const s1 = supabase.rpc('probe', { v: num }, { get: true })
 type _18m = Expect<Equal<Data<typeof s1>, 'get'>>
 const s2 = supabase.rpc('probe', { v: nums }, { get: true })

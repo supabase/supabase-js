@@ -289,6 +289,8 @@ export type OperandPlanKey = {
   schema: string
   select: string
   operand: string
+  /** the embed an `.order()` column belongs to (`referencedTable`), for `via: 'order'` */
+  table?: string
   schemaCount: number
 } & (
   | { kind: 'r' | 'w'; relation: string }
@@ -303,11 +305,14 @@ export type OperandPlanKey = {
 export function planOperandsOf(scan: ScanResult, signatures: Signatures): OperandPlanKey[] {
   const out = new Map<string, OperandPlanKey>()
   for (const request of scan.operands) {
-    const { target, select, operand } = request
+    const { target, select, operand, table } = request
     if (request.via === 'referencedTable' || target.schemas === 'exposed') continue
     const via = request.via
     for (const schema of target.schemas) {
-      const entry = (via === 'order' ? orderKey : operandKey)(target, schema, select, operand)
+      const entry =
+        via === 'order'
+          ? orderKey(target, schema, select, operand, table)
+          : operandKey(target, schema, select, operand)
       const base = {
         entry,
         via,
@@ -315,6 +320,7 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
         schema,
         select,
         operand,
+        ...(table === undefined ? {} : { table }),
         schemaCount: target.schemas.length,
       }
       if (target.kind !== 'f') {
@@ -354,21 +360,52 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
 
 const q = encodeURIComponent
 
+/** The query parameters PostgREST reads by name: a column called like one can't be probed with `column=is.null`. */
+const RESERVED_PARAMS: ReadonlySet<string> = new Set([
+  'select',
+  'order',
+  'limit',
+  'offset',
+  'columns',
+  'on_conflict',
+  'and',
+  'or',
+  'not',
+])
+
+/**
+ * The parameters that validate `operand`: its `is.null` filter, which resolves the column, and for an `.order()`
+ * column the `order` parameter, which the planner checks as an order. With a `table` both are the embed's
+ * (`table.order`, `table.column`); a related-order column of the embed (`channels(id)`) has no filter, which would read
+ * it as a column of the embed: the order alone checks its embed. An order column named like a query parameter
+ * (`order`, `limit`, ...) has no filter either, which the planner would read as that parameter (`order=is.null` is a
+ * second order): the order alone checks it, and it leaves the column itself to the database.
+ */
+function operandParams(operand: string, order: boolean, table?: string): string[] {
+  const prefix = table === undefined ? '' : `${q(table)}.`
+  const params = order ? [`${prefix}order=${q(operand)}.asc`] : []
+  const probed = table === undefined || !operand.includes('(')
+  if (probed && !(order && RESERVED_PARAMS.has(operand)))
+    params.push(`${prefix}${q(operand)}=is.null`)
+  return params
+}
+
 /**
  * The request the runtime sends for an rpc call: `POST` carries the arguments as a JSON body, `GET` and `HEAD` as query
  * parameters (the planner reads the names, never the values). `operand` adds the `is.null` filter an operand entry is
- * typed from; `order` adds the `order` parameter an order entry is validated by.
+ * typed from; `order` adds the `order` parameter an order entry is validated by, of the embed `table` (a dotted path)
+ * when the column belongs to one.
  */
 export function rpcRequestOf(
   call: Pick<RpcPlanKey, 'schema' | 'function' | 'select' | 'keys' | 'method'>,
   operand?: string,
-  order?: boolean
+  order?: boolean,
+  table?: string
 ): PlanRequest {
   const params: string[] = []
   if (call.method !== 'POST') for (const k of call.keys) params.push(`${q(k)}=1`)
   if (call.select !== '*') params.push(`select=${q(normalizeSelect(call.select))}`)
-  if (operand !== undefined && order) params.push(`order=${q(operand)}.asc`)
-  if (operand !== undefined) params.push(`${q(operand)}=is.null`)
+  if (operand !== undefined) params.push(...operandParams(operand, order === true, table))
   const url = `/rpc/${q(call.function)}${params.length > 0 ? `?${params.join('&')}` : ''}`
   if (call.method !== 'POST') {
     return { method: call.method, url, headers: { 'Accept-Profile': call.schema } }
@@ -385,14 +422,18 @@ export function rpcRequestOf(
  * The request of an operand: the chain's select with `operand=is.null` (design v5 section 4.2). An `.order()` column
  * adds `order=operand.asc`: the planner rejects an order column that is not an embed of the select or not a to-one
  * one (PGRST108, PGRST118, PGRST100), and the `is.null` filter resolves the column, which an order alone leaves to the
- * database.
+ * database. The column of an order through `referencedTable` is the embed's: `table.order` and `table.column`, where
+ * the planner rejects a `table` that is not an embedded resource of the select (PGRST108, as the server does). An
+ * order column named like a query parameter (`RESERVED_PARAMS`) gets no `is.null`: it would be read as that parameter.
  */
 export function operandRequestOf(key: OperandPlanKey): PlanRequest {
   const order = key.via === 'order'
-  if (key.kind === 'f') return rpcRequestOf(key, key.operand, order)
-  const url = `/${q(key.relation)}?select=${q(normalizeSelect(key.select))}${
-    order ? `&order=${q(key.operand)}.asc` : ''
-  }&${q(key.operand)}=is.null`
+  if (key.kind === 'f') return rpcRequestOf(key, key.operand, order, key.table)
+  const url = `/${q(key.relation)}?select=${q(normalizeSelect(key.select))}&${operandParams(
+    key.operand,
+    order,
+    key.table
+  ).join('&')}`
   if (key.kind === 'r') return { method: 'GET', url, headers: { 'Accept-Profile': key.schema } }
   return {
     method: 'PATCH',

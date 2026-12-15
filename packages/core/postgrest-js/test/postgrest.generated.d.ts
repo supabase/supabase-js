@@ -897,6 +897,25 @@ declare global {
             }
           ]
         }
+        orb_invoices_raw: {
+          Row: {
+            id: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items?: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata?: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items?: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata?: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
         out_domain_users: {
           Row: {
             id: SupabaseColumnType<'public.out_domain_users.id', number> | null
@@ -1136,6 +1155,25 @@ declare global {
             username: SupabaseColumnType<'public.users.username', string>
           }
           FactColumns: 'username'
+          Relationships: []
+        }
+        orb_invoices: {
+          Row: {
+            id: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items?: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata?: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.orb_invoices_raw.id', number>
+            line_items?: SupabaseColumnType<'public.orb_invoices_raw.line_items', Json>
+            metadata?: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null
+          }
+          FactColumns: 'id'
           Relationships: []
         }
         recent_messages: {
@@ -1492,6 +1530,12 @@ declare global {
           }
           Returns: number[] | null
         }
+        message_channel: {
+          Args: {
+            message_row: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
+          }
+          Returns: { id: number | null; data: Json | null; slug: string | null }[]
+        }
         note: {
           Args: Record<string, never>
           Returns: string | null
@@ -1778,6 +1822,31 @@ declare global {
       calls: [
         {
           keys: 'payload'
+          method: 'GET'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+        {
+          keys: 'payload'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|extract_jsonb_bigint_as_text|note': {
+      calls: [
+        {
+          keys: 'payload'
+          method: 'GET'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+        {
+          keys: 'payload'
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -1830,6 +1899,17 @@ declare global {
       ]
     }
     'f|public|function_with_array_param|*': {
+      calls: [
+        {
+          keys: 'param'
+          method: 'GET'
+          form: 'single-scalar'
+          row: null
+          source: never
+        },
+      ]
+    }
+    'f|public|function_with_array_param|note': {
       calls: [
         {
           keys: 'param'
@@ -2302,6 +2382,21 @@ declare global {
         },
       ]
     }
+    'f|public|set_users_offline|username, messages(id)': {
+      calls: [
+        {
+          keys: 'name_param'
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> | null; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>[] }>
+          source: { row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> | null; data: SupabaseColumnType<'public.users.data', Json> | null; age_range: SupabaseColumnType<'public.users.age_range', unknown> | null; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }>; sources: { username: 'username'; age_range: 'age_range'; status: 'status'; catchphrase: 'catchphrase' } }
+          sources: { username: 'username' }
+          embeds: {
+            messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+          }
+        },
+      ]
+    }
     'f|public|void_func|*': {
       calls: [
         {
@@ -2314,7 +2409,7 @@ declare global {
       ]
     }
     'r|public|active_users|username, active_user_messages:get_active_user_messages(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; active_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; active_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -2322,7 +2417,7 @@ declare global {
       }
     }
     'r|public|active_users|username, recent_messages:get_user_recent_messages(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; recent_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; recent_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -2414,6 +2509,12 @@ declare global {
         messages: { path: ['messages']; outputs: [['id'], ['message']]; join: 'left'; cardinality: 'many' }
       }
     }
+    'r|public|channels|id': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'r|public|channels|id, ...channel_details(details)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; details: SupabaseColumnType<'public.channel_details.details', string> | null }>
       base: 'inherit'
@@ -2423,7 +2524,7 @@ declare global {
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(*)': {
-      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
@@ -2431,7 +2532,7 @@ declare global {
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(id,message)': {
-      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; message: SupabaseColumnType<'public.messages.message', string> | null }>[] }>
+      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null }>[] }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
@@ -2439,7 +2540,7 @@ declare global {
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(id,message,channels(id,slug))': {
-      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; message: SupabaseColumnType<'public.messages.message', string> | null; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; slug: SupabaseColumnType<'public.channels.slug', string> | null }> | null }>[] }>
+      row: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; all_channels_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; slug: SupabaseColumnType<'public.channels.slug', string> | null }> }>[] }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
@@ -2503,6 +2604,12 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
+    'r|public|inference_cases|note': {
+      row: PgrstObject<{ note: SupabaseColumnType<'public.inference_cases.note', string> | null }>
+      base: 'inherit'
+      sources: { note: 'note' }
+      embeds: {}
+    }
     'r|public|lab|*, parents:parent(*)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.lab.id', number>; name: SupabaseColumnType<'public.lab.name', string> | null; type: SupabaseColumnType<'public.lab.type', string> | null; parent: SupabaseColumnType<'public.lab.parent', number> | null; main: SupabaseColumnType<'public.lab.main', number> | null; parents: PgrstObject<{ id: SupabaseColumnType<'public.lab.id', number>; name: SupabaseColumnType<'public.lab.name', string> | null; type: SupabaseColumnType<'public.lab.type', string> | null; parent: SupabaseColumnType<'public.lab.parent', number> | null; main: SupabaseColumnType<'public.lab.main', number> | null }> | null }>
       base: 'inherit'
@@ -2554,6 +2661,12 @@ declare global {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'r|public|messages|id, message': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; message: 'message' }
+      embeds: {}
+    }
     'r|public|messages|id, user:function_returning_single_row(status, username)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; user: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; username: SupabaseColumnType<'public.users.username', string> | null }> }>
       base: 'inherit'
@@ -2584,6 +2697,12 @@ declare global {
       embeds: {
         user: { path: ['user']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
       }
+    }
+    'r|public|orb_invoices|id, line_items:line_items_with_quantity,metadata': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.orb_invoices_raw.id', number>; line_items: Json | null; metadata: SupabaseColumnType<'public.orb_invoices_raw.metadata', Json> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
     }
     'r|public|products|*, categories(*)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.products.id', number>; name: SupabaseColumnType<'public.products.name', string>; description: SupabaseColumnType<'public.products.description', string> | null; price: SupabaseColumnType<'public.products.price', number>; categories: PgrstObject<{ id: SupabaseColumnType<'public.categories.id', number>; name: SupabaseColumnType<'public.categories.name', string>; description: SupabaseColumnType<'public.categories.description', string> | null }>[] }>
@@ -2870,7 +2989,7 @@ declare global {
       }
     }
     'r|public|users|username, all_user_messages:get_messages(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -2878,7 +2997,7 @@ declare global {
       }
     }
     'r|public|users|username, all_user_messages:get_messages(id,message)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; message: SupabaseColumnType<'public.messages.message', string> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -2886,7 +3005,7 @@ declare global {
       }
     }
     'r|public|users|username, all_user_messages:get_messages(id,message, blurb_message)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; message: SupabaseColumnType<'public.messages.message', string> | null; blurb_message: string | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; all_user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null; blurb_message: string | null }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -2968,6 +3087,14 @@ declare global {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
       }
     }
+    'r|public|users|username, messages(id)': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>[] }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+      }
+    }
     'r|public|users|username, messages(id), user_profiles(id)': {
       row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>[]; user_profiles: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> }>[] }>
       base: 'inherit'
@@ -2975,6 +3102,15 @@ declare global {
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
         user_profiles: { path: ['user_profiles']; outputs: [['user_profiles']]; join: 'left'; cardinality: 'many' }
+      }
+    }
+    'r|public|users|username, messages(id, channels(id, slug))': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; slug: SupabaseColumnType<'public.channels.slug', string> | null }> }>[] }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+        'messages.channels': { path: ['messages', 'channels']; outputs: [['messages', 'channels']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, messages(id, message)': {
@@ -3030,7 +3166,7 @@ declare global {
       }
     }
     'r|public|users|username, profile:function_using_setof_rows_one(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; profile: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> | null }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; profile: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number>; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> | null }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -3046,7 +3182,7 @@ declare global {
       }
     }
     'r|public|users|username, recent_messages:get_user_recent_messages(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; recent_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; recent_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -3062,7 +3198,7 @@ declare global {
       }
     }
     'r|public|users|username, setof_rows_one:function_using_setof_rows_one(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; setof_rows_one: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> | null }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; setof_rows_one: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number>; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> | null }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -3084,15 +3220,24 @@ declare global {
       }
     }
     'r|public|users|username, user_called_profile_not_null:get_user_profile_non_nullable!inner(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_called_profile_not_null: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_called_profile_not_null: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number>; username: SupabaseColumnType<'public.user_profiles.username', string> | null }> }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
         user_called_profile_not_null: { path: ['user_called_profile_not_null']; outputs: [['user_called_profile_not_null']]; join: 'inner'; cardinality: 'one' }
       }
     }
+    'r|public|users|username, user_messages:get_messages(id, channel:message_channel(id, slug))': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number>; slug: SupabaseColumnType<'public.channels.slug', string> | null }> | null }>[] }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
+        'user_messages.channel': { path: ['user_messages', 'channel']; outputs: [['user_messages', 'channel']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'r|public|users|username, user_messages:get_user_messages(*)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string> | null; channel_id: SupabaseColumnType<'public.messages.channel_id', number> | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -3100,7 +3245,7 @@ declare global {
       }
     }
     'r|public|users|username, user_messages:get_user_messages(id,message,blurb_message)': {
-      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> | null; message: SupabaseColumnType<'public.messages.message', string> | null; blurb_message: string | null }>[] }>
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: SupabaseColumnType<'public.messages.message', string> | null; blurb_message: string | null }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
@@ -3125,10 +3270,29 @@ declare global {
       sources: { username: 'username' }
       embeds: {}
     }
+    'w|public|users|username, messages(id)': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>[] }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+      }
+    }
   }
 
   interface SupabaseOperands {
+    'order@messages.channels|r|public|users|username, messages(id, channels(id, slug))|slug': { ok: true }
+    'order@messages|r|public|users|messages(*)|username': { ok: true }
+    'order@messages|r|public|users|username, messages(id)|blurb_message': { ok: true }
+    'order@messages|r|public|users|username, messages(id)|ctid': { ok: true }
+    'order@messages|r|public|users|username, messages(id)|id': { ok: true }
+    'order@messages|r|public|users|username, messages(id)|status': { error: "unresolved order column `status`: no column or computed field status on public.messages" }
+    'order@messages|r|public|users|username, messages(id, channels(id, slug))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(id, message)|id': { ok: true }
+    'order@messages|r|public|users|username|id': { error: "PGRST108: 'messages' is not an embedded resource in this request Hint: Verify that 'messages' is included in the 'select' query parameter." }
     'order|r|public|messages|id, channels(id)|channels(id)': { ok: true }
+    'order|r|public|messages|id, message|blurb_message': { ok: true }
+    'order|r|public|messages|id|ctid': { ok: true }
     'r|public|messages|id, channels(id)|channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['channels'] }
     'r|public|users|username, ...messages(channels(channel_details(channels(id))))|messages.channels.channel_details.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels', 'channel_details', 'channels'] }
     'r|public|users|username, ...messages(channels(id))|messages.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels'] }

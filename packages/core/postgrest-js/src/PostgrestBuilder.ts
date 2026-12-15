@@ -3,6 +3,7 @@ import type { BState, MState, SetM } from './types/planner/lookup'
 import type { Res } from './types/planner/response'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
+import { bigintReplacer } from './encodeValue'
 
 export default abstract class PostgrestBuilder<
   B extends BState,
@@ -275,9 +276,7 @@ export default abstract class PostgrestBuilder<
         {
           method: this.method,
           headers,
-          body: JSON.stringify(this.body, (_, value) =>
-            typeof value === 'bigint' ? value.toString() : value
-          ),
+          body: JSON.stringify(this.body, bigintReplacer),
           signal: this.signal,
         },
         this.retryEnabled

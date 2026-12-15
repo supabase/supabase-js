@@ -1119,6 +1119,25 @@ describe('postgrest-planner', () => {
       ])
     })
 
+    it('keeps a filter or a !inner child above the function rows of an embed: the row it drops is not the key', () => {
+      // a first-level to-one embed of function rows is `function-rows`, which a printer that traces the function
+      // restores when the key proves it: it must not be so when the embed's own row can go away
+      const embed = (url: string) => only(plan(catalog, url)).shape.embeds[0]
+      const computed = '/channels?select=id,get_messages(id,users(username))'
+      expect(embed(computed)).toMatchObject({ reason: 'function-rows', fkProven: true })
+      for (const filter of ['users.username=eq.supabot', 'users.limit=0', 'users.offset=1']) {
+        expect(embed(`${computed}&get_messages.${filter}`)).toMatchObject({
+          key: 'users',
+          nullable: true,
+          reason: 'filtered',
+          fkProven: true,
+        })
+      }
+      expect(
+        embed('/channels?select=id,get_messages(id,users(username,messages!inner(id)))')
+      ).toMatchObject({ key: 'users', nullable: true, reason: 'nested-inner', fkProven: true })
+    })
+
     it('makes !inner non-null, and a filter, offset or limit of 0 on a left join nullable', () => {
       const inner = only(plan(catalog, '/booking?select=id,hotel!inner(name)'))
       expect(inner.join).toBe('inner')
@@ -1460,6 +1479,16 @@ describe('postgrest-planner', () => {
         ['a', 'jsonb', true, undefined],
         ['status', 'public.user_status', true, 'function-rows'],
       ])
+    })
+
+    it('keeps a filter on an embed of function rows above the function rows reason', () => {
+      const rpc = (q: string) =>
+        ok(get(catalog, `get_messages_by_username?search_username=x&select=id,users(username)${q}`))
+      expect(shapeOf(rpc('')).embeds[0]).toMatchObject({ nullable: true, reason: 'function-rows' })
+      expect(shapeOf(rpc('&users.username=eq.supabot')).embeds[0]).toMatchObject({
+        nullable: true,
+        reason: 'filtered',
+      })
     })
 
     it('keeps the function rows on the provenance under a JSON path, a cast and an aggregate', () => {

@@ -22,7 +22,8 @@ import type {
 import type { RpcDesc } from './types/planner/lookup'
 import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
-import { rpcReadRefusal } from './rpcReadRefusal'
+import { rpcEncodingError, rpcReadRefusal } from './rpcReadRefusal'
+import { encodeValue } from './encodeValue'
 import type {
   PostgrestOpenApiSpec,
   PostgrestResponseFailure,
@@ -383,9 +384,9 @@ export default class PostgrestClient<
    * send the arguments in the query string, so a request the query string can't carry faithfully is refused
    * client-side, before any network call: the result is `{ data: null, error }` with a `PostgrestError` whose `code`
    * is `PGRSTJS01` (it throws instead after `.throwOnError()`). That covers a reserved key (`select`, `columns`,
-   * `on_conflict`, or a key ending in `.order`, `.limit`, `.offset`, `.and` or `.or`), an object value (or an array
-   * containing one), and a string value PostgREST would read as a filter (such as `'eq.x'` or `'in.(1,2)'`). Use
-   * `POST` for those.
+   * `on_conflict`, or a key ending in `.order`, `.limit`, `.offset`, `.and` or `.or`) and a string value PostgREST
+   * would read as a filter (such as `'eq.x'` or `'in.(1,2)'`). Use `POST` for those. An array is sent as a Postgres
+   * array literal, a `Date` as an ISO string and an object as JSON text.
    *
    * @param fn - The function name to call
    * @param args - The arguments to pass to the function call
@@ -613,22 +614,28 @@ export default class PostgrestClient<
     if (method === 'POST') {
       body = args
     } else {
-      clientError = rpcReadRefusal(args) ?? undefined
-      // a refused request is never sent, and its arguments may not even be coercible to a string
-      if (!clientError) {
-        Object.entries(args)
-          // params with undefined value needs to be filtered out, otherwise it'll
-          // show up as `?param=undefined`
-          .filter(([_, value]) => value !== undefined)
-          // array values need special syntax
-          .map(([name, value]) => [
-            name,
-            Array.isArray(value) ? `{${value.join(',')}}` : `${value}`,
-          ])
-          .forEach(([name, value]) => {
-            url.searchParams.append(name, value)
-          })
+      // params with undefined value needs to be filtered out, otherwise it'll show up as `?param=undefined`
+      const entries = Object.entries(args).filter(([, value]) => value !== undefined)
+      // a reserved key is refused from the key alone, before anything is serialized (no `toJSON` runs); string
+      // values encode to themselves, so the refusal still names every string read as a filter
+      if (rpcReadRefusal(entries.map(([name]) => [name, '']))) {
+        clientError =
+          rpcReadRefusal(
+            entries.map(([name, value]) => [name, typeof value === 'string' ? value : ''])
+          ) ?? undefined
       }
+      const encoded: [string, string][] = []
+      for (const [name, value] of clientError ? [] : entries) {
+        try {
+          encoded.push([name, encodeValue(value)])
+        } catch (cause) {
+          clientError = rpcEncodingError(name, cause)
+          break
+        }
+      }
+      // the refusal looks at the text that would be sent, so a request is only built from what passes it
+      clientError ??= rpcReadRefusal(encoded) ?? undefined
+      if (!clientError) for (const [name, text] of encoded) url.searchParams.append(name, text)
     }
 
     const headers = new Headers(this.headers)

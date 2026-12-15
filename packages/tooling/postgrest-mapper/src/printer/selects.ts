@@ -7,7 +7,7 @@ import type {
 } from '@supabase/postgrest-planner'
 import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
 import { memberName, quote, quoteDouble } from './literal'
-import type { FunctionRows } from './function-rows'
+import { computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
 import type { SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
@@ -207,12 +207,18 @@ class ShapePrinter {
   constructor(
     private readonly context: SelectsContext,
     private readonly degraded: readonly string[],
-    private readonly rows?: FunctionRows
+    /** The trace of the function the root rows come from (an RPC) */
+    private readonly rootRows?: FunctionRows,
+    /**
+     * The schema of the request. Upstream resolves the embeds of a node by (this schema, the node's relation name),
+     * whatever schema the relation is in, so a node of another schema is one the trace does not speak for.
+     */
+    private readonly requestSchema?: string
   ) {}
 
   print(shape: ResultShape): PrintedShape {
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
-    const members = uniqueMembers(this.members(shape, [], true, 0), 0)
+    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows), 0)
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
@@ -221,18 +227,23 @@ class ShapePrinter {
     return { row: inlineObject(members), sources, embeds }
   }
 
-  /** The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. */
+  /**
+   * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
+   * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
+   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it.
+   */
   private members(
     shape: ResultShape,
     ops: readonly SpreadOp[],
     root: boolean,
-    depth: number
+    depth: number,
+    rows: FunctionRows | undefined
   ): Member[] {
     const members: Member[] = []
     for (const field of shape.fields) {
       const member: Member = {
         name: field.name,
-        type: applyOps(this.leaf(field, root), ops),
+        type: applyOps(this.leaf(field, rows), ops),
         embeds: [],
       }
       const column = root ? this.sourceColumn(field) : undefined
@@ -247,16 +258,28 @@ class ShapePrinter {
         join: embed.join,
         cardinality: embed.cardinality,
       }
-      const nullable = root ? this.embedNullable(embed) : embed.nullable
+      const nullable = this.embedNullable(embed, rows)
+      // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
+      // trace matches by the node's relation is that one only when the node is in the request schema
+      const embedRows =
+        shape.relation.schema === this.requestSchema
+          ? computedRowsOf(this.context, embed, shape.relation)
+          : undefined
       if (embed.spread) {
         const op: SpreadOp | undefined =
           embed.cardinality === 'many' ? 'array' : nullable ? 'null' : undefined
-        for (const member of this.members(embed.shape, op ? [...ops, op] : ops, false, depth)) {
+        for (const member of this.members(
+          embed.shape,
+          op ? [...ops, op] : ops,
+          false,
+          depth,
+          embedRows
+        )) {
           members.push({ ...member, embeds: [info, ...member.embeds] })
         }
         continue
       }
-      const value = this.embed(embed, nullable, depth + 1)
+      const value = this.embed(embed, nullable, depth + 1, embedRows)
       members.push({
         name: embed.key ?? embed.alias ?? embed.name,
         type: applyOps(value.type, ops),
@@ -270,9 +293,10 @@ class ShapePrinter {
   private embed(
     embed: ShapeEmbed,
     nullable: boolean,
-    depth: number
+    depth: number,
+    rows: FunctionRows | undefined
   ): { type: string; embeds: EmbedInfo[] } {
-    const members = uniqueMembers(this.members(embed.shape, [], false, depth), depth)
+    const members = uniqueMembers(this.members(embed.shape, [], false, depth, rows), depth)
     const object = inlineObject(members)
     const embeds = members.flatMap((m) => m.embeds)
     if (embed.cardinality === 'many')
@@ -281,18 +305,21 @@ class ShapePrinter {
   }
 
   /**
-   * Whether a to-one embed of the root can be null. The planner makes it so for the rows of a function, whatever the
+   * Whether a to-one embed of the rows of a function (the root of an RPC, a computed relationship; `rows`) can be null.
+   * The planner makes it so for the rows of a function, whatever the
    * key proves (`function-rows`): the function can return a row the key does not hold for. A set returned by a
    * `STABLE` or `IMMUTABLE` function runs on the snapshot of the statement, so when the trace proves every key column
-   * is a stored one of the table that declares the key (design v5 section 4.3), the parent row exists.
+   * is a stored one of the table that declares the key (design v5 section 4.3), the parent row exists. Upstream proves
+   * the key on the relation of the request's schema that has the name of the table the function returns, so a table of
+   * another schema is not the one the trace speaks of: the embed stays nullable.
    */
-  private embedNullable(embed: ShapeEmbed): boolean {
-    const { rows } = this
+  private embedNullable(embed: ShapeEmbed, rows: FunctionRows | undefined): boolean {
     const relationship = embed.relationship
     if (
       !rows?.setof ||
       !rows.snapshot ||
       !rows.table ||
+      rows.table.schema !== this.requestSchema ||
       !embed.nullable ||
       embed.reason !== 'function-rows' ||
       !embed.fkProven ||
@@ -340,7 +367,7 @@ class ShapePrinter {
   // Leaves
   // -------------------------------------------------------------------------------------------------------------
 
-  private leaf(field: ShapeField, root: boolean): string {
+  private leaf(field: ShapeField, rows: FunctionRows | undefined): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
       // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
@@ -352,20 +379,20 @@ class ShapePrinter {
       // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
       // unless the trace of its body proves the column
       const functionRows = prov.functionRows === true
-      const traced = root && functionRows ? this.traced(prov.source.column) : undefined
+      const traced = functionRows ? this.traced(prov.source.column, rows) : undefined
       const k = this.columnOf(prov.source, traced?.source)
       const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
       const derived = this.derived(k.column, field.pgType, bypass)
       const nullable = traced
-        ? this.rowNullable(traced)
+        ? this.rowNullable(traced, rows)
         : functionRows || (k.nullable ?? field.nullable)
       return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${nullable ? ' | null' : ''}`
     }
     if (prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
       // the rows of a function the trace of its body covers: a traced stored column keeps its identity
-      const traced = root ? this.tracedOf(prov) : undefined
+      const traced = this.tracedOf(prov, rows)
       if (traced) {
-        const nullable = this.rowNullable(traced)
+        const nullable = this.rowNullable(traced, rows)
         const origin = traced.source
         if (origin) {
           const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
@@ -376,7 +403,7 @@ class ShapePrinter {
       }
     }
     if (prov.kind === 'jsonPath') {
-      const path = this.jsonPath(prov, root)
+      const path = this.jsonPath(prov, rows)
       if (path !== undefined) return path
     }
     if (
@@ -388,19 +415,19 @@ class ShapePrinter {
       // planner's nullability stays outside
       if (prov.of.kind === 'plain') {
         const functionRows = prov.of.functionRows === true
-        const traced = root && functionRows ? this.traced(prov.of.source.column) : undefined
+        const traced = functionRows ? this.traced(prov.of.source.column, rows) : undefined
         const k = this.columnOf(prov.of.source, traced?.source)
         const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
         const derived = this.derived(k.column, field.pgType, bypass)
         return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${field.nullable ? ' | null' : ''}`
       }
-      const origin = root ? this.tracedOf(prov.of)?.source : undefined
+      const origin = this.tracedOf(prov.of, rows)?.source
       if (origin) {
         const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
         return `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>${field.nullable ? ' | null' : ''}`
       }
       if (prov.of.kind === 'jsonPath') {
-        const path = this.jsonPath(prov.of, root)
+        const path = this.jsonPath(prov.of, rows)
         if (path !== undefined) return path
       }
     }
@@ -409,23 +436,26 @@ class ShapePrinter {
     return field.nullable ? orNull(ty) : ty
   }
 
-  /** What the trace of the function body says about its output column, when there is a trace and the field is of the root. */
-  private traced(column: string): TracedColumn | undefined {
-    return this.rows ? (this.rows.columns.get(column) ?? { nullable: true }) : undefined
+  /** What the trace of the function body says about its output column, when the rows of the field's node have a trace. */
+  private traced(column: string, rows: FunctionRows | undefined): TracedColumn | undefined {
+    return rows ? (rows.columns.get(column) ?? { nullable: true }) : undefined
   }
 
   /** The verdict of the trace for an `OUT` column or composite attribute of the rows of a function, when there is one */
-  private tracedOf(prov: FieldProvenance): TracedColumn | undefined {
+  private tracedOf(
+    prov: FieldProvenance,
+    rows: FunctionRows | undefined
+  ): TracedColumn | undefined {
     return prov.kind === 'outColumn'
-      ? this.traced(prov.column)
+      ? this.traced(prov.column, rows)
       : prov.kind === 'compositeAttribute'
-        ? this.traced(prov.attribute)
+        ? this.traced(prov.attribute, rows)
         : undefined
   }
 
   /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
-  private rowNullable(traced: TracedColumn): boolean {
-    return !this.rows?.setof || traced.nullable
+  private rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
+    return !rows?.setof || traced.nullable
   }
 
   private isJson(pgType: string | null): boolean {
@@ -457,7 +487,7 @@ class ShapePrinter {
   /** `data->a->>b`: the indexed value, typed against the column's own (possibly JSON Schema derived) type */
   private jsonPath(
     prov: Extract<FieldProvenance, { kind: 'jsonPath' }>,
-    root: boolean
+    rows: FunctionRows | undefined
   ): string | undefined {
     if (prov.path.length === 0) return undefined
     const base = prov.of
@@ -467,11 +497,11 @@ class ShapePrinter {
     if (base.kind === 'plain') {
       source = base.source
       const functionRows = base.functionRows === true
-      stored = root && functionRows ? this.traced(source.column)?.source : undefined
+      stored = functionRows ? this.traced(source.column, rows)?.source : undefined
       bypass = functionRows && stored === undefined
     } else {
       // an `OUT` column or composite attribute of the rows of a function: only the column the trace found is known
-      stored = root ? this.tracedOf(base)?.source : undefined
+      stored = this.tracedOf(base, rows)?.source
       if (!stored) return undefined
       source = stored
     }
@@ -491,9 +521,11 @@ export function printResultShape(
   context: SelectsContext,
   shape: ResultShape,
   degraded: readonly string[] = [],
-  rows?: FunctionRows
+  rows?: FunctionRows,
+  /** The schema of the request: that of the root relation, except for an RPC, whose function is in it */
+  requestSchema: string = shape.relation.schema
 ): PrintedShape {
-  return new ShapePrinter(context, degraded, rows).print(shape)
+  return new ShapePrinter(context, degraded, rows, requestSchema).print(shape)
 }
 
 /** Whether a `!inner` embed is anywhere under the shape: it can drop the row the embed hangs from. */
