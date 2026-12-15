@@ -84,13 +84,18 @@ type RpcArgs<
 > = [AllKeys<A>] extends [never]
   ? A
   : [ReadRefusal<A, O>] extends [never]
-    ? [CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>] extends [never]
+    ? [
+        CallReject<
+          CallsOf<SchemaOf<Database, SchemaName>, F, A, O>,
+          SchemaOf<Database, SchemaName>
+        >,
+      ] extends [never]
       ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
         ? A
         : [ArgsMismatch<A, FnDefs<Database, SchemaName>[F]>] extends [never]
           ? A
           : ArgsMismatch<A, FnDefs<Database, SchemaName>[F]> // wrong value types: the error points at the offending property
-      : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>
+      : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>, SchemaOf<Database, SchemaName>>
     : ReadRefusal<A, O>
 
 /**
@@ -558,13 +563,21 @@ export default class PostgrestClient<
   >(
     // with no arguments there is no `args` to flag: the rejection lands on the name
     fn: [AllKeys<A>] extends [never]
-      ? [CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>] extends [never]
+      ? [
+          CallReject<
+            CallsOf<SchemaOf<Database, SchemaName>, F, A, O>,
+            SchemaOf<Database, SchemaName>
+          >,
+        ] extends [never]
         ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
           ? F
           : [NoArgsReject<F, FnDefs<Database, SchemaName>[F]>] extends [never]
             ? F
             : NoArgsReject<F, FnDefs<Database, SchemaName>[F]>
-        : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>>
+        : CallReject<
+            CallsOf<SchemaOf<Database, SchemaName>, F, A, O>,
+            SchemaOf<Database, SchemaName>
+          >
       : F,
     // a rest tuple: an optional parameter next to a conditional type would infer A one union member at a time, and an
     // optional `options` would drop `undefined` from the inferred O, while a bag that may be absent is one more

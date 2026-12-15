@@ -85,11 +85,15 @@ export type Unbranded = { unplanned: true; unbranded: true }
 // whether the policy holds an unplanned entry to be an error: not one of an unbranded Database
 export type StrictOf<En> = En extends Unbranded ? false : Strict
 // the message that rejects one planned entry (distributes over a union): its own `error` wins, else an unplanned entry
-// is rejected with `Missing` in the strict policy only
-export type EntryReject<En, Missing extends string> = En extends { error: infer E extends string }
+// is rejected with `Missing` in the strict policy only. `Sx`: whether the policy is strict for the chain the entry is
+// of (`StrictB`). It is passed in, not read off the entry (`StrictOf`): a conditional on an entry still being looked
+// up (a deferred `SupabaseSelects[...]`) makes the compiler relate it to every key of the planned entries.
+export type EntryReject<En, Missing extends string, Sx extends boolean> = En extends {
+  error: infer E extends string
+}
   ? E
   : En extends Unplanned
-    ? StrictOf<En> extends true
+    ? Sx extends true
       ? Missing
       : never
     : never
@@ -105,7 +109,7 @@ export type IsAny<T> =
 type IsUntyped<B extends BState> = IsAny<B['s']>
 type IsUnbranded<B extends BState> = B['s'] extends '' ? true : false
 // whether the policy holds the unplanned chains of this one to be errors
-type StrictB<B extends BState> = IsUnbranded<B> extends true ? false : Strict
+export type StrictB<B extends BState> = IsUnbranded<B> extends true ? false : Strict
 // the planned entries a chain is looked up in: none for a Database the generated module is not for
 type StoredFor<B extends BState, T extends string> =
   IsUnbranded<B> extends true ? Unbranded : Stored<T>
@@ -171,7 +175,7 @@ export type Entry<B extends BState, Q extends string> = Q extends unknown
 // per member of Q: the message that rejects it, or never
 export type Reject<B extends BState, Q extends string> = Q extends '*'
   ? never
-  : EntryReject<Entry<B, Q>, UnplannedSelectMessage>
+  : EntryReject<Entry<B, Q>, UnplannedSelectMessage, StrictB<B>>
 
 // rejects the argument when any member of a literal union fails
 export type Validate<B extends BState, Q extends string> =
@@ -383,7 +387,8 @@ export type ValueOf<B extends BState, C extends string> = C extends keyof B['row
 
 export type OperandReject<B extends BState, C extends string> = EntryReject<
   OperandEntry<B, C>,
-  UnplannedOperandMessage
+  UnplannedOperandMessage,
+  StrictB<B>
 >
 
 // An embed named as a filter column (`channels`, `channels.channel_details`) is printed with `kind: 'embed'`: it has no
@@ -459,7 +464,8 @@ type EmbedOnStar<B extends BState, Q extends string, T extends string> = T exten
 
 export type OrderReject<B extends BState, C extends string, T extends string = ''> = EntryReject<
   OrderEntry<B, C, T>,
-  UnplannedOperandMessage
+  UnplannedOperandMessage,
+  StrictB<B>
 >
 
 export type OrderArg<B extends BState, C extends string> =

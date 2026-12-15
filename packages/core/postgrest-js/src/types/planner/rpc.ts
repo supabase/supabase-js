@@ -13,7 +13,7 @@ import type {
   Untyped,
   ValueArray,
 } from './lookup'
-import type { IsPlanned, UnplannedRpcMessage } from './globals'
+import type { IsPlanned, Strict, UnplannedRpcMessage } from './globals'
 import type { RequestedOf } from './options'
 
 // ---------------------------------------------------------------- rpc key sets
@@ -305,7 +305,12 @@ export type RowCalls<Calls, O> =
         ? never
         : Calls
     : Calls
-export type CallReject<Call> = EntryReject<Call, UnplannedRpcMessage>
+// `S`: the schema the calls are keyed by (`SchemaOf`); a Database the generated module is not for has none (`''`)
+export type CallReject<Call, S extends string> = EntryReject<
+  Call,
+  UnplannedRpcMessage,
+  [S] extends [''] ? false : Strict
+>
 // no routine information to check the argument values against. A call with no entry is checked against the
 // function's `Args` in the Database.
 export type Unchecked<Calls> = Untyped extends Calls ? true : Dynamic extends Calls ? true : false
