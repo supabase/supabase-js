@@ -29,6 +29,17 @@ type Foreign = {
 }
 declare const foreign: PostgrestClient<Foreign>
 
+// A symbol key of another origin whose value is `true` is not the brand: only the generated database's own key is
+declare const tenant: unique symbol
+type Other = Foreign & { readonly [tenant]: true }
+declare const other: PostgrestClient<Other>
+const k1 = other.from('users').select('username')
+type _k1 = Expect<Equal<Data<typeof k1>, { username: number }[]>>
+const k2 = other.from('users').select('username, other')
+type _k2 = Expect<Equal<Data<typeof k2>, ForeignRow[]>>
+const k3 = other.rpc('get_status', { name_param: 1 })
+type _k3 = Expect<Equal<Data<typeof k3>, number>>
+
 // ---- a select the planned database has an entry for reads the foreign Row
 const a1 = foreign.from('users').select('username')
 type _a1 = Expect<Equal<Data<typeof a1>, { username: number }[]>>

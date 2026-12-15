@@ -40,16 +40,23 @@ export type DefaultDatabase = keyof SupabaseDatabase extends never
   : SupabaseDatabase
 
 // ---------------------------------------------------------------- brand
+// the brand key the generated module gave `SupabaseDatabase`: its symbol key. `never` while no generated module is
+// loaded (the interface is empty), when no database is branded
+type BrandKey = Extract<keyof SupabaseDatabase, symbol>
+
 /**
  * Whether the database is the one the generator wrote the planned entries for: it carries the generated module's
  * unique-symbol brand, which no hand-written type, nor one from another generator, has. The key is a module-private
- * symbol of the generated file, so it is told apart by being a symbol key of the database whose value is `true`.
- * Only a branded database is looked up in the planned entries and held to the `unplanned` policy.
+ * symbol of the generated file, so it is the symbol key `SupabaseDatabase` itself has: a database whose symbol key is
+ * another one, whatever its value, is not it. Only a branded database is looked up in the planned entries and held to
+ * the `unplanned` policy. Without a generated module there is no brand and no database is planned.
  */
-export type IsPlanned<DB> = [Extract<keyof DB, symbol>] extends [never]
+export type IsPlanned<DB> = [BrandKey] extends [never]
   ? false
-  : DB[Extract<keyof DB, symbol>] extends true
-    ? true
+  : [BrandKey] extends [keyof DB]
+    ? DB[BrandKey & keyof DB] extends true
+      ? true
+      : false
     : false
 
 // ---------------------------------------------------------------- policy
