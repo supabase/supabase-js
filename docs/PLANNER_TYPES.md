@@ -275,10 +275,12 @@ because the stack is down, is reported as skipped, and `init` says `already set 
 was skipped.
 
 `init` has no switch between the two producers: it follows the TypeScript version. On 7.1 the generated file stays
-available, for CI or an editor that cannot enable external code. Leave out (or delete) the `.pgrst-index` stub and its
-`include` entry, run `postgrest-mapper generate --project tsconfig.json --out src/supabase.types.d.ts` and include that file
-(path A below). Exactly one of the two must be in the project, because both declare the same globals and TypeScript
-reports TS2717.
+available, for CI or an editor that cannot enable external code. TypeScript 7.1 refuses a tsconfig with a `contentMappers`
+entry unless external code is enabled (TS18068), so the entry moves to a tsconfig that only the mapper reads, for example a
+`tsconfig.pgrst.json` that extends `tsconfig.json` and holds only the `contentMappers` entry. Delete the `.pgrst-index` stub
+and its `include` entry, run `postgrest-mapper generate --project tsconfig.pgrst.json --out src/supabase.types.d.ts` and
+include that file (path A below). Exactly one of the two producers must be in the project, because both declare the same
+globals and TypeScript reports TS2717.
 
 ### A. Generated file (TypeScript 5.1 and later, Deno)
 
