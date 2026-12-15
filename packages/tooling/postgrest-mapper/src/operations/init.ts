@@ -1,6 +1,12 @@
 import { dirname, join, posix as posixPath, relative, resolve, sep } from 'node:path'
 import { createPlannerHost } from '../host'
-import { findSupabaseConfigDir, loadFileSets, stripJsonc } from '../generate'
+import {
+  findSupabaseConfigDir,
+  loadFileSets,
+  resolveProjectFiles,
+  stripJsonc,
+  type ProjectFs,
+} from '../generate'
 import { INDEX_EXTENSION, display, isIndexEntry, messageOf } from './config'
 import { write } from './generate'
 import { addToArray, addToObject, addToStringArray, parseJsonc } from './jsonc'
@@ -134,6 +140,40 @@ function includePattern(entry: string): RegExp | undefined {
 /** Does a tsconfig `include` / `files` entry already cover `file` (relative to the tsconfig, `/`-separated)? */
 export function entryCovers(entry: string, file: string): boolean {
   return includePattern(entry)?.test(posixPath.resolve('/root', file)) ?? false
+}
+
+/**
+ * An index file the tsconfig takes without naming it: in a directory its file set reaches (`include`, `files` and
+ * `exclude` as the project resolver reads them), and matched by an `include` entry (a directory or a glob), or by a
+ * tsconfig that lists no `include` and no `files`. The resolver lists the directories; it does not list a file of an
+ * extension it does not read, so the directories are read here. A pattern that excludes the file itself, rather than
+ * its directory, is not seen.
+ */
+async function findCoveredIndex(
+  fs: ProjectFs,
+  configFileName: string,
+  sets: Awaited<ReturnType<typeof loadFileSets>>
+): Promise<string | undefined> {
+  const projectDir = dirname(configFileName)
+  const patterns = (sets.include?.value ?? []).map((entry) =>
+    posix(relative(projectDir, resolve(sets.include!.base, entry)))
+  )
+  // `files` entries are program roots whatever they are, and were looked at already
+  if (sets.include ? patterns.length === 0 : sets.files !== undefined) return undefined
+  const { directories } = await resolveProjectFiles(fs, { configFileName, projectDir })
+  const found: string[] = []
+  for (const directory of directories) {
+    const listing = await fs.readdir(directory).catch(() => [])
+    for (const entry of listing) {
+      const file = join(directory, entry.name)
+      if (entry.isDirectory || !entry.name.endsWith(INDEX_EXTENSION)) continue
+      const rel = posix(relative(projectDir, file))
+      if (!sets.include || patterns.some((pattern) => entryCovers(pattern || '.', rel))) {
+        found.push(file)
+      }
+    }
+  }
+  return found.sort()[0]
 }
 
 /**
@@ -277,12 +317,18 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
     // whether or not the entry is new (a project configured under an older compiler gets it on the upgrade). A project
     // takes one index file: when its tsconfig already lists one, that is the file, not a second one next to it
     const sets = await loadFileSets(fs, configFileName)
+    let named = false
     for (const set of [sets.files, sets.include]) {
       const listed = set?.value.find((item) => item.endsWith(INDEX_EXTENSION) && !/[*?]/.test(item))
       if (set && listed !== undefined) {
         index = resolve(set.base, listed)
+        named = true
         break
       }
+    }
+    // else one a directory or a glob of the tsconfig takes (the default, when it is there, is that file)
+    if (!named && !(await exists(index))) {
+      index = (await findCoveredIndex(fs, configFileName, sets)) ?? index
     }
     const indexRel = posix(relative(projectDir, index))
     if (!(await exists(index))) {

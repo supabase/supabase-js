@@ -787,6 +787,72 @@ describe('init gives a project exactly one declaration producer', () => {
     expect(read('src/queries.pgrst-index')).toBe('// mine\n')
   }, 60_000)
 
+  describe('re-running init reuses an index file the tsconfig takes without naming it', () => {
+    const setUp = (tsconfig: string, index: string): void => {
+      installTypescript('7.1.0')
+      put('tsconfig.json', tsconfig)
+      put('src/app.ts', SOURCE)
+      put(index, '// mine\n')
+    }
+    const reused = async (index: string): Promise<void> => {
+      const configured = (): string => read('tsconfig.json')
+      const first = await init(deps(), BARE)
+      expect(first.index).toBe(join(dir, index))
+      expect(first.changes.map((c) => c.message)).toEqual([
+        'added the .pgrst-index entry to contentMappers',
+      ])
+      const after = configured()
+      expect(after).not.toContain('supabase.pgrst-index')
+      expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+      expect(read(index)).toBe('// mine\n')
+
+      const again = await init(deps(), BARE)
+      expect(again.index).toBe(join(dir, index))
+      expect(again.changes).toEqual([])
+      expect(configured()).toBe(after)
+    }
+
+    it('a directory in include', async () => {
+      setUp('{ "include": ["src"] }', 'src/queries.pgrst-index')
+      await reused('src/queries.pgrst-index')
+      expect(JSON.parse(read('tsconfig.json')).include).toEqual(['src'])
+    }, 60_000)
+
+    it('a glob in include, also in a nested directory', async () => {
+      setUp('{ "include": ["src/**/*"] }', 'src/nested/queries.pgrst-index')
+      await reused('src/nested/queries.pgrst-index')
+      expect(JSON.parse(read('tsconfig.json')).include).toEqual(['src/**/*'])
+    }, 60_000)
+
+    it('a tsconfig without include or files, which takes every file below it', async () => {
+      setUp('{}', 'queries.pgrst-index')
+      await reused('queries.pgrst-index')
+    }, 60_000)
+
+    it('an index file an inherited include covers', async () => {
+      put('base/tsconfig.base.json', '{ "include": ["../src"] }')
+      setUp('{ "extends": "./base/tsconfig.base.json" }', 'src/queries.pgrst-index')
+      await reused('src/queries.pgrst-index')
+    }, 60_000)
+
+    it('keeps the default when the index file that exists is not in the file set', async () => {
+      // not covered by include, below an excluded directory, or covered only by a pattern that names no index file
+      for (const [tsconfig, index] of [
+        ['{ "include": ["src"] }', 'other/queries.pgrst-index'],
+        ['{ "include": ["src"], "exclude": ["src/legacy"] }', 'src/legacy/queries.pgrst-index'],
+        ['{ "include": ["src/**/*.ts"] }', 'src/queries.pgrst-index'],
+        ['{ "files": ["src/app.ts"] }', 'src/queries.pgrst-index'],
+      ] as const) {
+        rmSync(dir, { recursive: true, force: true })
+        mkdirSync(dir, { recursive: true })
+        setUp(tsconfig, index)
+        const result = await init(deps(), BARE)
+        expect(result.index).toBe(join(dir, 'src', 'supabase.pgrst-index'))
+        expect(read('src/supabase.pgrst-index')).toMatch(/^\/\/ postgrest-mapper index file/)
+      }
+    }, 60_000)
+  })
+
   it('imports the generated types from @supabase/supabase-js when the project depends on it, else from postgrest-js', async () => {
     const importFromOf = (): unknown => JSON.parse(read('tsconfig.json')).contentMappers[0].options
     put('tsconfig.json', '{ "include": ["src"] }')
