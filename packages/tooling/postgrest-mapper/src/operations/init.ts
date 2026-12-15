@@ -282,10 +282,14 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
     if (inheritedAll.some((item) => entryCovers(item, rel, projectDir))) return
     await edit(configFileName, `added ${rel} to ${key}`, (current) => {
       let next = current
+      // an inherited entry is carried over as is: a glob next to it may name it without taking its files
+      // (`*` names `app`, not `app/main.ts`), so only the file added here is checked for coverage
       for (const value of [...inherited, rel]) {
         next =
           addToStringArray(next, [key!], value, (existing) =>
-            existing.some((item) => item === value || entryCovers(item, value, projectDir))
+            existing.some(
+              (item) => item === value || (value === rel && entryCovers(item, value, projectDir))
+            )
           ) ?? next
       }
       return next

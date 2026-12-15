@@ -280,6 +280,19 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       expect(await run()).toEqual(['app', 'src/supabase.types.d.ts'])
     }, 60_000)
 
+    it('carries every inherited entry over, even one a glob next to it names but does not take the files of', async () => {
+      // `*` takes the files at the top only: `app` is what takes `app/main.ts`
+      put('base.json', '{ "include": ["*", "app"] }')
+      put('tsconfig.json', '{ "extends": "./base.json" }')
+      put('next.config.ts', SOURCE)
+      put('app/main.ts', SOURCE)
+
+      expect(await run()).toEqual(['*', 'app', 'src/supabase.types.d.ts'])
+      expect((await projectFiles()).sort()).toEqual(
+        [join(dir, 'app', 'main.ts'), join(dir, 'next.config.ts')].sort()
+      )
+    }, 60_000)
+
     it('writes nothing when the inherited include already covers the new files', async () => {
       put('base.json', '{ "include": ["src"] }')
       put('tsconfig.json', '{ "extends": "./base.json" }')
