@@ -1836,6 +1836,24 @@ declare global {
         },
       ]
     }
+    'f|public|extract_jsonb_bigint_as_text|created_at': {
+      calls: [
+        {
+          keys: 'payload'
+          method: 'GET'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+        {
+          keys: 'payload'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
     'f|public|extract_jsonb_bigint_as_text|note': {
       calls: [
         {
@@ -1899,6 +1917,17 @@ declare global {
       ]
     }
     'f|public|function_with_array_param|*': {
+      calls: [
+        {
+          keys: 'param'
+          method: 'GET'
+          form: 'single-scalar'
+          row: null
+          source: never
+        },
+      ]
+    }
+    'f|public|function_with_array_param|created_at': {
       calls: [
         {
           keys: 'param'
@@ -2604,6 +2633,9 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
+    'r|public|inference_cases|created_at': {
+      error: "unresolved select item `created_at`: no column or computed field created_at on public.inference_cases"
+    }
     'r|public|inference_cases|note': {
       row: PgrstObject<{ note: SupabaseColumnType<'public.inference_cases.note', string> | null }>
       base: 'inherit'
@@ -2776,11 +2808,20 @@ declare global {
         users: { path: ['users']; outputs: [['users']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'r|public|users_audit|created_at': {
+      row: PgrstObject<{ created_at: SupabaseColumnType<'public.users_audit.created_at', string> | null }>
+      base: 'inherit'
+      sources: { created_at: 'created_at' }
+      embeds: {}
+    }
     'r|public|users_audit|id, created_ago': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.users_audit.id', number>; created_ago: number | null }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {}
+    }
+    'r|public|users_audit|note': {
+      error: "unresolved select item `note`: no column or computed field note on public.users_audit"
     }
     'r|public|users|age_range': {
       row: PgrstObject<{ age_range: SupabaseColumnType<'public.users.age_range', unknown> | null }>
@@ -2799,6 +2840,9 @@ declare global {
       base: 'inherit'
       sources: { catchphrase: 'catchphrase' }
       embeds: {}
+    }
+    'r|public|users|created_at': {
+      error: "unresolved select item `created_at`: no column or computed field created_at on public.users"
     }
     'r|public|users|data': {
       row: PgrstObject<{ data: SupabaseColumnType<'public.users.data', Json> | null }>
@@ -2927,6 +2971,9 @@ declare global {
     }
     'r|public|users|msgs:messages(id, ...message_details(created_at, channel!inner(id, slug, owner:users(*))))': {
       error: "PGRST200: Could not find a relationship between 'messages' and 'message_details' in the schema cache"
+    }
+    'r|public|users|note': {
+      error: "unresolved select item `note`: no column or computed field note on public.users"
     }
     'r|public|users|s:status': {
       row: PgrstObject<{ s: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
@@ -3140,6 +3187,14 @@ declare global {
     }
     'r|public|users|username, messages(id.sum())': {
       row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ sum: number | null }>[] }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+      }
+    }
+    'r|public|users|username, messages(message)': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; messages: PgrstObject<{ message: SupabaseColumnType<'public.messages.message', string> | null }>[] }>
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {

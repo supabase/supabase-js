@@ -366,6 +366,62 @@ describe('operands', () => {
     expect(scan(`supabase.from('t').select('a').match({ ...obj })`).operands).toEqual([])
   })
 
+  it('records the columns of the conditions of an or tree', () => {
+    const r = scan(`
+      const c = 'k'
+      const tree = [{ column: 'l', operator: 'eq', value: 1 }]
+      supabase.from('t').select('a').or([
+        { column: 'x', operator: 'eq', value: 1 },
+        { and: [{ column: 'y', operator: 'gte', value: 1 }, { not: { column: 'z', operator: 'is', value: null } }] },
+        { not: { or: [{ column: c, operator: 'eq', value: 1 }, { column: 'x', operator: 'eq', value: 2 }] } },
+        { column: cond ? 'm' : 'n', operator: 'eq', value: 1 },
+        ...tree,
+      ])
+    `)
+    expect(operands(r)).toEqual([
+      'r|*|t|a|k',
+      'r|*|t|a|m',
+      'r|*|t|a|n',
+      'r|*|t|a|x',
+      'r|*|t|a|y',
+      'r|*|t|a|z',
+    ])
+    expect(r.operands.every((o) => o.via === 'column')).toBe(true)
+  })
+
+  it('follows a const tree and skips what is not literal in an or tree', () => {
+    const r = scan(`
+      const tree = [{ column: 'l', operator: 'eq', value: 1 }]
+      supabase.from('t').select('a').or(tree)
+      supabase.from('t').select('b').or([
+        { column: dyn, operator: 'eq', value: 1 },
+        { column: 'p', ...cond },
+        { and: nested },
+        { column: 'q', ...rest },
+        cond,
+        make(),
+        null,
+      ])
+    `)
+    expect(operands(r)).toEqual(['r|*|t|a|l'])
+  })
+
+  it('records no column for a string or', () => {
+    expect(scan(`supabase.from('t').select('a').or('x.eq.1,y.eq.2')`).operands).toEqual([])
+    expect(scan(`supabase.from('t').select('a').or(filters)`).operands).toEqual([])
+  })
+
+  it('records the columns of an or tree only on the root', () => {
+    const r = scan(`
+      supabase.from('t').select('a, e(id)')
+        .or([{ column: 'x', operator: 'eq', value: 1 }], { referencedTable: 'e' })
+        .or([{ column: 'y', operator: 'eq', value: 1 }], { referencedTable: '' })
+        .or([{ column: 'w', operator: 'eq', value: 1 }], opts)
+    `)
+    // options that don't resolve might hold no table, so that column is recorded too
+    expect(operands(r)).toEqual(['r|*|t|a, e(id)|w', 'r|*|t|a, e(id)|y', 'r|*|t|a, e(id)|@e'])
+  })
+
   it('resolves the column like any string', () => {
     const r = scan(`
       const col = 'c'

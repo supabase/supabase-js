@@ -17,6 +17,7 @@ import {
   objectProperty,
   resolveBoolean,
   resolveStrings,
+  treeColumns,
   unwrapReceiver,
 } from './resolve'
 import type {
@@ -541,6 +542,11 @@ export class FileScanner {
       for (const c of objectKeys(args[0], scope) ?? []) {
         candidates.push({ operand: c, via: 'column', at })
       }
+    } else if (name === 'or' && columnIsRoot && args[0]) {
+      // the structured form: the column of every condition of the tree. A string records nothing
+      const at = this.locateNode(args[0])
+      for (const c of treeColumns(args[0], scope))
+        candidates.push({ operand: c, via: 'column', at })
     }
 
     // `*` holds no embed: on an rpc or a mutation builder it is the select that `.select(q)` has yet to set, which

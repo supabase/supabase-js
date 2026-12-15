@@ -12,6 +12,9 @@ const PAYLOAD = { k: [1, 2], s: 'a,b' }
 const COMMA_QUOTE = 'x,"y'
 const BACKSLASH_PAREN = 'C:\\dir(1)'
 
+// the builder keeps its URL in a protected field
+const queryUrl = (query: unknown): string => String((query as { url: URL }).url)
+
 describe('filter values round trip', () => {
   const inference = () => postgrest.from('inference_cases')
   // the notes of this test's rows that the filters keep, in order
@@ -76,6 +79,207 @@ describe('filter values round trip', () => {
       `note.eq.${encodeFilterValue(BACKSLASH_PAREN)},tags.eq.${encodeFilterValue(TAGS)}`
     )
     expect(await notes(query)).toEqual([BACKSLASH_PAREN, COMMA_QUOTE].sort())
+  })
+
+  describe('or() takes a tree of conditions and encodes every value', () => {
+    test('a value with a comma, quote, parenthesis or backslash stays one value', async () => {
+      const query = rows().or([
+        { column: 'note', operator: 'eq', value: COMMA_QUOTE },
+        { column: 'note', operator: 'eq', value: BACKSLASH_PAREN },
+      ])
+      expect(await notes(query)).toEqual([BACKSLASH_PAREN, COMMA_QUOTE].sort())
+    })
+
+    test('user input can not add a filter', async () => {
+      // unencoded, the second half would be a condition of its own that every row satisfies
+      const input = 'nothing,price.gt.0'
+      expect(await notes(rows().or([{ column: 'note', operator: 'eq', value: input }]))).toEqual([])
+      expect(
+        await notes(
+          rows().or([{ column: 'note', operator: 'in', value: [input, 'x),price.gt.(0'] }])
+        )
+      ).toEqual([])
+    })
+
+    test('in, is, like and a JSON path', async () => {
+      expect(
+        await notes(
+          rows().or([{ column: 'note', operator: 'in', value: [COMMA_QUOTE, BACKSLASH_PAREN] }])
+        )
+      ).toEqual([BACKSLASH_PAREN, COMMA_QUOTE].sort())
+      // no row has an optional payload
+      expect(
+        await notes(rows().or([{ column: 'optional_payload', operator: 'is', value: null }]))
+      ).toHaveLength(3)
+      expect(
+        await notes(
+          rows().or([{ not: { column: 'optional_payload', operator: 'is', value: null } }])
+        )
+      ).toEqual([])
+      expect(
+        await notes(rows().or([{ column: 'note', operator: 'ilike', value: '%,"Y' }]))
+      ).toEqual([COMMA_QUOTE])
+      expect(
+        await notes(rows().or([{ column: 'required_payload->>s', operator: 'eq', value: 'a,b' }]))
+      ).toEqual([COMMA_QUOTE])
+    })
+
+    test('and, or and not nest', async () => {
+      expect(
+        await notes(
+          rows().or([
+            {
+              and: [
+                { column: 'note', operator: 'like', value: '%,%' },
+                { column: 'note', operator: 'like', value: '%"%' },
+              ],
+            },
+            { column: 'note', operator: 'eq', value: 'plain' },
+          ])
+        )
+      ).toEqual([COMMA_QUOTE, 'plain'].sort())
+      // not on a condition, and on a group
+      expect(
+        await notes(rows().or([{ not: { column: 'note', operator: 'eq', value: 'plain' } }]))
+      ).toEqual([BACKSLASH_PAREN, COMMA_QUOTE].sort())
+      expect(
+        await notes(
+          rows().or([
+            {
+              not: {
+                or: [
+                  { column: 'note', operator: 'eq', value: COMMA_QUOTE },
+                  { column: 'note', operator: 'eq', value: BACKSLASH_PAREN },
+                ],
+              },
+            },
+          ])
+        )
+      ).toEqual(['plain'])
+      expect(
+        await notes(
+          rows().or([
+            {
+              not: {
+                and: [
+                  { column: 'note', operator: 'neq', value: 'plain' },
+                  { column: 'tags', operator: 'cs', value: ['plain'] },
+                ],
+              },
+            },
+          ])
+        )
+      ).toEqual([COMMA_QUOTE, 'plain'].sort())
+    })
+
+    test('an array or an object value is a literal for an array or a jsonb column', async () => {
+      expect(
+        await notes(rows().or([{ column: 'tags', operator: 'cs', value: ['a,b', 'C:\\dir'] }]))
+      ).toEqual([COMMA_QUOTE])
+      expect(
+        await notes(rows().or([{ column: 'tags', operator: 'ov', value: ['say "hi"', 'nope'] }]))
+      ).toEqual([COMMA_QUOTE])
+      expect(
+        await notes(rows().or([{ column: 'tags', operator: 'cd', value: [...TAGS, 'extra'] }]))
+      ).toEqual([COMMA_QUOTE, 'plain'].sort())
+      expect(
+        await notes(rows().or([{ column: 'required_payload', operator: 'eq', value: PAYLOAD }]))
+      ).toEqual([COMMA_QUOTE])
+      expect(
+        await notes(rows().or([{ column: 'required_payload', operator: 'cs', value: { k: 1 } }]))
+      ).toEqual(['plain'])
+    })
+
+    test('a Date is an ISO string', async () => {
+      const MARKER = 987656
+      const audit = () => postgrest.from('users_audit')
+      const inserted = await audit().insert([
+        { id: MARKER, created_at: '2001-02-03T04:05:06.000Z', previous_value: MARKER },
+        { id: MARKER + 1, created_at: '2020-02-03T04:05:06.000Z', previous_value: MARKER },
+      ])
+      expect(inserted.error).toBeNull()
+      try {
+        const res = await audit()
+          .select('created_at')
+          .eq('previous_value', MARKER)
+          // the generated types read a timestamptz as a string, the encoder takes a Date as well
+          .or([
+            {
+              column: 'created_at',
+              operator: 'lt',
+              value: new Date('2010-01-01T00:00:00Z') as unknown as string,
+            },
+          ])
+        expect(res.error).toBeNull()
+        expect(res.data!.map((row) => new Date(row.created_at!).toISOString())).toEqual([
+          '2001-02-03T04:05:06.000Z',
+        ])
+      } finally {
+        await audit().delete().eq('previous_value', MARKER)
+      }
+    })
+
+    test('a text search takes its configuration', async () => {
+      const usernames = async (config?: string) => {
+        const res = await postgrest
+          .from('users')
+          .select('username')
+          .or([{ column: 'catchphrase', operator: 'wfts', value: 'fat rat', config }])
+          .order('username')
+        expect(res.error).toBeNull()
+        return res.data!.map((row) => row.username)
+      }
+      expect(await usernames('english')).toEqual(['dragarcia'])
+      expect(await usernames()).toEqual(['dragarcia'])
+    })
+
+    test('referencedTable filters the embed', async () => {
+      const res = await postgrest
+        .from('users')
+        .select('username, messages(message)')
+        .eq('username', 'supabot')
+        .or(
+          [
+            { column: 'message', operator: 'eq', value: 'Hello World 👋' },
+            { column: 'channel_id', operator: 'in', value: [2] },
+          ],
+          { referencedTable: 'messages' }
+        )
+      expect(res.error).toBeNull()
+      expect(res.data![0].messages.map((m) => m.message).sort()).toEqual(
+        [
+          'Hello World 👋',
+          'Perfection is attained, not when there is nothing more to add, but when there is nothing left to take away.',
+        ].sort()
+      )
+    })
+
+    test('an empty list or group throws and leaves the query unchanged', () => {
+      const query = rows()
+      const url = queryUrl(query)
+      expect(() => query.or([])).toThrow(TypeError)
+      expect(() =>
+        query.or([{ column: 'note', operator: 'eq', value: 'x' }, { not: { and: [] } }])
+      ).toThrow(TypeError)
+      expect(queryUrl(query)).toBe(url)
+    })
+
+    test('the URL', () => {
+      const query = rows().or([
+        { column: 'note', operator: 'eq', value: 'Smith, John' },
+        {
+          and: [
+            { column: 'quantity', operator: 'gte', value: 18 },
+            { column: 'status', operator: 'in', value: ['ONLINE', 'OFFLINE'] },
+          ],
+        },
+        { not: { column: 'optional_payload', operator: 'is', value: null } },
+        { column: 'note', operator: 'wfts', value: 'fat rat', config: 'english' },
+      ])
+      expect(new URL(queryUrl(query)).searchParams.get('or')).toBe(
+        '(note.eq."Smith, John",and(quantity.gte.18,status.in.(ONLINE,OFFLINE)),optional_payload.not.is.null,note.wfts(english).fat rat)'
+      )
+    })
   })
 })
 

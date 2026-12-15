@@ -26,6 +26,18 @@ The real PostgREST planner (upstream PostgREST compiled to wasm) now types your 
 
 See [How supabase-js v3 types database queries](../../../../docs/PLANNER_TYPES.md) for the details.
 
+`.or()` also takes a list of conditions instead of a string. Each column is checked like the column of `.eq()`, each value like the value of the matching filter method, and the values are encoded for you, so user input can't change the filter:
+
+```ts
+.or([
+  { column: 'name', operator: 'eq', value: input },
+  { and: [{ column: 'age', operator: 'gte', value: 18 }, { column: 'status', operator: 'in', value: ['active', 'invited'] }] },
+  { not: { column: 'deleted_at', operator: 'is', value: null } },
+])
+```
+
+The string form is unchanged.
+
 ## Step 1: set up generation
 
 Run the mapper's `init` command in your project:
@@ -157,7 +169,7 @@ The v3 form takes no type arguments once declarations are generated.
   + .contains('tags', ['a,b'])
   ```
 
-  A JS array is always sent as a Postgres array literal. For a `json` or `jsonb` column or argument, pass a JSON array as `JSON.stringify(value)`: the array literal isn't JSON, so the filter fails (the empty array is sent as `{{}}`, which no `jsonb` value equals). When you build an `or()` or `and()` string by hand, or the list of `filter('col', 'in', ...)`, wrap each value in `encodeFilterValue` so commas and parentheses can't end it early:
+  A JS array is always sent as a Postgres array literal. For a `json` or `jsonb` column or argument, pass a JSON array as `JSON.stringify(value)`: the array literal isn't JSON, so the filter fails (the empty array is sent as `{{}}`, which no `jsonb` value equals). Prefer the list form of `or()`, which encodes every value. When you still build an `or()` or `and()` string by hand, or the list of `filter('col', 'in', ...)`, wrap each value in `encodeFilterValue` so commas and parentheses can't end it early:
 
   ```ts
   .or(`name.eq.${encodeFilterValue('Smith, John (Jr.)')},status.eq.active`)

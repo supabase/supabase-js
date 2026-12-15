@@ -40,6 +40,37 @@ export async function filters() {
     .select('title, editor:authors!editor_id(name)')
     .not('editor', 'is', null)
 
+  // --- or() with a list of conditions ----------------------------------------------------------------------------
+
+  // HOVER `either`. Each condition is checked like the filter method of its operator, and every value is encoded: the
+  // comma in `search` stays inside one value instead of starting a second filter. The result type is unchanged.
+  const search = 'compiler, part 2'
+  const { data: either } = await supabase
+    .from('posts')
+    .select('title')
+    .or([
+      { column: 'title', operator: 'ilike', value: `%${search}%` },
+      {
+        and: [
+          { column: 'status', operator: 'eq', value: 'published' },
+          { column: 'views', operator: 'gte', value: 100 },
+        ],
+      },
+    ])
+
+  // The error lands on the value that doesn't fit.
+  supabase
+    .from('posts')
+    .select('title')
+    .or([
+      {
+        column: 'status',
+        operator: 'eq',
+        // @ts-expect-error 'announced' is not a post_status
+        value: 'announced',
+      },
+    ])
+
   // --- referencedTable -------------------------------------------------------------------------------------------
 
   // HOVER `referenced`. `referencedTable` applies an order or a limit to the embedded rows (here: each post keeps
@@ -50,5 +81,5 @@ export async function filters() {
     .order('likes', { referencedTable: 'comments', ascending: false })
     .limit(1, { referencedTable: 'comments' })
 
-  return { eq, narrowedEmbed, filteredToOne, notNull, referenced }
+  return { eq, narrowedEmbed, filteredToOne, notNull, either, referenced }
 }

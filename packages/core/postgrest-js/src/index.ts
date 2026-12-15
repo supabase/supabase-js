@@ -45,4 +45,9 @@ export type {
 export type { RpcOptions, SelectOptions, MutOptions } from './types/planner/options'
 export type { InsertOptions, UpsertOptions } from './PostgrestQueryBuilder'
 export type { ExplainOptions, OrderOptions } from './PostgrestTransformBuilder'
-export type { InvalidMethodError, TextSearchOptions } from './PostgrestFilterBuilder'
+export type {
+  FilterCondition,
+  FilterTree,
+  InvalidMethodError,
+  TextSearchOptions,
+} from './PostgrestFilterBuilder'

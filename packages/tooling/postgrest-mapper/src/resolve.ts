@@ -150,6 +150,34 @@ export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   return [...keys].sort()
 }
 
+/**
+ * The string-literal `column` of every condition in an `or([...])` tree: an array literal (following an unannotated
+ * `const`) of conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects. Anything that isn't
+ * literal (a spread, an identifier that isn't a `const`, a call, a column that doesn't resolve) is skipped.
+ */
+export function treeColumns(node: Node, scope: Scope, seen = new Set<Node>()): string[] {
+  const { node: n, scope: s } = followConst(node, scope)
+  // a `const` array that holds itself has no end
+  if (seen.has(n)) return []
+  seen.add(n)
+  if (n.type === 'ArrayExpression') {
+    return (n.elements as (Node | null)[]).flatMap((e) =>
+      e && e.type !== 'SpreadElement' ? treeColumns(e, s, seen) : []
+    )
+  }
+  if (n.type !== 'ObjectExpression') return []
+  const out: string[] = []
+  for (const key of ['and', 'or', 'not']) {
+    const p = objectProperty(n, s, key)
+    if (p !== 'absent' && p !== 'unknown') out.push(...treeColumns(p.value, p.scope, seen))
+  }
+  const column = objectProperty(n, s, 'column')
+  if (column !== 'absent' && column !== 'unknown') {
+    out.push(...(resolveStrings(column.value, column.scope) ?? []))
+  }
+  return out
+}
+
 /** How many spreads deep `objectProperty` follows an object before it gives up (`const a = { ...a }` has no end). */
 const SPREAD_DEPTH = 8
 

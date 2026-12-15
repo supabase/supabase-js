@@ -44,7 +44,7 @@ Every chain is commented with what to hover and what it shows.
   path into a column typed by its JSON Schema CHECK (pg_jsonschema); a computed field (`excerpt`); a view.
 - `src/filters.ts`: `.eq` typed by the column (an enum, an integer) with the wrong types rejected; filters on an embed, and what they do
   to nullability (`.eq('author.name', ...)` makes `author` nullable, `.not('editor', 'is', null)` makes it non-null);
-  `referencedTable`.
+  `.or()` with a list of conditions, typed and encoded; `referencedTable`.
 - `src/mutations.ts`: `insert` / `update` / `upsert` with the right required columns and `.select()` on the result; `.single()`,
   `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()`.
 - `src/rpc.ts`: a SETOF rpc with `.select()`; a scalar rpc; an overloaded rpc dispatched by argument keys; a `{ get: true }` call that sends its

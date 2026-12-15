@@ -9,6 +9,34 @@ const encodeInList = (values: readonly unknown[]): string => {
   if (encoded.length === 1 && encoded[0] === '""') encoded.push('""')
   return encoded.join(',')
 }
+
+// The fulltext operators take an optional text search configuration: `fts(english).value`.
+const SEARCH_OPERATORS: ReadonlySet<string> = new Set(['fts', 'plfts', 'phfts', 'wfts'])
+
+// One filter of an `or()` tree: `column.[not.]operator.value`. Upstream's `pLogicTree` reads a value up to `,` or `)`
+// (or a quoted one), so every value but a boolean goes through the list encoder.
+const encodeCondition = (condition: FilterCondition, negated: boolean): string => {
+  const { column, operator, value, config } = condition
+  const sign = negated ? 'not.' : ''
+  if (operator === 'in') return `${column}.${sign}in.(${encodeInList(value as readonly unknown[])})`
+  if (operator === 'is') return `${column}.${sign}is.${String(value)}`
+  const name =
+    SEARCH_OPERATORS.has(operator) && config !== undefined ? `${operator}(${config})` : operator
+  return `${column}.${sign}${name}.${encodeListValue(value)}`
+}
+
+const encodeNodes = (nodes: readonly FilterTree[]): string => {
+  if (nodes.length === 0) throw new TypeError('or(): a group needs at least one condition')
+  return nodes.map((node) => encodeNode(node, false)).join(',')
+}
+
+const encodeNode = (node: FilterTree, negated: boolean): string => {
+  if ('not' in node) return encodeNode(node.not, true)
+  const sign = negated ? 'not.' : ''
+  if ('and' in node) return `${sign}and(${encodeNodes(node.and)})`
+  if ('or' in node) return `${sign}or(${encodeNodes(node.or)})`
+  return encodeCondition(node, negated)
+}
 import type {
   Gate,
   MultiOpFacts,
@@ -22,6 +50,7 @@ import type {
 } from './types/planner/facts'
 import type { BState, ColArg, MatchArg, MState, ValueOf } from './types/planner/lookup'
 import type { RefOpts } from './types/planner/options'
+import type { OrArg, OrColumns } from './types/planner/or'
 
 export type FilterOperator =
   | 'eq'
@@ -49,6 +78,22 @@ export type FilterOperator =
   | 'wfts'
   | 'match'
   | 'imatch'
+
+/** One filter of an `or()` tree: a column, one of the operators `filter()` takes, and a value of the type that operator takes. */
+export type FilterCondition = {
+  column: string
+  operator: FilterOperator
+  value: unknown
+  /** The text search configuration (`english`): only for `fts`, `plfts`, `phfts` and `wfts`. */
+  config?: string
+}
+
+/** A tree of filters for `or()`: a condition, an `and` or `or` group of trees, or the negation of one of those. */
+export type FilterTree =
+  | FilterCondition
+  | { and: readonly FilterTree[] }
+  | { or: readonly FilterTree[] }
+  | { not: FilterCondition | { and: readonly FilterTree[] } | { or: readonly FilterTree[] } }
 
 export type InvalidMethodError<S extends string> = { Error: S }
 
@@ -1740,13 +1785,36 @@ export default class PostgrestFilterBuilder<
   /**
    * Match only rows which satisfy at least one of the filters.
    *
-   * Unlike most filters, `filters` is used as-is and needs to follow [PostgREST
-   * syntax](https://postgrest.org/en/stable/api.html#operators). You also need
-   * to make sure it's properly sanitized.
+   * Pass a list of conditions (`{ column, operator, value }`), or a string in
+   * the raw [PostgREST
+   * syntax](https://postgrest.org/en/stable/api.html#operators).
+   *
+   * With a list, every column is checked like the column of `.eq()` and every
+   * value like the value of the matching filter method (`.in()` takes a list,
+   * `.is()` a boolean or `null`, `.contains()` an array or an object, ...). The
+   * values are encoded for you: a value such as `'Smith, John'` can't change
+   * the filter. Nest conditions with `{ and: [...] }` and `{ or: [...] }`
+   * and negate one with `{ not: ... }` (it takes a condition, `and` or `or`,
+   * not another `not`). `config` sets the text search configuration of `fts`,
+   * `plfts`, `phfts` and `wfts`. A list or group needs at least one condition.
+   *
+   * A list built by code, such as `terms.map(...)`, needs its operators kept as
+   * literals: annotate the callback (`(t): FilterCondition => ...`) or write
+   * `operator: 'ilike' as const`. Its column and value are then checked only as
+   * far as their types say.
+   *
+   * The columns of a list can't be embed paths (`author.name`): PostgREST
+   * doesn't read them inside a group. Use `referencedTable` to filter an
+   * embedded table instead.
+   *
+   * With a string, `filters` is used as-is and needs to follow PostgREST
+   * syntax. You also need to make sure it's properly sanitized
+   * (`encodeFilterValue()` encodes a value for it).
    *
    * It's currently not possible to do an `.or()` filter across multiple tables.
    *
-   * @param filters - The filters to use, following PostgREST syntax
+   * @param filters - The conditions to use, or the filters following PostgREST
+   * syntax
    * @param options - Named parameters
    * @param options.referencedTable - Set this to filter on referenced tables
    * instead of the parent table
@@ -1793,6 +1861,47 @@ export default class PostgrestFilterBuilder<
    *     },
    *     {
    *       "name": "Han"
+   *     }
+   *   ],
+   *   "status": 200,
+   *   "statusText": "OK"
+   * }
+   * ```
+   *
+   * @example Use `or` with a list of conditions
+   * ```ts
+   * const input = 'Han, Solo'
+   * const { data, error } = await supabase
+   *   .from('characters')
+   *   .select('name')
+   *   .or([
+   *     { column: 'name', operator: 'eq', value: input },
+   *     { and: [{ column: 'id', operator: 'gte', value: 2 }, { column: 'id', operator: 'lt', value: 3 }] },
+   *   ])
+   * ```
+   *
+   * @exampleSql Use `or` with a list of conditions
+   * ```sql
+   * create table
+   *   characters (id int8 primary key, name text);
+   *
+   * insert into
+   *   characters (id, name)
+   * values
+   *   (1, 'Luke'),
+   *   (2, 'Leia'),
+   *   (3, 'Han, Solo');
+   * ```
+   *
+   * @exampleResponse Use `or` with a list of conditions
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "name": "Leia"
+   *     },
+   *     {
+   *       "name": "Han, Solo"
    *     }
    *   ],
    *   "status": 200,
@@ -1888,13 +1997,23 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  or<const O extends RefOpts = {}>(
-    filters: string,
+  or<const N extends string | readonly FilterTree[], const O extends RefOpts = {}>(
+    filters: OrArg<B, N, O>,
     options?: O
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, RefFacts<O>>, M>
-  or(filters: string, { foreignTable, referencedTable = foreignTable }: RefOpts = {}): any {
+  ): PostgrestFilterBuilder<
+    B,
+    E,
+    F & Gate<B, (HitsRoot<O> extends true ? MultiOpFacts<B, OrColumns<N>> : {}) & RefFacts<O>>,
+    M
+  >
+  or(
+    filters: string | readonly FilterTree[],
+    { foreignTable, referencedTable = foreignTable }: RefOpts = {}
+  ): any {
     const key = referencedTable ? `${referencedTable}.or` : 'or'
-    this.url.searchParams.append(key, `(${filters})`)
+    // the whole tree is encoded before it is appended, so a group that throws leaves the builder unchanged
+    const body = typeof filters === 'string' ? filters : encodeNodes(filters)
+    this.url.searchParams.append(key, `(${body})`)
     return this
   }
 
