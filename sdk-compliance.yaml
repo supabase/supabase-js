@@ -365,10 +365,15 @@ features:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.delete
+    supporting_symbols:
+      - MutOptions
   database.mutate.insert:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.insert
+    supporting_symbols:
+      - InsertOptions
+      - MutOptions
   database.mutate.select_after_mutation:
     status: implemented
     symbols:
@@ -377,10 +382,15 @@ features:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.update
+    supporting_symbols:
+      - MutOptions
   database.mutate.upsert:
     status: implemented
     symbols:
       - PostgrestQueryBuilder.upsert
+    supporting_symbols:
+      - UpsertOptions
+      - MutOptions
   database.query.from_table:
     status: implemented
     symbols:
@@ -403,6 +413,8 @@ features:
     status: implemented
     symbols:
       - PostgrestClient.rpc
+    supporting_symbols:
+      - RpcOptions
   database.query.schema_selection:
     status: implemented
     symbols:
@@ -412,6 +424,11 @@ features:
     symbols:
       - PostgrestQueryBuilder.select
       - PostgrestTransformBuilder.select
+    supporting_symbols:
+      - SelectOptions
+      - normalizeSelect
+      - PostgrestFilterBuilder.cast
+      - PostgrestTransformBuilder.cast
   database.using_filters.contained_by:
     status: implemented
     symbols:
@@ -496,6 +513,10 @@ features:
     status: implemented
     symbols:
       - PostgrestFilterBuilder.or
+    supporting_symbols:
+      - FilterCondition
+      - FilterTree
+      - encodeFilterValue
   database.using_filters.overlaps:
     status: implemented
     symbols:
@@ -524,6 +545,8 @@ features:
     status: implemented
     symbols:
       - PostgrestFilterBuilder.filter
+    supporting_symbols:
+      - encodeFilterValue
   database.using_filters.regex:
     status: implemented
     symbols:
@@ -536,6 +559,8 @@ features:
     status: implemented
     symbols:
       - PostgrestFilterBuilder.textSearch
+    supporting_symbols:
+      - TextSearchOptions
   database.using_modifiers.dry_run:
     status: implemented
     symbols:
@@ -544,6 +569,8 @@ features:
     status: implemented
     symbols:
       - PostgrestTransformBuilder.explain
+    supporting_symbols:
+      - ExplainOptions
   database.using_modifiers.format_csv:
     status: implemented
     symbols:
@@ -568,6 +595,8 @@ features:
     status: implemented
     symbols:
       - PostgrestTransformBuilder.order
+    supporting_symbols:
+      - OrderOptions
   database.using_modifiers.range:
     status: implemented
     symbols:
@@ -1166,3 +1195,13 @@ supporting_symbols:
   - GoTrueMFAApi.recoveryCodes
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
+  # Shared across the database features: the types of the planner-typed builders.
+  - DefaultDatabase
+  - GenericDatabase
+  - SchemaNameOf
+  - DefaultSchemaNameOf
+  - SupabaseColumnType
+  - PgrstFeature
+  - PgrstJson
+  - PgrstJsonText
+  - InvalidMethodError
