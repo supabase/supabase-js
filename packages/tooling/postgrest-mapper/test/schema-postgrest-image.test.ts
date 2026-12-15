@@ -77,11 +77,13 @@ describe('schema acquisition from a pinned PostgREST image', () => {
     })
   }, 180_000)
 
+  // DROP DATABASE waits for an immediate checkpoint, which first waits out any spread checkpoint already running on
+  // the shared server: seconds under load, past Jest's 5 s hook default.
   afterAll(async () => {
     if (!admin) return
     await admin.query(`drop database if exists ${SCRATCH} with (force)`)
     await admin.close()
-  })
+  }, 60_000)
 
   test('dump, config and version come from the image', () => {
     expect(schema.postgrestVersion).toBe('16.4')
