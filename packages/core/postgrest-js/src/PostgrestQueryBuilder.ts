@@ -1055,11 +1055,20 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
    * }
    * ```
    */
-  insert<Row extends InsertOf<DB, S, R> = never, const O extends InsertOptions | undefined = {}>(
+  insert<Row extends InsertOf<DB, S, R> = never>(
+    values:
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  insert<
+    Row extends InsertOf<DB, S, R> = never,
+    const O extends InsertOptions | undefined = InsertOptions,
+  >(
     values:
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
-    ...rest: [] | [options: O]
+    options: O
   ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
   insert(values: unknown, options?: InsertOptions): any {
     const { count, defaultToNull = true } = (options ?? {}) as InsertOptions
@@ -1311,11 +1320,20 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
    * ```
    */
 
-  upsert<Row extends InsertOf<DB, S, R> = never, const O extends UpsertOptions | undefined = {}>(
+  upsert<Row extends InsertOf<DB, S, R> = never>(
+    values:
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  upsert<
+    Row extends InsertOf<DB, S, R> = never,
+    const O extends UpsertOptions | undefined = UpsertOptions,
+  >(
     values:
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
-    ...rest: [] | [options: O]
+    options: O
   ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
   upsert(values: unknown, options?: UpsertOptions): any {
     const {
@@ -1505,9 +1523,16 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
    * }
    * ```
    */
-  update<Row extends UpdateOf<DB, S, R> = never, const O extends MutOptions | undefined = {}>(
+  update<Row extends UpdateOf<DB, S, R> = never>(
+    values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, true>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  update<
+    Row extends UpdateOf<DB, S, R> = never,
+    const O extends MutOptions | undefined = MutOptions,
+  >(
     values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>,
-    ...rest: [] | [options: O]
+    options: O
   ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, true>>
   update(values: unknown, options?: MutOptions): any {
     const { count } = (options ?? {}) as MutOptions
