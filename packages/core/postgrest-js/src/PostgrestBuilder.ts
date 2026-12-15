@@ -11,6 +11,10 @@ export default abstract class PostgrestBuilder<
   F,
   M extends MState,
 > implements PromiseLike<Res<E, F, M>> {
+  // Type-only. The builder state is read through conditional types alone, which TypeScript 6 takes for a parameter
+  // that doesn't matter: a builder of another select, or of another relation, would be assignable. A property of the
+  // state's own type has it compared.
+  declare readonly '~state'?: B
   protected method: 'GET' | 'HEAD' | 'POST' | 'PATCH' | 'DELETE'
   protected url: URL
   protected headers: Headers
