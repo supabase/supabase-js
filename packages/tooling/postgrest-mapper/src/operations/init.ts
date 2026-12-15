@@ -13,6 +13,7 @@ export const DEFAULT_OUT = 'src/supabase.types.d.ts'
 export const DEFAULT_INDEX = 'src/supabase.pgrst-index'
 /** The snapshot a project without a local Supabase stack reads, relative to the tsconfig. */
 export const DEFAULT_SNAPSHOT = 'supabase/postgrest-schema.json'
+const SUPABASE_JS = '@supabase/supabase-js'
 
 const INDEX_STUB = `// postgrest-mapper index file: its content is ignored. Its extension (${INDEX_EXTENSION}) makes TypeScript run the
 // content mapper configured in tsconfig.json, which scans this project and types its PostgREST calls.
@@ -44,7 +45,7 @@ export interface InitResult {
   configFileName: string
   /** Absolute path of the declaration file: the project includes and generates it only in `generated-file` mode */
   out: string
-  /** Absolute path of the index file (created only when the `contentMappers` entry was added) */
+  /** Absolute path of the index file (created and included only in `content-mapper` mode) */
   index: string
   /**
    * What produces the project's global declarations, exactly one per tsconfig. `content-mapper`: TypeScript 7.1 or
@@ -207,11 +208,14 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
   if (!hasEntry) {
     const line = await plannerLine({ ...rest, fs, cwd })
     schemaSource = (await findSupabaseConfigDir(fs, projectDir)) ? 'supabase-local' : 'snapshot'
+    const sdk = await dependsOnSupabaseJs(fs, projectDir)
     entry = {
       package: '@supabase/postgrest-mapper',
       extensions: [INDEX_EXTENSION],
       options: {
         postgrest: line,
+        // an application that installs `@supabase/supabase-js` has no `@supabase/postgrest-js` of its own to import from
+        ...(sdk ? { importFrom: SUPABASE_JS } : {}),
         schema:
           schemaSource === 'supabase-local'
             ? { source: 'supabase-local' }
@@ -258,30 +262,33 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
     })
   }
 
+  const exists = (file: string): Promise<boolean> =>
+    fs.readFile(file).then(
+      () => true,
+      () => false
+    )
+
   if (entry !== undefined) {
     await edit(configFileName, `added the ${INDEX_EXTENSION} entry to contentMappers`, (current) =>
       addToArray(current, ['contentMappers'], entry, () => false)
     )
-    const exists = await fs.readFile(index).then(
-      () => true,
-      () => false
-    )
-    if (!exists) {
+  }
+  if (mapperMode) {
+    // the index file is what makes TypeScript run the content mapper: only the producer needs it, and it is ensured
+    // whether or not the entry is new (a project configured under an older compiler gets it on the upgrade)
+    if (!(await exists(index))) {
       await fs.mkdir(dirname(index))
       await fs.writeFile(index, INDEX_STUB)
       changes.push({ file: index, action: 'created', message: 'created the index file' })
     }
     await include(indexRel)
+  } else {
+    await include(outRel)
   }
-  if (!mapperMode) await include(outRel)
 
   for (const name of mapperMode ? [] : ['deno.json', 'deno.jsonc']) {
     const denoFile = resolve(projectDir, name)
-    const exists = await fs.readFile(denoFile).then(
-      () => true,
-      () => false
-    )
-    if (!exists) continue
+    if (!(await exists(denoFile))) continue
     const typesEntry = outRel.startsWith('..') ? outRel : `./${outRel}`
     await edit(denoFile, `added ${typesEntry} to compilerOptions.types`, (current) =>
       addToStringArray(current, ['compilerOptions', 'types'], typesEntry)
@@ -298,12 +305,6 @@ export async function init(deps: OperationDeps, input: InitInput = {}): Promise<
   const live = source === 'supabase-local'
   const workdir = live ? ((await findSupabaseConfigDir(fs, projectDir)) ?? projectDir) : undefined
   const snapshotFile = resolve(projectDir, DEFAULT_SNAPSHOT)
-  const exists = (file: string): Promise<boolean> =>
-    fs.readFile(file).then(
-      () => true,
-      () => false
-    )
-
   let snapshotStep: InitResult['snapshot']
   if (workdir !== undefined && input.snapshot !== false) {
     const existed = await exists(snapshotFile)
@@ -542,6 +543,23 @@ async function addScripts(
       existing: [],
       reason: `cannot edit ${project.shown(found.file)}: ${messageOf(error)}`,
     }
+  }
+}
+
+/** Does the nearest package.json at or above the project list `@supabase/supabase-js` as a dependency? */
+async function dependsOnSupabaseJs(fs: ResolvedDeps['fs'], projectDir: string): Promise<boolean> {
+  const found = await findPackageJson(fs, projectDir)
+  if (!found) return false
+  try {
+    const manifest = JSON.parse(stripJsonc(found.text)) as Record<string, unknown>
+    return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some(
+      (field) => {
+        const deps = manifest[field]
+        return typeof deps === 'object' && deps !== null && SUPABASE_JS in deps
+      }
+    )
+  } catch {
+    return false
   }
 }
 

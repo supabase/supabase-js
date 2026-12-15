@@ -199,24 +199,30 @@ export async function watchLoop(options: WatchLoopOptions): Promise<void> {
     if (stamps.some((stamp) => stamp !== undefined && stamp >= startedAt - MTIME_MARGIN_MS)) {
       dirty = true
     }
-    // The same goes for what appeared in a scanned directory after the scan listed it: no event told, and neither
-    // is in `files`. A source file or a directory the run did not meet is new, by membership: its modification
-    // time says nothing (a file renamed into place keeps the old one).
+    // The same goes for what appeared in a scanned directory after the scan listed it, or vanished from it: no
+    // event told, and neither is in `files`. A source file or a directory the run did not meet is new, by
+    // membership: its modification time says nothing (a file renamed into place keeps the old one). One the run
+    // met that the directory no longer lists is gone.
     if (
       !dirty &&
-      (await appeared(
+      (await changed(
         [...added].filter((d) => scanned.has(d)),
-        new Set([...watched, ...scannedEntries])
+        new Set([...watched, ...scannedEntries]),
+        scannedEntries
       ))
     ) {
       dirty = true
     }
   }
 
-  /** Whether `directories` hold a source file or directory that the run neither depended on nor met */
-  const appeared = async (
+  /**
+   * Whether `directories` hold a source file or directory that the run neither depended on nor met, or no longer
+   * hold one that the run met (`met`)
+   */
+  const changed = async (
     directories: readonly string[],
-    known: ReadonlySet<string>
+    known: ReadonlySet<string>,
+    met: readonly string[]
   ): Promise<boolean> => {
     const listed = await Promise.all(
       directories.map(async (directory) => {
@@ -227,6 +233,8 @@ export async function watchLoop(options: WatchLoopOptions): Promise<void> {
         }
       })
     )
+    const present = new Set(listed.flat().map((e) => e.path))
+    if (met.some((path) => directories.includes(dirname(path)) && !present.has(path))) return true
     return listed.flat().some(
       (e) =>
         !known.has(e.path) &&

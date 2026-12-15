@@ -25,6 +25,8 @@ export interface GenerateProjectResult {
   diagnostics: readonly MapperDiagnostic[]
   /** Problems with the option values the shape check cannot see (for example a missing snapshot file). */
   optionDiagnostics: readonly OptionDiagnostic[]
+  /** Problems that do not stop the module (an unresolved select, a release of another patch); the server logs them. */
+  warnings?: readonly string[]
 }
 
 /**

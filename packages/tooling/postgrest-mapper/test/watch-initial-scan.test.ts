@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { nodeOperationFs, watch, type AcquiredSchema, type WatchEvent } from '../src'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
@@ -18,14 +18,26 @@ const QUERY = (columns: string) =>
  * scan listed the directories and before any directory is watched. Resolves with the events up to the first run that
  * declares `key`, or rejects when none does. `moved` files (from a path outside the scanned roots to a path in
  * them, the text of each) are written before the watch with a modification time long ago and renamed at the same
- * moment: a rename keeps the stamp, so only the membership of the directory can tell they are new.
+ * moment: a rename keeps the stamp, so only the membership of the directory can tell they are new. `initial` files
+ * exist from the start, and `removed` ones are deleted right after the run read the file named by `during`
+ * (default `src/app.ts`); `key` is then a predicate on the text of a run.
  */
 async function watchWhileCreating(
   created: Record<string, string>,
-  key: string,
-  moved: { from: string; to: string; text: string }[] = []
+  key: string | ((text: string) => boolean),
+  moved: { from: string; to: string; text: string }[] = [],
+  {
+    initial = {},
+    removed = [],
+    during = 'src/app.ts',
+  }: {
+    initial?: Record<string, string>
+    removed?: string[]
+    during?: string
+  } = {}
 ): Promise<WatchEvent[]> {
-  const project = await createTempProject(acquired, { 'src/app.ts': QUERY('username') })
+  const reachedBy = typeof key === 'string' ? (text: string) => text.includes(key) : key
+  const project = await createTempProject(acquired, { 'src/app.ts': QUERY('username'), ...initial })
   project.write(
     'tsconfig.json',
     JSON.stringify({
@@ -64,7 +76,7 @@ async function watchWhileCreating(
         ...nodeOperationFs,
         readFile: async (path) => {
           const text = await nodeOperationFs.readFile(path)
-          if (!creating && path === join(project.dir, 'src/app.ts')) {
+          if (!creating && path === join(project.dir, during)) {
             creating = true
             for (const [name, content] of Object.entries(created)) {
               mkdirSync(dirname(join(project.dir, name)), { recursive: true })
@@ -72,6 +84,7 @@ async function watchWhileCreating(
             }
             for (const { from, to } of moved)
               renameSync(join(project.dir, from), join(project.dir, to))
+            for (const name of removed) rmSync(join(project.dir, name))
           }
           return text
         },
@@ -83,7 +96,7 @@ async function watchWhileCreating(
       signal: controller.signal,
       onEvent: (event) => {
         events.push(event)
-        if (event.kind === 'run' && event.result.text.includes(key)) found?.()
+        if (event.kind === 'run' && reachedBy(event.result.text)) found?.()
       },
     }
   )
@@ -93,7 +106,7 @@ async function watchWhileCreating(
       reached,
       new Promise<never>((_, reject) => {
         budget = setTimeout(
-          () => reject(new Error(`timed out waiting for a run that declares ${key}`)),
+          () => reject(new Error(`timed out waiting for a run that declares ${String(key)}`)),
           BUDGET_MS
         )
       }),
@@ -107,7 +120,7 @@ async function watchWhileCreating(
   }
 }
 
-describe('watch sees what is created while the first generation runs', () => {
+describe('watch sees what changes while the first generation runs', () => {
   it('runs again for a file created in a scanned directory after it was listed', async () => {
     const events = await watchWhileCreating(
       { 'src/created.ts': QUERY('status') },
@@ -132,5 +145,20 @@ describe('watch sees what is created while the first generation runs', () => {
     ])
     const first = events[0]
     expect(first?.kind === 'run' && first.result.text).not.toContain('r|public|users|status')
+  }, 180_000)
+
+  it('runs again for a source file deleted after the run read it', async () => {
+    const events = await watchWhileCreating(
+      {},
+      (text) => !text.includes('r|public|users|status'),
+      [],
+      {
+        initial: { 'src/extra.ts': QUERY('status') },
+        removed: ['src/extra.ts'],
+        during: 'src/extra.ts',
+      }
+    )
+    const first = events[0]
+    expect(first?.kind === 'run' && first.result.text).toContain('r|public|users|status')
   }, 180_000)
 })

@@ -174,6 +174,7 @@ export function createContentMapperServer(
         `generator failed: ${error instanceof Error ? error.message : String(error)}`
       )
     }
+    for (const warning of generated.warnings ?? []) logger.warn(warning)
     // closed while generating: nothing may stay behind; reopened: the newer open owns the handle
     if (opens.get(p.projectHandle) !== token) {
       if (!opens.has(p.projectHandle)) generator.closeProject?.(p.projectHandle)

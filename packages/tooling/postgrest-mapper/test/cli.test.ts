@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AcquiredSchema } from '../src'
+import { writeSnapshot, type AcquiredSchema } from '../src'
 import { runCli, type CliOptions } from '../src/cli'
 import { STACK_WORKDIR, acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { withCatalogLock } from './support/catalog-lock'
@@ -139,6 +139,60 @@ describe('postgrest-mapper generate', () => {
     expect(existsSync(join(p.dir, 'types', 'supabase.d.ts'))).toBe(true)
   }, 60_000)
 
+  it('keeps the previous declarations when a source file has a syntax error, and says which file', async () => {
+    const p = await setup()
+    await generate()
+    const file = join(p.dir, 'types', 'supabase.d.ts')
+    const text = readFileSync(file, 'utf8')
+    expect(text).toContain('r|public|users|username')
+
+    p.write('src/broken.ts', "export const x = supabase.from('users').select('status'\n")
+    const result = await generate()
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('src/broken.ts has syntax errors')
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    const checked = await generate('--check')
+    expect(checked.code).toBe(1)
+    expect(checked.stderr).toContain('src/broken.ts has syntax errors')
+
+    p.write('src/broken.ts', 'export const x = 1\n')
+    expect((await generate()).code).toBe(0)
+  }, 120_000)
+
+  it('warns of a select it cannot resolve, with its file and line', async () => {
+    const p = await setup({
+      'src/dynamic.ts':
+        "declare const supabase: any\ndeclare const columns: string\nexport const q = supabase.from('users').select(columns)\n",
+    })
+    const result = await generate()
+    expect(result.code).toBe(0)
+    expect(result.stderr).toContain('warning: unresolved select at src/dynamic.ts:3\n')
+    expect(existsSync(join(p.dir, 'types', 'supabase.d.ts'))).toBe(true)
+  }, 60_000)
+
+  it('generates for a tsconfig whose files list names the output that does not exist yet', async () => {
+    const p = await setup(
+      {},
+      `{
+  "compilerOptions": { "strict": true, "noEmit": true },
+  "files": ["src/app.ts", "types/supabase.d.ts"],
+  "contentMappers": [
+    {
+      "package": "@supabase/postgrest-mapper",
+      "extensions": [".pgrst-index"],
+      "options": { "postgrest": "16.8", "defaultSchema": "public", "schema": { "source": "snapshot", "path": "schema.snapshot.json" } }
+    }
+  ]
+}
+`
+    )
+    const result = await generate()
+    expect(result).toMatchObject({ code: 0, stderr: '' })
+    expect(readFileSync(join(p.dir, 'types', 'supabase.d.ts'), 'utf8')).toContain(
+      'r|public|users|username'
+    )
+  }, 60_000)
+
   it('print writes the same text to stdout', async () => {
     const p = await setup()
     await generate()
@@ -236,14 +290,16 @@ describe('postgrest-mapper init', () => {
       {},
       '{\n  // keep me\n  "compilerOptions": {}, /* and me */\n  "include": ["lib"]\n}\n'
     )
+    await writeSnapshot(join(p.dir, 'supabase', 'postgrest-schema.json'), acquired)
     const first = await run(['init', '--project', 'tsconfig.json', '--out', 'types/supabase.d.ts'])
     expect(first.code).toBe(0)
     const text = readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')
-    // the comments survive, and the mapper entry and the index file are part of the setup now
+    // the comments survive, and the mapper entry is part of the setup now; without TypeScript 7.1 the generated
+    // file is the producer, so the index file is neither included nor created
     expect(text).toMatch(
-      /^\{\n {2}\/\/ keep me\n {2}"compilerOptions": \{\}, \/\* and me \*\/\n {2}"include": \["lib", "src\/supabase\.pgrst-index", "types\/supabase\.d\.ts"\],\n {2}"contentMappers": \[/
+      /^\{\n {2}\/\/ keep me\n {2}"compilerOptions": \{\}, \/\* and me \*\/\n {2}"include": \["lib", "types\/supabase\.d\.ts"\],\n {2}"contentMappers": \[/
     )
-    expect(existsSync(join(p.dir, 'src', 'supabase.pgrst-index'))).toBe(true)
+    expect(existsSync(join(p.dir, 'src', 'supabase.pgrst-index'))).toBe(false)
     const second = await run(['init', '--project', 'tsconfig.json', '--out', 'types/supabase.d.ts'])
     expect(second).toMatchObject({ code: 0, stdout: 'types/supabase.d.ts is already set up\n' })
     expect(readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')).toBe(text)
@@ -264,6 +320,26 @@ describe('postgrest-mapper init', () => {
     expect(result.stdout).toContain('already set up')
     expect(readFileSync(join(p.dir, 'tsconfig.json'), 'utf8')).toBe(config)
   })
+
+  it('does not call a project set up when the generate step was skipped, and says what is left', async () => {
+    const p = await setup(
+      {},
+      `{ "include": ["src", "types/supabase.d.ts"], "contentMappers": [${ENTRY.replace('schema.snapshot.json', 'missing.json')}] }`
+    )
+    const result = await run([
+      'init',
+      '--project',
+      'tsconfig.json',
+      '--out',
+      'types/supabase.d.ts',
+      '--skip-scripts',
+    ])
+    expect(result.code).toBe(0)
+    expect(result.stdout).not.toContain('already set up')
+    expect(result.stdout).toContain('generate skipped:')
+    expect(result.stdout).toContain('next steps:')
+    expect(existsSync(join(p.dir, 'types', 'supabase.d.ts'))).toBe(false)
+  }, 60_000)
 
   it('adds compilerOptions.types next to a deno.json', async () => {
     const p = await setup({}, `{ "include": ["src"], "contentMappers": [${ENTRY}] }`)

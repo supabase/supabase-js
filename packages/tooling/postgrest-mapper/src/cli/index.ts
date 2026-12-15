@@ -256,11 +256,13 @@ async function runInit(ctx: Context, flags: Flags): Promise<number> {
       `${display(ctx.cwd, result.producer.stale)}: delete it (and its include or types entry): it declares the same globals as the index file, so they conflict after a schema change\n`
     )
   }
-  if (result.changes.length === 0) {
+  const { snapshot: snap, generate: gen, scripts } = result
+  // nothing to edit is "set up" only when the steps that were asked for did not stop short: a snapshot or a
+  // declaration file that could not be written is still missing, and the reasons and next steps matter
+  if (result.changes.length === 0 && snap?.status !== 'skipped' && gen?.status !== 'skipped') {
     ctx.stdout.write(`${display(ctx.cwd, mapper ? result.index : result.out)} is already set up\n`)
     return 0
   }
-  const { snapshot: snap, generate: gen, scripts } = result
   ctx.stdout.write(
     mapper
       ? `content mapper mode: ${result.producer.reason}. The index file supplies the declarations, so ${display(ctx.cwd, result.out)} is not included or generated, and no watch or check script is added\n`

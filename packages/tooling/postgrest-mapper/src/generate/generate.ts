@@ -103,8 +103,6 @@ export interface GeneratorDeps {
   plannerStamp?: () => Promise<string>
   /** Where the cache lives. Defaults to `<project>/node_modules/.cache/postgrest-mapper`; `false` turns it off */
   cacheDirectory?: ((projectDir: string) => string) | false
-  /** Where `SupabaseColumnType` is imported from in the generated module. Default `@supabase/postgrest-js` */
-  importFrom?: string
   logger?: GeneratorLogger
 }
 
@@ -131,7 +129,9 @@ export interface GenerateOutput extends GenerateProjectResult {
   scannedEntries: string[]
   /**
    * Problems that do not stop the module: a configured or server release of another patch than the planner's
-   * (another line is a `PlannerIncompatible` diagnostic and an empty module)
+   * (another line is a `PlannerIncompatible` diagnostic and an empty module; the message names where the release was
+   * read: the running local stack, a database-URL dump image or a snapshot), and a select the scanner could not
+   * resolve (`unresolved select at <file>:<line>`)
    */
   warnings: string[]
 }
@@ -375,7 +375,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     // nothing watches the database any more, so the schema read from it can no longer be trusted: the next open reads it again
     schemas.delete(key)
   }
+  /**
+   * The latest generate per holder: one that was superseded (the holder generated again) or released (the holder is
+   * gone) while it acquired the schema must not take a hold the newer state did not ask for
+   */
+  const latest = new Map<string, symbol>()
   const release = (holder: string): void => {
+    latest.delete(holder)
     for (const key of [...pollers.keys()]) leave(key, holder)
   }
   /** Puts `holder` on the poller of `key`, starting it when the schema's last acquisition resolved a database */
@@ -626,11 +632,15 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     const pollIntervalMs = pollIntervalOf(options)
     const polled =
       holder !== undefined && key !== undefined && stampPath !== undefined && pollIntervalMs > 0
+    const turn = Symbol(holder)
     if (holder !== undefined) {
+      latest.set(holder, turn)
       for (const k of [...pollers.keys()]) if (!polled || k !== key) leave(k, holder)
     }
     const schema = await schemaFor(options, projectDir, stampPath, key, polled)
-    if (schema.ok && polled) hold(key, holder, pollIntervalMs, stampPath, fs)
+    if (schema.ok && polled && latest.get(holder) === turn) {
+      hold(key, holder, pollIntervalMs, stampPath, fs)
+    }
     const schemaWatched = [...schema.watched, ...(stampPath ? [stampPath] : [])]
     if (!schema.ok) {
       if (schema.diagnostic) report(DiagnosticCode.SchemaUnavailable, schema.diagnostic)
@@ -651,12 +661,23 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     scannedDirectories = resolved.directories
     scannedEntries = resolved.entries
     for (const warning of resolved.warnings) logger.warn(warning)
+    // a scan that missed files must not pass for the whole project: whoever keeps the previous declarations (the
+    // CLI writes nothing on a diagnostic, the content mapper keeps the last good text) is told by the diagnostic
+    for (const dir of resolved.unlisted) {
+      report(
+        DiagnosticCode.ScanFailed,
+        `could not list ${displayPath(projectDir, dir)}: the files below it are not scanned`
+      )
+    }
     const sources = await Promise.all(
       resolved.files.map(async (fileName) => {
         try {
           return { fileName, sourceText: await fs.readFile(fileName) }
         } catch (error) {
-          logger.warn(`could not read ${displayPath(projectDir, fileName)}: ${messageOf(error)}`)
+          report(
+            DiagnosticCode.ScanFailed,
+            `could not read ${displayPath(projectDir, fileName)}: ${messageOf(error)}`
+          )
           return undefined
         }
       })
@@ -668,6 +689,14 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
       }
     )
+    for (const file of scan.files) {
+      if (file.parseErrors > 0) {
+        report(
+          DiagnosticCode.ScanFailed,
+          `${displayPath(projectDir, file.fileName)} has syntax errors: the selects it holds may be missing`
+        )
+      }
+    }
     const signatures = routineSignatures(acquired.supplementary, acquired.dump)
     const selectKeys = planKeysOf(scan)
     const rpcKeys = planRpcOf(scan, signatures)
@@ -715,7 +744,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     try {
       planned = await plan(acquired, schema.id, items, cache, [
         { what: "option 'postgrest'", release: options.postgrest },
-        { what: 'the server release', release: acquired.postgrestVersion },
+        { what: dumpedRelease(options.schema.source), release: acquired.postgrestVersion },
       ])
     } catch (error) {
       logger.warn(`planning failed: ${messageOf(error)}`)
@@ -731,7 +760,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     }
 
     // ---- print
-    const importFrom = deps.importFrom
+    const importFrom = options.importFrom
     const database = printDatabase({
       supplementary: acquired.supplementary,
       dump: acquired.dump,
@@ -883,6 +912,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedEntries,
       warnings: [
         ...planned.warnings,
+        ...scan.unresolved
+          .filter((u) => u.what === 'select')
+          .map(
+            (u) =>
+              `unresolved select at ${displayPath(projectDir, u.location.fileName)}:${u.location.line}`
+          ),
         ...planned.context.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.message),
       ],
     }
@@ -916,6 +951,22 @@ function defaultStamp(wasmPath: () => string): () => Promise<string> {
 }
 
 /**
+ * How a message names the release of the acquired schema. Only the local stack's is the server's own; the image of a
+ * database-URL source is the tool that dumped the schema, which need not be what serves the database; a snapshot
+ * recorded either one.
+ */
+function dumpedRelease(source: SchemaSourceOptions['source']): string {
+  switch (source) {
+    case 'supabase-local':
+      return "the local stack's PostgREST release"
+    case 'postgrest':
+      return 'the PostgREST image the schema was dumped with'
+    case 'snapshot':
+      return "the snapshot's recorded PostgREST release"
+  }
+}
+
+/**
  * A content-mapper generator over `createGenerator`: each project handle is a holder, so a live schema of an open
  * project is watched for DDL until `closeProject`. `close` stops the pollers and the planner host.
  */
@@ -923,14 +974,32 @@ export function createProjectGenerator(
   deps: GeneratorDeps = {}
 ): ProjectGenerator & { close(): Promise<void> } {
   const generator = createGenerator(deps)
+  /** The text of the last complete scan per handle: what an incomplete one keeps serving */
+  const lastGood = new Map<string, string>()
   const run: ProjectGenerator = async ({ configFileName, projectHandle, options }) => {
-    const { identity, watchedFiles, text, diagnostics, optionDiagnostics } =
+    const { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings } =
       await generator.generate({ configFileName, options, holder: projectHandle })
-    return { identity, watchedFiles, text, diagnostics, optionDiagnostics }
+    // a scan that missed files would drop the declarations of what it did not see: keep the previous ones
+    const incomplete = diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
+    if (!incomplete && diagnostics.length === 0 && optionDiagnostics.length === 0) {
+      lastGood.set(projectHandle, text)
+    }
+    const kept = incomplete ? lastGood.get(projectHandle) : undefined
+    return {
+      identity,
+      watchedFiles,
+      text: kept ?? text,
+      diagnostics,
+      optionDiagnostics,
+      warnings,
+    }
   }
   return Object.assign(run, {
     close: () => generator.close(),
-    closeProject: (projectHandle: string) => generator.release(projectHandle),
+    closeProject: (projectHandle: string) => {
+      lastGood.delete(projectHandle)
+      generator.release(projectHandle)
+    },
   })
 }
 

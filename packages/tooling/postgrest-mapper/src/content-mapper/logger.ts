@@ -1,6 +1,8 @@
 export interface ContentMapperLogger {
   /** Protocol traffic and timings. Dropped unless debugging is on. */
   debug(message: string): void
+  /** Problems that do not stop the module. Always written: they are what the person reads in tsc's stderr. */
+  warn(message: string): void
   error(message: string, error?: unknown): void
 }
 
@@ -19,6 +21,7 @@ export function createStreamLogger(
     debug: (message) => {
       if (verbose) line('debug', message)
     },
+    warn: (message) => line('warning', message),
     error: (message, error) => {
       const detail = error instanceof Error ? (error.stack ?? error.message) : error
       line('error', detail === undefined ? message : `${message}: ${String(detail)}`)

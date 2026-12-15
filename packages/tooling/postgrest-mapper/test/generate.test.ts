@@ -134,6 +134,31 @@ describe('generated declarations of a project', () => {
     expect(checked.byFile.get('app.ts')).toHaveLength(1)
   }, 120_000)
 
+  it('imports every SDK type from the importFrom option, and from postgrest-js by default', async () => {
+    const p = await project({
+      'src/app.ts': `supabase.from('users').select('username, data->theme')`,
+    })
+    const run = (extra: Record<string, unknown>) =>
+      generateDeclarations({
+        configFileName: p.configFileName,
+        options: optionsOf(p, extra),
+        deps: { wasmPath: plannerWasmPath() },
+      })
+    const specifiers = (text: string): string[] => [
+      ...new Set([...text.matchAll(/(?:from |import\()'([^']+)'/g)].map((m) => m[1]!)),
+    ]
+    const def = await run({})
+    expect(def.diagnostics).toEqual([])
+    expect(def.text).toContain("import('@supabase/postgrest-js').PgrstJson<")
+    expect(specifiers(def.text)).toEqual(['@supabase/postgrest-js'])
+
+    const sdk = await run({ importFrom: '@supabase/supabase-js' })
+    expect(sdk.text).toContain("import type { SupabaseColumnType } from '@supabase/supabase-js'")
+    expect(sdk.text).toContain("import('@supabase/supabase-js').PgrstJson<")
+    expect(specifiers(sdk.text)).toEqual(['@supabase/supabase-js'])
+    expect(sdk.identity).not.toBe(def.identity)
+  }, 120_000)
+
   it('honours the scan globs', async () => {
     const p = await project({
       'src/a.ts': `supabase.from('users').select('username')`,
@@ -511,6 +536,36 @@ describe('caching and identity', () => {
       expect(ra.text).toContain("'r|public|messages|id, channels(id)'")
       expect(rb.text).toContain("'r|public|channels|id'")
       expect(gen.calls).toEqual({ hosts: 1, loads: 1 })
+    } finally {
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('serves the last complete text while a source file has a syntax error, and carries the warnings', async () => {
+    const p = await project({
+      'src/app.ts': `supabase.from('users').select('username')`,
+      'src/dynamic.ts': `declare const columns: string\nsupabase.from('users').select(columns)\n`,
+    })
+    const generate = createProjectGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    try {
+      const params = {
+        configFileName: p.configFileName,
+        projectHandle: 'a',
+        options: optionsOf(p) as never,
+        compilerOptions: {},
+      }
+      const complete = await generate(params)
+      expect(complete.diagnostics).toEqual([])
+      expect(complete.text).toContain("'r|public|users|username'")
+      expect(complete.warnings).toEqual(['unresolved select at src/dynamic.ts:2'])
+
+      p.write('src/broken.ts', `supabase.from('channels').select('id'\n`)
+      const broken = await generate(params)
+      expect(broken.diagnostics.map((d) => d.messageText)).toEqual([
+        'src/broken.ts has syntax errors: the selects it holds may be missing',
+      ])
+      expect(broken.text).toBe(complete.text)
+      expect(broken.identity).not.toBe(complete.identity)
     } finally {
       await generate.close()
     }

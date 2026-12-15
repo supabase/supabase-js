@@ -117,7 +117,7 @@ function start() {
   const server = createContentMapperServer({
     input: toServer,
     output: fromServer,
-    logger: { debug: () => undefined, error: () => undefined },
+    logger: { debug: () => undefined, warn: () => undefined, error: () => undefined },
     generator,
   })
   const client = new RpcClient(toServer, fromServer)
@@ -131,11 +131,11 @@ function start() {
       pollIntervalMs: POLL_MS,
     },
   }
-  const open = (handle: string) =>
+  const open = (handle: string, opened: object = options) =>
     client.request('openProject', {
       configFileName: join(dir, 'tsconfig.json'),
       projectHandle: handle,
-      options,
+      options: opened,
       compilerOptions: {},
     })
   const transform = async (handle: string): Promise<string> =>
@@ -151,7 +151,7 @@ function start() {
     await server.closed
     await generator.close()
   }
-  return { client, polls, open, transform, stop }
+  return { client, polls, options, open, transform, stop }
 }
 
 describe('content mapper server over a live schema', () => {
@@ -211,6 +211,27 @@ describe('content mapper server over a live schema', () => {
       await withCatalogLock(dbUrl, () =>
         admin.query(`ALTER TABLE ${scratch}.items DROP COLUMN IF EXISTS orphan_column`)
       )
+    }
+  }, 180_000)
+
+  it('leaves no poller behind when an open is superseded by one that does not poll', async () => {
+    const s = start()
+    try {
+      await s.client.request('initialize', INITIALIZE)
+      const quiet = { ...s.options, schema: { ...s.options.schema, pollIntervalMs: false } }
+      // the second open is sent while the first still acquires the schema; the handle belongs to the second
+      const [first, second] = await Promise.all([s.open('a'), s.open('a', quiet)])
+      expect(first.result.optionDiagnostics).toEqual([])
+      expect(second.result.optionDiagnostics).toEqual([])
+      await until(
+        () => [...s.polls.polling].every((id) => !s.polls.open.has(id)),
+        'no poller to hold a connection'
+      )
+      const probes = s.polls.fingerprints
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS * 6))
+      expect(s.polls.fingerprints).toBe(probes)
+    } finally {
+      await s.stop()
     }
   }, 180_000)
 

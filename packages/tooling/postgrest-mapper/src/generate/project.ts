@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, posix, relative, sep, win32, type PlatformPath } from 'node:path'
 import { readdir, readFile } from 'node:fs/promises'
 
 /** The file system the generator reads sources with. */
@@ -39,7 +39,17 @@ export interface ProjectFiles {
   entries: string[]
   /** Problems met while resolving (an unreadable tsconfig, an `extends` that cannot be resolved) */
   warnings: string[]
+  /**
+   * Directories that exist but could not be listed (a permission error): the files below them are missing from
+   * `files`, so what was scanned is incomplete. A directory that does not exist is not one
+   */
+  unlisted: string[]
 }
+
+/** The path operations the resolver works with: the platform's own, or `path.win32` / `path.posix` for a project of the other kind. */
+export type ProjectPath = PlatformPath
+
+const NODE_PATH: ProjectPath = sep === win32.sep ? win32 : posix
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts']
 const JS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs']
@@ -98,9 +108,9 @@ const CONFIG_DIR = '${configDir}'
  * below `configDir`, the directory of the config being loaded (the leaf), never that of the inherited config that
  * wrote it. Any other value is returned as is.
  */
-function substituteConfigDir(value: string, configDir: string): string {
+function substituteConfigDir(value: string, configDir: string, p: ProjectPath): string {
   return value.slice(0, CONFIG_DIR.length).toLowerCase() === CONFIG_DIR.toLowerCase()
-    ? resolve(configDir, `./${value.slice(CONFIG_DIR.length)}`)
+    ? p.resolve(configDir, `./${value.slice(CONFIG_DIR.length)}`)
     : value
 }
 
@@ -108,16 +118,16 @@ const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === 'string')
 
 /** The files an `extends` can name, in the order TypeScript tries them: a path, or a package reached through `node_modules`. */
-function extendsCandidates(base: string, specifier: string): string[] {
+function extendsCandidates(base: string, specifier: string, p: ProjectPath): string[] {
   const withExtension = (path: string): string => (path.endsWith('.json') ? path : `${path}.json`)
-  if (specifier.startsWith('.') || isAbsolute(specifier))
-    return [withExtension(resolve(base, specifier))]
+  if (specifier.startsWith('.') || p.isAbsolute(specifier))
+    return [withExtension(p.resolve(base, specifier))]
   const candidates: string[] = []
-  for (let dir = base; ; dir = dirname(dir)) {
-    const target = join(dir, 'node_modules', specifier)
+  for (let dir = base; ; dir = p.dirname(dir)) {
+    const target = p.join(dir, 'node_modules', specifier)
     candidates.push(withExtension(target))
-    if (!specifier.endsWith('.json')) candidates.push(join(target, 'tsconfig.json'))
-    if (dirname(dir) === dir) return candidates
+    if (!specifier.endsWith('.json')) candidates.push(p.join(target, 'tsconfig.json'))
+    if (p.dirname(dir) === dir) return candidates
   }
 }
 
@@ -128,6 +138,7 @@ async function loadConfig(
   configs: Set<string>,
   /** The directory `${configDir}` stands for: the one of the config the chain started from */
   configDir: string,
+  p: ProjectPath,
   /** The configs being resolved right now (the recursion stack, not every config met): a repeat is a cycle */
   active = new Set<string>()
 ): Promise<ResolvedConfig> {
@@ -148,14 +159,14 @@ async function loadConfig(
       )
       return merged
     }
-    const base = dirname(configFileName)
+    const base = p.dirname(configFileName)
     const parents = typeof config.extends === 'string' ? [config.extends] : (config.extends ?? [])
     for (const parent of Array.isArray(parents) ? parents : []) {
       if (typeof parent !== 'string') {
         warnings.push(`extends '${String(parent)}' of ${configFileName} is not a path: ignored`)
         continue
       }
-      const candidates = extendsCandidates(base, parent)
+      const candidates = extendsCandidates(base, parent, p)
       let target = candidates[0]!
       if (candidates.length > 1) {
         // a package: the first candidate that exists, else the nearest one (its absence is reported by loadConfig)
@@ -171,16 +182,16 @@ async function loadConfig(
           }
         }
       }
-      Object.assign(merged, await loadConfig(fs, target, warnings, configs, configDir, active))
+      Object.assign(merged, await loadConfig(fs, target, warnings, configs, configDir, p, active))
     }
     const substituted = (values: string[]): string[] =>
-      values.map((value) => substituteConfigDir(value, configDir))
+      values.map((value) => substituteConfigDir(value, configDir, p))
     if (isStringArray(config.files)) merged.files = { value: substituted(config.files), base }
     if (isStringArray(config.include)) merged.include = { value: substituted(config.include), base }
     if (isStringArray(config.exclude)) merged.exclude = { value: substituted(config.exclude), base }
     const options = config.compilerOptions
     if (options && typeof options.outDir === 'string')
-      merged.outDir = resolve(base, substituteConfigDir(options.outDir, configDir))
+      merged.outDir = p.resolve(base, substituteConfigDir(options.outDir, configDir, p))
     if (options && typeof options.allowJs === 'boolean') merged.allowJs = options.allowJs
     return merged
   } finally {
@@ -198,7 +209,8 @@ export async function loadFileSets(
     configFileName,
     [],
     new Set(),
-    dirname(configFileName)
+    dirname(configFileName),
+    NODE_PATH
   )
   return { ...(include ? { include } : {}), ...(files ? { files } : {}) }
 }
@@ -229,18 +241,46 @@ function globSource(glob: string): string {
 }
 
 /**
- * A tsconfig-style pattern relative to `base`, as a test on absolute paths. A pattern without a wildcard and
- * extension names a directory (everything below it) or a file.
+ * Where a pattern starts and what follows: its leading segments up to the first wildcard (or file name) are the
+ * directory `anchor` (absolute), the others the glob matched against what is below it.
  */
-function matcher(pattern: string, base: string): (absolute: string) => boolean {
+function splitPattern(
+  pattern: string,
+  base: string,
+  p: ProjectPath
+): { anchor: string; rest: string[] } {
+  const segments = pattern.replace(/\\/g, '/').split('/')
+  const fixed: string[] = []
+  let at = 0
+  for (; at < segments.length; at++) {
+    const segment = segments[at]!
+    if (/[*?]/.test(segment) || /\.[a-z]+$/i.test(segment)) break
+    fixed.push(segment)
+  }
+  // an absolute pattern keeps its root: its leading empty segment must not be dropped by the join
+  const joined = fixed.join('/')
+  const anchor = p.resolve(base, joined === '' && p.isAbsolute(pattern) ? '/' : joined)
+  return { anchor, rest: segments.slice(at).filter((s) => s !== '' && s !== '.') }
+}
+
+/**
+ * A tsconfig-style pattern relative to `base`, as a test on absolute paths. A pattern without a wildcard and
+ * extension names a directory (everything below it) or a file. The glob is matched against the path relative to the
+ * pattern's own directory, `/`-separated, so a drive letter or a separator never takes part in the comparison.
+ */
+function matcher(pattern: string, base: string, p: ProjectPath): (absolute: string) => boolean {
   const normalised = pattern.replace(/\\/g, '/')
-  const absolute = isAbsolute(normalised) ? normalised : `${base.replace(/\\/g, '/')}/${normalised}`
   const hasWildcard = /[*?]/.test(normalised)
   const lastSegment = normalised.split('/').pop() ?? ''
   const isFile = !hasWildcard && /\.[a-z]+$/i.test(lastSegment)
-  const body = globSource(resolve(absolute).replace(/\\/g, '/').replace(/^\//, ''))
-  const regexp = new RegExp(isFile ? `^/${body}$` : `^/${body}(?:/.*)?$`)
-  return (path) => regexp.test(path.replace(/\\/g, '/'))
+  const { anchor, rest } = splitPattern(pattern, base, p)
+  const body = globSource(rest.join('/'))
+  const regexp = new RegExp(isFile ? `^${body}$` : body === '' ? '^.*$' : `^${body}(?:/.*)?$`)
+  return (path) => {
+    const rel = p.relative(anchor, path)
+    if (rel === '..' || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel)) return false
+    return regexp.test(rel.split(p.sep).join('/'))
+  }
 }
 
 /**
@@ -275,19 +315,6 @@ function expandBraces(pattern: string): string[] | undefined {
   return depth === 0 ? [pattern] : undefined
 }
 
-/** The directory a pattern starts in: its leading segments up to the first wildcard (or file name). */
-function staticRoot(pattern: string, base: string): string {
-  const normalised = pattern.replace(/\\/g, '/')
-  const fixed: string[] = []
-  for (const segment of normalised.split('/')) {
-    if (/[*?]/.test(segment) || /\.[a-z]+$/i.test(segment)) break
-    fixed.push(segment)
-  }
-  // an absolute pattern keeps its root: its leading empty segment must not be dropped by the join
-  const joined = fixed.join('/')
-  return resolve(base, joined === '' && isAbsolute(normalised) ? '/' : joined)
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Resolution
 // ---------------------------------------------------------------------------------------------------------------
@@ -299,7 +326,9 @@ async function walk(
   visit: (file: string) => void,
   warnings: string[],
   directories: Set<string>,
-  entries: Set<string>
+  entries: Set<string>,
+  unlisted: string[],
+  p: ProjectPath
 ): Promise<void> {
   directories.add(dir)
   let listing: { name: string; isDirectory: boolean }[]
@@ -309,14 +338,17 @@ async function walk(
     warnings.push(
       `could not list ${dir}: ${error instanceof Error ? error.message : String(error)}`
     )
+    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') unlisted.push(dir)
     return
   }
   for (const entry of listing) {
-    const path = join(dir, entry.name)
+    const path = p.join(dir, entry.name)
     if (entry.isDirectory || SCRIPT_EXTENSIONS.some((ext) => entry.name.endsWith(ext)))
       entries.add(path)
     if (isExcluded(path)) continue
-    if (entry.isDirectory) await walk(fs, path, isExcluded, visit, warnings, directories, entries)
+    if (entry.isDirectory)
+      await walk(fs, path, isExcluded, visit, warnings, directories, entries, unlisted, p)
     else visit(path)
   }
 }
@@ -328,6 +360,8 @@ export interface ResolveProjectFilesOptions {
   projectDir: string
   /** `options.scan`: globs relative to the project directory that replace the tsconfig's `include` / `files` */
   scan?: readonly string[]
+  /** The path operations of the project's platform. Defaults to the running platform's; tests pass `path.win32` */
+  path?: ProjectPath
 }
 
 /**
@@ -340,6 +374,7 @@ export async function resolveProjectFiles(
   fs: ProjectFs,
   options: ResolveProjectFilesOptions
 ): Promise<ProjectFiles> {
+  const p = options.path ?? NODE_PATH
   const warnings: string[] = []
   const configs = new Set<string>()
   const config: ResolvedConfig = options.configFileName
@@ -348,7 +383,8 @@ export async function resolveProjectFiles(
         options.configFileName,
         warnings,
         configs,
-        dirname(options.configFileName)
+        p.dirname(options.configFileName),
+        p
       )
     : {}
   const root = options.projectDir
@@ -358,22 +394,24 @@ export async function resolveProjectFiles(
   if (options.scan !== undefined) {
     for (const pattern of options.scan) {
       const alternatives = expandBraces(pattern)
-      if (alternatives) for (const p of alternatives) patterns.push({ pattern: p, base: root })
+      if (alternatives) for (const alt of alternatives) patterns.push({ pattern: alt, base: root })
       else warnings.push(`scan pattern '${pattern}' has an unbalanced brace: ignored`)
     }
   } else {
-    for (const file of config.files?.value ?? []) explicit.add(resolve(config.files!.base, file))
+    for (const file of config.files?.value ?? []) explicit.add(p.resolve(config.files!.base, file))
     if (config.include)
-      for (const p of config.include.value) patterns.push({ pattern: p, base: config.include.base })
+      for (const pattern of config.include.value) {
+        patterns.push({ pattern, base: config.include.base })
+      }
     else if (!config.files) patterns.push({ pattern: '**/*', base: root })
   }
-  const includes = patterns.map((p) => matcher(p.pattern, p.base))
+  const includes = patterns.map((entry) => matcher(entry.pattern, entry.base, p))
 
   const excludeBase = config.exclude?.base ?? root
-  const excludes = (config.exclude?.value ?? []).map((p) => matcher(p, excludeBase))
-  if (options.scan === undefined && config.outDir) excludes.push(matcher('.', config.outDir))
+  const excludes = (config.exclude?.value ?? []).map((pattern) => matcher(pattern, excludeBase, p))
+  if (options.scan === undefined && config.outDir) excludes.push(matcher('.', config.outDir, p))
   const isExcluded = (absolute: string): boolean =>
-    absolute.split(sep).includes('node_modules') || excludes.some((m) => m(absolute))
+    absolute.split(p.sep).includes('node_modules') || excludes.some((m) => m(absolute))
 
   const allowed = [
     ...SOURCE_EXTENSIONS,
@@ -382,12 +420,17 @@ export async function resolveProjectFiles(
   const isSource = (file: string): boolean =>
     allowed.some((ext) => file.endsWith(ext)) && !/\.d\.[cm]?ts$/.test(file)
 
-  const found = new Set<string>(explicit)
+  // an explicit `files` root is a program root, not necessarily something to scan: a declaration file, such as the
+  // output the first generation has yet to write, or a script when `allowJs` is off, is not a source
+  const found = new Set<string>([...explicit].filter(isSource))
   const directories = new Set<string>()
   const entries = new Set<string>()
+  const unlisted: string[] = []
   if (includes.length > 0) {
     // walk from the directories the patterns can reach: the bases, pruned by the excludes
-    const bases = new Set(patterns.map((p) => staticRoot(p.pattern, p.base)))
+    const bases = new Set(
+      patterns.map((entry) => splitPattern(entry.pattern, entry.base, p).anchor)
+    )
     for (const base of bases) {
       await walk(
         fs,
@@ -398,7 +441,9 @@ export async function resolveProjectFiles(
         },
         warnings,
         directories,
-        entries
+        entries,
+        unlisted,
+        p
       )
     }
   }
@@ -408,6 +453,7 @@ export async function resolveProjectFiles(
     directories: [...directories].sort(),
     entries: [...entries].sort(),
     warnings,
+    unlisted: [...new Set(unlisted)].sort(),
   }
 }
 

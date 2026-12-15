@@ -43,6 +43,8 @@ export interface PostgrestMapperOptions {
   scan?: string[]
   /** What an unindexed literal select does. Defaults to `loose`. */
   unplanned?: 'loose' | 'error'
+  /** Module the generated declarations import the SDK types from. Defaults to `@supabase/postgrest-js`. */
+  importFrom?: string
 }
 
 export type OptionsValidation =
@@ -104,7 +106,7 @@ export function validateOptions(raw: unknown): OptionsValidation {
     return { ok: false, diagnostics }
   }
 
-  unknownKeys(raw, ['postgrest', 'defaultSchema', 'schema', 'scan', 'unplanned'], [])
+  unknownKeys(raw, ['postgrest', 'defaultSchema', 'schema', 'scan', 'unplanned', 'importFrom'], [])
 
   if (requireString(raw, 'postgrest', []) && !/^\d+\.\d+(\.\d+)?$/.test(raw.postgrest as string)) {
     report(
@@ -140,6 +142,14 @@ export function validateOptions(raw: unknown): OptionsValidation {
         }
       })
     }
+  }
+
+  if ('importFrom' in raw && (typeof raw.importFrom !== 'string' || raw.importFrom === '')) {
+    report(
+      ['importFrom'],
+      DiagnosticCode.InvalidOption,
+      "Option 'importFrom' must be a non-empty module specifier."
+    )
   }
 
   if ('unplanned' in raw && raw.unplanned !== 'loose' && raw.unplanned !== 'error') {

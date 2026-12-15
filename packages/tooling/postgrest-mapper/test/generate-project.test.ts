@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, win32 } from 'node:path'
 import { resolveProjectFiles, stripJsonc, type ProjectFs } from '../src'
 import { nodeProjectFs } from '../src/generate/project'
 
@@ -309,5 +309,84 @@ describe('resolveProjectFiles on a real project tree', () => {
       expect(warnings).toHaveLength(1)
       expect(warnings[0]).toMatch(/cycle|circular/i)
     })
+  })
+})
+
+describe('a project on Windows paths', () => {
+  const ROOT = 'C:\\work\\app'
+  const w = (...parts: string[]): string => win32.join(ROOT, ...parts)
+  /** `memoryFs` for `\\`-separated keys */
+  const windowsFs = (files: Record<string, string>): ProjectFs => {
+    const posixFiles = Object.fromEntries(
+      Object.entries(files).map(([k, v]) => [k.replace(/\\/g, '/'), v])
+    )
+    const inner = memoryFs(posixFiles)
+    const slash = (path: string): string => path.replace(/\\/g, '/')
+    return {
+      readFile: (path) => inner.readFile(slash(path)),
+      readdir: (path) => inner.readdir(slash(path)),
+    }
+  }
+  const resolveWindows = async (tsconfig: string, extra: Record<string, string> = {}) => {
+    const files = {
+      [w('src/a.ts')]: '',
+      [w('src/nested/b.tsx')]: '',
+      [w('src/types.d.ts')]: '',
+      [w('src/skip/c.ts')]: '',
+      [w('tools/d.ts')]: '',
+      [w('dist/e.ts')]: '',
+      [w('node_modules/pkg/index.ts')]: '',
+      [w('tsconfig.json')]: tsconfig,
+      ...extra,
+    }
+    return resolveProjectFiles(windowsFs(files), {
+      configFileName: w('tsconfig.json'),
+      projectDir: ROOT,
+      path: win32,
+    })
+  }
+  const relative = (files: string[]): string[] =>
+    files.map((f) => win32.relative(ROOT, f).replace(/\\/g, '/'))
+
+  it('matches include and exclude patterns against paths with a drive letter and backslashes', async () => {
+    const { files, warnings } = await resolveWindows(
+      JSON.stringify({
+        include: ['src', 'tools/*.ts'],
+        exclude: ['src/skip'],
+        compilerOptions: { outDir: 'dist' },
+      })
+    )
+    expect(warnings).toEqual([])
+    expect(relative(files)).toEqual(['src/a.ts', 'src/nested/b.tsx', 'tools/d.ts'])
+  })
+
+  it('takes the default include, an absolute pattern and an inherited include relative to the config that wrote it', async () => {
+    expect(relative((await resolveWindows('{}')).files)).toEqual([
+      'dist/e.ts',
+      'src/a.ts',
+      'src/nested/b.tsx',
+      'src/skip/c.ts',
+      'tools/d.ts',
+    ])
+    expect(
+      relative(
+        (await resolveWindows(JSON.stringify({ include: [`C:/work/app/src/**/*.ts`] }))).files
+      )
+    ).toEqual(['src/a.ts', 'src/skip/c.ts'])
+    const inherited = await resolveWindows(JSON.stringify({ extends: './configs/base.json' }), {
+      [w('configs/base.json')]: JSON.stringify({
+        include: ['../tools'],
+        exclude: ['../tools/x.ts'],
+      }),
+      [w('tools/x.ts')]: '',
+    })
+    expect(relative(inherited.files)).toEqual(['tools/d.ts'])
+  })
+
+  it('does not take a file of another drive, nor one outside the pattern', async () => {
+    const { files } = await resolveWindows(JSON.stringify({ include: ['src/nested'] }), {
+      [win32.join('D:\\work\\app', 'src/nested/z.ts')]: '',
+    })
+    expect(relative(files)).toEqual(['src/nested/b.tsx'])
   })
 })

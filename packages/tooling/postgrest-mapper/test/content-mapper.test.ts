@@ -15,7 +15,7 @@ import {
 import { INITIALIZE, RpcClient, STUB_OPTIONS } from './support/rpc-client'
 
 const noop = (): void => undefined
-const silent = { debug: noop, error: noop }
+const silent = { debug: noop, warn: noop, error: noop }
 const INDEX = '/p/src/supabase.pgrst-index'
 
 interface Harness {
@@ -24,19 +24,32 @@ interface Harness {
   toServer: PassThrough
   fromServer: PassThrough
   errors: string[]
+  warnings: string[]
 }
 
 function start(generator: ProjectGenerator = stubGenerator): Harness {
   const toServer = new PassThrough()
   const fromServer = new PassThrough()
   const errors: string[] = []
+  const warnings: string[] = []
   const server = createContentMapperServer({
     input: toServer,
     output: fromServer,
-    logger: { debug: noop, error: (message) => errors.push(message) },
+    logger: {
+      debug: noop,
+      warn: (message) => warnings.push(message),
+      error: (message) => errors.push(message),
+    },
     generator,
   })
-  return { client: new RpcClient(toServer, fromServer), server, toServer, fromServer, errors }
+  return {
+    client: new RpcClient(toServer, fromServer),
+    server,
+    toServer,
+    fromServer,
+    errors,
+    warnings,
+  }
 }
 
 async function open(
@@ -111,9 +124,10 @@ describe('content mapper protocol (in memory)', () => {
         text: 'export {}\n// generated\n',
         diagnostics: [{ messageText: 'scan failed', start: 0, length: 1, code: 77 }],
         optionDiagnostics: [{ path: ['schema', 'path'], messageText: 'file not found', code: 78 }],
+        warnings: ['unresolved select at src/a.ts:3'],
       }
     }
-    const { client } = start(generator)
+    const { client, warnings } = start(generator)
     await client.request('initialize', INITIALIZE)
     const options = { postgrest: '16.8', schema: { source: 'snapshot', path: './schema.json' } }
     const opened = await open(client, 'h1', options)
@@ -122,6 +136,7 @@ describe('content mapper protocol (in memory)', () => {
       watchedFiles: ['/p/supabase/schema.json'],
       optionDiagnostics: [{ path: ['schema', 'path'], messageText: 'file not found', code: 78 }],
     })
+    expect(warnings).toEqual(['unresolved select at src/a.ts:3'])
     expect(calls).toEqual([
       {
         configFileName: '/p/tsconfig.json',
@@ -182,6 +197,7 @@ describe('content mapper protocol (in memory)', () => {
       schema: { source: 'snapshot' },
       scan: ['src/**/*.ts', 3],
       unplanned: 'maybe',
+      importFrom: '',
     }
     const opened = await open(client, 'h1', bad)
     const byPath = Object.fromEntries(
@@ -193,6 +209,7 @@ describe('content mapper protocol (in memory)', () => {
       'schema.path': DiagnosticCode.MissingOption,
       'scan.1': DiagnosticCode.InvalidOption,
       unplanned: DiagnosticCode.InvalidOption,
+      importFrom: DiagnosticCode.InvalidOption,
     })
     expect(opened.result.configIdentity).toBe(hashOptions(bad))
     expect(generator).not.toHaveBeenCalled()

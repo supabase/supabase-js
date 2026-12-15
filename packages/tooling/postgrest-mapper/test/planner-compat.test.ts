@@ -8,6 +8,7 @@ import {
   compareReleases,
   createGenerator,
   createPlannerHost,
+  createProjectGenerator,
   generateDeclarations,
   startPlannerWorker,
   type AcquiredSchema,
@@ -195,7 +196,10 @@ describe('release policy of the generator', () => {
     })
     expect(result.text).toBe('export {}\n')
     expect(result.diagnostics).toMatchObject([
-      { code: 2006, messageText: expect.stringMatching(/server.*15\.0.*16\.8/) },
+      {
+        code: 2006,
+        messageText: expect.stringMatching(/snapshot's recorded PostgREST release '15\.0'.*16\.8/),
+      },
     ])
   }, 120_000)
 
@@ -210,6 +214,31 @@ describe('release policy of the generator', () => {
     expect(result.diagnostics).toEqual([])
     expect(result.warnings).toEqual([expect.stringMatching(/'16\.8\.1'.*16\.8/)])
     expect(result.text).toContain('username')
+  }, 120_000)
+
+  it("names the snapshot's release in a patch warning, which reaches the content mapper's result", async () => {
+    const p = await createTempProject(
+      { ...acquired, postgrestVersion: '16.8.2' },
+      { 'src/app.ts': APP }
+    )
+    projects.push(p)
+    const generate = createProjectGenerator(deps())
+    try {
+      const result = await generate({
+        configFileName: p.configFileName,
+        projectHandle: 'a',
+        options: optionsOf(p, '16.8'),
+        compilerOptions: {},
+      })
+      expect(result.diagnostics).toEqual([])
+      expect(result.warnings).toEqual([
+        expect.stringMatching(
+          /^the snapshot's recorded PostgREST release '16\.8\.2' differs by patch/
+        ),
+      ])
+    } finally {
+      await generate.close()
+    }
   }, 120_000)
 
   it('applies the policy to a cache hit without starting the planner', async () => {

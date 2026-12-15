@@ -35,7 +35,7 @@ export interface PrintModuleInput {
   selects?: string
   /** Same, for `interface SupabaseOperands { ... }` */
   operands?: string
-  /** Where `SupabaseColumnType` comes from. Default `@supabase/postgrest-js` */
+  /** Module every SDK type import of the generated text names. Default `@supabase/postgrest-js` */
   importFrom?: string
   /** PostgREST release line (`16.8`): decides `SupabasePgrstStatus['features']`. Absent: every feature is on */
   postgrestVersion?: string

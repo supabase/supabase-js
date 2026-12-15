@@ -51,6 +51,13 @@ const deps = (extra: OperationDeps = {}): OperationDeps => ({
   ...extra,
 })
 
+/** The `typescript` package a project resolves, as the package manager installs it */
+const installTypescript = (version: string, at = ''): void =>
+  put(
+    join(at, 'node_modules', 'typescript', 'package.json'),
+    JSON.stringify({ name: 'typescript', version })
+  )
+
 /** Only the config edits: the tests of those do not need a schema, a generated file or a package.json */
 const BARE = { snapshot: false, generate: false, scripts: false }
 
@@ -58,7 +65,7 @@ const SOURCE =
   "declare const supabase: any\nexport const q = supabase.from('users').select('username')\n"
 
 describe('init sets a fresh project up so that generate succeeds', () => {
-  it('writes the entry and the index file, with a snapshot source when there is no supabase/config.toml', async () => {
+  it('writes the entry, with a snapshot source when there is no supabase/config.toml, and the generated file is the producer', async () => {
     put(
       'tsconfig.json',
       '{\n  // my project\n  "compilerOptions": { "strict": true },\n  "include": ["src"]\n}\n'
@@ -72,10 +79,11 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       index: join(dir, 'src', 'supabase.pgrst-index'),
       schemaSource: 'snapshot',
     })
+    // generated-file mode: the index file is only for the content mapper, so none is created
     expect(result.changes.map((c) => [c.file, c.action])).toEqual([
       [join(dir, 'tsconfig.json'), 'edited'],
-      [join(dir, 'src', 'supabase.pgrst-index'), 'created'],
     ])
+    expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
     expect(read('tsconfig.json')).toContain('// my project')
     const tsconfig = JSON.parse(read('tsconfig.json').replace(/\/\/.*\n/g, ''))
     expect(tsconfig.contentMappers).toEqual([
@@ -88,7 +96,6 @@ describe('init sets a fresh project up so that generate succeeds', () => {
         },
       },
     ])
-    expect(read('src/supabase.pgrst-index')).toMatch(/^\/\/ postgrest-mapper index file/)
 
     // the snapshot is what the user produces next; then generate works on the project init left
     await writeSnapshot(join(dir, 'supabase', 'postgrest-schema.json'), acquired)
@@ -117,9 +124,11 @@ describe('init sets a fresh project up so that generate succeeds', () => {
   }, 180_000)
 
   it('is idempotent: a project that is set up gets no change, and the index file is not overwritten', async () => {
+    installTypescript('7.1.0')
     put('tsconfig.json', '{ "include": ["src"] }')
     const first = await init(deps(), BARE)
-    expect(first.changes.length).toBeGreaterThan(0)
+    expect(first.changes.map((c) => c.file)).toContain(join(dir, 'src', 'supabase.pgrst-index'))
+    expect(read('src/supabase.pgrst-index')).toMatch(/^\/\/ postgrest-mapper index file/)
     const tsconfig = read('tsconfig.json')
     put('src/supabase.pgrst-index', '// edited by the user\n')
 
@@ -131,25 +140,33 @@ describe('init sets a fresh project up so that generate succeeds', () => {
   }, 60_000)
 
   describe('adds a file to include unless a pattern of include matches it as TypeScript does', () => {
-    const included = async (include: string[]): Promise<string[]> => {
+    const OUT = 'src/supabase.types.d.ts'
+    const INDEX = 'src/supabase.pgrst-index'
+    /** The producer's file is the only one added: the declaration file, or on TypeScript 7.1 the index file */
+    const included = async (include: string[], mode: 'generated-file' | 'content-mapper') => {
+      if (mode === 'content-mapper') installTypescript('7.1.0')
       put('tsconfig.json', JSON.stringify({ include }))
       await init(deps(), BARE)
       return JSON.parse(read('tsconfig.json')).include
     }
 
     it.each([
-      ['src/**/*.ts', ['src/**/*.ts', 'src/supabase.pgrst-index']], // the index extension is not .ts
-      ['src/**/*.tsx', ['src/**/*.tsx', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts']],
-      ['src/*.d.ts', ['src/*.d.ts', 'src/supabase.pgrst-index']],
-      [
-        'src/sub/**/*.ts',
-        ['src/sub/**/*.ts', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts'],
-      ],
-      ['lib/**/*', ['lib/**/*', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts']],
+      // [pattern, covers the index file, covers the declaration file]; the index extension is not .ts
+      ['src/**/*.ts', false, true],
+      ['src/**/*.tsx', false, false],
+      ['src/*.d.ts', false, true],
+      ['src/sub/**/*.ts', false, false],
+      ['lib/**/*', false, false],
       // TypeScript takes nothing from a trailing `**`
-      ['src/**', ['src/**', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts']],
-    ])('%s', async (pattern, expected) => {
-      expect(await included([pattern])).toEqual(expected)
+      ['src/**', false, false],
+    ] as const)('%s', async (pattern, coversIndex, coversOut) => {
+      expect(await included([pattern], 'generated-file')).toEqual(
+        coversOut ? [pattern] : [pattern, OUT]
+      )
+      rmSync(join(dir, 'tsconfig.json'))
+      expect(await included([pattern], 'content-mapper')).toEqual(
+        coversIndex ? [pattern] : [pattern, INDEX]
+      )
     })
 
     it.each([
@@ -160,11 +177,16 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       ['src/supabase.*'],
       ['src/**/supabase.*'],
     ])('%s covers both files', async (pattern) => {
-      expect(await included([pattern])).toEqual([pattern])
+      expect(await included([pattern], 'generated-file')).toEqual([pattern])
+      expect(await included([pattern], 'content-mapper')).toEqual([pattern])
     })
 
     it('reads a pattern that covers one file and not the other, per file', async () => {
-      expect(await included(['src/**/*.d.ts', 'src/*.pgrst-index'])).toEqual([
+      expect(await included(['src/**/*.d.ts', 'src/*.pgrst-index'], 'generated-file')).toEqual([
+        'src/**/*.d.ts',
+        'src/*.pgrst-index',
+      ])
+      expect(await included(['src/**/*.d.ts', 'src/*.pgrst-index'], 'content-mapper')).toEqual([
         'src/**/*.d.ts',
         'src/*.pgrst-index',
       ])
@@ -245,7 +267,7 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       put('app/main.ts', SOURCE)
       put('src/supabase.types.d.ts', 'export {}\n')
 
-      expect(await run()).toEqual(['app', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts'])
+      expect(await run()).toEqual(['app', 'src/supabase.types.d.ts'])
       // a `.d.ts` is never scanned: the resolved program keeps the inherited `app` and no more
       expect(await projectFiles()).toEqual([join(dir, 'app', 'main.ts')])
     }, 60_000)
@@ -255,7 +277,7 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       put('tsconfig.json', '{ "extends": "./configs/base.json" }')
       put('app/main.ts', SOURCE)
 
-      expect(await run()).toEqual(['app', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts'])
+      expect(await run()).toEqual(['app', 'src/supabase.types.d.ts'])
     }, 60_000)
 
     it('writes nothing when the inherited include already covers the new files', async () => {
@@ -266,7 +288,6 @@ describe('init sets a fresh project up so that generate succeeds', () => {
       expect(JSON.parse(read('tsconfig.json'))).not.toHaveProperty('include')
       expect(result.changes.map((c) => c.message)).toEqual([
         'added the .pgrst-index entry to contentMappers',
-        'created the index file',
       ])
     }, 60_000)
   })
@@ -371,7 +392,6 @@ describe('init leaves a working setup in one command', () => {
     )
     expect(result.changes.map((c) => [c.file, c.action])).toEqual([
       [join(dir, 'tsconfig.json'), 'edited'],
-      [join(dir, 'src', 'supabase.pgrst-index'), 'created'],
       [join(dir, 'src', 'supabase.types.d.ts'), 'created'],
       [join(dir, 'package.json'), 'edited'],
     ])
@@ -392,10 +412,7 @@ describe('init leaves a working setup in one command', () => {
     expect(result.scripts).toMatchObject({ added: [], existing: [] })
     expect(result.scripts?.packageJson).toBeUndefined()
     expect(result.scripts?.reason).toMatch(/package\.json/)
-    expect(result.changes.map((c) => c.file)).toEqual([
-      join(dir, 'tsconfig.json'),
-      join(dir, 'src', 'supabase.pgrst-index'),
-    ])
+    expect(result.changes.map((c) => c.file)).toEqual([join(dir, 'tsconfig.json')])
   }, 120_000)
 
   it('with a supabase/config.toml but no running stack: the source stays supabase-local, the snapshot and generate are skipped', async () => {
@@ -615,12 +632,6 @@ describe('init gives a project exactly one declaration producer', () => {
   const downExec: ExecFn = async () => {
     throw new Error('the stack is down')
   }
-  /** The `typescript` package a project resolves, as the package manager installs it */
-  const installTypescript = (version: string, at = ''): void =>
-    put(
-      join(at, 'node_modules', 'typescript', 'package.json'),
-      JSON.stringify({ name: 'typescript', version })
-    )
   const includeOf = (): string[] => JSON.parse(read('tsconfig.json')).include
   const cli = async (args: string[]): Promise<{ code: number; stdout: string }> => {
     let stdout = ''
@@ -684,7 +695,8 @@ describe('init gives a project exactly one declaration producer', () => {
       reason: 'TypeScript 5.8.3 resolves from the project, and content mappers need 7.1',
     })
     expect(JSON.parse(read('tsconfig.json')).contentMappers).toHaveLength(1)
-    expect(includeOf()).toEqual(['app', 'src/supabase.pgrst-index', 'src/supabase.types.d.ts'])
+    expect(includeOf()).toEqual(['app', 'src/supabase.types.d.ts'])
+    expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
     expect(result.generate).toEqual({ status: 'written' })
     expect(read('src/supabase.types.d.ts')).toContain('r|public|users|username')
     expect(result.scripts?.added).toEqual(['postgrest:watch', 'postgrest:check'])
@@ -707,6 +719,63 @@ describe('init gives a project exactly one declaration producer', () => {
     expect(JSON.parse(read('deno.json')).compilerOptions.types).toEqual([
       './src/supabase.types.d.ts',
     ])
+  }, 60_000)
+
+  it('generated-file mode adds no index file, also to a files array', async () => {
+    installTypescript('5.9.2')
+    put('tsconfig.json', '{ "files": ["src/app.ts"] }')
+    put('src/app.ts', SOURCE)
+
+    await init(deps(), BARE)
+    expect(JSON.parse(read('tsconfig.json')).files).toEqual([
+      'src/app.ts',
+      'src/supabase.types.d.ts',
+    ])
+    expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+  }, 60_000)
+
+  it('re-running init after the upgrade to TypeScript 7.1 creates and includes the index file, and keeps its content', async () => {
+    installTypescript('5.9.2')
+    put('tsconfig.json', '{ "files": ["src/app.ts"] }')
+    put('src/app.ts', SOURCE)
+    await init(deps(), BARE)
+    expect(existsSync(join(dir, 'src', 'supabase.pgrst-index'))).toBe(false)
+
+    installTypescript('7.1.0')
+    const upgraded = await init(deps(), BARE)
+    expect(upgraded.producer.kind).toBe('content-mapper')
+    expect(upgraded.changes.map((c) => c.message)).toEqual([
+      'created the index file',
+      'added src/supabase.pgrst-index to files',
+    ])
+    expect(JSON.parse(read('tsconfig.json')).contentMappers).toHaveLength(1)
+    expect(JSON.parse(read('tsconfig.json')).files).toContain('src/supabase.pgrst-index')
+    expect(read('src/supabase.pgrst-index')).toMatch(/^\/\/ postgrest-mapper index file/)
+
+    // a stub the user edited is never rewritten, only included
+    rmSync(join(dir, 'tsconfig.json'))
+    put('tsconfig.json', '{ "files": ["src/app.ts"] }')
+    put('src/supabase.pgrst-index', '// mine\n')
+    const again = await init(deps(), BARE)
+    expect(again.changes.map((c) => c.message)).toContain(
+      'added the .pgrst-index entry to contentMappers'
+    )
+    expect(read('src/supabase.pgrst-index')).toBe('// mine\n')
+    expect(JSON.parse(read('tsconfig.json')).files).toContain('src/supabase.pgrst-index')
+  }, 60_000)
+
+  it('imports the generated types from @supabase/supabase-js when the project depends on it, else from postgrest-js', async () => {
+    const importFromOf = (): unknown => JSON.parse(read('tsconfig.json')).contentMappers[0].options
+    put('tsconfig.json', '{ "include": ["src"] }')
+    put('package.json', '{ "dependencies": { "@supabase/postgrest-js": "^2.0.0" } }')
+    await init(deps(), BARE)
+    expect(importFromOf()).not.toHaveProperty('importFrom')
+
+    rmSync(join(dir, 'tsconfig.json'))
+    put('tsconfig.json', '{ "include": ["src"] }')
+    put('package.json', '{ "devDependencies": { "@supabase/supabase-js": "^3.0.0" } }')
+    await init(deps(), BARE)
+    expect(importFromOf()).toMatchObject({ importFrom: '@supabase/supabase-js' })
   }, 60_000)
 
   it('on 7.1 a declaration file that is already there is reported to delete, never deleted', async () => {
