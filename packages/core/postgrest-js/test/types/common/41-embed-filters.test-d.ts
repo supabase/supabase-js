@@ -1,4 +1,4 @@
-import type { FilterCondition } from '../../../src/index'
+import type { FilterCondition, FilterTree } from '../../../src/index'
 import { supabase } from '../client'
 import type { Data, Equal, Expect } from '../helpers'
 declare const col: string
@@ -132,3 +132,39 @@ supabase
   .from('messages')
   .select('id')
   .or([{ column: 'id', operator: 'eq', value: 1 }, ...more])
+
+// ---- a node that is a union of a general condition and a literal group: the group is checked, the condition is not
+declare const leaf: FilterCondition
+declare const tree: FilterTree
+declare const flag: boolean
+const wrongGroup = { and: [{ column: 'id', operator: 'eq', value: 'wrong' }] } as const
+const rightGroup = { and: [{ column: 'id', operator: 'eq', value: 1 }] } as const
+// prettier-ignore
+// @ts-expect-error Type 'FilterCondition | { readonly and: readonly [{ readonly column: "id"; readonly operator: "eq"; readonly value: "wrong"; }]; }' is not assignable
+supabase.from('messages').select('id').or([{ not: flag ? leaf : wrongGroup }])
+// prettier-ignore
+// @ts-expect-error Type 'FilterCondition | { readonly and: readonly [{ readonly column: "id"; readonly operator: "eq"; readonly value: "wrong"; }]; }' is not assignable
+supabase.from('messages').select('id').or([flag ? leaf : wrongGroup])
+// prettier-ignore
+// @ts-expect-error Type 'FilterCondition | { readonly and: readonly [{ readonly column: "id"; readonly operator: "eq"; readonly value: "wrong"; }]; }' is not assignable
+supabase.from('messages').select('id').or([{ or: [flag ? leaf : wrongGroup] }])
+supabase
+  .from('messages')
+  .select('id')
+  .or([{ not: flag ? leaf : rightGroup }])
+supabase
+  .from('messages')
+  .select('id')
+  .or([flag ? leaf : rightGroup])
+// ... a node typed as the general `FilterTree` is still let through, with the group in the union
+supabase
+  .from('messages')
+  .select('id')
+  .or([flag ? tree : wrongGroup])
+supabase
+  .from('messages')
+  .select('id')
+  .or([{ not: flag ? leaf : rightGroup }, tree])
+// prettier-ignore
+// @ts-expect-error Type 'FilterCondition | { readonly and: readonly [{ readonly column: "id"; readonly operator: "eq"; readonly value: "wrong"; }]; }' is not assignable
+supabase.from('messages').select('id').or([{ not: flag ? leaf : wrongGroup }, tree])

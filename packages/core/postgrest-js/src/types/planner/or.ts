@@ -60,19 +60,33 @@ type CheckCondition<B extends BState, X, O> = X extends {
     }
   : never
 
-// a node typed as the general `FilterTree` or `FilterCondition` names any column and any value, and walking the recursive
-// `FilterTree` would not end: it is left as it is, and the literal nodes next to it are checked
+// whether a type is as wide as one of the shapes a `FilterCondition` is: a general condition, which names any column
+type CoversCondition<X, C = FilterCondition> = C extends unknown
+  ? [C] extends [X]
+    ? true
+    : never
+  : never
+
+type CheckMember<B extends BState, X, O> = X extends { and: infer L extends readonly unknown[] }
+  ? { and: CheckNodes<B, L, O> }
+  : X extends { or: infer L extends readonly unknown[] }
+    ? { or: CheckNodes<B, L, O> }
+    : X extends { not: infer Y }
+      ? { not: CheckNode<B, Y, O> }
+      : CheckCondition<B, X, O>
+
+// a node typed as the general `FilterTree` names any column and any value, and walking the recursive `FilterTree`
+// would not end: it is left as it is. A general `FilterCondition` is left as it is too, but only its own part of a
+// union: the literal nodes next to it (a group, a condition) are checked, in a union as in a list
 type CheckNode<B extends BState, X, O> = [FilterTree] extends [X]
   ? X
   : [FilterCondition] extends [X]
-    ? X
-    : X extends { and: infer L extends readonly unknown[] }
-      ? { and: CheckNodes<B, L, O> }
-      : X extends { or: infer L extends readonly unknown[] }
-        ? { or: CheckNodes<B, L, O> }
-        : X extends { not: infer Y }
-          ? { not: CheckNode<B, Y, O> }
-          : CheckCondition<B, X, O>
+    ? X extends unknown
+      ? [CoversCondition<X>] extends [never]
+        ? CheckMember<B, X, O>
+        : X
+      : never
+    : CheckMember<B, X, O>
 
 type CheckNodes<B extends BState, L, O> = {
   [I in keyof L]: CheckNode<B, L[I], O>
