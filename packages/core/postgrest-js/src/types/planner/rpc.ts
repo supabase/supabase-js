@@ -226,14 +226,19 @@ export type ArgsForSet<K extends string, Defs> = [FitSet<K, Defs>] extends [neve
 export type SentUnder<A, K extends string> = {
   [P in K & keyof A]-?: Exclude<A[P], undefined>
 }
-// An overload with a single unnamed json or jsonb parameter (`Args: { '': Json }`, the key `supabase gen types` gives it):
-// PostgREST hands it the whole POST body, whatever keys the body has, when no overload is named by them. An unnamed
-// text parameter takes a `text/plain` body, not this one, and GET and HEAD have no body to hand.
+// An overload with a single unnamed json or jsonb parameter (`Args: { '': Json }`, the key `supabase gen types` gives it,
+// optional when the parameter has a default): PostgREST hands it the whole POST body, whatever keys the body has, when
+// no overload is named by them. An unnamed text parameter takes a `text/plain` body, not this one, and an unnamed xml
+// one (`unknown`, which every object is assignable to) neither; GET and HEAD have no body to hand.
 type IsBodyOverload<D> = D extends { Args: infer X }
-  ? [X] extends [{ '': infer V }]
-    ? [keyof X] extends ['']
-      ? [{}] extends [V]
-        ? true
+  ? [keyof X] extends ['']
+    ? '' extends keyof X
+      ? Exclude<X[keyof X & ''], undefined> extends infer V
+        ? unknown extends V
+          ? false
+          : [{}] extends [V]
+            ? true
+            : false
         : false
       : false
     : false
@@ -300,15 +305,25 @@ type NoArgsOne<F extends string, Defs, O> = [FitSet<never, Defs>] extends [never
       ? never
       : NoArgsMessage<F>
   : never
-// `Fns` is the schema's functions. Each name of a finite union is held to its own definitions; a union of every
-// function is a name that failed to infer (the rejected call says so), and is left to that error.
+// `Fns` is the schema's functions. Each name of a finite union is held to its own definitions, whether the union is
+// some of the functions or all of them. A union of all of them is also what a name that failed to infer widens to: that
+// call is rejected on the name whatever this says, and the names stay in the rejection (the ones that pass as
+// themselves, the others as their message) for it to list. A name that is `string` may be any function.
+type NoArgsEach<F extends string, Fns, O> = F extends string
+  ? NoArgsOne<F, Fns[F & keyof Fns], O>
+  : never
+type NoArgsPass<F extends string, Fns, O> = F extends string
+  ? [NoArgsOne<F, Fns[F & keyof Fns], O>] extends [never]
+    ? F
+    : never
+  : never
 export type NoArgsReject<F extends string, Fns, O = {}> = [F] extends [UnionToIntersection<F>]
   ? NoArgsOne<F, Fns[F & keyof Fns], O>
-  : [keyof Fns & string] extends [F]
+  : string extends F
     ? never
-    : F extends string
-      ? NoArgsOne<F, Fns[F & keyof Fns], O>
-      : never
+    : [NoArgsEach<F, Fns, O>] extends [never]
+      ? never
+      : NoArgsEach<F, Fns, O> | NoArgsPass<F, Fns, O>
 // the keys of a chain before its calls are known: what `CallsOf` looks them up with
 type RpcKeys<S extends string, F extends string, A, O> = BS<
   'f',

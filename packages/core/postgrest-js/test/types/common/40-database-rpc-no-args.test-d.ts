@@ -1,3 +1,4 @@
+import { expect } from 'tstyche'
 import type { PostgrestClient } from '../../../src/index'
 
 // A function of a Database no planned entry describes is checked against its overloads when called with no arguments
@@ -73,3 +74,48 @@ db.rpc('some_none')
 db.rpc('some_none', {})
 db.rpc('some_optional')
 db.rpc('some_optional', {})
+
+// ---- every function of a small schema, whether the name comes from a union of all of them or from a call whose name
+// failed to infer. The first is held to each function's overloads; the second is a rejected name (the call is wrong
+// whatever it takes) and the error still names the functions
+type Two = {
+  public: {
+    Tables: {}
+    Views: {}
+    Functions: {
+      required: { Args: { n: number }; Returns: number }
+      other: { Args: { x: string }; Returns: string }
+    }
+  }
+}
+declare const two: PostgrestClient<Two>
+declare const everyName: keyof Two['public']['Functions']
+// @ts-expect-error no overload of 'required' takes no arguments: pass the required ones
+two.rpc(everyName)
+// @ts-expect-error no overload of 'required' takes no arguments: pass the required ones
+two.rpc(everyName, {})
+// @ts-expect-error no overload of 'required' takes no arguments: pass the required ones
+two.rpc(everyName, undefined, { count: 'exact' })
+expect(two.rpc('typo')).type.toRaiseError(/typo[\s\S]*required[\s\S]*other/)
+expect(two.rpc('typo', {})).type.toRaiseError(/typo[\s\S]*required[\s\S]*other/)
+expect(two.rpc('typo', { n: 1 })).type.toRaiseError(/typo[\s\S]*required[\s\S]*other/)
+
+// a schema where only some functions need arguments: the whole set is rejected, the ones that take none are fine
+type Mixed = {
+  public: {
+    Tables: {}
+    Views: {}
+    Functions: {
+      required: { Args: { n: number }; Returns: number }
+      optional: { Args: { n?: number }; Returns: number }
+      none: { Args: Record<string, never>; Returns: number }
+    }
+  }
+}
+declare const mixed: PostgrestClient<Mixed>
+declare const mixedNames: keyof Mixed['public']['Functions']
+declare const noArgNames: 'optional' | 'none'
+// @ts-expect-error no overload of 'required' takes no arguments: pass the required ones
+mixed.rpc(mixedNames)
+mixed.rpc(noArgNames)
+mixed.rpc(noArgNames, {})

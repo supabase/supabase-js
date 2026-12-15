@@ -74,6 +74,16 @@ function toTransportFailure(
   }
 }
 
+// what is wrong with the argument object, per name of a union: each is held to its own function's overloads, so one
+// name's unnamed json body does not take the arguments of another
+type RpcMismatch<
+  Database,
+  SchemaName extends string & keyof Database,
+  F extends string & keyof FnDefs<Database, SchemaName>,
+  A,
+  O,
+> = F extends unknown ? ArgsMismatch<A, FnDefs<Database, SchemaName>[F], O> : never
+
 // the `args` parameter of an rpc: the argument object, or what is wrong with it
 type RpcArgs<
   Database,
@@ -92,9 +102,9 @@ type RpcArgs<
       ] extends [never]
       ? Unchecked<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>> extends true
         ? A
-        : [ArgsMismatch<A, FnDefs<Database, SchemaName>[F], O>] extends [never]
+        : [RpcMismatch<Database, SchemaName, F, A, O>] extends [never]
           ? A
-          : ArgsMismatch<A, FnDefs<Database, SchemaName>[F], O> // wrong value types: the error points at the offending property
+          : RpcMismatch<Database, SchemaName, F, A, O> // wrong value types: the error points at the offending property
       : CallReject<CallsOf<SchemaOf<Database, SchemaName>, F, A, O>, SchemaOf<Database, SchemaName>>
     : ReadRefusal<A, O>
 

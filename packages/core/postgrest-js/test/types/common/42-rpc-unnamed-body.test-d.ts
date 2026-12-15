@@ -12,6 +12,10 @@ type Db = {
     Functions: {
       body: { Args: { '': Json }; Returns: number }
       text: { Args: { '': string }; Returns: number }
+      // what the mapper prints for an unnamed xml parameter: `unknown`, which every object is assignable to
+      xml: { Args: { '': unknown }; Returns: number }
+      // a default value on the unnamed parameter makes the key optional
+      body_default: { Args: { ''?: Json }; Returns: number }
       named: { Args: { n: number }; Returns: number }
       // the body overload next to a named one
       both: { Args: { '': Json }; Returns: number } | { Args: { n: number }; Returns: string }
@@ -33,6 +37,15 @@ db.rpc('body', { a: 1 }, { get: false })
 db.rpc('both', {})
 db.rpc('both', { a: 1 })
 db.rpc('both', { n: 1 })
+
+// ---- a default value on the unnamed parameter does not stop it taking the body
+db.rpc('body_default')
+db.rpc('body_default', {})
+db.rpc('body_default', { a: 1 })
+db.rpc('body_default', { a: 1 }, { count: 'exact' })
+// @ts-expect-error 'a' does not exist in type
+db.rpc('body_default', { a: 1 }, { get: true })
+db.rpc('body_default', { '': { a: 1 } })
 
 // ---- GET and HEAD name the parameter
 // @ts-expect-error no overload of 'body' takes no arguments
@@ -56,5 +69,27 @@ db.rpc('text')
 db.rpc('named', {})
 // @ts-expect-error 'a' does not exist in type
 db.rpc('named', { a: 1 })
+// @ts-expect-error no overload of 'xml' takes no arguments
+db.rpc('xml', {})
+// @ts-expect-error 'a' does not exist in type
+db.rpc('xml', { a: 1 })
+// @ts-expect-error no overload of 'xml' takes no arguments
+db.rpc('xml')
+db.rpc('xml', { '': '<a/>' })
 db.rpc('text', { '': 'x' })
 db.rpc('named', { n: 1 })
+
+// ---- a finite union of names is checked against each name's own overloads: one name's body does not take the
+// arguments of another
+// @ts-expect-error 'a' does not exist in type
+db.rpc(flag ? 'body' : 'named', { a: 1 })
+// @ts-expect-error 'a' does not exist in type
+db.rpc(flag ? 'named' : 'body', { a: 1 })
+// @ts-expect-error 'a' does not exist in type
+db.rpc(flag ? 'body' : 'text', { a: 1 })
+// @ts-expect-error 'a' does not exist in type
+db.rpc(flag ? 'body' : 'xml', { a: 1 })
+db.rpc(flag ? 'body' : 'named', { n: 1 })
+db.rpc(flag ? 'body' : 'body_default', { a: 1 })
+db.rpc(flag ? 'body' : 'both', { a: 1 })
+db.rpc(flag ? 'body' : 'both', {})
