@@ -61,6 +61,24 @@ const cases: { name: string; expression: string; member: string; builder: string
     builder: 'PostgrestQueryBuilder<SupabaseDatabase, "public", "users">.upsert<',
   },
   {
+    name: 'insertOptions',
+    expression: `postgrest.from('users').insert({ username: 'x' }, { count: 'exact' })`,
+    member: 'insert',
+    builder: 'PostgrestQueryBuilder<SupabaseDatabase, "public", "users">.insert<',
+  },
+  {
+    name: 'updateOptions',
+    expression: `postgrest.from('users').update({ username: 'y' }, { count: 'exact' })`,
+    member: 'update',
+    builder: 'PostgrestQueryBuilder<SupabaseDatabase, "public", "users">.update<',
+  },
+  {
+    name: 'upsertOptions',
+    expression: `postgrest.from('users').upsert({ username: 'x' }, { onConflict: 'username' })`,
+    member: 'upsert',
+    builder: 'PostgrestQueryBuilder<SupabaseDatabase, "public", "users">.upsert<',
+  },
+  {
     name: 'reselect',
     expression: `postgrest.from('users').insert({ username: 'x' }).select('username')`,
     member: 'select',
@@ -198,6 +216,23 @@ function hoverOf(c: (typeof cases)[number]): string {
   return ts.displayPartsToString(info!.displayParts)
 }
 
+// The documentation an editor shows for the overload a call resolves to, in the signature help popup (a hover falls
+// back to the first overload's documentation, signature help doesn't): its text and its tags (`@param`, `@example`,
+// ...). The cursor stands in the last argument.
+function signatureDocsOf(c: (typeof cases)[number]): { text: string; tags: string[] } {
+  const start = source.indexOf(`export const ${c.name}Q = `)
+  const at = source.indexOf(c.expression, start)
+  const withOptions = c.expression.lastIndexOf(', {')
+  const inLastArgument = withOptions >= 0 ? withOptions + 3 : c.expression.lastIndexOf('({') + 2
+  const help = ls.getSignatureHelpItems(virtualFile, at + inLastArgument, undefined)
+  expect(help).toBeDefined()
+  const item = help!.items[help!.selectedItemIndex]!
+  return {
+    text: ts.displayPartsToString(item.documentation),
+    tags: item.tags.map((t) => `${t.name} ${ts.displayPartsToString(t.text)}`),
+  }
+}
+
 // the hover of the declared name reads the whole chain's result
 function variableHoverOf(c: (typeof cases)[number]): string {
   const info = ls.getQuickInfoAtPosition(
@@ -269,6 +304,20 @@ describe('builder hovers are compact', () => {
       expect(text).toContain('username: string')
       expect(text).toContain('status?: "ONLINE" | "OFFLINE" | null | undefined')
     }
+  })
+
+  // the overload that takes options is documented like the one that doesn't
+  test.each([
+    ['insert', 'Perform an INSERT into the table or view.'],
+    ['update', 'Perform an UPDATE on the table or view.'],
+    ['upsert', 'Perform an UPSERT on the table or view.'],
+  ])('%s shows its documentation with and without options', (name, summary) => {
+    const plain = signatureDocsOf(cases.find((x) => x.name === name)!)
+    const withOptions = signatureDocsOf(cases.find((x) => x.name === `${name}Options`)!)
+    expect(plain.text).toContain(summary)
+    expect(plain.tags.length).toBeGreaterThan(0)
+    expect(plain.tags.some((t) => t.startsWith('example'))).toBe(true)
+    expect(withOptions).toEqual(plain)
   })
 
   test('filter operands read as plain types', () => {
