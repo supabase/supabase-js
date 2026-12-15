@@ -114,7 +114,7 @@ language sql
 stable
 as $$ select count(*)::integer from public.posts p where p.author_id = author_post_count.author_id $$;
 
--- An RPC with an object argument: it can be sent in a POST body, not in a GET query string.
+-- An RPC with an object argument: a POST sends it in the body, a GET as JSON text in the query string.
 create function public.posts_matching(criteria jsonb)
 returns setof public.posts
 language sql

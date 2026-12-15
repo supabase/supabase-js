@@ -47,8 +47,8 @@ Every chain is commented with what to hover and what it shows.
   `referencedTable`.
 - `src/mutations.ts`: `insert` / `update` / `upsert` with the right required columns and `.select()` on the result; `.single()`,
   `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()`.
-- `src/rpc.ts`: a SETOF rpc with `.select()`; a scalar rpc; an overloaded rpc dispatched by argument keys; and a `{ get: true }` call whose
-  object argument cannot travel in a query string, rejected by the planner (PGRSTJS01).
+- `src/rpc.ts`: a SETOF rpc with `.select()`; a scalar rpc; an overloaded rpc dispatched by argument keys; a `{ get: true }` call that sends its
+  object argument as JSON text; and one whose `'eq.…'` argument PostgREST would read as a filter, rejected by the planner (PGRSTJS01).
 - `src/overrides.ts`: `SupabaseColumnTypes` (state the shape of a plain jsonb column), `.cast<Row>()`, and the loose fallback of a
   select the mapper cannot plan.
 - `src/client.ts`: the client. It takes no type argument: the types are global declarations from the generated file.

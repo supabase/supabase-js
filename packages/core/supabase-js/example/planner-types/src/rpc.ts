@@ -31,11 +31,18 @@ export async function rpcs() {
   // `posts_matching(criteria jsonb)` is called with a POST (the default): an object argument is fine.
   const { data: matching } = await supabase.rpc('posts_matching', { criteria: { featured: true } })
 
-  // `{ get: true }` sends the arguments in the query string, which cannot carry an object: the planner reports
-  // PGRSTJS01 and the call does not compile. Hover the red squiggle: the argument must be the string
-  // "GET and HEAD refuse an object value for 'criteria'".
-  // @ts-expect-error PGRSTJS01
-  supabase.rpc('posts_matching', { criteria: { featured: true } }, { get: true })
+  // `{ get: true }` sends the arguments in the query string instead: the object goes as JSON text.
+  const { data: matchingRead } = await supabase.rpc(
+    'posts_matching',
+    { criteria: { featured: true } },
+    { get: true }
+  )
 
-  return { recent, count, byTerm, byAuthor, matching }
+  // In the query string PostgREST reads a value starting with an operator as a filter on the result, so the call
+  // reports PGRSTJS01 and does not compile. Hover the red squiggle: the argument must be the string
+  // "GET and HEAD refuse a value read as a filter for 'term'".
+  // @ts-expect-error PGRSTJS01
+  supabase.rpc('find_posts', { term: 'eq.compiler' }, { get: true })
+
+  return { recent, count, byTerm, byAuthor, matching, matchingRead }
 }
