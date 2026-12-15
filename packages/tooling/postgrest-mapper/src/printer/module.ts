@@ -15,7 +15,7 @@ export type JsonIn =
   | readonly JsonIn[]
 `
 
-/** First number of a release line (16.4 is 16), or undefined when it does not start with one. */
+/** First number of a release line (16.8 is 16), or undefined when it does not start with one. */
 function majorOf(version: string | undefined): number | undefined {
   const m = /^\s*v?(\d+)/.exec(version ?? '')
   return m ? Number(m[1]) : undefined

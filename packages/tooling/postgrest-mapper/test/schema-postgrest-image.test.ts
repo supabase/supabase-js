@@ -86,7 +86,7 @@ describe('schema acquisition from a pinned PostgREST image', () => {
   }, 60_000)
 
   test('dump, config and version come from the image', () => {
-    expect(schema.postgrestVersion).toBe('16.4')
+    expect(schema.postgrestVersion).toBe('16.8')
     expect(schema.config['db-schemas']).toBe('public')
     expect(schema.config).not.toHaveProperty('db-uri')
     expect(JSON.parse(schema.dump).dbTables.length).toBeGreaterThan(0)

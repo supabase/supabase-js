@@ -79,7 +79,7 @@ describe('content mapper protocol (in memory)', () => {
     expect(transformed.result.mappings).toEqual([])
     expect(transformed.result.diagnostics).toEqual([])
     expect(transformed.result.text).toContain("'r|public|stub|*'")
-    expect(transformed.result.text).toContain('postgrest: "16.4"')
+    expect(transformed.result.text).toContain('postgrest: "16.8"')
 
     // TypeScript re-transforms the same file after an edit: same module again
     const again = await client.request('transform', {
@@ -115,7 +115,7 @@ describe('content mapper protocol (in memory)', () => {
     }
     const { client } = start(generator)
     await client.request('initialize', INITIALIZE)
-    const options = { postgrest: '16.4', schema: { source: 'snapshot', path: './schema.json' } }
+    const options = { postgrest: '16.8', schema: { source: 'snapshot', path: './schema.json' } }
     const opened = await open(client, 'h1', options)
     expect(opened.result).toEqual({
       configIdentity: 'identity-1',

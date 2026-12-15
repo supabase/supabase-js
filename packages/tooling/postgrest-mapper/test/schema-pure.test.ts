@@ -67,7 +67,7 @@ describe('config', () => {
   })
 
   test('version, container URL and env names', () => {
-    expect(parseVersion('PostgREST 16.4\n')).toEqual({ release: '16.4' })
+    expect(parseVersion('PostgREST 16.8\n')).toEqual({ release: '16.8' })
     expect(parseVersion('PostgREST 14.4.1 (abc123f)')).toEqual({
       release: '14.4.1',
       commit: 'abc123f',

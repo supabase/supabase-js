@@ -17,7 +17,7 @@
       "package": "@supabase/postgrest-mapper",
       "extensions": [".pgrst-index"],
       "options": {
-        "postgrest": "16.4",
+        "postgrest": "16.8",
         "schema": { "source": "snapshot", "path": "test/postgrest-schema.json" },
         "defaultSchema": "public",
         "scan": ["test/**/*.test.ts"]

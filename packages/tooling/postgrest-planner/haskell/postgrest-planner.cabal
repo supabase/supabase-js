@@ -23,7 +23,6 @@ executable postgrest-planner
                     , bytestring
                     , case-insensitive
                     , containers
-                    , fuzzyset
                     , hasql-transaction
                     , http-types
                     , insert-ordered-containers

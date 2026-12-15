@@ -122,7 +122,7 @@ function start() {
   })
   const client = new RpcClient(toServer, fromServer)
   const options = {
-    postgrest: '16.4',
+    postgrest: '16.8',
     defaultSchema: scratch,
     schema: {
       source: 'postgrest',

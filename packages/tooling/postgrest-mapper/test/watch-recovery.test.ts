@@ -37,7 +37,7 @@ beforeEach(() => {
           package: '@supabase/postgrest-mapper',
           extensions: ['.pgrst-index'],
           options: {
-            postgrest: '16.4',
+            postgrest: '16.8',
             defaultSchema: 'public',
             schema: { source: 'supabase-local' },
           },

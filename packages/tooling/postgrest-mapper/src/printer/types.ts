@@ -37,7 +37,7 @@ export interface PrintModuleInput {
   operands?: string
   /** Where `SupabaseColumnType` comes from. Default `@supabase/postgrest-js` */
   importFrom?: string
-  /** PostgREST release line (`16.4`): decides `SupabasePgrstStatus['features']`. Absent: every feature is on */
+  /** PostgREST release line (`16.8`): decides `SupabasePgrstStatus['features']`. Absent: every feature is on */
   postgrestVersion?: string
   /** `SupabasePgrstStatus['unplanned']`. Default `loose` (design v5 §4.4) */
   unplanned?: 'loose' | 'error'

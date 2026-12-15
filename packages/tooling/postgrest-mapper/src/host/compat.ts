@@ -2,7 +2,7 @@
 export const PLANNER_ABI = 2
 
 /**
- * How two PostgREST releases relate (design v3 §4.4): the same, another patch of the same line (`16.4` and `16.4.1`;
+ * How two PostgREST releases relate (design v3 §4.4): the same, another patch of the same line (`16.8` and `16.8.1`;
  * a missing patch is `.0`), or another line, which includes a release that is not `<major>.<minor>[.<patch>]`.
  */
 export type ReleaseRelation = { kind: 'same' } | { kind: 'patch' } | { kind: 'line' }

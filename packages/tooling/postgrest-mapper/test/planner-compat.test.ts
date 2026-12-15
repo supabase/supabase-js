@@ -37,7 +37,7 @@ describe('planner ABI', () => {
     writeFileSync(
       plannerModule,
       `exports.loadPlanner = () => ({
-        info: () => ({ ok: true, abi: ${abi}, ghc: 'ghc 9.10', postgrest: { version: '16.4', tag: 'v16.4', commit: 'abc' } }),
+        info: () => ({ ok: true, abi: ${abi}, ghc: 'ghc 9.10', postgrest: { version: '16.8', tag: 'v16.8', commit: 'abc' } }),
         load: () => ({ ok: true, handle: 1, schemas: [], summary: '', degraded: [] }),
         plan: () => ({ ok: true }),
         freeCache: () => undefined,
@@ -105,7 +105,7 @@ describe('planner ABI', () => {
     projects.push(p)
     const result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: { ...p.options, postgrest: '16.4', defaultSchema: 'public' } as never,
+      options: { ...p.options, postgrest: '16.8', defaultSchema: 'public' } as never,
       deps: {
         cacheDirectory: false,
         createHost: () => hostReporting(PLANNER_ABI + 1),
@@ -120,19 +120,19 @@ describe('planner ABI', () => {
 
 describe('release comparison', () => {
   it('accepts the same release and ignores a missing patch as .0', () => {
-    expect(compareReleases('16.4', '16.4')).toEqual({ kind: 'same' })
-    expect(compareReleases('16.4.0', '16.4')).toEqual({ kind: 'same' })
+    expect(compareReleases('16.8', '16.8')).toEqual({ kind: 'same' })
+    expect(compareReleases('16.8.0', '16.8')).toEqual({ kind: 'same' })
   })
   it('warns for another patch of the same line', () => {
-    expect(compareReleases('16.4.1', '16.4')).toEqual({ kind: 'patch' })
-    expect(compareReleases('16.4', '16.4.2')).toEqual({ kind: 'patch' })
+    expect(compareReleases('16.8.1', '16.8')).toEqual({ kind: 'patch' })
+    expect(compareReleases('16.8', '16.8.2')).toEqual({ kind: 'patch' })
   })
   it('fails for another line, in either component', () => {
-    expect(compareReleases('14.4', '16.4')).toEqual({ kind: 'line' })
-    expect(compareReleases('16.5', '16.4')).toEqual({ kind: 'line' })
+    expect(compareReleases('14.4', '16.8')).toEqual({ kind: 'line' })
+    expect(compareReleases('16.7', '16.8')).toEqual({ kind: 'line' })
   })
   it('fails for a release it cannot read', () => {
-    expect(compareReleases('latest', '16.4')).toEqual({ kind: 'line' })
+    expect(compareReleases('latest', '16.8')).toEqual({ kind: 'line' })
   })
 })
 
@@ -154,11 +154,11 @@ describe('release policy of the generator', () => {
   const deps = (): GeneratorDeps => ({ wasmPath: plannerWasmPath(), cacheDirectory: false })
 
   it('generates with no warning when configuration, server and planner agree', async () => {
-    const p = await createTempProject(acquired, { 'src/app.ts': APP }, '16.4')
+    const p = await createTempProject(acquired, { 'src/app.ts': APP }, '16.8')
     projects.push(p)
     const result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: optionsOf(p, '16.4'),
+      options: optionsOf(p, '16.8'),
       deps: deps(),
     })
     expect(result.diagnostics).toEqual([])
@@ -176,7 +176,7 @@ describe('release policy of the generator', () => {
     })
     expect(result.text).toBe('export {}\n')
     expect(result.diagnostics).toMatchObject([
-      { code: 2006, messageText: expect.stringMatching(/'14\.4'.*16\.4/) },
+      { code: 2006, messageText: expect.stringMatching(/'14\.4'.*16\.8/) },
     ])
   }, 120_000)
 
@@ -190,12 +190,12 @@ describe('release policy of the generator', () => {
     projects.push(p)
     const result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: optionsOf(p, '16.4'),
+      options: optionsOf(p, '16.8'),
       deps: deps(),
     })
     expect(result.text).toBe('export {}\n')
     expect(result.diagnostics).toMatchObject([
-      { code: 2006, messageText: expect.stringMatching(/server.*15\.0.*16\.4/) },
+      { code: 2006, messageText: expect.stringMatching(/server.*15\.0.*16\.8/) },
     ])
   }, 120_000)
 
@@ -204,11 +204,11 @@ describe('release policy of the generator', () => {
     projects.push(p)
     const result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: optionsOf(p, '16.4.1'),
+      options: optionsOf(p, '16.8.1'),
       deps: deps(),
     })
     expect(result.diagnostics).toEqual([])
-    expect(result.warnings).toEqual([expect.stringMatching(/'16\.4\.1'.*16\.4/)])
+    expect(result.warnings).toEqual([expect.stringMatching(/'16\.8\.1'.*16\.8/)])
     expect(result.text).toContain('username')
   }, 120_000)
 
@@ -218,7 +218,7 @@ describe('release policy of the generator', () => {
     const warm = createGenerator({ wasmPath: plannerWasmPath() })
     const miss = await warm.generate({
       configFileName: p.configFileName,
-      options: optionsOf(p, '16.4'),
+      options: optionsOf(p, '16.8'),
     })
     await warm.close()
     expect(miss.cache).toBe('miss')
@@ -240,7 +240,7 @@ describe('release policy of the generator', () => {
       expect(wrong.text).toBe('export {}\n')
       const patch = await cold.generate({
         configFileName: p.configFileName,
-        options: optionsOf(p, '16.4.3'),
+        options: optionsOf(p, '16.8.3'),
       })
       expect(patch.cache).toBe('hit')
       expect(patch.warnings).toHaveLength(1)

@@ -175,7 +175,7 @@ describe('schema poller', () => {
 })
 
 describe('pollIntervalMs option', () => {
-  const withSchema = (schema: Record<string, unknown>) => ({ postgrest: '16.4', schema })
+  const withSchema = (schema: Record<string, unknown>) => ({ postgrest: '16.8', schema })
   const problems = (schema: Record<string, unknown>) => {
     const result = validateOptions(withSchema(schema))
     return result.ok ? [] : result.diagnostics.map((d) => `${d.path.join('.')}:${d.code}`)

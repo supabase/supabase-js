@@ -21,7 +21,7 @@ const acquired: AcquiredSchema = {
   dump: '{}',
   config: { 'db-schemas': 'public,public.a' },
   pgVersionNum: 170000,
-  postgrestVersion: '16.4',
+  postgrestVersion: '16.8',
   supplementary,
 }
 
@@ -30,7 +30,7 @@ const hostFor = (supplementary: Supplementary): PlannerHost => ({
     ok: true,
     abi: PLANNER_ABI,
     ghc: 'ghc',
-    postgrest: { version: '16.4', tag: 'v16.4', commit: '' },
+    postgrest: { version: '16.8', tag: 'v16.8', commit: '' },
   }),
   load: async () => ({ ok: true, degraded: [] }) as never,
   plan: async () => ({ ok: false }) as never,

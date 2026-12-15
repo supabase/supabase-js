@@ -3,7 +3,7 @@
 Hover over a supabase-js query in your editor and see the type the real PostgREST planner derived for it.
 
 This is supabase-js v3: its builders (`from().select()`, `insert()`, `rpc()`, filters, ...) are typed from declarations that
-`@supabase/postgrest-mapper` generates. The mapper finds every query in `src/`, asks the PostgREST v16.4 planner (compiled to
+`@supabase/postgrest-mapper` generates. The mapper finds every query in `src/`, asks the PostgREST v16.8 planner (compiled to
 wasm) what each one returns against your database schema, and writes the answers to `src/supabase.types.d.ts`. Embeds,
 nullability, aggregates, JSON paths, computed fields and rpc overloads are decided by the planner, not guessed by TypeScript.
 
@@ -26,7 +26,7 @@ snapshot are committed.
 
 To go further, with Docker:
 
-5. `pnpm db:up`: starts Postgres (`localhost:55432`) and PostgREST v16.4 (`localhost:53000`) with the schema and seed of `db/`.
+5. `pnpm db:up`: starts Postgres (`localhost:55432`) and PostgREST v16.8 (`localhost:53000`) with the schema and seed of `db/`.
 6. `pnpm types:watch`: generates `src/supabase.types.d.ts` and regenerates it whenever you save a file in `src/`.
    (`pnpm types` generates once, and needs neither Docker nor a network.) Then edit a select string in `src/select.ts`, for example
    add `body` to `'title, excerpt'`, save, and watch the type follow a moment later.
@@ -117,7 +117,7 @@ What works today, tested here:
   the other workspace dependencies first.
 - This folder is under `packages/core/supabase-js/example`, which `.nxignore` hides from nx: it is not an nx project, so no CI target (`build`,
   `lint`, `test`) runs for it.
-- The database: `docker-compose.yml` (project `postgrest-planner-example`) runs `supabase/postgres` (pg_jsonschema) and PostgREST v16.4, the
+- The database: `docker-compose.yml` (project `postgrest-planner-example`) runs `supabase/postgres` (pg_jsonschema) and PostgREST v16.8, the
   version the planner models. `db:up` waits until PostgREST answers. The PostgREST image has no shell, so there is no compose health
   check for it.
 - `src/client.ts` strips `/rest/v1` from the URL, because supabase-js speaks to the Supabase API gateway and this example runs PostgREST bare.

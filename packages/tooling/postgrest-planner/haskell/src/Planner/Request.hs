@@ -22,6 +22,7 @@ import qualified Network.Wai as Wai
 
 import PostgREST.ApiRequest (ApiRequest (..), userApiRequest, userPreferences)
 import PostgREST.Config (AppConfig (..))
+import PostgREST.Config.PgVersion (PgVersion, pgVersion190)
 import PostgREST.Error (Error (..), errorPayload, status)
 import PostgREST.Plan (actionPlan)
 import PostgREST.SchemaCache (SchemaCache)
@@ -87,6 +88,12 @@ errorValue conf err =
     , "error" .= (JSON.decode (errorPayload (configClientErrorVerbosity conf) err) :: Maybe Value)
     ]
 
+-- | The planner has no server to ask for its PostgreSQL version. Upstream uses it only to reject an over-long
+-- @Prefer: timezone@ on a server that predates the CVE fix (PGRST129); a version past every affected range keeps that
+-- check from firing on a server the planner knows nothing about.
+assumedPgVersion :: PgVersion
+assumedPgVersion = pgVersion190
+
 -- | Plan one request. 'Left' is an upstream error (or a malformed spec) rendered as JSON.
 planRequest :: AppConfig -> SchemaCache -> Maybe Supplementary -> Value -> Value
 planRequest conf sCache supp specJson = case parseSpec specJson of
@@ -94,7 +101,7 @@ planRequest conf sCache supp specJson = case parseSpec specJson of
   Right spec ->
     let req = toWai spec
         prefs = userPreferences conf req
-    in  case userApiRequest conf prefs req (spBody spec) of
+    in  case userApiRequest conf prefs req (spBody spec) assumedPgVersion of
           Left e -> errorValue conf (ApiRequestErr e)
           Right apiReq -> case actionPlan (iAction apiReq) conf apiReq sCache of
             Left e -> errorValue conf e

@@ -20,7 +20,7 @@ services:
       retries: 60
 
   rest:
-    image: public.ecr.aws/supabase/postgrest:v16.4
+    image: public.ecr.aws/supabase/postgrest:v16.8
     depends_on:
       db:
         condition: service_healthy

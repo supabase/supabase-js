@@ -49,7 +49,7 @@ function countingExec(): { exec: ExecFn; dumps: () => number } {
 
 const wasm = plannerWasmPath()
 const options = {
-  postgrest: '16.4',
+  postgrest: '16.8',
   defaultSchema: 'public',
   schema: { source: 'supabase-local' },
 } as const

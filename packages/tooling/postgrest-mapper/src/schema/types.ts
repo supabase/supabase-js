@@ -150,7 +150,7 @@ export interface AcquiredSchema {
   config: Record<string, unknown>
   /** `server_version_num` of the database, for example `170011` */
   pgVersionNum: number
-  /** PostgREST release, for example `16.4` */
+  /** PostgREST release, for example `16.8` */
   postgrestVersion: string
   /** Build commit when the binary reports one */
   postgrestCommit?: string
@@ -186,7 +186,7 @@ export type SchemaSource =
     }
 
 /** The upstream release the planner is built from (`planner_info`). */
-export const DEFAULT_POSTGREST_IMAGE = 'public.ecr.aws/supabase/postgrest:v16.4'
+export const DEFAULT_POSTGREST_IMAGE = 'public.ecr.aws/supabase/postgrest:v16.8'
 
 export interface ExecResult {
   stdout: string

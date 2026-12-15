@@ -65,7 +65,7 @@ describe('schema acquisition from the supabase-local stack', () => {
     expect(dump.dbRelationships.length).toBeGreaterThan(5)
     // canonical text: sorted keys, compact
     expect(schema.dump).toBe(JSON.stringify(JSON.parse(schema.dump)))
-    expect(schema.postgrestVersion).toBe('16.4')
+    expect(schema.postgrestVersion).toBe('16.8')
   })
 
   test('the config carries the exposed schemas and no credentials', () => {

@@ -112,7 +112,7 @@ The package is a TypeScript 7.1 content mapper (microsoft/typescript-go#4712) fo
     {
       "package": "@supabase/postgrest-mapper",
       "extensions": [".pgrst-index"],
-      "options": { "postgrest": "16.4", "schema": { "source": "supabase-local" } },
+      "options": { "postgrest": "16.8", "schema": { "source": "supabase-local" } },
     },
   ],
 }
@@ -170,7 +170,7 @@ The whole pipeline behind the content mapper, as a library (a CLI `generate` com
 const { text, identity, watchedFiles, diagnostics, warnings, optionDiagnostics, keys, cache } =
   await generateDeclarations({
     projectDir: '.', // or { configFileName: './tsconfig.json' }
-    options: { postgrest: '16.4', schema: { source: 'supabase-local' }, defaultSchema: 'public' },
+    options: { postgrest: '16.8', schema: { source: 'supabase-local' }, defaultSchema: 'public' },
     deps: { logger }, // GeneratorDeps, all optional
   })
 ```

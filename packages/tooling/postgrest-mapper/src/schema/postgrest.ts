@@ -114,7 +114,7 @@ export function extraSearchPath(config: Record<string, unknown>): string[] {
   return list.map((s) => String(s).trim()).filter(Boolean)
 }
 
-/** Parses `postgrest --version`, for example `PostgREST 16.4` or `PostgREST 14.4.1 (a1b2c3d)`. */
+/** Parses `postgrest --version`, for example `PostgREST 16.8` or `PostgREST 14.4.1 (a1b2c3d)`. */
 export function parseVersion(text: string): { release: string; commit?: string } {
   const match = /PostgREST\s+(\S+)(?:\s+\(([0-9a-f]+)\))?/i.exec(text)
   if (!match) {

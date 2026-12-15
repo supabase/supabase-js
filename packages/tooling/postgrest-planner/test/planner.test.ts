@@ -67,7 +67,7 @@ describe('postgrest-planner', () => {
     const info = planner.info()
     expect(info.ok).toBe(true)
     expect(info.abi).toBe(2)
-    expect(info.postgrest).toMatchObject({ version: '16.4', tag: 'v16.4' })
+    expect(info.postgrest).toMatchObject({ version: '16.8', tag: 'v16.8' })
   })
 
   it('loads a schema cache and lists schemas', () => {
@@ -195,7 +195,7 @@ describe('postgrest-planner', () => {
   it('returns an invalid request as an ok:false value', () => {
     const res = planner.plan(handle, { method: 'GET', url: '/nope?select=*' })
     expect(res.ok).toBe(false)
-    expect(res).toMatchObject({ error: { code: 'PGRST205' } })
+    expect(res).toMatchObject({ error: { code: 'PGRST205', hint: null } }) // 16.7 dropped the fuzzy 'Perhaps you meant' hint
   })
 
   describe('supplementary catalog', () => {

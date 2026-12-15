@@ -50,7 +50,7 @@ PostgREST's select grammar, embedding rules and nullability rules in types. It w
   schemas hit instantiation depth limits.
 
 In v3 the answer comes from PostgREST itself. The planner (the code that turns a request into SQL) is compiled from upstream
-PostgREST v16.4 to WebAssembly. Whatever PostgREST decides, the types say.
+PostgREST v16.8 to WebAssembly. Whatever PostgREST decides, the types say.
 
 [Compared with v2](#compared-with-v2) sums up what this gains and costs: features, type-check performance and the day-to-day
 workflow.
@@ -77,7 +77,7 @@ flowchart LR
     print["Printers"]
   end
 
-  wasm["@supabase/postgrest-planner<br/>PostgREST v16.4 planner (wasm)"]
+  wasm["@supabase/postgrest-planner<br/>PostgREST v16.8 planner (wasm)"]
 
   out["supabase.types.d.ts<br/>declare global { SupabaseSelects, ... }"]
 
@@ -239,7 +239,7 @@ Both use the same options, read from the `contentMappers` entry in `tsconfig.jso
       "package": "@supabase/postgrest-mapper",
       "extensions": [".pgrst-index"],
       "options": {
-        "postgrest": "16.4",
+        "postgrest": "16.8",
         "defaultSchema": "public",
         "schema": { "source": "snapshot", "path": "postgrest-schema.json" },
       },
@@ -335,7 +335,7 @@ The planner needs the same inputs PostgREST loads at startup, plus facts PostgRE
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
 | `snapshot`       | Reads a committed `postgrest-schema.json`.                                                                                            | Nothing: no Docker, no database, no network. |
 | `supabase-local` | `supabase status` finds the local stack. `docker exec` runs `postgrest --dump-schema` and `--dump-config` in its PostgREST container. | `supabase start` running, Docker.            |
-| `postgrest`      | `docker run` of the pinned `supabase/postgrest:v16.4` image with `--dump-schema` against the database URL in `schema.dbUrlEnv`.       | Docker, a reachable database.                |
+| `postgrest`      | `docker run` of the pinned `supabase/postgrest:v16.8` image with `--dump-schema` against the database URL in `schema.dbUrlEnv`.       | Docker, a reachable database.                |
 
 Each acquisition has three parts:
 

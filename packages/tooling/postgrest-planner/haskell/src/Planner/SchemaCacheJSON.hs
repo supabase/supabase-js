@@ -6,18 +6,14 @@
 --
 -- Upstream only ships ToJSON (it backs @postgrest --dump-schema@). The instances below are the
 -- generic mirror images of those ToJSON instances, declared as orphans so that no upstream module
--- has to change. The derived fuzzy-match index is not part of the dump, so it is rebuilt here the
--- same way 'PostgREST.SchemaCache.querySchemaCache' builds it.
+-- has to change.
 module Planner.SchemaCacheJSON
   ( decodeSchemaCache
   ) where
 
-import Control.Arrow ((&&&))
 import Data.Aeson (FromJSON (..), FromJSONKey (..), (.:))
 import qualified Data.Aeson as JSON
 import qualified Data.ByteString.Lazy as LBS
-import qualified Data.FuzzySet as Fuzzy
-import qualified Data.HashMap.Strict as HM
 import Hasql.Transaction.Sessions (IsolationLevel)
 
 import PostgREST.MediaType (MTVndPlanFormat, MTVndPlanOption, MediaType)
@@ -58,10 +54,6 @@ deriving anyclass instance FromJSON IsolationLevel
 deriving anyclass instance FromJSON Routine
 deriving anyclass instance FromJSON MediaHandler
 
--- Same policy as upstream: schemas with too many relations get no fuzzy index.
-maxDbTablesForFuzzySearch :: Int
-maxDbTablesForFuzzySearch = 500
-
 instance FromJSON SchemaCache where
   parseJSON = JSON.withObject "SchemaCache" $ \o -> do
     tabs <- o .: "dbTables"
@@ -76,11 +68,6 @@ instance FromJSON SchemaCache where
         , dbRoutines = routs
         , dbRepresentations = reps
         , dbMediaHandlers = hdlrs
-        , dbTablesFuzzyIndex =
-            Fuzzy.fromList
-              <$> HM.filter
-                ((< maxDbTablesForFuzzySearch) . length)
-                (HM.fromListWith (<>) ((qiSchema &&& pure . qiName) <$> HM.keys tabs))
         }
 
 decodeSchemaCache :: LBS.ByteString -> Either String SchemaCache

@@ -139,7 +139,7 @@ jobs:
             const info = planner.info()
             console.log(JSON.stringify(info))
             if (info.abi !== Number(process.env.EXPECTED_ABI)) throw new Error(`abi ${info.abi}, expected ${process.env.EXPECTED_ABI}`)
-            if (info.postgrest.version !== '16.4') throw new Error(`postgrest ${info.postgrest.version}, expected 16.4`)
+            if (info.postgrest.version !== '16.8') throw new Error(`postgrest ${info.postgrest.version}, expected 16.8`)
           })
           JS
 

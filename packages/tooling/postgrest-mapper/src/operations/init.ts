@@ -545,7 +545,7 @@ async function addScripts(
   }
 }
 
-/** `16.4` for a planner that models PostgREST 16.4.x: the `postgrest` option names a line. */
+/** `16.8` for a planner that models PostgREST 16.8.x: the `postgrest` option names a line. */
 async function plannerLine(deps: OperationDeps): Promise<string> {
   const host =
     deps.createHost?.() ?? createPlannerHost(deps.wasmPath ? { wasmPath: deps.wasmPath } : {})

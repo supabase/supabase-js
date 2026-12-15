@@ -35,7 +35,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 2000
 
 /** The `options` object of the tsconfig `contentMappers` entry (design v5 §4.1). */
 export interface PostgrestMapperOptions {
-  /** Upstream PostgREST release the planner must model, for example `16.4`: another line is a failure, another patch a warning. */
+  /** Upstream PostgREST release the planner must model, for example `16.8`: another line is a failure, another patch a warning. */
   postgrest: string
   defaultSchema?: string
   schema: SchemaSourceOptions
@@ -110,7 +110,7 @@ export function validateOptions(raw: unknown): OptionsValidation {
     report(
       ['postgrest'],
       DiagnosticCode.InvalidOption,
-      "Option 'postgrest' must be an upstream release such as '16.4' or '16.4.1'."
+      "Option 'postgrest' must be an upstream release such as '16.8' or '16.8.1'."
     )
   }
 

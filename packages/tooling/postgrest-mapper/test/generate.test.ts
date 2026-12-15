@@ -408,7 +408,7 @@ describe('failures are diagnostics, not exceptions', () => {
     const p = await project({ 'src/app.ts': '' })
     const result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: { postgrest: '16.4', schema: { source: 'postgrest', dbUrlEnv: 'NO_SUCH_DB_URL' } },
+      options: { postgrest: '16.8', schema: { source: 'postgrest', dbUrlEnv: 'NO_SUCH_DB_URL' } },
       deps: { env: {} },
     })
     expect(result.optionDiagnostics).toMatchObject([{ path: ['schema', 'dbUrlEnv'] }])

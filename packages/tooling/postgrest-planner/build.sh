@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds postgrest-planner.wasm: a WASI reactor over the upstream PostgREST v16.4 library.
+# Builds postgrest-planner.wasm: a WASI reactor over the upstream PostgREST v16.8 library.
 #
 # Self-contained: the small inputs are vendored under wasm/ (see the README), the large ones are downloaded at pinned
 # versions and verified (PostgREST by git commit, Hackage tarballs and the PostgreSQL source by sha256), and the
@@ -14,8 +14,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 VENDORED=$HERE/wasm
 
-POSTGREST_TAG=v16.4
-POSTGREST_COMMIT=0d97c05d8d23bd8a83c867abc45ef481a6d5d2c7
+POSTGREST_TAG=v16.8
+POSTGREST_COMMIT=c1ea2f684ac2a8c7b7820a3462bc0e2fcef6f11f
 POSTGREST_URL=https://github.com/PostgREST/postgrest.git
 GHC_WASM_FLAKE='gitlab:haskell-wasm/ghc-wasm-meta/8079eb96bbc63823d99ad8acaff0765532625474?host=gitlab.haskell.org#all_9_10'
 
@@ -46,7 +46,7 @@ export CPATH="$VENDORED/shim/include"
 # 1. Client-only libpq; a no-op while its input stamp is unchanged.
 GHC_WASM=$GHC_WASM PGSRC_ROOT=$WORK/pgsrc LIBPQ_OUT=$LIBPQ "$VENDORED/libpq/build.sh"
 
-# 2. PostgREST v16.4 sources: the wasi patch (needed so the library compiles for wasi at all), then our export-list
+# 2. PostgREST v16.8 sources: the wasi patch (needed so the library compiles for wasi at all), then our export-list
 #    patches (patches/*.patch, empty set if none). Git checks the commit hash, so the fetch is verified by its pin.
 #    Re-extracted only when the commit or a patch changes (or REBUILD_SRC=1), so unchanged modules are not recompiled.
 REPO=$WORK/postgrest.git

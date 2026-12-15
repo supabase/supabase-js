@@ -167,7 +167,7 @@ function matchParams(fn: SupplementaryFunction, dump: DumpFacts): DumpParam[] | 
 const BODY_TYPES: ReadonlySet<string> = new Set(['bytea', 'json', 'jsonb', 'text', 'xml'])
 
 /**
- * Whether PostgREST can call an overload: the `callable` column of its schema cache query (`SchemaCache.hs`, v16.4),
+ * Whether PostgREST can call an overload: the `callable` column of its schema cache query (`SchemaCache.hs`, v16.8),
  * which keeps a function unless it has no argument names at all (`proargnames` is null: every argument is unnamed)
  * and takes more than one argument, or one whose type is not json, jsonb, text, xml or bytea. The name of an
  * argument of a partly named function is an empty string, which that query counts as a name.

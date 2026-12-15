@@ -72,7 +72,7 @@ function writeProject(pollIntervalMs: number | undefined): void {
           package: '@supabase/postgrest-mapper',
           extensions: ['.pgrst-index'],
           options: {
-            postgrest: '16.4',
+            postgrest: '16.8',
             defaultSchema: scratch,
             schema: {
               source: 'postgrest',

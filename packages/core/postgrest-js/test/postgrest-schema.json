@@ -1,7 +1,7 @@
 {
   "format": 1,
   "postgrest": {
-    "release": "16.4"
+    "release": "16.8"
   },
   "pgVersionNum": 170011,
   "config": {

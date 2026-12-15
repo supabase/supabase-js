@@ -7,7 +7,7 @@
 -- allocated by the module; the host reads it and releases it with @planner_free@.
 module Planner.FFI () where
 
-import Control.Exception (SomeException, evaluate, try)
+import Control.Exception (SomeException, try)
 import Data.Aeson (Value, object, (.=))
 import qualified Data.Aeson as JSON
 import qualified Data.ByteString as BS
@@ -101,8 +101,6 @@ planner_load cfgP cfgN schemaP schemaN suppP suppN = guarded $ do
             (_, Left e) -> pure (failure "PLANNER_BAD_SUPPLEMENTARY" (T.pack e))
             (Right dumped, Right supp) -> do
               let sc = maybe dumped (`applyColumnOrder` dumped) supp
-              -- Force the (lazily memoized) fuzzy index here so the first error does not pay for it.
-              _ <- evaluate (foldr seq () (HM.elems (dbTablesFuzzyIndex sc)))
               let (degraded, orderKnown) = loadDegradation dumped supp
               h <- atomicModifyIORef' registry $ \(n, m) -> ((n + 1, IM.insert n (Loaded conf sc supp) m), n)
               pure . object $

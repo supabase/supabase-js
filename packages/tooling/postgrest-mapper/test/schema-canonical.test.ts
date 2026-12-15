@@ -32,7 +32,7 @@ const acquired = (dump: string): AcquiredSchema => ({
   dump: canonicalJson(JSON.parse(dump)),
   config: { 'db-schemas': 'public' },
   pgVersionNum: 170000,
-  postgrestVersion: '16.4',
+  postgrestVersion: '16.8',
   supplementary: supplementary({}),
 })
 
