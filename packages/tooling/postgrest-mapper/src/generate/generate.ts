@@ -20,6 +20,7 @@ import {
   callReturnsOf,
   callRoutineOf,
   createSelectsContext,
+  isBodyPlan,
   plannerErrorMessage,
   printDatabase,
   printModule,
@@ -815,6 +816,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
+    /** The planner chose the overload that takes the POST body (`isBodyPlan`) for the call: it answers for any key set */
+    const bodyOf = (id: string, method: string): { body?: true } => {
+      const outcome = outcomeOf(id)
+      return method === 'POST' && outcome && 'plan' in outcome && isBodyPlan(outcome.plan)
+        ? { body: true }
+        : {}
+    }
     const rootFieldsOf = (id: string): ReadonlySet<string> | undefined => {
       const outcome = outcomeOf(id)
       return outcome && 'plan' in outcome && outcome.plan.shape
@@ -832,6 +840,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         keys: k.keys,
         method: k.method,
         outcome,
+        ...bodyOf(k.id, k.method),
         ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
       })
     }
@@ -872,7 +881,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         order: orderOf(k),
       }
       rpcOperands.set(k.entry, group)
-      group.calls.push({ keys: k.keys, method: k.method, outcome })
+      group.calls.push({
+        keys: k.keys,
+        method: k.method,
+        outcome,
+        ...bodyOf(callIdOf(k, k.select), k.method),
+      })
       if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
         group.plain = false
     }

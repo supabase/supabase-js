@@ -131,7 +131,10 @@ export type StoredOp<T extends string> = T extends keyof SupabaseOperands
   ? SupabaseOperands[T]
   : Unplanned
 
-// the call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`
+// The call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`. A call
+// printed with `keys: string` is the planner's answer for any key set: the overload it chose takes the whole POST body
+// (a lone unnamed json or jsonb parameter), whatever keys the body has. The generator prints it after the calls of
+// named key sets, so a call that names its keys is found first.
 export type PickCall<
   Cs extends readonly unknown[],
   K extends string,
@@ -143,7 +146,11 @@ export type PickCall<
         ? [HM] extends [Mth]
           ? H
           : PickCall<T, K, Mth>
-        : PickCall<T, K, Mth>
+        : string extends HK
+          ? [HM] extends [Mth]
+            ? H
+            : PickCall<T, K, Mth>
+          : PickCall<T, K, Mth>
       : PickCall<T, K, Mth>
     : PickCall<T, K, Mth>
   : Unplanned

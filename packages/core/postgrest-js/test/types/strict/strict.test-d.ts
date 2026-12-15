@@ -45,6 +45,28 @@ supabase.rpc('get_status', { nam: 'x' })
 // @ts-expect-error not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method
 supabase.rpc('get_status')
 
+// the planner answered the unnamed json parameter with the overload that takes the whole POST body, which the mapper
+// prints as the call of any key set (`keys: string`): an object with whatever keys, or none, is planned
+declare const body: { a: number; b?: string }
+const bd1 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
+type _bd1 = Expect<Equal<Data<typeof bd1>, 'post'>>
+const bd2 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1, c: [1, 2] })
+type _bd2 = Expect<Equal<Data<typeof bd2>, 'post'>>
+const bd3 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', body)
+type _bd3 = Expect<Equal<Data<typeof bd3>, 'post'>>
+const bd4 = supabase.rpc('polymorphic_function_with_unnamed_jsonb')
+type _bd4 = Expect<Equal<Data<typeof bd4>, 'post'>>
+const bd5 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { a: 1 } })
+type _bd5 = Expect<Equal<Data<typeof bd5>, 'post'>>
+// GET and HEAD name the parameter: the planner planned the key set '' only, so any other is still unplanned
+// @ts-expect-error not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method
+supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1 }, { get: true })
+// @ts-expect-error not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method
+supabase.rpc('polymorphic_function_with_unnamed_jsonb', {}, { head: true })
+// a function with no body call in its entry is still held to the key sets that were planned
+// @ts-expect-error not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method
+supabase.rpc('get_status', { nam: 'x' }, { get: false })
+
 // 10. a rejected literal can't be rescued by cast; widening the argument can
 // @ts-expect-error not indexed by @supabase/postgrest-mapper: the scanner couldn't connect this select to a relation in the same file. Call
 supabase.from('users').select('id, nope').cast<{ id: number }>()

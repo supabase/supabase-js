@@ -96,6 +96,18 @@ const u5 = supabase.rpc('polymorphic_function_with_no_params_or_unnamed')
 export type U5 = Expect<Equal<Data<typeof u5>, number | null>>
 const u6 = supabase.rpc('polymorphic_function_with_no_params_or_unnamed', { '': 'x' })
 export type U6 = Expect<Equal<Data<typeof u6>, string | null>>
+// the unnamed jsonb parameter takes the whole POST body: the planner chose that overload for the call, so any
+// object is that call, including one whose keys the scanner cannot read
+declare const typed: { x: number; y?: string }
+const u7 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
+export type U7 = Expect<Equal<Data<typeof u7>, number | null>>
+const u8 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1, b: [2] })
+export type U8 = Expect<Equal<Data<typeof u8>, number | null>>
+const u9 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', typed)
+export type U9 = Expect<Equal<Data<typeof u9>, number | null>>
+// GET names its arguments: the planner has no such function
+// @ts-expect-error PGRST202: no function takes the key a over GET
+const u10 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1 }, { get: true })
 `
 
 // the options object is a mutable const: TypeScript widens its `get` to boolean, so the call is a GET or a POST
@@ -248,6 +260,15 @@ describe('rpc entries and operands of a project', () => {
     )
     expect(entry.match(/keys: ''/g)).toHaveLength(1)
     expect(entry).not.toContain('error:')
+    // the body overload answers for any key set: one POST call, printed after the calls that name their keys
+    const body = text.slice(
+      text.indexOf("'f|public|polymorphic_function_with_unnamed_jsonb|*'"),
+      text.indexOf("'f|public|polymorphic_function_with_unnamed_json|*'")
+    )
+    expect(body.match(/keys: string\n\s+method: 'POST'/g)).toHaveLength(1)
+    expect(body).toMatch(/keys: 'a'\n\s+method: 'GET'\n\s+error: "PGRST202/)
+    expect(body.indexOf('keys: string')).toBeGreaterThan(body.indexOf("keys: 'a'"))
+    expect(body.match(/method: 'POST'/g)).toHaveLength(1)
 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_UNNAMED },

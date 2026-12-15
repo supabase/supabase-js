@@ -86,6 +86,7 @@ declare global {
       Functions: {
         // Database-only: no generated entry, so a chain on them reads the Database types
         db_only_count: { Args: { n: number }; Returns: number }
+        db_only_body: { Args: { '': JsonIn }; Returns: string }
         db_only_rows: { Args: { owner: string }; Returns: { id: number; title: string | null }[] }
         db_only_nothing: { Args: Record<string, never>; Returns: undefined }
         db_only_poly:
@@ -714,12 +715,13 @@ declare global {
         { keys: 'a' | 'v'; method: 'POST'; form: 'single-scalar'; row: 'post-av'; source: never },
       ]
     }
-    // the unnamed jsonb parameter: every method planned, so only the argument check can refuse an operator-looking string under HEAD
+    // the unnamed jsonb parameter: every method planned, so only the argument check can refuse an operator-looking string under HEAD.
+    // The planner chose the body overload for the POST, so the mapper prints that call last with `keys: string`: any key set
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         { keys: ''; method: 'GET'; form: 'single-scalar'; row: 'get'; source: never },
-        { keys: ''; method: 'POST'; form: 'single-scalar'; row: 'post'; source: never },
         { keys: ''; method: 'HEAD'; form: 'single-scalar'; row: 'head'; source: never },
+        { keys: string; method: 'POST'; form: 'single-scalar'; row: 'post'; source: never },
       ]
     }
     // reserved keys: planned for every method, the argument check refuses them under GET and HEAD

@@ -1,6 +1,6 @@
 export { printDatabase, routineSignatures } from './database'
 export type { RoutineSignature } from './database'
-export { callReturnsOf, callRoutineOf, printOperands, printRpcEntry } from './rpc'
+export { callReturnsOf, callRoutineOf, isBodyPlan, printOperands, printRpcEntry } from './rpc'
 export type { CallOutcome, CallPlan, CallReturns, CallRoutine, OperandInput, RpcCall } from './rpc'
 export { pgrstFeatures, printModule } from './module'
 export { createSelectsContext } from './selects-context'

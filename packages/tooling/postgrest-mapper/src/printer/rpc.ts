@@ -55,6 +55,8 @@ export interface RpcCall {
   keys: readonly string[]
   method: RpcMethod
   outcome: CallOutcome
+  /** The planner chose the overload that takes the whole POST body (`isBodyPlan`): the call answers for any key set */
+  body?: true
   /** The plan of the same call with select `*`, where `source` comes from. Not needed for a `*` entry */
   star?: CallOutcome | undefined
 }
@@ -83,6 +85,20 @@ export function callReturnsOf(routine: unknown): CallReturns | null {
   return { kind, multiplicity, type: builtin ? { name, dims } : { schema, name, dims } }
 }
 
+/**
+ * Whether the planner chose the overload that takes the whole request body: a lone unnamed json or jsonb parameter. The
+ * body is that parameter whatever keys it has (an unnamed text parameter takes a `text/plain` body, not this one), so a
+ * POST of any key set that no named overload takes gets this answer.
+ */
+export function isBodyPlan(plan: CallPlan): boolean {
+  const params = plan.routine?.params
+  return (
+    params?.length === 1 &&
+    params[0]!.name === '' &&
+    (params[0]!.type === 'json' || params[0]!.type === 'jsonb')
+  )
+}
+
 /** `PlanSuccess.routine` (untyped in the planner) as the parameters of the overload. `null` when it does not say. */
 export function callRoutineOf(routine: unknown): CallRoutine | null {
   if (!isRecord(routine) || !Array.isArray(routine['params'])) return null
@@ -101,13 +117,26 @@ export function callRoutineOf(routine: unknown): CallRoutine | null {
 /** A call the printer cannot type; the message is the call's `error`. */
 class CallError extends Error {}
 
-const keysType = (keys: readonly string[]): string =>
-  keys.length === 0 ? 'never' : keys.map(quote).join(' | ')
+const keysType = (call: { keys: readonly string[]; body?: true }): string =>
+  call.body ? 'string' : call.keys.length === 0 ? 'never' : call.keys.map(quote).join(' | ')
 
 const byCall = (a: { keys: readonly string[]; method: string }, b: typeof a): number => {
   const x = a.keys.join('\0')
   const y = b.keys.join('\0')
   return x < y ? -1 : x > y ? 1 : a.method < b.method ? -1 : a.method > b.method ? 1 : 0
+}
+
+/**
+ * The calls in the order the consumer's dispatch reads them (`PickCall`): the named key sets, then the body call, which
+ * is printed with `keys: string` and answers for the key sets none of them names. Every body call of an entry is the
+ * same answer, so one stands for them.
+ */
+function dispatchOrder<C extends { keys: readonly string[]; method: string; body?: true }>(
+  calls: readonly C[]
+): C[] {
+  const body = calls.find((call) => call.body)
+  const named = calls.filter((call) => !call.body).sort(byCall)
+  return body ? [...named, body] : named
 }
 
 /** The row of a scalar return: `T | null`, for one value and for each element of a set (nothing proves it is not null). */
@@ -186,8 +215,11 @@ function callMembers(
   return members
 }
 
-function printBlock(call: { keys: readonly string[]; method: RpcMethod }, tail: string[]): string {
-  const members = [`keys: ${keysType(call.keys)}`, `method: ${quote(call.method)}`, ...tail]
+function printBlock(
+  call: { keys: readonly string[]; method: RpcMethod; body?: true },
+  tail: string[]
+): string {
+  const members = [`keys: ${keysType(call)}`, `method: ${quote(call.method)}`, ...tail]
   return `        {\n${members.map((m) => `${CALL_INDENT}${m}`).join('\n')}\n        },`
 }
 
@@ -220,7 +252,7 @@ export function printRpcEntry(
   calls: readonly RpcCall[]
 ): RawEntry | undefined {
   if (calls.length === 0) return undefined
-  const blocks = [...calls].sort(byCall).map((call) => printCall(context, select, call))
+  const blocks = dispatchOrder(calls).map((call) => printCall(context, select, call))
   return { key, body: `      calls: [\n${blocks.join('\n')}\n      ]` }
 }
 
@@ -237,7 +269,12 @@ export type OperandInput =
   | {
       key: string
       operand: string
-      calls: readonly { keys: readonly string[]; method: RpcMethod; outcome: CallOutcome }[]
+      calls: readonly {
+        keys: readonly string[]
+        method: RpcMethod
+        outcome: CallOutcome
+        body?: true
+      }[]
       order?: true
     }
 
@@ -351,9 +388,9 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
     seen.add(entry.key)
     if ('calls' in entry) {
       if (entry.calls.length === 0) continue
-      const lines = [...entry.calls].sort(byCall).map((call) => {
+      const lines = dispatchOrder(entry.calls).map((call) => {
         const members = [
-          `keys: ${keysType(call.keys)}`,
+          `keys: ${keysType(call)}`,
           `method: ${quote(call.method)}`,
           ...operandMembers(
             operandOutcome(context, entry.operand, call.outcome, entry.order === true)

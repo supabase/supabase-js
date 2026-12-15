@@ -2514,7 +2514,7 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         {
-          keys: ''
+          keys: string
           method: 'POST'
           form: 'single-scalar'
           row: number | null
@@ -2525,7 +2525,7 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_json|*': {
       calls: [
         {
-          keys: ''
+          keys: string
           method: 'POST'
           form: 'single-scalar'
           row: number | null

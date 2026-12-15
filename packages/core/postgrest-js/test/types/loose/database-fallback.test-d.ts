@@ -110,11 +110,16 @@ const g7 = shaped.from('anything').select('*')
 type _g7 = Expect<Equal<Data<typeof g7>, Record<string, unknown>[]>>
 
 // ---- rpc with no planned call and an unnamed json parameter: it takes the whole POST body, whatever the keys
-const u1 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
+const u1 = supabase.rpc('db_only_body', {})
 type _u1 = Expect<Equal<Data<typeof u1>, string>>
-supabase.rpc('polymorphic_function_with_unnamed_jsonb', { any: 'object' })
-supabase.rpc('polymorphic_function_with_unnamed_jsonb')
-supabase.rpc('polymorphic_function_with_unnamed_jsonb', { '': { test: 'value' } })
+supabase.rpc('db_only_body', { any: 'object' })
+supabase.rpc('db_only_body')
+supabase.rpc('db_only_body', { '': { test: 'value' } })
+// a planned one (the planner chose the body overload, printed as the call of any key set) answers with its own call
+const u2 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
+type _u2 = Expect<Equal<Data<typeof u2>, 'post'>>
+const u3 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { any: 'object' })
+type _u3 = Expect<Equal<Data<typeof u3>, 'post'>>
 
 // ---- rpc with no planned call
 // a scalar
