@@ -164,6 +164,16 @@ export type RowArg = Expect<Equal<F['get_user_messages']['Args'], { user_row: { 
 // an argument with a default is optional
 export type Optional = Expect<Equal<F['function_with_optional_param']['Args'], { param?: string }>>
 `,
+    'brand.ts': `
+import type { Equal, Expect } from './helpers'
+// the database carries one type-only symbol key of \`true\` next to its schemas: the planned entries are its own
+type Brand = Extract<keyof SupabaseDatabase, symbol>
+export type Branded = Expect<Equal<[Brand] extends [never] ? false : SupabaseDatabase[Brand], true>>
+// ... which leaves the schemas as they are
+export type Schemas = Expect<Equal<'public' extends Exclude<keyof SupabaseDatabase, symbol> ? true : false, true>>
+export type Tables = Expect<Equal<'users' extends keyof SupabaseDatabase['public']['Tables'] ? true : false, true>>
+export {}
+`,
     'client.ts': `
 import type { PostgrestClient } from '@supabase/postgrest-js'
 declare const supabase: PostgrestClient
@@ -200,6 +210,10 @@ export {}
     expect(text).toContain('export type Json =')
     expect(text).toContain('export type JsonIn =')
     expect(text).toMatch(/interface SupabasePgrstStatus \{\s+state: 'ready'/)
+    // the brand is a declaration only: the module has no value for it
+    expect(text).toContain('declare const pgrstPlanned: unique symbol')
+    expect(text).toMatch(/interface SupabaseDatabase \{\s+readonly \[pgrstPlanned\]: true/)
+    expect(text).not.toMatch(/export (declare )?const pgrstPlanned/)
     // the printer is deterministic
     expect(text).not.toMatch(/events_20/)
   })

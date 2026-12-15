@@ -3,6 +3,8 @@ import type { SupabaseColumnType } from '@supabase/postgrest-js'
 
 type PgrstObject<R> = [R] extends [unknown] ? { [K in keyof R as K extends string ? `${K}` : K]: R[K] } : never
 
+declare const pgrstPlanned: unique symbol
+
 export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
 
 // what `const` inference makes of a literal argument: readonly arrays and objects
@@ -16,6 +18,7 @@ export type JsonIn =
 
 declare global {
   interface SupabaseDatabase {
+    readonly [pgrstPlanned]: true
     public: {
       Tables: {
         authors: {

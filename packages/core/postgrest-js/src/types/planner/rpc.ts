@@ -8,10 +8,11 @@ import type {
   IsAny,
   Q0,
   ReturnsBase,
+  StrictOf,
   Unplanned,
   Untyped,
 } from './lookup'
-import type { UnplannedRpcMessage } from './globals'
+import type { IsPlanned, UnplannedRpcMessage } from './globals'
 import type { RequestedOf } from './options'
 
 // ---------------------------------------------------------------- rpc key sets
@@ -142,7 +143,7 @@ export type AllKeys<A> = A extends unknown ? keyof A & string : never
 export type BaseOfCalls<Calls, Ret = unknown> = Calls extends Dynamic
   ? 'one'
   : Calls extends Unplanned
-    ? ReturnsBase<Ret>
+    ? ReturnsBase<Ret, StrictOf<Calls>>
     : CallBase<Calls>
 
 // ---------------------------------------------------------------- rpc (§4.3 RPC)
@@ -175,8 +176,14 @@ export type RelDefs<DB, S extends string> =
         ? T & V
         : {}
       : {}
-// the schema a chain is keyed by: `any` for an untyped client, which marks the chain as untyped (`Untyped`)
-export type SchemaOf<DB, S extends string> = IsAny<DB> extends true ? any : S
+// The schema a chain is keyed by: `any` for an untyped client, which marks the chain as untyped (`Untyped`); `''` for a
+// Database the generated module is not for (`IsPlanned`), a schema no key has, which marks it as unbranded (`Unbranded`).
+export type SchemaOf<DB, S extends string> =
+  IsAny<DB> extends true ? any : IsPlanned<DB> extends true ? S : ''
+// the functions the computed fields of a legacy Database are inferred from (`StarOf`): not those of the generated one,
+// whose rows hold columns only, nor of an untyped client
+export type InferFns<DB, S extends string> =
+  IsAny<DB> extends true ? never : IsPlanned<DB> extends true ? never : FnDefs<DB, S>
 // The values are checked against the overloads PostgREST can pick for the argument names (`findProc`): the required
 // parameters are all sent and nothing else is, so required <= keys <= all parameters. Never against another overload
 // that structurally accepts the object with extra keys. A zero-argument function is `Record<string, never>`: no names.

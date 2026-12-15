@@ -7,10 +7,10 @@ declare const cols: string
 const pu = supabase.from('users').select(full ? 'username' : 'username, nope2')
 type _1l = Expect<Equal<Data<typeof pu>[number]['username'], string>>
 
-// an unindexed literal: the Database row, any other key `any` (see database-fallback)
+// an unindexed literal of plain columns: exactly those columns of the Database row (see database-fallback)
 const un = supabase.from('users').select('username, catchphrase, age_range')
 type _1l2 = Expect<Equal<Data<typeof un>[number]['catchphrase'], string | null>>
-const r: unknown = un.then((x) => (x.error ? undefined : x.data[0]?.whatever))
+type _1l2k = Expect<Equal<keyof Data<typeof un>[number], 'username' | 'catchphrase' | 'age_range'>>
 
 // 6. missing operand entry: value unknown (anything goes)
 supabase.from('messages').select('id, channels(id)').eq('channels.slug', 'x')
@@ -38,10 +38,14 @@ type _3l1 = Expect<Equal<Data<typeof lp>[number]['channel_id'], number>>
 declare const optionalSearch: { cid: number; search?: string }
 const lq = supabase.rpc('find_partial', optionalSearch)
 type _3l2 = Expect<Equal<Data<typeof lq>[number]['id'], number>>
-// a re-select on an unplanned call reads the Database's `Returns` rows like a relation's: known keys keep their types
-const lr = supabase.rpc('find_partial', { cid: 1, search: 'x' }).select('id')
+// a re-select on an unplanned call reads the Database's `Returns` rows like a relation's: the plain columns it names keep
+// their types, any other key of a mixed select is `any`
+const lr = supabase.rpc('find_partial', { cid: 1, search: 'x' }).select('id, channel_id')
 type _3l4 = Expect<Equal<Data<typeof lr>[number]['channel_id'], number>>
-type _3l4b = Expect<Equal<Data<typeof lr>[number]['nope'], any>>
+type _3l4b = Expect<Equal<keyof Data<typeof lr>[number], 'id' | 'channel_id'>>
+const lr2 = supabase.rpc('find_partial', { cid: 1, search: 'x' }).select('id, nope:message')
+type _3l4c = Expect<Equal<Data<typeof lr2>[number]['id'], number>>
+type _3l4d = Expect<Equal<Data<typeof lr2>[number]['nope'], any>>
 // a method with no planned call
 // the matched call's method is exact: a call planned only for POST is unplanned under `{ get: true }`
 const lg = supabase.rpc('post_only', { n: 1 }, { get: true })

@@ -1,4 +1,4 @@
-import type { BState, Dynamic, IsDynamic, OperandEntry, Unplanned } from './lookup'
+import type { BState, Dynamic, IsDynamic, OperandEntry, Unbranded } from './lookup'
 
 // ---------------------------------------------------------------- §6.3 facts
 // F is an intersection of { cols?, embeds?, wide? }
@@ -74,7 +74,7 @@ export type OpFacts<B extends BState, C extends string> =
       ? {}
       : true extends IsDynamic<B['q']>
         ? { wide: true }
-        : Unplanned extends OperandEntry<B, C>
+        : Unbranded extends OperandEntry<B, C> // an unplanned entry, or that of an unbranded Database
           ? { wide: true }
           : Dynamic extends OperandEntry<B, C>
             ? { wide: true }

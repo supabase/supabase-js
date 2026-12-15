@@ -45,8 +45,12 @@ type MessageRow = {
   data: SupabaseColumnType<'public.messages.data', Json> | null
 }
 
+// the brand the generator gives the `SupabaseDatabase` it declares: only that database is looked up in the entries
+declare const pgrstPlanned: unique symbol
+
 declare global {
   interface SupabaseDatabase {
+    readonly [pgrstPlanned]: true
     public: {
       Tables: {
         users: {

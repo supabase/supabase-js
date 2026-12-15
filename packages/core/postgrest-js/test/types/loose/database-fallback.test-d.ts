@@ -4,14 +4,16 @@ import type { Count, Data, Equal, Expect } from '../helpers'
 declare const cols: string
 declare const generic: PostgrestClient<GenericDatabase>
 
-// A chain with no generated entry reads the client's Database types: the relation's columns keep their types, any
-// other key (an alias, an embed) is `any`, and an rpc answers with the function's `Returns`.
+// A chain with no generated entry reads the client's Database types: a select of plain columns is exactly those
+// columns, and one with an alias or an embed is its plain columns next to `any` keys (see 3-unplanned-rows). An rpc
+// answers with the function's `Returns`.
 type Note = { id: number; body: string | null; owner: string }
+type IdBody = { id: number; body: string | null }
 type Fallback<R> = R & { [k: string]: any }
 
 // ---- relations
 const n1 = supabase.from('notes').select('id, body, mine:owner, tags(id)')
-type _n1 = Expect<Equal<Data<typeof n1>, Fallback<Note>[]>>
+type _n1 = Expect<Equal<Data<typeof n1>, Fallback<IdBody>[]>>
 const n1r = n1.then((x) => (x.error ? undefined : x.data[0]))
 type _n1id = Expect<Equal<NonNullable<Awaited<typeof n1r>>['id'], number>>
 type _n1body = Expect<Equal<NonNullable<Awaited<typeof n1r>>['body'], string | null>>
@@ -21,38 +23,38 @@ type _n1emb = Expect<Equal<NonNullable<Awaited<typeof n1r>>['tags'], any>>
 // an unindexed select on a relation that has other planned selects
 const n2 = supabase.from('users').select('username, catchphrase, age_range')
 type _n2 = Expect<Equal<Data<typeof n2>[number]['username'], string>>
-type _n2b = Expect<Equal<Data<typeof n2>[number]['nope'], any>>
+type _n2b = Expect<Equal<keyof Data<typeof n2>[number], 'username' | 'catchphrase' | 'age_range'>>
 
 // a dynamic select
 const n3 = supabase.from('notes').select(cols)
-type _n3 = Expect<Equal<Data<typeof n3>, Fallback<Note>[]>>
+type _n3 = Expect<Equal<Data<typeof n3>, unknown[]>>
 
 // a mutation's select
 const n4 = supabase.from('notes').insert({ owner: 'x' }).select('id, body')
-type _n4 = Expect<Equal<Data<typeof n4>, Fallback<Note>[]>>
+type _n4 = Expect<Equal<Data<typeof n4>, IdBody[]>>
 const n5 = supabase.from('notes').update({ body: 'x' }).eq('id', 1).select(cols)
-type _n5 = Expect<Equal<Data<typeof n5>, Fallback<Note>[]>>
+type _n5 = Expect<Equal<Data<typeof n5>, unknown[]>>
 const n6 = supabase.from('notes').upsert({ owner: 'x' }).select('id')
-type _n6 = Expect<Equal<Data<typeof n6>, Fallback<Note>[]>>
+type _n6 = Expect<Equal<Data<typeof n6>, { id: number }[]>>
 const n7 = supabase.from('notes').delete().eq('id', 1).select('id')
-type _n7 = Expect<Equal<Data<typeof n7>, Fallback<Note>[]>>
+type _n7 = Expect<Equal<Data<typeof n7>, { id: number }[]>>
 
 // the response modifiers compose as for a planned entry
 const m1 = supabase.from('notes').select('id, body').single()
-type _m1 = Expect<Equal<Data<typeof m1>, Fallback<Note>>>
+type _m1 = Expect<Equal<Data<typeof m1>, IdBody>>
 const m2 = supabase.from('notes').select('id, body').maybeSingle()
-type _m2 = Expect<Equal<Data<typeof m2>, Fallback<Note> | null>>
+type _m2 = Expect<Equal<Data<typeof m2>, IdBody | null>>
 const m3 = supabase.from('notes').select('id, body', { count: 'exact' })
 type _m3 = Expect<Equal<Count<typeof m3>, number>>
-type _m3d = Expect<Equal<Data<typeof m3>, Fallback<Note>[]>>
+type _m3d = Expect<Equal<Data<typeof m3>, IdBody[]>>
 const m4 = supabase.from('notes').select('id, body', { head: true })
 type _m4 = Expect<Equal<Data<typeof m4>, null>>
 const m5 = supabase.from('notes').select('id, body').throwOnError()
-type _m5 = Expect<Equal<Data<typeof m5>, Fallback<Note>[]>>
+type _m5 = Expect<Equal<Data<typeof m5>, IdBody[]>>
 const m6 = supabase.from('notes').select('id, body').cast<{ id: number }>()
 type _m6 = Expect<Equal<Data<typeof m6>, { id: number }[]>>
 const m7 = supabase.from('notes').select('id, body').eq('id', 1).order('id').limit(1).single()
-type _m7 = Expect<Equal<Data<typeof m7>, Fallback<Note>>>
+type _m7 = Expect<Equal<Data<typeof m7>, IdBody>>
 const m8 = supabase.from('notes').select(cols).cast<{ id: number }>().single()
 type _m8 = Expect<Equal<Data<typeof m8>, { id: number }>>
 
@@ -122,32 +124,32 @@ const r2as = supabase.rpc('db_only_rows', { owner: 'x' }).select().single()
 type _r2as = Expect<Equal<Data<typeof r2as>, { id: number; title: string | null }>>
 const r2am = supabase.rpc('db_only_rows', { owner: 'x' }).select().maybeSingle()
 type _r2am = Expect<Equal<Data<typeof r2am>, { id: number; title: string | null } | null>>
-// ... a narrowing select reads the rows as a relation's are read: known keys keep their types, any other is `any`
+// ... a narrowing select reads the rows as a relation's are read: plain columns keep their types, any other key is `any`
 const r2n = supabase.rpc('db_only_rows', { owner: 'x' }).select('id, mine:title')
-type _r2n = Expect<Equal<Data<typeof r2n>, Fallback<{ id: number; title: string | null }>[]>>
+type _r2n = Expect<Equal<Data<typeof r2n>, Fallback<{ id: number }>[]>>
 const r2ns = supabase.rpc('db_only_rows', { owner: 'x' }).select('id').single()
-type _r2ns = Expect<Equal<Data<typeof r2ns>, Fallback<{ id: number; title: string | null }>>>
+type _r2ns = Expect<Equal<Data<typeof r2ns>, { id: number }>>
 // ... a scalar stays the scalar
 const r1a = supabase.rpc('db_only_count', { n: 1 }).select()
 type _r1a = Expect<Equal<Data<typeof r1a>, number>>
 // ... and an entry still wins: the planned rows, projected
 const r6a = supabase.rpc('get_user_messages', { user_name: 'x' }).select('id')
 type _r6a = Expect<Equal<Data<typeof r6a>, { id: number }[]>>
-// ... a dynamic re-select reads the same fallback as a literal one that names columns (`select(cols)`: `cols` is a `string`)
+// ... a dynamic re-select (`select(cols)`: `cols` is a `string`) has rows of unknown shape, in the call's form
 const r2d = supabase.rpc('db_only_rows', { owner: 'x' }).select(cols)
-type _r2d = Expect<Equal<Data<typeof r2d>, Fallback<{ id: number; title: string | null }>[]>>
+type _r2d = Expect<Equal<Data<typeof r2d>, unknown[]>>
 const r2ds = supabase.rpc('db_only_rows', { owner: 'x' }).select(cols).single()
-type _r2ds = Expect<Equal<Data<typeof r2ds>, Fallback<{ id: number; title: string | null }>>>
+type _r2ds = Expect<Equal<Data<typeof r2ds>, unknown>>
 const r2dm = supabase.rpc('db_only_rows', { owner: 'x' }).select(cols).maybeSingle()
-type _r2dm = Expect<Equal<Data<typeof r2dm>, Fallback<{ id: number; title: string | null }> | null>>
+type _r2dm = Expect<Equal<Data<typeof r2dm>, unknown>>
 // ... a scalar stays the scalar, a single-object `Returns` is the one row
 const r1d = supabase.rpc('db_only_count', { n: 1 }).select(cols)
 type _r1d = Expect<Equal<Data<typeof r1d>, number>>
 // (`get_address` is planned only for `*`, so a column select of it is unplanned)
 const r7 = supabase.rpc('get_address', { id: 1 }).select('street')
-type _r7 = Expect<Equal<Data<typeof r7>, Fallback<{ street: string | null; city: string | null }>>>
+type _r7 = Expect<Equal<Data<typeof r7>, { street: string | null }>>
 const r7d = supabase.rpc('get_address', { id: 1 }).select(cols)
-type _r7d = Expect<Equal<Data<typeof r7d>, Data<typeof r7>>>
+type _r7d = Expect<Equal<Data<typeof r7d>, unknown>>
 // ... and a call with no known `Returns` stays unknown
 // @ts-expect-error Argument of type
 const r8d = supabase.rpc('no_such_function').select(cols)

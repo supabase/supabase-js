@@ -1,6 +1,7 @@
 import type { Strict, UnplannedOperandMessage, UnplannedSelectMessage } from './globals'
 import type { HasRef, HitsRoot, OutMap, RefTables } from './facts'
-import type { RelDefs, SchemaOf } from './rpc'
+import type { ComputedOf, FallbackRow } from './fallback'
+import type { InferFns, RelDefs, SchemaOf } from './rpc'
 
 // ---------------------------------------------------------------- state
 export type Kind = 'r' | 'w' | 'f'
@@ -78,12 +79,17 @@ export type OrdKey<
   T extends string = '',
 > = `order${T extends '' ? '' : `@${T}`}|${OKey<B, Q, C>}`
 export type Unplanned = { unplanned: true }
+// the entry of every lookup on a Database the generated module is not for: nothing is planned for it, whatever the
+// policy, so it reads as an unplanned entry that is never rejected
+export type Unbranded = { unplanned: true; unbranded: true }
+// whether the policy holds an unplanned entry to be an error: not one of an unbranded Database
+export type StrictOf<En> = En extends Unbranded ? false : Strict
 // the message that rejects one planned entry (distributes over a union): its own `error` wins, else an unplanned entry
 // is rejected with `Missing` in the strict policy only
 export type EntryReject<En, Missing extends string> = En extends { error: infer E extends string }
   ? E
   : En extends Unplanned
-    ? Strict extends true
+    ? StrictOf<En> extends true
       ? Missing
       : never
     : never
@@ -95,8 +101,16 @@ export type Untyped = { untyped: true }
 // `0 extends 1 & T` would fold to `never` early for a `T extends string`: compare for identity with `any` instead
 export type IsAny<T> =
   (<X>() => X extends T ? 1 : 2) extends <X>() => X extends any ? 1 : 2 ? true : false
-// an untyped client keys its chains by the schema `any` (`SchemaOf`)
+// an untyped client keys its chains by the schema `any`, one whose Database isn't the generated one by `''` (`SchemaOf`)
 type IsUntyped<B extends BState> = IsAny<B['s']>
+type IsUnbranded<B extends BState> = B['s'] extends '' ? true : false
+// whether the policy holds the unplanned chains of this one to be errors
+type StrictB<B extends BState> = IsUnbranded<B> extends true ? false : Strict
+// the planned entries a chain is looked up in: none for a Database the generated module is not for
+type StoredFor<B extends BState, T extends string> =
+  IsUnbranded<B> extends true ? Unbranded : Stored<T>
+type StoredOpFor<B extends BState, T extends string> =
+  IsUnbranded<B> extends true ? Unbranded : StoredOp<T>
 
 // true for `string` and template patterns such as `id,${string}`; false for finite literals
 export type IsDynamic<Q extends string> = Q extends unknown
@@ -151,7 +165,7 @@ export type Resolve<B extends BState, En> = B['k'] extends 'f'
 export type Entry<B extends BState, Q extends string> = Q extends unknown
   ? IsUntyped<B> extends true
     ? Untyped
-    : Resolve<B, Stored<Key<B, Q>>>
+    : Resolve<B, StoredFor<B, Key<B, Q>>>
   : never
 
 // per member of Q: the message that rejects it, or never
@@ -193,26 +207,35 @@ type PlainAt<V, OM, P extends string> = V extends readonly (infer U)[]
 export type PlainRow<R, E> = IsAny<R> extends true ? any : PlainAt<R, OutMap<E>, ''>
 
 // What a chain reads when no generated entry covers it (and `unplanned` isn't 'error'): the relation's Row from the
-// client's Database, whose known keys keep their types, and any other key `any`, since the select may alias or embed.
-// `Loose` stays for a Database that names no columns (`Record<string, unknown>`, or no such relation).
-export type UnplannedRows<Row, Loose> = Strict extends true
+// client's Database, as far as the select literal `Q` names it (`FallbackRow`; `Star` is what its `*` selects). A select
+// that isn't a literal is `unknown`. `Loose` stays for a Database that names no columns (`Record<string, unknown>`, or no
+// such relation). `Sx`: whether the policy is strict for the chain.
+export type UnplannedRows<
+  Row,
+  Loose,
+  Q extends string,
+  Star = Row,
+  Sx extends boolean = Strict,
+> = Sx extends true
   ? Loose
   : [Row] extends [never]
     ? Loose
     : Row extends unknown
       ? string extends keyof Row
         ? Loose
-        : Plain<Row> & { [k: string]: any }
+        : true extends IsDynamic<Q>
+          ? unknown
+          : FallbackRow<Row, Q, Star>
       : never
 
 // a generated entry already is a Desc when it carries `base: 'inherit'`; one without `base` is read through its row,
 // sources and embeds. Rows come flattened (`PgrstObject`) from the generator, so they are used as written.
 type PlannedDesc = { row: unknown; sources: unknown; embeds: unknown; base: 'inherit' }
 type PlannedEntry = { row: unknown; sources: unknown; embeds: unknown }
-export type DescOf<En, Row = never> = En extends { error: string }
+export type DescOf<En, Row, Q extends string, Star> = En extends { error: string }
   ? never
   : En extends Unplanned
-    ? Desc<UnplannedRows<Row, Record<string, unknown>>>
+    ? Desc<UnplannedRows<Row, Record<string, unknown>, Q, Star, StrictOf<En>>>
     : En extends PlannedDesc
       ? En
       : En extends PlannedEntry
@@ -227,12 +250,16 @@ export type DescOf<En, Row = never> = En extends { error: string }
 
 // a bare `*`: provenance is synthesised, identity sources over the relation's FactColumns (the columns whose
 // returned value is the stored value) and no embeds. Per member of a relation union, so each keeps its own columns.
-export type StarOf<Rel> = Rel extends { Row: infer R }
+// PostgREST leaves the computed fields out of it (`ComputedOf`; `Fns` are the functions to infer them from).
+export type StarOf<Rel, Fns = never> = Rel extends { Row: infer R }
   ? Desc<
-      PlainRow<R, {}>,
+      PlainRow<OmitKeys<R, ComputedOf<Rel, R, Fns>>, {}>,
       Rel extends { FactColumns: infer F extends string } ? { [K in keyof R & F]: K } : {}
     >
   : Desc<{}>
+type OmitKeys<R, C> = [C] extends [never] ? R : { [K in keyof R as K extends C ? never : K]: R[K] }
+// the row a descriptor reads (`*` of a builder state)
+type RowOfDesc<D> = D extends { row: infer R } ? R : never
 
 // an rpc call: the form decides cardinality; `*` carries the `source`'s sources (identity over its FactColumns)
 export type CallBase<Call> = Call extends { form: 'rows' } ? 'many' : 'one'
@@ -249,7 +276,7 @@ export type CallSources<Call, Star extends boolean> = Call extends { sources: in
     : {}
 // the data of an rpc no planned call matches: the function's `Returns` from the Database. An array is rows (the
 // setof / table form), anything else the one value; without a known `Returns` the call form is unknown, so is the data
-export type ReturnsBase<Ret> = Strict extends true
+export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
   ? 'one'
   : IsAny<Ret> extends true
     ? 'one'
@@ -260,28 +287,38 @@ export type ReturnsBase<Ret> = Strict extends true
         : 'one'
 // a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a scalar, or a
 // call's own rows (`Star`), stay as written
-type ReturnsRow<R, Star extends boolean> = Star extends true
+type ReturnsRow<R, Star extends boolean, Q extends string, Sx extends boolean> = Star extends true
   ? R
   : R extends readonly unknown[]
     ? R
     : R extends object
-      ? UnplannedRows<R, R>
+      ? UnplannedRows<R, R, Q, R, Sx>
       : R
-export type ReturnsDesc<Ret, Star extends boolean = true> = Strict extends true
+export type ReturnsDesc<
+  Ret,
+  Star extends boolean = true,
+  Q extends string = '*',
+  Sx extends boolean = Strict,
+> = Sx extends true
   ? Desc<unknown, {}, {}, 'one'>
   : IsAny<Ret> extends true
     ? Desc<any, {}, {}, 'one'>
     : [unknown] extends [Ret]
       ? Desc<unknown, {}, {}, 'one'>
       : Ret extends readonly (infer U)[]
-        ? Desc<ReturnsRow<U, Star>, {}, {}, 'many'>
-        : Desc<ReturnsRow<Ret, Star>, {}, {}, 'one'>
-export type RpcDesc<En, Star extends boolean = false, Ret = unknown> = En extends { error: string }
+        ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
+        : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
+export type RpcDesc<
+  En,
+  Star extends boolean = false,
+  Ret = unknown,
+  Q extends string = '*',
+> = En extends { error: string }
   ? never
   : En extends Untyped
     ? Desc<any, {}, {}, 'one'>
     : En extends Unplanned
-      ? ReturnsDesc<Ret, Star>
+      ? ReturnsDesc<Ret, Star, Q, StrictOf<En>>
       : En extends Dynamic
         ? Desc<unknown>
         : En extends { row: infer R }
@@ -296,17 +333,17 @@ export type Descs<B extends BState, Q extends string> =
     : true extends IsDynamic<Q>
       ? B['k'] extends 'f'
         ? // a dynamic re-select of an rpc has no entry to look up: in loose mode it reads the carried `Returns` as an
-          // unplanned select that names columns does, in strict mode it is unknown
-          Strict extends true
+          // unplanned select does (the rows of an object are unknown), in strict mode it is unknown
+          StrictB<B> extends true
           ? Desc<unknown>
-          : ReturnsDesc<B['st'], false>
-        : Desc<UnplannedRows<B['row'], unknown>>
+          : ReturnsDesc<B['st'], false, Q, false>
+        : Desc<unknown>
       : Q extends unknown
         ? B['k'] extends 'f'
-          ? RpcDesc<Entry<B, Q>, Q extends '*' ? true : false, B['st']>
+          ? RpcDesc<Entry<B, Q>, Q extends '*' ? true : false, B['st'], Q>
           : Q extends '*'
             ? B['st']
-            : DescOf<Entry<B, Q>, B['row']>
+            : DescOf<Entry<B, Q>, B['row'], Q, RowOfDesc<B['st']>>
         : never
 
 export type RowOf<Rel> = Rel extends { Row: infer R } ? R : {}
@@ -320,7 +357,7 @@ export type OperandEntry<B extends BState, C extends string> =
       ? { type: unknown }
       : B['q'] extends infer Q extends string
         ? Q extends unknown
-          ? Resolve<B, StoredOp<OKey<B, Q, C>>>
+          ? Resolve<B, StoredOpFor<B, OKey<B, Q, C>>>
           : never
         : never
 
@@ -362,7 +399,7 @@ export type OrderEntry<B extends BState, C extends string, T extends string = ''
         ? Q extends unknown
           ? EmbedOnStar<B, Q, T> extends true
             ? { ok: true }
-            : Resolve<B, StoredOp<OrdKey<B, Q, C, T>>>
+            : Resolve<B, StoredOpFor<B, OrdKey<B, Q, C, T>>>
           : never
         : never
 // `*` holds no embed on an rpc or a mutation builder: its `.select()` is still to come and decides the embeds, so the
@@ -481,7 +518,7 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<RelOf<DB, S, R>>
-  st: StarOf<RelOf<DB, S, R>>
+  st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>
   q: Q
   km: never
 }
@@ -490,7 +527,7 @@ export type WB<DB, S extends string, R extends string> = {
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<RelOf<DB, S, R>>
-  st: StarOf<RelOf<DB, S, R>>
+  st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>
   q: Q0
   km: never
 }

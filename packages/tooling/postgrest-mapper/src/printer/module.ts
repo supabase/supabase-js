@@ -4,6 +4,13 @@ import type { PrintModuleInput } from './types'
 /** What a planned row is wrapped in (`inlineObject`): its members read back as they are written */
 const PGRST_OBJECT = `type PgrstObject<R> = [R] extends [unknown] ? { [K in keyof R as K extends string ? \`\${K}\` : K]: R[K] } : never`
 
+/**
+ * The brand of the `SupabaseDatabase` this module declares (type-only: it is a declaration file). The client looks its
+ * planned entries up only for a database that carries it, so a hand-written or other generated database never matches
+ * them by accident. The symbol is private to the module: it can't be named from outside.
+ */
+const PLANNED_BRAND = `declare const pgrstPlanned: unique symbol`
+
 const JSON_HELPERS = `export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
 
 // what \`const\` inference makes of a literal argument: readonly arrays and objects
@@ -49,9 +56,12 @@ export function printModule(input: PrintModuleInput): string {
     ``,
     PGRST_OBJECT,
     ``,
+    PLANNED_BRAND,
+    ``,
     JSON_HELPERS,
     `declare global {`,
     `  interface SupabaseDatabase {`,
+    `    readonly [pgrstPlanned]: true`,
     input.database,
     `  }`,
   ]

@@ -11,7 +11,10 @@ declare global {
    * column of an order through a single literal `referencedTable`, the embed `table` of the select)
    */
   interface SupabaseOperands {}
-  /** The database types (`supabase gen types typescript` shape) the client reads. */
+  /**
+   * The database types (`supabase gen types typescript` shape) the client reads. The generator brands it with a
+   * type-only unique-symbol key (`IsPlanned`): the planned entries are those of this database and no other.
+   */
   interface SupabaseDatabase {}
   /** User-owned column type overrides: `'schema.relation.column'` -> type. */
   interface SupabaseColumnTypes {}
@@ -36,8 +39,24 @@ export type DefaultDatabase = keyof SupabaseDatabase extends never
   ? GenericDatabase
   : SupabaseDatabase
 
+// ---------------------------------------------------------------- brand
+/**
+ * Whether the database is the one the generator wrote the planned entries for: it carries the generated module's
+ * unique-symbol brand, which no hand-written type, nor one from another generator, has. The key is a module-private
+ * symbol of the generated file, so it is told apart by being a symbol key of the database whose value is `true`.
+ * Only a branded database is looked up in the planned entries and held to the `unplanned` policy.
+ */
+export type IsPlanned<DB> = [Extract<keyof DB, symbol>] extends [never]
+  ? false
+  : DB[Extract<keyof DB, symbol>] extends true
+    ? true
+    : false
+
 // ---------------------------------------------------------------- policy
-/** `SupabasePgrstStatus['unplanned']` is `'error'`: a select the planner didn't index is a type error. */
+/**
+ * `SupabasePgrstStatus['unplanned']` is `'error'`: a select the planner didn't index is a type error (for a branded
+ * database only: `StrictOf`).
+ */
 export type Strict = SupabasePgrstStatus extends { unplanned: 'error' } ? true : false
 
 /**
