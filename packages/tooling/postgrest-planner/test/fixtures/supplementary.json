@@ -2590,6 +2590,36 @@
             "volatility": "v"
         },
         {
+            "name": "polymorphic_function_with_unnamed_jsonb_and_text_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "polymorphic_function_with_unnamed_jsonb_and_text_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "polymorphic_function_with_unnamed_jsonb_default",
             "schema": "public",
             "returns": {

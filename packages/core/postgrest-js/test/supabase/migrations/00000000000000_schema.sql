@@ -330,6 +330,9 @@ create or replace function public.polymorphic_function_with_unnamed_xml(xml) ret
 -- A named overload next to the unnamed jsonb one: PostgREST picks the named one for its key set, the jsonb one for the others
 create or replace function public.polymorphic_function_with_named_and_unnamed_jsonb(n int) returns text language sql as $$ SELECT 'named' $$;
 create or replace function public.polymorphic_function_with_named_and_unnamed_jsonb(jsonb) returns int language sql as 'SELECT 1';
+-- An unnamed text overload with a default value: it takes the empty key set before the jsonb one takes the body
+create or replace function public.polymorphic_function_with_unnamed_jsonb_and_text_default(jsonb) returns int language sql as 'SELECT 1';
+create or replace function public.polymorphic_function_with_unnamed_jsonb_and_text_default(text default 'fallback') returns text language sql as $$ SELECT 'text' $$;
 
 -- Functions with unnamed parameters that have default values
 create or replace function public.polymorphic_function_with_unnamed_default() returns int language sql as 'SELECT 1';

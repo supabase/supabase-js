@@ -1839,6 +1839,19 @@ declare global {
           }
           Returns: number | null
         }
+        polymorphic_function_with_unnamed_jsonb_and_text_default: 
+          | {
+            Args: {
+              '': JsonIn
+            }
+            Returns: number | null
+          }
+          | {
+            Args: {
+              ''?: string
+            }
+            Returns: string | null
+          }
         polymorphic_function_with_unnamed_jsonb_default: {
           Args: {
             ''?: JsonIn

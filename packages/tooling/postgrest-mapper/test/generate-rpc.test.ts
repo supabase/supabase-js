@@ -118,6 +118,7 @@ import type { PostgrestClient } from '@supabase/postgrest-js'
 import type { Data, Equal, Expect } from './helpers'
 declare const supabase: PostgrestClient
 declare const maybe: number | undefined
+declare const query: string | undefined
 
 const w1 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: 2 })
 export type W1 = Expect<Equal<Data<typeof w1>, number | null>>
@@ -135,6 +136,11 @@ export type W5 = Expect<Equal<Data<typeof w5>, number | null>>
 // an unnamed xml parameter is no json body
 // @ts-expect-error no function takes the key a
 const w6 = supabase.rpc('polymorphic_function_with_unnamed_xml', { a: 1 })
+
+// an unnamed text overload with a default takes the empty key set before the jsonb body does: when query is left out
+// the call is not the body's, so it is refused, as the key set {} is not one this project plans
+// @ts-expect-error not planned: {} is a key set of this call, and the text overload takes it
+const w7 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_and_text_default', { query })
 `
 
 // the options object is a mutable const: TypeScript widens its `get` to boolean, so the call is a GET or a POST
@@ -304,7 +310,7 @@ describe('rpc entries and operands of a project', () => {
     expect(checked.byFile.get('app.ts') ?? []).toEqual([])
   }, 180_000)
 
-  it('answers for any key set only for a function whose overloads are all unnamed', async () => {
+  it('answers for any key set only for a function whose one overload is an unnamed body', async () => {
     const p = await project({ 'src/app.ts': APP_BODY })
     const result = await generateDeclarations({
       configFileName: p.configFileName,
@@ -331,6 +337,12 @@ describe('rpc entries and operands of a project', () => {
     )
     expect(entryOf('polymorphic_function_with_unnamed_jsonb_default')).toMatch(
       /keys: string\n\s+method: 'POST'/
+    )
+    // a second overload, even an unnamed one, may take a key set before the body does: the sent key sets are planned
+    const competed = entryOf('polymorphic_function_with_unnamed_jsonb_and_text_default')
+    expect(competed).not.toContain('keys: string')
+    expect(competed).toMatch(
+      /keys: 'query'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
     )
     // an unnamed xml parameter is not: its Args hold `unknown`, and no call answers for any key set
     expect(text).toMatch(/polymorphic_function_with_unnamed_xml: \{\n\s+Args: \{\n\s+'': unknown\n/)

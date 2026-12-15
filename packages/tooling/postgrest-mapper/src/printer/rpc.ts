@@ -87,23 +87,21 @@ export function callReturnsOf(routine: unknown): CallReturns | null {
 }
 
 /**
- * Whether the planner chose the overload that takes the whole request body: a lone unnamed json or jsonb parameter. The
- * body is that parameter whatever keys it has (an unnamed text parameter takes a `text/plain` body, not this one), so a
- * POST of any key set that no named overload takes gets this answer, which the consumer reads off one call printed for
- * any key set. That holds only when no other overload can take a key set: the planner is asked about key sets one at a
- * time, and does not say which a named overload (or one with no parameters) would have taken. `overloads` are those of
- * the function (`routineSignatures`); any that is not a single unnamed parameter keeps every key set planned by itself.
+ * Whether the planner chose the overload that takes the whole request body: the only overload of the function, a lone
+ * unnamed json or jsonb parameter. The body is that parameter whatever keys it has (an unnamed text parameter takes a
+ * `text/plain` body, not this one), so a POST of any key set gets this answer, which the consumer reads off one call
+ * printed for any key set. That holds only for a function with no other overload: the planner is asked about key sets
+ * one at a time, and does not say which another overload would have taken, a named one, one with no parameters, or an
+ * unnamed one with a default value (which takes the empty key set before the body does). `overloads` are those of the
+ * function (`routineSignatures`); a function with more keeps every key set planned by itself.
  */
 export function isBodyPlan(plan: CallPlan, overloads: readonly RoutineSignature[]): boolean {
   const params = plan.routine?.params
   return (
+    overloads.length === 1 &&
     params?.length === 1 &&
     params[0]!.name === '' &&
-    (params[0]!.type === 'json' || params[0]!.type === 'jsonb') &&
-    overloads.every((o) => {
-      const names = [...o.required, ...o.optional]
-      return names.length === 1 && names[0] === ''
-    })
+    (params[0]!.type === 'json' || params[0]!.type === 'jsonb')
   )
 }
 
