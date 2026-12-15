@@ -110,6 +110,33 @@ export type U9 = Expect<Equal<Data<typeof u9>, number | null>>
 const u10 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1 }, { get: true })
 `
 
+// The unnamed jsonb body call answers for key sets no named overload takes, which the planner cannot enumerate, so the
+// key sets of a function with a named overload are planned one by one. `extra` is a key no overload declares: the
+// consumer looks up {n} when it is undefined, a key set that is the named overload's and that this project never plans
+const APP_BODY = `
+import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Data, Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient
+declare const maybe: number | undefined
+
+const w1 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: 2 })
+export type W1 = Expect<Equal<Data<typeof w1>, number | null>>
+// @ts-expect-error not planned: PostgREST picks the named overload for {n}, which this project never calls
+const w2 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: undefined })
+// @ts-expect-error not planned: {n} is a key set of this call, whether or not extra is sent
+const w3 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: maybe })
+
+// a default value on the unnamed jsonb parameter does not stop it taking the body
+const w4 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default', { a: 1 })
+export type W4 = Expect<Equal<Data<typeof w4>, number | null>>
+const w5 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default')
+export type W5 = Expect<Equal<Data<typeof w5>, number | null>>
+
+// an unnamed xml parameter is no json body
+// @ts-expect-error no function takes the key a
+const w6 = supabase.rpc('polymorphic_function_with_unnamed_xml', { a: 1 })
+`
+
 // the options object is a mutable const: TypeScript widens its `get` to boolean, so the call is a GET or a POST
 const APP_MUTABLE_OPTIONS = `
 import type { PostgrestClient } from '@supabase/postgrest-js'
@@ -272,6 +299,45 @@ describe('rpc entries and operands of a project', () => {
 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_UNNAMED },
+    })
+    expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
+    expect(checked.byFile.get('app.ts') ?? []).toEqual([])
+  }, 180_000)
+
+  it('answers for any key set only for a function whose overloads are all unnamed', async () => {
+    const p = await project({ 'src/app.ts': APP_BODY })
+    const result = await generateDeclarations({
+      configFileName: p.configFileName,
+      options: { ...p.options, defaultSchema: 'public', unplanned: 'error' },
+      deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+    })
+    expect(result.diagnostics).toEqual([])
+    const { text } = result
+    const entryOf = (name: string): string => {
+      const start = text.indexOf(`'f|public|${name}|*'`)
+      expect(start).toBeGreaterThan(-1)
+      return text.slice(start, text.indexOf('\n    }', start))
+    }
+
+    // a named overload competes for the key sets: the jsonb call is the one the project sent, by its keys
+    const named = entryOf('polymorphic_function_with_named_and_unnamed_jsonb')
+    expect(named).not.toContain('keys: string')
+    expect(named).toMatch(
+      /keys: 'extra' \| 'n'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
+    )
+    // the unnamed jsonb parameter with a default value is optional, and still the body
+    expect(text).toMatch(
+      /polymorphic_function_with_unnamed_jsonb_default: \{\n\s+Args: \{\n\s+''\?: JsonIn\n/
+    )
+    expect(entryOf('polymorphic_function_with_unnamed_jsonb_default')).toMatch(
+      /keys: string\n\s+method: 'POST'/
+    )
+    // an unnamed xml parameter is not: its Args hold `unknown`, and no call answers for any key set
+    expect(text).toMatch(/polymorphic_function_with_unnamed_xml: \{\n\s+Args: \{\n\s+'': unknown\n/)
+    expect(entryOf('polymorphic_function_with_unnamed_xml')).not.toContain('keys: string')
+
+    const checked = typecheckConsumer({
+      files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_BODY },
     })
     expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
     expect(checked.byFile.get('app.ts') ?? []).toEqual([])

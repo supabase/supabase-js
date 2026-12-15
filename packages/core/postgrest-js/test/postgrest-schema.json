@@ -1897,6 +1897,46 @@
         "volatility": "v"
       },
       {
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": " SELECT 'named' ",
+        "volatility": "v"
+      },
+      {
+        "argNames": null,
+        "argTypes": [
+          "jsonb"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "SELECT 1",
+        "volatility": "v"
+      },
+      {
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2140,11 +2180,49 @@
       {
         "argNames": null,
         "argTypes": [
+          "jsonb"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "polymorphic_function_with_unnamed_jsonb_default",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "SELECT 1",
+        "volatility": "v"
+      },
+      {
+        "argNames": null,
+        "argTypes": [
           "text"
         ],
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_text",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "SELECT 1",
+        "volatility": "v"
+      },
+      {
+        "argNames": null,
+        "argTypes": [
+          "xml"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "polymorphic_function_with_unnamed_xml",
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -11012,6 +11090,42 @@
       ],
       [
         {
+          "qiName": "polymorphic_function_with_unnamed_jsonb_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "polymorphic_function_with_unnamed_jsonb_default",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": false,
+                "ppType": "jsonb",
+                "ppTypeMaxLength": "jsonb",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "user_statuses_online_set",
           "qiSchema": "public"
         },
@@ -11035,6 +11149,70 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "polymorphic_function_with_named_and_unnamed_jsonb",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "polymorphic_function_with_named_and_unnamed_jsonb",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": true,
+                "ppType": "jsonb",
+                "ppTypeMaxLength": "jsonb",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Volatile"
+          },
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "polymorphic_function_with_named_and_unnamed_jsonb",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Volatile"
           }
         ]
       ],
@@ -11827,6 +12005,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "polymorphic_function_with_unnamed_xml",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "polymorphic_function_with_unnamed_xml",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": true,
+                "ppType": "xml",
+                "ppTypeMaxLength": "xml",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Volatile"
           }
         ]
       ],

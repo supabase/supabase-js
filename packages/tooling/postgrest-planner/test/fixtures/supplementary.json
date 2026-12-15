@@ -2368,6 +2368,36 @@
             "volatility": "v"
         },
         {
+            "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "polymorphic_function_with_no_params_or_unnamed",
             "schema": "public",
             "returns": {
@@ -2560,6 +2590,21 @@
             "volatility": "v"
         },
         {
+            "name": "polymorphic_function_with_unnamed_jsonb_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "polymorphic_function_with_unnamed_text",
             "schema": "public",
             "returns": {
@@ -2569,6 +2614,21 @@
             },
             "argTypes": [
                 "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "polymorphic_function_with_unnamed_xml",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "xml"
             ],
             "defaults": 0,
             "outColumns": null,

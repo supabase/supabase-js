@@ -1,5 +1,6 @@
 import type { PlanFilter, PlanForm, ResultShape, RpcInfo } from '@supabase/postgrest-planner'
 import type { RpcMethod } from '../types'
+import type { RoutineSignature } from './database'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
 import { columnTypeKey } from '../keys'
@@ -88,14 +89,21 @@ export function callReturnsOf(routine: unknown): CallReturns | null {
 /**
  * Whether the planner chose the overload that takes the whole request body: a lone unnamed json or jsonb parameter. The
  * body is that parameter whatever keys it has (an unnamed text parameter takes a `text/plain` body, not this one), so a
- * POST of any key set that no named overload takes gets this answer.
+ * POST of any key set that no named overload takes gets this answer, which the consumer reads off one call printed for
+ * any key set. That holds only when no other overload can take a key set: the planner is asked about key sets one at a
+ * time, and does not say which a named overload (or one with no parameters) would have taken. `overloads` are those of
+ * the function (`routineSignatures`); any that is not a single unnamed parameter keeps every key set planned by itself.
  */
-export function isBodyPlan(plan: CallPlan): boolean {
+export function isBodyPlan(plan: CallPlan, overloads: readonly RoutineSignature[]): boolean {
   const params = plan.routine?.params
   return (
     params?.length === 1 &&
     params[0]!.name === '' &&
-    (params[0]!.type === 'json' || params[0]!.type === 'jsonb')
+    (params[0]!.type === 'json' || params[0]!.type === 'jsonb') &&
+    overloads.every((o) => {
+      const names = [...o.required, ...o.optional]
+      return names.length === 1 && names[0] === ''
+    })
   )
 }
 

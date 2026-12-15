@@ -62,6 +62,7 @@ import {
   planRpcOf,
   rpcRequestOf,
 } from './requests'
+import type { RpcPlanKey } from './requests'
 
 /**
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
@@ -817,9 +818,15 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
     /** The planner chose the overload that takes the POST body (`isBodyPlan`) for the call: it answers for any key set */
-    const bodyOf = (id: string, method: string): { body?: true } => {
+    const bodyOf = (
+      id: string,
+      key: Pick<RpcPlanKey, 'schema' | 'function' | 'method'>
+    ): { body?: true } => {
       const outcome = outcomeOf(id)
-      return method === 'POST' && outcome && 'plan' in outcome && isBodyPlan(outcome.plan)
+      return key.method === 'POST' &&
+        outcome &&
+        'plan' in outcome &&
+        isBodyPlan(outcome.plan, signatures.get(relationKey(key.schema, key.function)) ?? [])
         ? { body: true }
         : {}
     }
@@ -840,7 +847,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         keys: k.keys,
         method: k.method,
         outcome,
-        ...bodyOf(k.id, k.method),
+        ...bodyOf(k.id, k),
         ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
       })
     }
@@ -885,7 +892,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         keys: k.keys,
         method: k.method,
         outcome,
-        ...bodyOf(callIdOf(k, k.select), k.method),
+        ...bodyOf(callIdOf(k, k.select), k),
       })
       if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
         group.plain = false

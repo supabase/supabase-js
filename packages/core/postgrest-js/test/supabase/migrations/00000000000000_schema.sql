@@ -324,6 +324,12 @@ create or replace function public.polymorphic_function_with_unnamed_integer(int)
 create or replace function public.polymorphic_function_with_unnamed_json(json) returns int language sql as 'SELECT 1';
 create or replace function public.polymorphic_function_with_unnamed_jsonb(jsonb) returns int language sql as 'SELECT 1';
 create or replace function public.polymorphic_function_with_unnamed_text(text) returns int language sql as 'SELECT 1';
+-- An unnamed json parameter with a default value is optional in the type gen, and an unnamed xml one is no json body
+create or replace function public.polymorphic_function_with_unnamed_jsonb_default(jsonb default '{}'::jsonb) returns int language sql as 'SELECT 1';
+create or replace function public.polymorphic_function_with_unnamed_xml(xml) returns int language sql as 'SELECT 1';
+-- A named overload next to the unnamed jsonb one: PostgREST picks the named one for its key set, the jsonb one for the others
+create or replace function public.polymorphic_function_with_named_and_unnamed_jsonb(n int) returns text language sql as $$ SELECT 'named' $$;
+create or replace function public.polymorphic_function_with_named_and_unnamed_jsonb(jsonb) returns int language sql as 'SELECT 1';
 
 -- Functions with unnamed parameters that have default values
 create or replace function public.polymorphic_function_with_unnamed_default() returns int language sql as 'SELECT 1';

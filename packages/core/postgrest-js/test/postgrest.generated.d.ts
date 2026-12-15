@@ -1781,6 +1781,19 @@ declare global {
           }
           Returns: string | null
         }
+        polymorphic_function_with_named_and_unnamed_jsonb: 
+          | {
+            Args: {
+              n: number
+            }
+            Returns: string | null
+          }
+          | {
+            Args: {
+              '': JsonIn
+            }
+            Returns: number | null
+          }
         polymorphic_function_with_no_params_or_unnamed: 
           | {
             Args: Record<string, never>
@@ -1826,9 +1839,21 @@ declare global {
           }
           Returns: number | null
         }
+        polymorphic_function_with_unnamed_jsonb_default: {
+          Args: {
+            ''?: JsonIn
+          }
+          Returns: number | null
+        }
         polymorphic_function_with_unnamed_text: {
           Args: {
             '': string
+          }
+          Returns: number | null
+        }
+        polymorphic_function_with_unnamed_xml: {
+          Args: {
+            '': unknown
           }
           Returns: number | null
         }
