@@ -198,4 +198,9 @@ type _r8 = Expect<Equal<Data<typeof r8>, unknown>>
 // a call with an entry is unchanged
 const r6 = supabase.rpc('get_status', { name_param: 'x' })
 type _r6 = Expect<Equal<Data<typeof r6>, 'ONLINE' | 'OFFLINE' | null>>
+// a union of names is held to each name's own overloads: `probe_opt` takes a number `a`, `db_only_poly` takes no `v`
+declare const polyOrOpt: 'db_only_poly' | 'probe_opt'
+declare const mixedArgs: { a: string; v: number } | { a: number; v: number }
+// @ts-expect-error Property 'b' is missing in type
+supabase.rpc(polyOrOpt, mixedArgs)
 export {}
