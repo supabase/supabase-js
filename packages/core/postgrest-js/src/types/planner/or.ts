@@ -60,39 +60,37 @@ type CheckCondition<B extends BState, X, O> = X extends {
     }
   : never
 
-type CheckNode<B extends BState, X, O> = X extends { and: infer L extends readonly unknown[] }
-  ? { and: CheckNodes<B, L, O> }
-  : X extends { or: infer L extends readonly unknown[] }
-    ? { or: CheckNodes<B, L, O> }
-    : X extends { not: infer Y }
-      ? { not: CheckNode<B, Y, O> }
-      : CheckCondition<B, X, O>
+// a node typed as the general `FilterTree` or `FilterCondition` names any column and any value, and walking the recursive
+// `FilterTree` would not end: it is left as it is, and the literal nodes next to it are checked
+type CheckNode<B extends BState, X, O> = [FilterTree] extends [X]
+  ? X
+  : [FilterCondition] extends [X]
+    ? X
+    : X extends { and: infer L extends readonly unknown[] }
+      ? { and: CheckNodes<B, L, O> }
+      : X extends { or: infer L extends readonly unknown[] }
+        ? { or: CheckNodes<B, L, O> }
+        : X extends { not: infer Y }
+          ? { not: CheckNode<B, Y, O> }
+          : CheckCondition<B, X, O>
 
 type CheckNodes<B extends BState, L, O> = {
   [I in keyof L]: CheckNode<B, L[I], O>
 }
-
-// A type the compiler can't infer through: `N` is inferred from the one place it stands bare, never from the checked
-// copy of it (inferring into the recursive check is what overflows the compiler)
-type ElementOf<N> = N extends readonly (infer E)[] ? E : never
 
 type Fixed<T> = [T][T extends unknown ? 0 : never]
 
 /**
  * The argument of `.or(...)`, given the tree or string `N` it was inferred as and the options `O` of the call: `N`
  * itself when it checks out, otherwise the checked tree, so the error names the node and says why. A string is the
- * raw PostgREST form and goes through as is, and so does a tree typed as the general `FilterTree[]` (or conditions typed
- * `FilterCondition[]`): nothing in its type can be checked, and walking that recursive type would not end.
+ * raw PostgREST form and goes through as is. A node typed as the general `FilterTree` or `FilterCondition` (alone, or
+ * as the elements of a spread) can't be checked and is let through, the nodes next to it are not.
  */
 export type OrArg<B extends BState, N, O> = [N] extends [string]
   ? N
-  : [FilterTree] extends [ElementOf<N>]
+  : [N] extends [CheckNodes<B, Fixed<N>, O>]
     ? N
-    : [FilterCondition] extends [ElementOf<N>]
-      ? N
-      : [N] extends [CheckNodes<B, Fixed<N>, O>]
-        ? N
-        : CheckNodes<B, Fixed<N>, O>
+    : CheckNodes<B, Fixed<N>, O>
 
 // a tree typed as the general `FilterTree` names any column
 type TreeColumns<X> = [FilterTree] extends [X] ? string : ColumnsOf<X>

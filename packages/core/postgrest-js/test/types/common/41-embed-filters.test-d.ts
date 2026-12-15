@@ -1,8 +1,10 @@
+import type { FilterCondition } from '../../../src/index'
 import { supabase } from '../client'
 import type { Data, Equal, Expect } from '../helpers'
 declare const col: string
 declare const op: string
 declare const raw: string
+declare const more: FilterCondition[]
 
 // An embed (`channels`, printed with `kind: 'embed'`) has no value to compare: the only filter it takes is a test for
 // null. The columns inside it (`channels.id`) are ordinary columns.
@@ -109,3 +111,24 @@ supabase.from('messages').select('id, channels(id, channel_details(id))').eq('ch
 // prettier-ignore
 // @ts-expect-error an embedded resource can only be tested for null
 supabase.from('messages').select('id, ...channels(slug)').eq('channels', 1)
+
+// ---- a condition list typed `FilterCondition[]` is not checked, but the literal conditions next to it are (a literal
+// after a leading spread is inferred into the array's element type by TypeScript 5.1, which leaves nothing to check)
+// prettier-ignore
+// @ts-expect-error an embedded resource can only be tested for null
+supabase.from('messages').select('id, channels(id)').or([{ column: 'channels', operator: 'eq', value: 1 }, ...more])
+// prettier-ignore
+// @ts-expect-error Type 'string' is not assignable to type 'number'
+supabase.from('messages').select('id').or([{ column: 'id', operator: 'eq', value: 'wrong' }, ...more])
+// prettier-ignore
+// @ts-expect-error an embedded resource can only be tested for null
+supabase.from('messages').select('id, channels(id)').or([{ and: [{ column: 'channels', operator: 'eq', value: 1 }, ...more] }])
+supabase.from('messages').select('id, channels(id)').or(more)
+supabase
+  .from('messages')
+  .select('id, channels(id)')
+  .or([{ column: 'channels', operator: 'is', value: null }, ...more])
+supabase
+  .from('messages')
+  .select('id')
+  .or([{ column: 'id', operator: 'eq', value: 1 }, ...more])
