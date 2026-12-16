@@ -56,6 +56,15 @@ describe('a to-one embed of a view', () => {
     ])
   })
 
+  test('is nullable when the columns of a composite key come from different rows of the base table', async () => {
+    const res = await postgrest.from('vo_pair_transitions').select('a, b, pair:vo_pairs(label)')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { a: number; b: number; pair: { label: string } | null }[]>>(true)
+    // (a, b) = (1, 2): each column is a stored NOT NULL one, but no row of vo_pairs holds the pair
+    expect(res.data).toEqual([{ a: 1, b: 2, pair: null }])
+  })
+
   test('is nullable when the key of the base table is not validated', async () => {
     const res = await postgrest.from('vo_checked_projects').select('id, org:vo_orgs(slug)')
     expect(res.error).toBeNull()

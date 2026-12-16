@@ -2717,6 +2717,12 @@
         "validated": true
       },
       {
+        "constraint": "pair_refs_a_b_fkey",
+        "schema": "view_origin_private",
+        "table": "pair_refs",
+        "validated": true
+      },
+      {
         "constraint": "projects_org_id_fkey",
         "schema": "view_origin_private",
         "table": "projects",
@@ -2824,6 +2830,48 @@
         "insteadTriggers": false,
         "kind": "r",
         "name": "pair_projects",
+        "schema": "view_origin_private",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "a",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "b",
+            "notNull": true,
+            "type": "integer"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "pair_refs",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5177,6 +5225,39 @@
             "hasDefault": false,
             "identity": null,
             "name": "a",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "b",
+            "notNull": false,
+            "type": "integer"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "vo_pair_transitions",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT l.a,\n    r.b\n   FROM (view_origin_private.pair_refs l\n     JOIN view_origin_private.pair_refs r ON ((r.id = (l.id + 1))));"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "a",
             "notNull": true,
             "type": "integer"
           },
@@ -6527,6 +6608,13 @@
       },
       {
         "base": null,
+        "element": "public.vo_pair_transitions",
+        "kind": "b",
+        "name": "_vo_pair_transitions",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.vo_pairs",
         "kind": "b",
         "name": "_vo_pairs",
@@ -6950,6 +7038,13 @@
         "element": null,
         "kind": "c",
         "name": "vo_pair_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vo_pair_transitions",
         "schema": "public"
       },
       {
@@ -7609,6 +7704,45 @@
       [
         [
           {
+            "qiName": "vo_pair_transitions",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "a",
+                  "a"
+                ],
+                [
+                  "b",
+                  "b"
+                ]
+              ],
+              "relCons": "pair_refs_a_b_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "vo_pairs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_pair_transitions",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "categories",
             "qiSchema": "public"
           },
@@ -8065,6 +8199,34 @@
             "relFTableIsView": true,
             "relForeignTable": {
               "qiName": "vo_pair_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_pairs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "a",
+                  "a"
+                ],
+                [
+                  "b",
+                  "b"
+                ]
+              ],
+              "relCons": "pair_refs_a_b_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "vo_pair_transitions",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -15399,6 +15561,44 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "vo_pair_transitions",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "a": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "a",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "b": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "b",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "vo_pair_transitions",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [

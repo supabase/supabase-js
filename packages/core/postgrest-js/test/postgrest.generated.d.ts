@@ -1424,6 +1424,22 @@ declare global {
             }
           ]
         }
+        vo_pair_transitions: {
+          Row: {
+            a: SupabaseColumnType<'view_origin_private.pair_refs.a', number>
+            b: SupabaseColumnType<'view_origin_private.pair_refs.b', number>
+          }
+          FactColumns: 'a' | 'b'
+          Relationships: [
+            {
+              foreignKeyName: 'pair_refs_a_b_fkey'
+              columns: ['a', 'b']
+              isOneToOne: false
+              referencedRelation: 'vo_pairs'
+              referencedColumns: ['a', 'b']
+            }
+          ]
+        }
         vo_projects: {
           Row: {
             id: SupabaseColumnType<'view_origin_private.projects.id', number>
@@ -3766,6 +3782,14 @@ declare global {
       row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.pair_projects.id', number>; pair: PgrstObject<{ label: SupabaseColumnType<'public.vo_pairs.label', string> }> | null }>
       base: 'inherit'
       sources: { id: 'id' }
+      embeds: {
+        pair: { path: ['pair']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_pair_transitions|a, b, pair:vo_pairs(label)': {
+      row: PgrstObject<{ a: SupabaseColumnType<'view_origin_private.pair_refs.a', number>; b: SupabaseColumnType<'view_origin_private.pair_refs.b', number>; pair: PgrstObject<{ label: SupabaseColumnType<'public.vo_pairs.label', string> }> | null }>
+      base: 'inherit'
+      sources: { a: 'a'; b: 'b' }
       embeds: {
         pair: { path: ['pair']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
       }

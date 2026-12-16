@@ -55,6 +55,12 @@ const entries: [relation: string, select: string, nullable: boolean, why: string
   ['vo_checked_projects', 'id, org:vo_orgs(slug)', true, 'the base table key is NOT VALID'],
   ['vo_projects', 'id, org:vo_orgs_view(slug)', true, 'the embed targets a view'],
   ['vo_pair_projects', 'id, pair:vo_pairs(label)', true, 'a composite key with a nullable column'],
+  [
+    'vo_pair_transitions',
+    'a, b, pair:vo_pairs(label)',
+    true,
+    'the columns of a composite key come from different rows of the base table',
+  ],
 ]
 
 describe('the to-one embed of a view origin', () => {

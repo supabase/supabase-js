@@ -354,8 +354,8 @@ class ShapePrinter {
   /**
    * Whether the key of a to-one embed off a plain view (`view-origin-traceable`: the planner cannot tell a view's
    * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
-   * (the relationship carries the base constraint's name), so it holds when the trace proves every key column non-null
-   * and a pass-through of columns of one base table, and that table's key is validated. The planner left out the
+   * (the relationship carries the base constraint's name), so it holds when the trace proves the key column non-null
+   * and a pass-through of a column of a base table, and that table's key is validated. The planner left out the
    * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
    * they are already widened. Anything the trace does not say stays nullable.
    */
@@ -369,21 +369,19 @@ class ShapePrinter {
       relationship === null ||
       relationship.fkSide !== 'origin' ||
       relationship.constraint === null ||
-      relationship.columns.length === 0
+      // the columns of a composite key can come from different rows of the base table (a self join), which the
+      // trace does not say: the key proves the row only when it is one column
+      relationship.columns.length !== 1
     ) {
       return false
     }
-    const traces = this.context.traces.get(relationKey(parent.schema, parent.name))
-    if (!traces) return false
-    let base: ColumnRef | undefined
-    for (const { from } of relationship.columns) {
-      const traced = traces.get(from)
-      const source = traced?.source
-      if (traced === undefined || traced.nullable || source === undefined) return false
-      if (base && (base.schema !== source.schema || base.relation !== source.relation)) return false
-      base = source
-    }
+    const traced = this.context.traces
+      .get(relationKey(parent.schema, parent.name))
+      ?.get(relationship.columns[0]!.from)
+    const base = traced?.source
     return (
+      traced !== undefined &&
+      !traced.nullable &&
       base !== undefined &&
       this.context.validatedForeignKeys.has(
         foreignKeyKey(base.schema, base.relation, relationship.constraint)
