@@ -310,13 +310,14 @@ export type FieldFact<V, K, S, E, OM, F, W> = K extends keyof S
   : EmbedField<V, E, OM, F, K, W>
 
 // A `widen` fact is recorded on the embed path a filter names. The embed that actually turns null is the nearest
-// left-joined to-one at or above it: the walk goes up through `!inner` joins (removing an inner-joined row removes its
-// parent) and stops at a to-many (which loses elements, not its parent) or at the root.
+// left-joined to-one at or above it: the walk goes up through `!inner` joins, to-many ones included (removing an
+// inner-joined row removes its parent, whatever the cardinality), and stops at a left-joined to-many (which loses
+// elements, not its parent) or at the root.
 export type Land<E, P> = P extends keyof E
-  ? E[P] extends { cardinality: 'many' }
-    ? never
-    : E[P] extends { join: 'inner'; path: infer Pa extends readonly string[] }
-      ? Land<E, Init<Pa>>
+  ? E[P] extends { join: 'inner'; path: infer Pa extends readonly string[] }
+    ? Land<E, Init<Pa>>
+    : E[P] extends { cardinality: 'many' }
+      ? never
       : P
   : never
 // A `referencedTable` names an embed by its alias, or (`url-use-legacy-target-names`, on by default in PostgREST) by the

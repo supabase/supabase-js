@@ -101,5 +101,9 @@ mut test/types/fixture/overrides.d.ts "/Update: {/,/}/s/^\( *\)priority:/\1prior
 mut test/types/fixture/overrides.d.ts "/Update: {/,/}/s/^\( *\)quantity?:/\1quantity:/" strict "the Update of a column an override makes required on Insert becomes required too"
 mut test/types/fixture/overrides.d.ts "/'r|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\)\$/\1label: \2 | null/" loose "a view column declared non-null keeps its null in the planned row"
 mut $P/json.ts "/^type KeyOf<M, K extends string>/,/^  : undefined/s/^    ? M\[K\]\$/    ? M[K] | undefined/" loose "a required member of a declared JSON shape is read as maybe missing"
+mut $P/facts.ts "s/^  ? E\[P\] extends { join: 'inner'; path: infer Pa extends readonly string\[\] }\$/  ? E[P] extends { join: 'inner'; cardinality: 'one'; path: infer Pa extends readonly string[] }/" loose "an inner-joined to-many below a left to-one no longer turns the to-one null (the walk stops at it)"
+mut $P/facts.ts "/^    : E\[P\] extends { cardinality: 'many' }\$/{n;s/      ? never/      ? E[P] extends { path: infer Pa extends readonly string[] } ? Land<E, Init<Pa>> : never/;}" loose "a left-joined to-many no longer stops the walk: it climbs to the to-one above it, which the filter on its column turns null"
+mut test/types/common/49-embed-overrides.test-d.ts "s/^type BranchWide = { id: number; project: { name: string } | null }/type BranchWide = { id: number; project: { name: string } }/" loose "a claim is taken to override the widening of a filter, a limit and a range on its embed"
+mut test/types/fixture/embed-overrides.d.ts "/'r|emb|branches|id, project:projects(name)': {/,/base:/s/^\( *\)project: PgrstObject<\(.*\)>\$/\1project: PgrstObject<\2> | null/" loose "a claimed to-one embed keeps its null in the planned row"
 rm -rf .mut
 exit $rc
