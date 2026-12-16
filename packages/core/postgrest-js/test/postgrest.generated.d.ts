@@ -1180,6 +1180,81 @@ declare global {
           FactColumns: 'id' | 'parent_id'
           Relationships: []
         }
+        s15_a: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c': SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c': SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c'?: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          FactColumns: 'b.c' | 'id'
+          Relationships: []
+        }
+        's15_a.b': {
+          Row: {
+            id: SupabaseColumnType<'public.s15_a.b.id', number>
+            c: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_a.b.id', number>
+            c: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_a.b.id', number>
+            c?: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          FactColumns: 'c' | 'id'
+          Relationships: []
+        }
+        s15_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_orgs.id', number>
+            name: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_orgs.id', number>
+            name: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_orgs.id', number>
+            name?: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s15_subscriptions: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id?: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan?: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          FactColumns: 'id' | 'org_id' | 'plan'
+          Relationships: [
+            {
+              foreignKeyName: 's15_subscriptions_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's15_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: SupabaseColumnType<'public.shops.id', number>
@@ -1612,12 +1687,10 @@ declare global {
           Insert: {
             id?: SupabaseColumnType<'public.s14_things.id', number>
             parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
-            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
           }
           Update: {
             id?: SupabaseColumnType<'public.s14_things.id', number>
             parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
-            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
           }
           FactColumns: 'id' | 'parent_id' | 'tier'
           Relationships: []
@@ -1637,11 +1710,9 @@ declare global {
           }
           Insert: {
             username?: SupabaseColumnType<'public.users.username', string>
-            non_updatable_column?: SupabaseColumnType<'public.updatable_view.non_updatable_column', number>
           }
           Update: {
             username?: SupabaseColumnType<'public.users.username', string>
-            non_updatable_column?: SupabaseColumnType<'public.updatable_view.non_updatable_column', number>
           }
           FactColumns: 'non_updatable_column' | 'username'
           Relationships: []
@@ -2880,6 +2951,12 @@ declare global {
             isOneToOne: false
             isSetofReturn: true
           }
+        }
+        s15_OrgPlans: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; plan: string | null }
         }
         set_users_offline: {
           Args: {

@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "postgrest": {
     "release": "16.8"
   },
@@ -338,6 +338,12 @@
         "constraint": "product_categories_product_id_fkey",
         "schema": "public",
         "table": "product_categories",
+        "validated": true
+      },
+      {
+        "constraint": "s15_subscriptions_org_id_fkey",
+        "schema": "public",
+        "table": "s15_subscriptions",
         "validated": true
       },
       {
@@ -3713,6 +3719,77 @@
           "in"
         ],
         "argNames": [
+          "org"
+        ],
+        "argTypes": [
+          "public.s15_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s15_OrgPlans",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s15_subscriptions"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": " SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1; ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s15_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s15_orgs_label",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT upper(($1).name);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s15_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s15_orgs_subscriptions",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s15_subscriptions"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.s15_subscriptions WHERE org_id = ($1).id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
           "name_param"
         ],
         "argTypes": [
@@ -4071,7 +4148,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4080,7 +4158,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4089,7 +4168,8 @@
             "identity": null,
             "name": "price_intervals",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4115,7 +4195,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4124,7 +4205,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4133,7 +4215,8 @@
             "identity": null,
             "name": "price_intervals",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4159,7 +4242,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4168,7 +4252,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4194,7 +4279,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4203,7 +4289,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4229,7 +4316,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4238,7 +4326,8 @@
             "identity": null,
             "name": "project_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4264,7 +4353,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4273,7 +4363,8 @@
             "identity": null,
             "name": "a",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4282,7 +4373,8 @@
             "identity": null,
             "name": "b",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4308,7 +4400,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4317,7 +4410,8 @@
             "identity": null,
             "name": "a",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4326,7 +4420,8 @@
             "identity": null,
             "name": "b",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4352,7 +4447,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4361,7 +4457,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4370,7 +4467,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4414,7 +4512,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4423,7 +4522,8 @@
             "identity": null,
             "name": "author",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4432,7 +4532,8 @@
             "identity": null,
             "name": "personal_author",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4441,7 +4542,8 @@
             "identity": null,
             "name": "note",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4467,7 +4569,8 @@
             "identity": null,
             "name": "username",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4476,7 +4579,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4485,7 +4589,8 @@
             "identity": null,
             "name": "age_range",
             "notNull": false,
-            "type": "int4range"
+            "type": "int4range",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4494,7 +4599,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4520,7 +4626,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4529,7 +4636,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4538,7 +4646,8 @@
             "identity": null,
             "name": "age_range",
             "notNull": false,
-            "type": "int4range"
+            "type": "int4range",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4547,7 +4656,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -4556,7 +4666,8 @@
             "identity": null,
             "name": "catchphrase",
             "notNull": false,
-            "type": "tsvector"
+            "type": "tsvector",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4582,7 +4693,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4591,7 +4703,8 @@
             "identity": null,
             "name": "v",
             "notNull": false,
-            "type": "character varying"
+            "type": "character varying",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4600,7 +4713,8 @@
             "identity": null,
             "name": "bp",
             "notNull": false,
-            "type": "character(3)"
+            "type": "character(3)",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4609,7 +4723,8 @@
             "identity": null,
             "name": "nm",
             "notNull": false,
-            "type": "name"
+            "type": "name",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -4618,7 +4733,8 @@
             "identity": null,
             "name": "qc",
             "notNull": false,
-            "type": "\"char\""
+            "type": "\"char\"",
+            "updatable": true
           },
           {
             "attnum": 6,
@@ -4627,7 +4743,8 @@
             "identity": null,
             "name": "cd",
             "notNull": false,
-            "type": "cidr"
+            "type": "cidr",
+            "updatable": true
           },
           {
             "attnum": 7,
@@ -4636,7 +4753,8 @@
             "identity": null,
             "name": "ip",
             "notNull": false,
-            "type": "inet"
+            "type": "inet",
+            "updatable": true
           },
           {
             "attnum": 8,
@@ -4645,7 +4763,8 @@
             "identity": null,
             "name": "rc",
             "notNull": false,
-            "type": "regclass"
+            "type": "regclass",
+            "updatable": true
           },
           {
             "attnum": 9,
@@ -4654,7 +4773,8 @@
             "identity": null,
             "name": "ts",
             "notNull": false,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 10,
@@ -4663,7 +4783,8 @@
             "identity": null,
             "name": "nu",
             "notNull": false,
-            "type": "numeric(10,2)"
+            "type": "numeric(10,2)",
+            "updatable": true
           },
           {
             "attnum": 11,
@@ -4672,7 +4793,8 @@
             "identity": null,
             "name": "ar",
             "notNull": false,
-            "type": "integer[]"
+            "type": "integer[]",
+            "updatable": true
           },
           {
             "attnum": 12,
@@ -4681,7 +4803,8 @@
             "identity": null,
             "name": "st",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           },
           {
             "attnum": 13,
@@ -4690,7 +4813,8 @@
             "identity": null,
             "name": "u",
             "notNull": false,
-            "type": "uuid"
+            "type": "uuid",
+            "updatable": true
           },
           {
             "attnum": 14,
@@ -4699,7 +4823,8 @@
             "identity": null,
             "name": "flag",
             "notNull": false,
-            "type": "boolean"
+            "type": "boolean",
+            "updatable": true
           },
           {
             "attnum": 15,
@@ -4708,7 +4833,8 @@
             "identity": null,
             "name": "doc",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4734,7 +4860,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4743,7 +4870,8 @@
             "identity": null,
             "name": "parent_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4769,7 +4897,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4795,7 +4924,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4804,7 +4934,8 @@
             "identity": null,
             "name": "first_user",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4813,7 +4944,8 @@
             "identity": null,
             "name": "second_user",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4822,7 +4954,8 @@
             "identity": null,
             "name": "third_wheel",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4848,7 +4981,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4857,7 +4991,8 @@
             "identity": null,
             "name": "hotel_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4883,7 +5018,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4892,7 +5028,8 @@
             "identity": null,
             "name": "greeting",
             "notNull": true,
-            "type": "extensions.int4"
+            "type": "extensions.int4",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -4918,7 +5055,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -4927,7 +5065,8 @@
             "identity": null,
             "name": "tstz",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -4936,7 +5075,8 @@
             "identity": null,
             "name": "ts",
             "notNull": true,
-            "type": "timestamp without time zone"
+            "type": "timestamp without time zone",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -4945,7 +5085,8 @@
             "identity": null,
             "name": "n",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -4954,7 +5095,8 @@
             "identity": null,
             "name": "b",
             "notNull": true,
-            "type": "cast_b.d"
+            "type": "cast_b.d",
+            "updatable": true
           },
           {
             "attnum": 6,
@@ -4963,7 +5105,8 @@
             "identity": null,
             "name": "c",
             "notNull": true,
-            "type": "cast_c.int4"
+            "type": "cast_c.int4",
+            "updatable": true
           },
           {
             "attnum": 7,
@@ -4972,7 +5115,8 @@
             "identity": null,
             "name": "mood",
             "notNull": true,
-            "type": "public.cast_mood"
+            "type": "public.cast_mood",
+            "updatable": true
           },
           {
             "attnum": 8,
@@ -4981,7 +5125,8 @@
             "identity": null,
             "name": "mood_dom",
             "notNull": true,
-            "type": "public.cast_mood_dom"
+            "type": "public.cast_mood_dom",
+            "updatable": true
           },
           {
             "attnum": 9,
@@ -4990,7 +5135,8 @@
             "identity": null,
             "name": "status",
             "notNull": true,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5016,7 +5162,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5025,7 +5172,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5034,7 +5182,8 @@
             "identity": null,
             "name": "description",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5060,7 +5209,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5069,7 +5219,8 @@
             "identity": null,
             "name": "details",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5095,7 +5246,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5104,7 +5256,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5113,7 +5266,8 @@
             "identity": null,
             "name": "slug",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5139,7 +5293,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5148,7 +5303,8 @@
             "identity": null,
             "name": "description",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5157,7 +5313,8 @@
             "identity": null,
             "name": "parent_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5183,7 +5340,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5192,7 +5350,8 @@
             "identity": null,
             "name": "parent_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5218,7 +5377,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5244,7 +5404,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5253,7 +5414,8 @@
             "identity": null,
             "name": "column whitespace",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5262,7 +5424,8 @@
             "identity": null,
             "name": "array_column",
             "notNull": false,
-            "type": "text[]"
+            "type": "text[]",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5288,7 +5451,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5314,7 +5478,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5323,7 +5488,8 @@
             "identity": null,
             "name": "qty",
             "notNull": true,
-            "type": "public.item_amount"
+            "type": "public.item_amount",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5349,7 +5515,8 @@
             "identity": null,
             "name": "z",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5358,7 +5525,8 @@
             "identity": null,
             "name": "a",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5367,7 +5535,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5393,7 +5562,8 @@
             "identity": null,
             "name": "a",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5402,7 +5572,8 @@
             "identity": null,
             "name": "b",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5428,7 +5599,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5437,7 +5609,8 @@
             "identity": null,
             "name": "name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5463,7 +5636,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5472,7 +5646,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5481,7 +5656,8 @@
             "identity": null,
             "name": "event_type",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -5490,7 +5666,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5516,7 +5693,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5525,7 +5703,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5534,7 +5713,8 @@
             "identity": null,
             "name": "event_type",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -5543,7 +5723,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5569,7 +5750,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5578,7 +5760,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5587,7 +5770,8 @@
             "identity": null,
             "name": "event_type",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -5596,7 +5780,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5622,7 +5807,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5648,7 +5834,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5657,7 +5844,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5666,7 +5854,8 @@
             "identity": null,
             "name": "price_intervals",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5692,7 +5881,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5701,7 +5891,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5727,7 +5918,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5736,7 +5928,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5745,7 +5938,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5771,7 +5965,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5780,7 +5975,8 @@
             "identity": null,
             "name": "name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5806,7 +6002,8 @@
             "identity": "always",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5815,7 +6012,8 @@
             "identity": "by default",
             "name": "sequence_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5824,7 +6022,8 @@
             "identity": null,
             "name": "price",
             "notNull": true,
-            "type": "numeric"
+            "type": "numeric",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -5833,7 +6032,8 @@
             "identity": null,
             "name": "quantity",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -5842,7 +6042,8 @@
             "identity": null,
             "name": "total",
             "notNull": false,
-            "type": "numeric"
+            "type": "numeric",
+            "updatable": true
           },
           {
             "attnum": 6,
@@ -5851,7 +6052,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 7,
@@ -5860,7 +6062,8 @@
             "identity": null,
             "name": "required_payload",
             "notNull": true,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 8,
@@ -5869,7 +6072,8 @@
             "identity": null,
             "name": "optional_payload",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 9,
@@ -5878,7 +6082,8 @@
             "identity": null,
             "name": "tags",
             "notNull": true,
-            "type": "text[]"
+            "type": "text[]",
+            "updatable": true
           },
           {
             "attnum": 10,
@@ -5887,7 +6092,8 @@
             "identity": null,
             "name": "scores",
             "notNull": false,
-            "type": "integer[]"
+            "type": "integer[]",
+            "updatable": true
           },
           {
             "attnum": 11,
@@ -5896,7 +6102,8 @@
             "identity": null,
             "name": "shipping_address",
             "notNull": false,
-            "type": "public.address"
+            "type": "public.address",
+            "updatable": true
           },
           {
             "attnum": 12,
@@ -5905,7 +6112,8 @@
             "identity": null,
             "name": "status",
             "notNull": true,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5931,7 +6139,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5940,7 +6149,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -5966,7 +6176,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -5975,7 +6186,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -5984,7 +6196,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6010,7 +6223,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6019,7 +6233,8 @@
             "identity": null,
             "name": "slug",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6045,7 +6260,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6054,7 +6270,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6063,7 +6280,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6089,7 +6307,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6098,7 +6317,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6107,7 +6327,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6133,7 +6354,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6142,7 +6364,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6168,7 +6391,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6177,7 +6401,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6186,7 +6411,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6212,7 +6438,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6221,7 +6448,8 @@
             "identity": null,
             "name": "name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6230,7 +6458,8 @@
             "identity": null,
             "name": "type",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -6239,7 +6468,8 @@
             "identity": null,
             "name": "parent",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -6248,7 +6478,8 @@
             "identity": null,
             "name": "main",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6274,7 +6505,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6283,7 +6515,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6292,7 +6525,8 @@
             "identity": null,
             "name": "message",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -6301,7 +6535,8 @@
             "identity": null,
             "name": "username",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -6310,7 +6545,8 @@
             "identity": null,
             "name": "channel_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6336,7 +6572,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -6362,7 +6599,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6371,7 +6609,8 @@
             "identity": null,
             "name": "line_items",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6380,7 +6619,8 @@
             "identity": null,
             "name": "metadata",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6406,7 +6646,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6415,7 +6656,8 @@
             "identity": null,
             "name": "line_items",
             "notNull": true,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6424,7 +6666,8 @@
             "identity": null,
             "name": "metadata",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6450,7 +6693,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6459,7 +6703,8 @@
             "identity": null,
             "name": "name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6485,7 +6730,8 @@
             "identity": null,
             "name": "product_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6494,7 +6740,8 @@
             "identity": null,
             "name": "category_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6520,7 +6767,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6529,7 +6777,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6538,7 +6787,8 @@
             "identity": null,
             "name": "description",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -6547,7 +6797,8 @@
             "identity": null,
             "name": "price",
             "notNull": true,
-            "type": "numeric(10,2)"
+            "type": "numeric(10,2)",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6573,7 +6824,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6582,7 +6834,8 @@
             "identity": null,
             "name": "amt",
             "notNull": true,
-            "type": "public.\"Amount\""
+            "type": "public.\"Amount\"",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6608,7 +6861,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -6617,7 +6871,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": false
           },
           {
             "attnum": 3,
@@ -6626,7 +6881,8 @@
             "identity": null,
             "name": "message",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 4,
@@ -6635,7 +6891,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 5,
@@ -6644,7 +6901,8 @@
             "identity": null,
             "name": "channel_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -6670,7 +6928,8 @@
             "identity": null,
             "name": "username",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6679,7 +6938,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6705,7 +6965,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6714,7 +6975,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6740,7 +7002,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6766,7 +7029,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6775,7 +7039,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6784,7 +7049,8 @@
             "identity": null,
             "name": "price_intervals",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6810,7 +7076,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6819,7 +7086,8 @@
             "identity": null,
             "name": "parent_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6828,7 +7096,8 @@
             "identity": null,
             "name": "meta",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6854,7 +7123,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6863,7 +7133,8 @@
             "identity": null,
             "name": "parent_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6872,7 +7143,8 @@
             "identity": null,
             "name": "tier",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -6898,7 +7170,166 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "b.c",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "s15_a",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "c",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "s15_a.b",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "s15_orgs",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "plan",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "s15_subscriptions",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6907,7 +7338,8 @@
             "identity": null,
             "name": "address",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -6916,7 +7348,8 @@
             "identity": null,
             "name": "shop_geom",
             "notNull": false,
-            "type": "extensions.geometry(Point,4326)"
+            "type": "extensions.geometry(Point,4326)",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -6942,7 +7375,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -6951,7 +7385,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -6977,7 +7412,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -6986,7 +7422,8 @@
             "identity": null,
             "name": "non_updatable_column",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7012,7 +7449,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -7021,7 +7459,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7047,7 +7486,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7056,7 +7496,8 @@
             "identity": null,
             "name": "username",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7082,7 +7523,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -7091,7 +7533,8 @@
             "identity": null,
             "name": "total",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7117,7 +7560,8 @@
             "identity": null,
             "name": "username",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7126,7 +7570,8 @@
             "identity": null,
             "name": "data",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7135,7 +7580,8 @@
             "identity": null,
             "name": "age_range",
             "notNull": false,
-            "type": "int4range"
+            "type": "int4range",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -7144,7 +7590,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.user_status"
+            "type": "public.user_status",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -7153,7 +7600,8 @@
             "identity": null,
             "name": "catchphrase",
             "notNull": false,
-            "type": "tsvector"
+            "type": "tsvector",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7179,7 +7627,8 @@
             "identity": "by default",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7188,7 +7637,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": false,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7197,7 +7647,8 @@
             "identity": null,
             "name": "previous_value",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7223,7 +7674,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7232,7 +7684,8 @@
             "identity": null,
             "name": "project_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7241,7 +7694,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7267,7 +7721,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7276,7 +7731,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7302,7 +7758,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -7311,7 +7768,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7337,7 +7795,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7346,7 +7805,8 @@
             "identity": null,
             "name": "slug",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7372,7 +7832,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7381,7 +7842,8 @@
             "identity": null,
             "name": "slug",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7407,7 +7869,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7416,7 +7879,8 @@
             "identity": null,
             "name": "a",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7425,7 +7889,8 @@
             "identity": null,
             "name": "b",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7451,7 +7916,8 @@
             "identity": null,
             "name": "a",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -7460,7 +7926,8 @@
             "identity": null,
             "name": "b",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7486,7 +7953,8 @@
             "identity": null,
             "name": "a",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7495,7 +7963,8 @@
             "identity": null,
             "name": "b",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7504,7 +7973,8 @@
             "identity": null,
             "name": "label",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7530,7 +8000,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7539,7 +8010,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -7548,7 +8020,8 @@
             "identity": null,
             "name": "name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7574,7 +8047,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -7583,7 +8057,8 @@
             "identity": null,
             "name": "org_id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -7609,7 +8084,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7618,7 +8094,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7644,7 +8121,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7653,7 +8131,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": true,
@@ -7679,7 +8158,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7688,7 +8168,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7714,7 +8195,8 @@
             "identity": null,
             "name": "id",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7723,7 +8205,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7749,7 +8232,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7758,7 +8242,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7784,7 +8269,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7793,7 +8279,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -7819,7 +8306,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -7828,7 +8316,8 @@
             "identity": null,
             "name": "note",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -9093,6 +9582,34 @@
       },
       {
         "base": null,
+        "element": "public.s15_a",
+        "kind": "b",
+        "name": "_s15_a",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.\"s15_a.b\"",
+        "kind": "b",
+        "name": "_s15_a.b",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s15_orgs",
+        "kind": "b",
+        "name": "_s15_orgs",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s15_subscriptions",
+        "kind": "b",
+        "name": "_s15_subscriptions",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -9684,6 +10201,34 @@
         "element": null,
         "kind": "c",
         "name": "s14_things_view",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s15_a",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s15_a.b",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s15_orgs",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s15_subscriptions",
         "schema": "public"
       },
       {
@@ -12305,6 +12850,83 @@
       [
         [
           {
+            "qiName": "s15_orgs",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "s15_subscriptions_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s15_subscriptions",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s15_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s15_subscriptions",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s15_OrgPlans",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s15_orgs",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": true,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s15_subscriptions",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s15_orgs_subscriptions",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s15_orgs",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s14_orgs",
             "qiSchema": "public"
           },
@@ -14342,6 +14964,41 @@
       [
         [
           {
+            "qiName": "s15_subscriptions",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s15_subscriptions_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s15_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s15_subscriptions",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "non_updatable_view",
             "qiSchema": "public"
           },
@@ -15416,6 +16073,45 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s15_OrgPlans",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s15_OrgPlans",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.s15_orgs",
+                "ppTypeMaxLength": "public.s15_orgs",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s15_subscriptions",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -20016,6 +20712,56 @@
       ],
       [
         {
+          "qiName": "s15_subscriptions",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "plan": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "plan",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s15_subscriptions",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "empty_select_nopk",
           "qiSchema": "public"
         },
@@ -21724,6 +22470,46 @@
       ],
       [
         {
+          "qiName": "s15_a.b",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "c": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "c",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s15_a.b",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "channel_details",
           "qiSchema": "public"
         },
@@ -22226,6 +23012,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "vo_pair_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s15_orgs",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s15_orgs",
           "tablePKCols": [
             "id"
           ],
@@ -22792,6 +23618,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "quoted_amounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s15_a",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "b.c": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "b.c",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s15_a",
           "tablePKCols": [
             "id"
           ],

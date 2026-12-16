@@ -833,6 +833,34 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s15_a",
+            "schema": "public",
+            "element": "public.s15_a"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s15_a.b",
+            "schema": "public",
+            "element": "public.\"s15_a.b\""
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s15_orgs",
+            "schema": "public",
+            "element": "public.s15_orgs"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s15_subscriptions",
+            "schema": "public",
+            "element": "public.s15_subscriptions"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -1422,6 +1450,34 @@
             "base": null,
             "kind": "c",
             "name": "s14_things_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s15_a",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s15_a.b",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s15_orgs",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s15_subscriptions",
             "schema": "public",
             "element": null
         },
@@ -3789,6 +3845,51 @@
             "volatility": "s"
         },
         {
+            "name": "s15_OrgPlans",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s15_subscriptions",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s15_orgs_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s15_orgs_subscriptions",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s15_subscriptions",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s15_orgs"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -5058,6 +5159,70 @@
         },
         {
             "kind": "r",
+            "name": "s15_a",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "b.c",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s15_a.b",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "c",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s15_orgs",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s15_subscriptions",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "plan",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -5596,6 +5761,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "product_categories_product_id_fkey"
+        },
+        {
+            "table": "s15_subscriptions",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s15_subscriptions_org_id_fkey"
         },
         {
             "table": "user_profiles",
