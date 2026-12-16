@@ -158,3 +158,27 @@ export type Table = Expect<Equal<Data<typeof table>[number]['channel'], Details>
     expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
   }, 180_000)
 })
+
+describe('soundness: a function field claim respects the null a join of its body adds', () => {
+  // the same declaration about `message` for three bodies: one that outer joins the column's table, one that does not
+  // and one nothing is known of
+  const OVERRIDES_TEXT = `export type Overrides = {
+  functions: {
+    'public.claim_joined_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
+    'public.get_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
+    'public.claim_untraced_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
+  }
+}
+`
+  const APP = `
+const joined = supabase.from('users').select('username, claim_joined_messages(id, message)')
+export type Joined = Expect<Equal<Data<typeof joined>[number]['claim_joined_messages'][number]['message'], string | null>>
+const traced = supabase.from('users').select('username, get_messages(id, message)')
+export type Traced = Expect<Equal<Data<typeof traced>[number]['get_messages'][number]['message'], string>>
+const untraced = supabase.from('users').select('username, claim_untraced_messages(id, message)')
+export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untraced_messages'][number]['message'], string>>
+`
+  it('keeps the null of an outer join and removes the one nothing proves', async () => {
+    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+  }, 180_000)
+})

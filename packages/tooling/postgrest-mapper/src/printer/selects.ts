@@ -617,7 +617,7 @@ class ShapePrinter {
         return this.storedColumn(origin, prov.source, traced, rows, column, routine, valueOnly)
       }
       const left = !valueOnly && (traced ? this.rowNullable(traced, rows) : true)
-      return this.context.overrides.rowType([], column, left, left, routine)
+      return this.context.overrides.rowType([], column, left, false, routine)
     }
     const ty = pgType === null ? 'unknown' : tsTypeOf(pgType, this.context.types)
     if (traced) {
@@ -699,7 +699,7 @@ class ShapePrinter {
   /** A computed column of the rows of a function, or one the trace could not tie to a stored column. */
   private rowOf(ty: string, nullable: boolean, routine: RoutineColumn | undefined): string {
     return (
-      this.context.overrides.declaredRow([], ty, nullable, nullable, routine) ??
+      this.context.overrides.declaredRow([], ty, nullable, false, routine) ??
       (nullable ? orNull(ty) : ty)
     )
   }

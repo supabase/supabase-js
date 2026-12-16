@@ -280,7 +280,8 @@ export class PrintedOverrides {
    * of the relation the function returns when that one is the stored column unchanged too (a view over a table the API
    * does not serve). `routine` is the column of the function (what the file declares of it wins). `nullable` is what the
    * rows leave of its NULL, `floor` what is left once the stored column's own NULL is gone: a declaration that the
-   * column is never NULL lowers `nullable` to `floor`, no further.
+   * column is never NULL, of the column or of the function's field, lowers `nullable` to `floor`, no further. A column
+   * the trace has no verdict on has none the query is known to add: its `floor` is false.
    */
   rowType(
     refs: readonly ColumnRef[],
@@ -308,7 +309,7 @@ export class PrintedOverrides {
     const declared = routine && fn?.returns?.fields.get(routine.column)
     if (!column && !declared) return undefined
     const byColumn = column?.nullable === false && nullable && !floor
-    const byFunction = declared?.nonNull === true && nullable
+    const byFunction = declared?.nonNull === true && nullable && !floor
     if (declared?.value || byFunction)
       this.pending?.functions.push({ claim: fn!, dimension: 'returns' })
     if (column && ((column.value && !declared?.value) || (byColumn && !byFunction))) {

@@ -216,7 +216,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
       return {
         name,
         type:
-          overrides.declaredRow([], ts, true, true, { routine, column: name }) ?? `${ts} | null`,
+          overrides.declaredRow([], ts, true, false, { routine, column: name }) ?? `${ts} | null`,
       }
     }
     let row: string
