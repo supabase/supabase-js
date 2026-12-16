@@ -17,6 +17,13 @@ export interface TracedColumn {
    * expression has no source.
    */
   source?: ColumnSource
+  /**
+   * Set when the column is a column of a view the query read, whatever that column is (a pass-through of a stored
+   * column or an expression of one): the query read it through the view, and nothing changed it since. A cast, COALESCE,
+   * aggregate or any other expression of it has no `via`, and neither has a column read from the stored table the view
+   * is over.
+   */
+  via?: ColumnSource
   /** Why the column is nullable. Absent for non-null columns. For debugging and tests. */
   reason?: string
   /**

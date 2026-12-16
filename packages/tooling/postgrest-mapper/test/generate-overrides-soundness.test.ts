@@ -226,3 +226,54 @@ export type Table = Expect<Equal<Data<typeof table>, { status: 'ONLINE' | 'OFFLI
     expect(await rejected(VIEW_CLAIMS, APP)).toEqual([])
   }, 180_000)
 })
+
+describe('soundness: a claim about a view reaches the rows of a function that reads the view', () => {
+  // the stored column behind a view is the same column, but the rows of a function that bypasses the view need not
+  // satisfy what the view says: the claim is about the view
+  const OVERRIDES_TEXT = `export type Overrides = {
+  columns: {
+    'public.active_users.status': { read: { nullable: false }, reason: 'r' },
+    'public.s14_subscriptions.price_intervals': { read: { value: { interval: string }[], nullable: false }, reason: 'r' },
+  }
+}
+`
+  const APP = `
+const activeThrough = supabase.rpc('s14_active_through_view').select('username, status')
+export type ActiveThrough = Expect<Equal<Data<typeof activeThrough>, { username: string; status: 'ONLINE' | 'OFFLINE' }[]>>
+const activeBypassing = supabase.rpc('s14_active_bypassing_view').select('username, status')
+export type ActiveBypassing = Expect<Equal<Data<typeof activeBypassing>, { username: string; status: 'ONLINE' | 'OFFLINE' | null }[]>>
+const via = supabase.from('s14_orgs').select('id, s14_via_view(id, price_intervals)')
+export type Via = Expect<Equal<Narrowed<Data<typeof via>[number]['s14_via_view'][number]['price_intervals']>, true>>
+const bypassing = supabase.from('s14_orgs').select('id, s14_bypassing_view(id, price_intervals)')
+export type Bypassing = Expect<Equal<Narrowed<Data<typeof bypassing>[number]['s14_bypassing_view'][number]['price_intervals']>, false>>
+const mixed = supabase.from('s14_orgs').select('id, s14_through_and_bypassing_view(id, price_intervals)')
+export type Mixed = Expect<Equal<Narrowed<Data<typeof mixed>[number]['s14_through_and_bypassing_view'][number]['price_intervals']>, false>>
+`
+  it('applies it to a function that reads the view and not to one that bypasses it', async () => {
+    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+  }, 180_000)
+})
+
+describe('soundness: a claim about a view column that is an expression reaches the rows of a function that reads it', () => {
+  // `s14_things_view.tier` is `meta->>'tier'` of the stored column: nothing the view passes through, but still the
+  // column of the view, so the claim about it holds for the rows of a function that reads the view and for no other
+  const OVERRIDES_TEXT = `export type Overrides = {
+  columns: {
+    'public.s14_things_view.tier': { read: { value: 'a' | 'b' }, reason: 'r' },
+  }
+}
+`
+  const APP = `
+const direct = supabase.from('s14_things_view').select('tier')
+export type Direct = Expect<Equal<Data<typeof direct>, { tier: 'a' | 'b' | null }[]>>
+const via = supabase.from('s14_parents').select('id, s14_thing_via_view(tier)')
+export type Via = Expect<Equal<NonNullable<Data<typeof via>[number]['s14_thing_via_view']>['tier'], 'a' | 'b' | null>>
+const coalesced = supabase.from('s14_parents').select('id, s14_thing_via_view_coalesced(tier)')
+export type Coalesced = Expect<Equal<NonNullable<Data<typeof coalesced>[number]['s14_thing_via_view_coalesced']>['tier'], string>>
+const bypassing = supabase.from('s14_parents').select('id, s14_thing_bypassing_view(tier)')
+export type Bypassing = Expect<Equal<NonNullable<Data<typeof bypassing>[number]['s14_thing_bypassing_view']>['tier'], string | null>>
+`
+  it('carries the claim through the view, drops it when the function changes the column or bypasses the view', async () => {
+    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+  }, 180_000)
+})

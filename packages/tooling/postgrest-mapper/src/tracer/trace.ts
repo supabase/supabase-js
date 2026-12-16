@@ -29,6 +29,12 @@ interface Col {
   reason?: string
   source?: ColumnSource
   /**
+   * The column of a view this one is, read through that view (`relationCols`): whatever the view's column is, a
+   * pass-through of a stored column or an expression of it. A cast, COALESCE, aggregate or any other expression of it,
+   * and a set operation of arms that disagree on it, is no longer that column and drops it, as it drops `source`.
+   */
+  via?: ColumnSource
+  /**
    * The value's type when it is a `pg_catalog` type: the planner's internal spelling (`int4`, `timestamptz`, `text[]`).
    * Absent when the type is not built in or is not known, and `unknown` for the type of a string literal or a NULL
    * that no other operand has decided yet.
@@ -100,7 +106,7 @@ interface Grouping {
 
 const NO_GROUPING: Grouping = { sets: false, nonEmpty: false }
 
-type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'type'>
+type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'via' | 'type'>
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
@@ -583,6 +589,7 @@ class Run {
       switch (op) {
         case 'SETOP_UNION': {
           const source = sameSource(l.source, r.source)
+          const via = sameSource(l.via, r.via)
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           return {
@@ -590,17 +597,20 @@ class Run {
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(source ? { source } : {}),
+            ...(via ? { via } : {}),
             ...typed,
           }
         }
         case 'SETOP_INTERSECT': {
           const source = sameSource(l.source, r.source)
+          const via = sameSource(l.via, r.via)
           const isNullable = l.nullable && r.nullable
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(source ? { source } : {}),
+            ...(via ? { via } : {}),
             ...typed,
           }
         }
@@ -856,17 +866,25 @@ class Run {
         }))
       case 'view': {
         if (ctx.viewStack.includes(key)) return this.opaque(rel, `view ${label} is part of a cycle`)
+        // the columns of the view as the query reads them, each of them the view's column whatever its expression is
+        const through = (cols: Col[]): Col[] =>
+          cols.map((c) => ({
+            ...c,
+            via: { schema: rel.schema, relation: rel.name, column: c.name },
+          }))
         const traced = Array.isArray(rel.traced) ? rel.traced : rel.traced?.columns
         if (traced && traced.length === rel.columns.length) {
-          return rel.columns.map((c, i) => ({
-            name: c.name,
-            nullable: traced[i].nullable,
-            ...(traced[i].nullable
-              ? { reason: traced[i].reason ?? 'nullable in the traced view' }
-              : {}),
-            ...(traced[i].source ? { source: traced[i].source } : {}),
-            ...typeOf(c.type),
-          }))
+          return through(
+            rel.columns.map((c, i) => ({
+              name: c.name,
+              nullable: traced[i].nullable,
+              ...(traced[i].nullable
+                ? { reason: traced[i].reason ?? 'nullable in the traced view' }
+                : {}),
+              ...(traced[i].source ? { source: traced[i].source } : {}),
+              ...typeOf(c.type),
+            }))
+          )
         }
         if (rel.definition === undefined) return this.opaque(rel, `view ${label} has no definition`)
         let pending = this.views.get(key)
@@ -874,7 +892,7 @@ class Run {
           pending = this.traceView(rel, key, ctx)
           this.views.set(key, pending)
         }
-        return pending
+        return through(await pending)
       }
       default:
         return this.opaque(rel, `${label} is not a table or view`)
@@ -1328,6 +1346,7 @@ class Run {
           nullable: found.nullable,
           reason: found.reason,
           source: found.source,
+          via: found.via,
           type: found.type,
         }
       }
@@ -1519,15 +1538,15 @@ function sameType(a: string, b: string): boolean {
 /**
  * The column as the caller reads it, once PostgreSQL has coerced the selected value to the output's declared type
  * (an assignment coercion). A value of that very type arrives unchanged. Any other value is no longer the one the
- * tracer followed: it loses its `source`, and it stays non-null only where `castKeepsNonNull` proves the coercion never
- * yields NULL. A domain is another type than its base type, so a domain output over the selected type is such a
- * coercion too.
+ * tracer followed: it loses its `source` and `via`, and it stays non-null only where `castKeepsNonNull` proves the
+ * coercion never yields NULL. A domain is another type than its base type, so a domain output over the selected type is
+ * such a coercion too.
  */
 function coerceToOutput(col: Col, declared: string | undefined, catalog: CatalogIndex): Col {
   if (declared === undefined) return col
   const from = valueType(col, catalog)
   if (from !== undefined && sameType(from, declared)) return col
-  const { source: _source, ...rest } = col
+  const { source: _source, via: _via, ...rest } = col
   const target = builtinType(declared)
   const origin = builtinType(from)
   if (target !== undefined && origin !== undefined && castKeepsNonNull(origin, target)) return rest
@@ -1559,6 +1578,7 @@ function toTraced(c: Col): TracedColumn {
   return {
     nullable: c.nullable,
     ...(c.source ? { source: c.source } : {}),
+    ...(c.via ? { via: c.via } : {}),
     ...(c.nullable ? { reason: c.reason ?? 'not proven non-null' } : {}),
   }
 }

@@ -613,8 +613,9 @@ class ShapePrinter {
       const k = this.columnOf(prov.source, origin)
       const bypass = origin === undefined || !this.isJson(pgType)
       const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, pgType, bypass)}>`
-      if (traced && origin) {
-        return this.storedColumn(origin, prov.source, traced, rows, column, routine, valueOnly)
+      const refs = traced ? this.declarableBy(prov.source, traced) : []
+      if (traced && refs.length > 0) {
+        return this.storedColumn(refs, traced, rows, column, routine, valueOnly)
       }
       const left = !valueOnly && (traced ? this.rowNullable(traced, rows) : true)
       return this.context.overrides.rowType([], column, left, false, routine)
@@ -625,7 +626,7 @@ class ShapePrinter {
       if (origin) {
         const derived = this.derived(origin, pgType, !this.isJson(pgType))
         const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
-        return this.storedColumn(origin, undefined, traced, rows, column, routine, valueOnly)
+        return this.storedColumn([origin], traced, rows, column, routine, valueOnly)
       }
       return this.rowOf(ty, !valueOnly && this.rowNullable(traced, rows), routine)
     }
@@ -665,15 +666,26 @@ class ShapePrinter {
   }
 
   /**
-   * A column of the rows of a function that the trace of its body found is the stored column `source` unchanged: what the
-   * overrides file declares of that column holds for it. So does what it declares of the column of the relation the
-   * function returns (`exposed`) when that one is the same stored column unchanged: the base table of a view can be in a
-   * schema the API does not serve, where nothing can be declared. The column's own NULL goes when the file declares it
-   * never NULL; what the query adds (an outer join, a null single composite) stays. `valueOnly` leaves the NULL out.
+   * The columns a declaration may name for a column of the rows of a function, the first that has one winning: the
+   * column of the relation the function returns (`exposed`) when the trace found the body read it through that very
+   * relation, a view, and the stored column the trace found it is unchanged. A declaration about the view's column says
+   * what its query leaves, and the rows of a body that read the stored column some other way, the table below the view
+   * or another view, need not satisfy that query: the same stored column is no evidence of the view.
+   */
+  private declarableBy(exposed: ColumnRef, traced: TracedColumn): ColumnRef[] {
+    const through = traced.via !== undefined && columnTypeKey(traced.via) === columnTypeKey(exposed)
+    return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
+  }
+
+  /**
+   * A column of the rows of a function that the trace of its body tied to the columns `refs`: what the overrides file
+   * declares of the first of them that has a declaration holds for it. The column's own NULL goes when the file declares
+   * it never NULL and the trace found every NULL of it is the stored column's own (`storedNull`); what the query adds
+   * (an outer join, a null single composite), and the NULL of an expression of a view's column, stays. `valueOnly`
+   * leaves the NULL out.
    */
   private storedColumn(
-    source: ColumnRef,
-    exposed: ColumnRef | undefined,
+    refs: readonly ColumnRef[],
     traced: TracedColumn,
     rows: FunctionRows | undefined,
     column: string,
@@ -683,17 +695,7 @@ class ShapePrinter {
     const nullable = !valueOnly && this.rowNullable(traced, rows)
     const floor =
       !valueOnly && (traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable)
-    const viaRelation =
-      exposed !== undefined &&
-      columnTypeKey(exposed) !== columnTypeKey(source) &&
-      columnTypeKey(columnKeyOf(this.context, exposed).column) === columnTypeKey(source)
-    return this.context.overrides.rowType(
-      viaRelation ? [exposed, source] : [source],
-      column,
-      nullable,
-      floor,
-      routine
-    )
+    return this.context.overrides.rowType(refs, column, nullable, floor, routine)
   }
 
   /** A computed column of the rows of a function, or one the trace could not tie to a stored column. */
