@@ -31,8 +31,9 @@ CREATE RULE vw_checked_rule_notes_insert AS ON INSERT TO public.vw_checked_rule_
   INSERT INTO public.vw_notes (id, note) VALUES (NEW.id, NEW.note) RETURNING id, note;
 
 -- a write through a view over a view is rewritten to the inner view. An INSTEAD rule there rewrites it again, and every
--- check option of the query is ignored then, the one of the outer view too. An INSTEAD OF trigger takes the write after
--- the check option of the outer view: only the option of the view the trigger belongs to is ignored
+-- check option of the query is ignored then, the one of the outer view too. An INSTEAD OF trigger runs first, then the
+-- tuple it returns is checked against the option of the outer view: only the option of the view the trigger belongs
+-- to is ignored
 CREATE VIEW public.vw_outer_checked_trigger_notes AS
   SELECT id, note FROM public.vw_checked_trigger_notes WHERE note IS NOT NULL WITH LOCAL CHECK OPTION;
 

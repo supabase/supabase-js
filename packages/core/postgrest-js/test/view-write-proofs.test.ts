@@ -19,7 +19,7 @@ describe('a column of a view with a CHECK OPTION', () => {
     expectType<TypeEqual<Read, { id: number; note: string }[]>>(true)
 
     const write = await postgrest.from('vw_checked_notes').insert({ id: 90 }).select('id, note')
-    expect(write.error).not.toBeNull()
+    expect(write.error?.code).toBe('44000')
   })
 
   test('is nullable in a write that an INSTEAD OF trigger takes', async () => {
@@ -58,8 +58,8 @@ describe('a column of a view with a CHECK OPTION', () => {
 
 // The write through a view over a view is rewritten to the inner one. An INSTEAD rule there rewrites it again, and
 // PostgreSQL then ignores every check option of the query, the one of the outer view too: the outer WHERE proves
-// nothing for the row it returns. An INSTEAD OF trigger takes the write after the outer option is checked (the option
-// of the trigger's own view is the one ignored), so nothing changes for the outer view.
+// nothing for the row it returns. An INSTEAD OF trigger runs first, then PostgreSQL checks the tuple it returns against
+// the outer option (the option of the trigger's own view is the one ignored), so nothing changes for the outer view.
 describe('a column of a view with a CHECK OPTION over a view whose write is taken', () => {
   test('is nullable in a write that an INSTEAD rule of the inner view takes', async () => {
     const res = await postgrest
@@ -86,7 +86,7 @@ describe('a column of a view with a CHECK OPTION over a view whose write is take
       .from('vw_outer_checked_trigger_notes')
       .insert({ id: 93 })
       .select('id, note')
-    expect(write.error).not.toBeNull()
+    expect(write.error?.code).toBe('44000')
   })
 
   test('is non-null where nothing below takes the write: the outer option is enforced', async () => {
@@ -99,6 +99,6 @@ describe('a column of a view with a CHECK OPTION over a view whose write is take
       .from('vw_outer_checked_notes')
       .insert({ id: 95 })
       .select('id, note')
-    expect(write.error).not.toBeNull()
+    expect(write.error?.code).toBe('44000')
   })
 })

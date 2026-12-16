@@ -94,8 +94,8 @@ rel as (
       'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
                               and w.ev_type in ('2', '3')),
       -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores
-      -- every check option of the query, the one of the view too (an INSTEAD OF trigger does not: it takes the write
-      -- after the options of the views above it)
+      -- every check option of the query, the one of the view too (an INSTEAD OF trigger does not: it runs first, then
+      -- the tuple it returns is checked against the options of the views above it)
       'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                    where x.root = c.oid and x.oid <> c.oid and w.is_instead
                                      and w.ev_type in ('2', '3'))

@@ -73,7 +73,7 @@ create rule noted_local_rule_insert as on insert to soundness.noted_local_rule d
   returning id, note;
 -- a write through a view over a view is rewritten to the inner view: an INSTEAD rule there rewrites it again, and every
 -- check option of the query is ignored, the outer one included (also through a view without one in between). An INSTEAD
--- OF trigger takes the write after the options of the views above it.
+-- OF trigger runs first, then the tuple it returns is checked against the options of the views above it.
 create view soundness.noted_over_rule as select id, note from soundness.noted_local_rule
   where note is not null with local check option;
 create view soundness.noted_rule_mid as select id, note from soundness.noted_local_rule;
@@ -162,16 +162,19 @@ async function verdicts(input: TraceInput, run: string): Promise<Record<string, 
   )
 }
 
-/** The rows a statement returns, or `'rejected'` when the database refuses it (undone, the transaction goes on) */
-async function attempt(statement: string): Promise<unknown[][] | 'rejected'> {
+/** with_check_option_violation: the outer CHECK OPTION refused the row, not some other error */
+const CHECK_OPTION_VIOLATION = 'rejected:44000'
+
+/** The rows a statement returns, or `rejected:<SQLSTATE>` when the database refuses it (undone, the transaction goes on) */
+async function attempt(statement: string): Promise<unknown[][] | `rejected:${string}`> {
   await client.query('savepoint attempt')
   try {
     const result = await client.query({ text: statement, rowMode: 'array' })
     await client.query('release savepoint attempt')
     return result.rows
-  } catch {
+  } catch (error) {
     await client.query('rollback to savepoint attempt')
-    return 'rejected'
+    return `rejected:${(error as { code?: string }).code}`
   }
 }
 
@@ -241,7 +244,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
       await attempt(
         `insert into soundness.noted_over_trigger (id, note) values (110, null) returning note`
       )
-    ).toBe('rejected')
+    ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
         viewInput('noted_over_trigger'),
@@ -254,7 +257,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
     for (const view of ['noted_local', 'noted_cascaded']) {
       expect(
         await attempt(`insert into soundness.${view} (id, note) values (103, null) returning note`)
-      ).toBe('rejected')
+      ).toBe(CHECK_OPTION_VIOLATION)
       expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
         id: 'nn',
         note: 'nn',
@@ -267,7 +270,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
       await attempt(
         `insert into soundness.noted_over_local (id, note) values (104, null) returning note`
       )
-    ).toBe('rejected')
+    ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
         viewInput('noted_over_local'),
@@ -278,7 +281,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
 
   it('keeps the proof of a view that takes no write, and of a function body', async () => {
     expect(await attempt(`insert into soundness.noted_join (id, note) values (105, null)`)).toBe(
-      'rejected'
+      'rejected:55000'
     )
     expect(
       await verdicts(viewInput('noted_join'), 'select id, note from soundness.noted_join')
