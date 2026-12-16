@@ -31,6 +31,11 @@ interface Col {
    * that no other operand has decided yet.
    */
   type?: string
+  /**
+   * Identifies the column of a range table entry (`Run.single` stamps it). The copies an outer join makes of it keep the
+   * id, so a predicate that rejects the column's NULLs finds every copy.
+   */
+  id?: number
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -65,6 +70,16 @@ interface Ctx {
   functionName?: string
   viewStack: string[]
 }
+
+/** What the GROUP BY of the SELECT an expression belongs to says about it */
+interface Grouping {
+  /** GROUPING SETS, ROLLUP or CUBE: a grouped column can be NULL for the rows of a set that leaves it out */
+  sets: boolean
+  /** A plain GROUP BY on an input column: the query has no group without a row */
+  nonEmpty: boolean
+}
+
+const NO_GROUPING: Grouping = { sets: false, nonEmpty: false }
 
 type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'type'>
 
@@ -133,6 +148,142 @@ function joinTypes(a: string | undefined, b: string | undefined): string | undef
   return a === UNKNOWN ? b : undefined
 }
 
+const INTEGERS = ['int2', 'int4', 'int8']
+const FLOATS = ['float4', 'float8']
+/** Types besides the numbers and the text types whose six comparison operators the tracer trusts */
+const ORDERED = [
+  'bool',
+  'bytea',
+  'date',
+  'time',
+  'timetz',
+  'timestamp',
+  'timestamptz',
+  'interval',
+  'uuid',
+  'oid',
+]
+const ARITHMETIC = ['+', '-', '*', '/']
+const COMPARISONS = ['=', '<>', '<', '<=', '>', '>=']
+
+/**
+ * The operators the tracer proves non-null over non-null operands. Strictness alone is no proof (a strict function
+ * returns NULL for non-null input when it can), so this is an allowlist of `pg_catalog` operators that return NULL
+ * only for a NULL operand, and only for operands of one type family: there is then an exact `pg_catalog` operator, which
+ * a user operator of the search path cannot replace (it would need to fit better than an exact match to be preferred).
+ *
+ * - `+ - * /` between two integer types (the wider one is the result), two float types or two `numeric`s, and the
+ *   unary minus of a number (arithmetic out of range raises an error instead of returning NULL);
+ * - `= <> < <= > >=` between the integer types, the float types, the text types and `name`, and between two values of
+ *   `numeric`, `bool`, `bytea`, a date or time type, `interval`, `uuid` or `oid`: the result is `bool`;
+ * - text `||` between the text types: the result is `text`.
+ *
+ * A string literal that no cast types takes the type of the other operand. `undefined` for any other operator and type.
+ */
+function operatorType(op: string, types: readonly string[]): string | undefined {
+  if (types.length === 1) return op === '-' && NUMBERS.includes(types[0]) ? types[0] : undefined
+  const [left, right] = types
+  if (ARITHMETIC.includes(op)) return arithmeticType(left, right)
+  if (COMPARISONS.includes(op)) return comparable(left, right) ? 'bool' : undefined
+  if (op === '||') {
+    const text = (t: string): boolean => t === UNKNOWN || TEXTUAL.includes(t)
+    return text(left) && text(right) ? 'text' : undefined
+  }
+  return undefined
+}
+
+function arithmeticType(left: string, right: string): string | undefined {
+  for (const family of [INTEGERS, FLOATS]) {
+    if (family.includes(left) && family.includes(right)) {
+      return family[Math.max(family.indexOf(left), family.indexOf(right))]
+    }
+  }
+  return left === 'numeric' && right === 'numeric' ? 'numeric' : undefined
+}
+
+function comparisonFamily(type: string): string | undefined {
+  if (INTEGERS.includes(type)) return 'integer'
+  if (FLOATS.includes(type)) return 'float'
+  if (NAMED.includes(type)) return 'text'
+  return type === 'numeric' || ORDERED.includes(type) ? type : undefined
+}
+
+function comparable(left: string, right: string): boolean {
+  if (left === UNKNOWN && right === UNKNOWN) return true
+  const l = comparisonFamily(left === UNKNOWN ? right : left)
+  return l !== undefined && (right === UNKNOWN || left === UNKNOWN || comparisonFamily(right) === l)
+}
+
+/** The name of a `pg_catalog` operator as an A_Expr writes it (`+`, or `OPERATOR(pg_catalog.+)`), `undefined` for another */
+function operatorName(expr: Node): string | undefined {
+  if (expr?.kind !== 'AEXPR_OP') return undefined
+  const names = strings(expr.name)
+  return names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')
+    ? names[names.length - 1]
+    : undefined
+}
+
+/**
+ * The aggregates of a query with a plain GROUP BY that return NULL only for a group without input: `array_agg`,
+ * `json_agg` and `jsonb_agg` keep NULL inputs, so a group's first row is enough; the others skip NULL inputs, so they
+ * need a non-null first argument.
+ */
+const KEEPS_NULL_INPUT = ['array_agg', 'json_agg', 'jsonb_agg']
+const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
+
+/** The type of such an aggregate over an argument of type `arg`, when it is a built-in one */
+function groupedAggregateType(name: string, arg: string | undefined): string | undefined {
+  switch (name) {
+    case 'array_agg':
+      return arg !== undefined && arg !== UNKNOWN && !arg.endsWith('[]') ? `${arg}[]` : undefined
+    case 'json_agg':
+    case 'jsonb_agg':
+      return name.slice(0, -4)
+    case 'string_agg':
+      return arg === 'bytea'
+        ? 'bytea'
+        : arg !== undefined && (arg === UNKNOWN || TEXTUAL.includes(arg))
+          ? 'text'
+          : undefined
+    default:
+      return 'bool'
+  }
+}
+
+/** Whether a GROUP BY item reads an input column: only then is it no constant the planner can drop */
+function mentionsColumn(node: Node): boolean {
+  if (node === null || typeof node !== 'object') return false
+  if ('ColumnRef' in node) return true
+  return !('SubLink' in node) && Object.values(node).some(mentionsColumn)
+}
+
+/** The conjuncts of a condition: the operands of its top-level ANDs */
+function conjuncts(node: Node): Node[] {
+  const bool = node?.BoolExpr
+  return bool?.boolop === 'AND_EXPR' ? (bool.args ?? []).flatMap(conjuncts) : [node]
+}
+
+/**
+ * Whether a scalar subquery always yields exactly one row whose only value is an EXISTS: no FROM, so no row to
+ * filter, and nothing that could remove the row (WHERE, HAVING, LIMIT, OFFSET) or add one (set operations, VALUES).
+ */
+function selectsOnlyExists(subselect: Node): boolean {
+  const s = subselect?.SelectStmt
+  return (
+    s !== undefined &&
+    (s.op ?? 'SETOP_NONE') === 'SETOP_NONE' &&
+    !s.fromClause?.length &&
+    !s.valuesLists?.length &&
+    !s.whereClause &&
+    !s.havingClause &&
+    !s.groupClause?.length &&
+    !s.limitCount &&
+    !s.limitOffset &&
+    s.targetList?.length === 1 &&
+    s.targetList[0].ResTarget?.val?.SubLink?.subLinkType === 'EXISTS_SUBLINK'
+  )
+}
+
 /** `col` with its type replaced. */
 function withType(col: Col, type: string | undefined): Col {
   const { type: _previous, ...rest } = col
@@ -181,6 +332,21 @@ function nullify(scope: Scope, reason: string): Scope {
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(mark) })),
     visible: scope.visible.map(mark),
+    open: scope.open,
+  }
+}
+
+/** `scope` with the columns that carry one of `ids` proven non-null, wherever the scope holds a copy of them */
+function narrow(scope: Scope, ids: ReadonlySet<number>): Scope {
+  if (ids.size === 0) return scope
+  const prove = (c: Col): Col => {
+    if (!c.nullable || c.id === undefined || !ids.has(c.id)) return c
+    const { reason: _reason, ...rest } = c
+    return { ...rest, nullable: false }
+  }
+  return {
+    rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(prove) })),
+    visible: scope.visible.map(prove),
     open: scope.open,
   }
 }
@@ -267,6 +433,7 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
 class Run {
   /** Traced views, shared by every reference within one `trace` call. */
   private readonly views = new Map<string, Promise<Col[]>>()
+  private columnIds = 0
 
   constructor(
     private readonly parse: ParseSql,
@@ -346,7 +513,7 @@ class Run {
     const cols: Col[] = []
     for (let i = 0; i < width; i++) {
       const verdicts: Verdict[] = []
-      for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, false))
+      for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
       const bad = verdicts.find((v) => v.nullable)
       const type = verdicts.map((v) => v.type).reduce(joinTypes)
       const typed = type === undefined ? {} : { type: settle(type) }
@@ -365,9 +532,15 @@ class Run {
     for (const item of stmt.fromClause ?? [])
       scope = concat(scope, await this.fromItem(item, ctx, scope))
 
-    // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, WHERE, HAVING,
-    // ORDER BY and LIMIT never turn a column's NULLs into non-NULLs or the reverse.
-    const groupingSets = (stmt.groupClause ?? []).some((n: Node) => n.GroupingSet)
+    // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain
+    if (stmt.whereClause)
+      scope = narrow(scope, await this.rejectedNulls(stmt.whereClause, scope, ctx))
+
+    // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
+    // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
+    const groupClause: Node[] = stmt.groupClause ?? []
+    const sets = groupClause.some((n: Node) => n.GroupingSet)
+    const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
     const out: Col[] = []
     for (const target of stmt.targetList ?? []) {
       const rt = target.ResTarget
@@ -375,12 +548,12 @@ class Run {
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
           out.push(
-            groupingSets && !c.nullable ? { ...c, nullable: true, reason: GROUPING_REASON } : c
+            grouping.sets && !c.nullable ? { ...c, nullable: true, reason: GROUPING_REASON } : c
           )
         }
         continue
       }
-      const verdict = await this.expr(rt.val, scope, ctx, groupingSets)
+      const verdict = await this.expr(rt.val, scope, ctx, grouping)
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
@@ -440,7 +613,8 @@ class Run {
   }
 
   private single(alias: string, cols: Col[] | null, schema?: string): Scope {
-    return { rels: [{ alias, schema, cols }], visible: cols ?? [], open: cols === null }
+    const stamped = cols && cols.map((c) => ({ ...c, id: ++this.columnIds }))
+    return { rels: [{ alias, schema, cols: stamped }], visible: stamped ?? [], open: cols === null }
   }
 
   private async rangeVar(rv: Node, ctx: Ctx): Promise<Scope> {
@@ -635,6 +809,10 @@ class Run {
       ],
       open: left.open || right.open,
     }
+    // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side
+    if (type === 'JOIN_INNER' && join.quals) {
+      result = narrow(result, await this.rejectedNulls(join.quals, result, ctx))
+    }
     if (join.alias?.aliasname) {
       const cols = rename(result.visible, strings(join.alias.colnames))
       result = this.single(join.alias.aliasname, result.open ? null : cols)
@@ -644,13 +822,13 @@ class Run {
 
   // ---- expressions ----------------------------------------------------------------------------------------------
 
-  private async expr(node: Node, scope: Scope, ctx: Ctx, groupingSets: boolean): Promise<Verdict> {
+  private async expr(node: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
     const kind = Object.keys(node ?? {})[0]
     const n = node?.[kind]
     switch (kind) {
       case 'ColumnRef': {
         const verdict = this.columnRef(n, scope, ctx)
-        return groupingSets && !verdict.nullable
+        return grouping.sets && !verdict.nullable
           ? { ...verdict, nullable: true, reason: GROUPING_REASON }
           : verdict
       }
@@ -666,7 +844,7 @@ class Run {
         if (n.arg?.A_Const?.sval !== undefined && !n.arg.A_Const.isnull) {
           return { nullable: false, ...typed }
         }
-        const inner = await this.expr(n.arg, scope, ctx, groupingSets)
+        const inner = await this.expr(n.arg, scope, ctx, grouping)
         // The cast replaces the value, so the inner provenance is dropped.
         if (inner.nullable) {
           return { ...nullable(inner.reason ?? 'cast of a nullable expression'), ...typed }
@@ -689,7 +867,7 @@ class Run {
         let proven = false
         let type: string | undefined = UNKNOWN
         for (const arg of n.args ?? []) {
-          const v = await this.expr(arg, scope, ctx, groupingSets)
+          const v = await this.expr(arg, scope, ctx, grouping)
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
           type = joinTypes(type, v.type)
@@ -708,7 +886,7 @@ class Run {
           // Only the unqualified name looks further than the builtin: PostgreSQL prefers a function or aggregate of
           // the search path whose argument fits the operand better than `count("any")`, and that one may return NULL.
           const overloads = names.length === 1 ? this.catalog.aggregateOverloads : undefined
-          if (overloads && (await this.countOverloaded(n, overloads, scope, ctx, groupingSets))) {
+          if (overloads && (await this.countOverloaded(n, overloads, scope, ctx, grouping))) {
             return nullable(
               'a function named count of the search path may be called instead of the builtin aggregate'
             )
@@ -716,6 +894,10 @@ class Run {
           return { nullable: false, type: 'int8' }
         }
         if (n.over) return nullable(`window function ${name}()`)
+        if (names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')) {
+          const grouped = await this.groupedAggregate(n, name, scope, ctx, grouping)
+          if (grouped) return grouped
+        }
         const aggregate =
           n.agg_star || n.agg_distinct || n.agg_filter || n.agg_within_group || n.agg_order?.length
         return nullable(aggregate ? `aggregate ${name}()` : `function call ${name}()`)
@@ -723,12 +905,123 @@ class Run {
       case 'ParamRef':
         return nullable('function parameter')
       case 'SubLink':
+        // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
+        if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, type: 'bool' }
+        if (n.subLinkType === 'EXPR_SUBLINK' && selectsOnlyExists(n.subselect)) {
+          return { nullable: false, type: 'bool' }
+        }
         return nullable('subquery')
-      case 'CaseExpr':
-        return nullable('CASE expression')
+      case 'CaseExpr': {
+        // An absent ELSE is NULL; the conditions only pick a branch
+        if (!n.defresult) return nullable('CASE without an ELSE')
+        let bad: Verdict | undefined
+        let type: string | undefined = UNKNOWN
+        for (const result of [
+          ...(n.args ?? []).map((w: Node) => w.CaseWhen?.result),
+          n.defresult,
+        ]) {
+          const v = await this.expr(result, scope, ctx, grouping)
+          if (v.nullable) bad ??= v
+          type = joinTypes(type, v.type)
+        }
+        const typed = type === undefined ? {} : { type }
+        return bad
+          ? { ...nullable(bad.reason ?? 'CASE branch is nullable'), ...typed }
+          : { nullable: false, ...typed }
+      }
+      case 'BoolExpr': {
+        let bad: Verdict | undefined
+        for (const arg of n.args ?? []) {
+          const v = await this.expr(arg, scope, ctx, grouping)
+          if (v.nullable) bad ??= v
+        }
+        return bad
+          ? nullable(bad.reason ?? 'operand of a boolean operator is nullable')
+          : { nullable: false, type: 'bool' }
+      }
+      case 'A_Expr':
+        return this.operator(n, scope, ctx, grouping)
       default:
         return nullable(`${kind ?? 'unknown'} expression is not proven non-null`)
     }
+  }
+
+  /** An operator `operatorType` proves over operands that are all non-null. */
+  private async operator(expr: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
+    const op = operatorName(expr)
+    if (op === undefined) return nullable('operator that is not a plain pg_catalog operator')
+    const verdicts: Verdict[] = []
+    for (const operand of [expr.lexpr, expr.rexpr]) {
+      if (operand) verdicts.push(await this.expr(operand, scope, ctx, grouping))
+    }
+    const bad = verdicts.find((v) => v.nullable)
+    if (bad) return nullable(bad.reason ?? `operand of ${op} is nullable`)
+    const types = verdicts.map((v) => v.type)
+    const type = types.every((t) => t !== undefined)
+      ? operatorType(op, types as string[])
+      : undefined
+    return type === undefined
+      ? nullable(`operator ${op} over operands that are not known to be of one built-in type`)
+      : { nullable: false, type }
+  }
+
+  /**
+   * An aggregate that returns NULL only for a group without input rows (`KEEPS_NULL_INPUT`, `SKIPS_NULL_INPUT`), in a
+   * query whose GROUP BY leaves no group empty. A FILTER can leave a group without input, and `OVER` was ruled out by
+   * the caller. Like the builtin `count`, the name is taken to be the builtin aggregate, though a function of the search
+   * path may be called instead of it: the catalog facts of `aggregateOverloads` cover `count` only.
+   */
+  private async groupedAggregate(
+    call: Node,
+    name: string,
+    scope: Scope,
+    ctx: Ctx,
+    grouping: Grouping
+  ): Promise<Verdict | undefined> {
+    const skips = SKIPS_NULL_INPUT.includes(name)
+    if (!skips && !KEEPS_NULL_INPUT.includes(name)) return undefined
+    if (!grouping.nonEmpty || call.agg_filter || call.agg_star || call.agg_within_group)
+      return undefined
+    if (!call.args?.length) return undefined
+    const input = await this.expr(call.args[0], scope, ctx, grouping)
+    if (skips && input.nullable) return undefined
+    const type = groupedAggregateType(name, input.type)
+    return type === undefined ? NON_NULL : { nullable: false, type }
+  }
+
+  /**
+   * The columns of `scope` that the top-level conjuncts of `condition` (a WHERE or an inner join's ON) leave non-null
+   * in the rows that satisfy it: `col IS NOT NULL`, and an operand of an allowlisted comparison that is a bare column,
+   * since the comparison of a NULL is not true. A column an OR, a NOT or an outer join's ON mentions is not found, and
+   * neither is one whose comparison `operatorType` does not prove for these types: a user type may have a comparison
+   * that is true for NULL. The ids are those of `Col.id`.
+   */
+  private async rejectedNulls(condition: Node, scope: Scope, ctx: Ctx): Promise<Set<number>> {
+    const ids = new Set<number>()
+    const reject = (operand: Node): void => {
+      const fields: string[] = (operand?.ColumnRef?.fields ?? []).map((f: Node) => f.String?.sval)
+      if (fields.length === 0 || fields.some((f) => typeof f !== 'string')) return
+      const found = this.findColumn(scope, fields)
+      if (typeof found === 'object' && found.id !== undefined) ids.add(found.id)
+    }
+    for (const conjunct of conjuncts(condition)) {
+      if (conjunct.NullTest?.nulltesttype === 'IS_NOT_NULL') reject(conjunct.NullTest.arg)
+      const comparison = conjunct.A_Expr
+      const op = operatorName(comparison)
+      if (op === undefined || !COMPARISONS.includes(op) || !comparison.lexpr || !comparison.rexpr)
+        continue
+      const left = await this.expr(comparison.lexpr, scope, ctx, NO_GROUPING)
+      const right = await this.expr(comparison.rexpr, scope, ctx, NO_GROUPING)
+      if (
+        left.type !== undefined &&
+        right.type !== undefined &&
+        comparable(left.type, right.type)
+      ) {
+        reject(comparison.lexpr)
+        reject(comparison.rexpr)
+      }
+    }
+    return ids
   }
 
   /** Whether the call `count(...)` may be a function other than the builtin aggregate (see `aggregateOverloaded`). */
@@ -737,7 +1030,7 @@ class Run {
     overloads: AggregateOverloads,
     scope: Scope,
     ctx: Ctx,
-    groupingSets: boolean
+    grouping: Grouping
   ): Promise<boolean> {
     // count(*) reads no argument, and no function of any schema takes none
     if (call.agg_star) return false
@@ -745,7 +1038,7 @@ class Run {
     if (overloads.candidates.length === 0) return false
     const args: Node[] = call.args ?? []
     if (args.length !== 1) return true
-    const operand = await this.expr(args[0], scope, ctx, groupingSets)
+    const operand = await this.expr(args[0], scope, ctx, grouping)
     // an operand of unknown type (a bare NULL, an expression the tracer does not type) may be anything
     const type =
       operand.source || operand.type !== UNKNOWN ? valueType(operand, this.catalog) : undefined

@@ -122,7 +122,7 @@ describe('count in a function body', () => {
   })
 
   test('is a candidate of any operand when its type is not known', async () => {
-    expect(await proven('i + s', [countFn('extra', 'text')])).toBe(false)
+    expect(await proven('abs(i)', [countFn('extra', 'text')])).toBe(false)
     expect(await proven('null', [countFn('extra', 'text')])).toBe(false)
   })
 

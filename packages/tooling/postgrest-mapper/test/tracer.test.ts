@@ -157,11 +157,11 @@ describe('plain columns and provenance', () => {
 })
 
 describe('joins', () => {
-  it('keeps both sides of an inner join', async () => {
+  it('keeps both sides of an inner join, and proves the column its ON compares', async () => {
     expect(await view('v_inner')).toEqual([
       'username:nn@public.users.username',
       'pid:nn@public.user_profiles.id',
-      'puser:null@public.user_profiles.username',
+      'puser:nn@public.user_profiles.username',
     ])
   })
 
@@ -314,8 +314,8 @@ describe('expressions', () => {
     expect(render(['a', 'b'], r)).toEqual(['a:null', 'b:nn'])
   })
 
-  it('treats CASE, subqueries, operators and unknown functions as nullable', async () => {
-    expect(await view('v_case')).toEqual(['c:null', 's:null', 'concat:null'])
+  it('proves CASE and operators over non-null values, and treats subqueries as nullable', async () => {
+    expect(await view('v_case')).toEqual(['c:nn', 's:null', 'concat:nn'])
   })
 
   it('treats functions in FROM as nullable', async () => {
@@ -324,8 +324,8 @@ describe('expressions', () => {
 
   it('names columns the way PostgreSQL does for expressions it cannot prove', async () => {
     const r = await sql(
-      "select count(*), coalesce(username, 'x'), username::text, exists(select 1), 1 + 1 from users",
-      ['count', 'coalesce', 'username', 'exists', '?column?']
+      "select count(*), coalesce(username, 'x'), username::text, array(select 1), username like 'x' from users",
+      ['count', 'coalesce', 'username', 'array', '?column?']
     )
     expect(r.error).toBeUndefined()
     expect(r.columns.map((c) => c.nullable)).toEqual([false, false, false, true, true])
