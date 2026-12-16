@@ -344,7 +344,15 @@ export function readOverrides(
       } else if (name === 'requires') {
         out.requires = readRequirements(typeOf(entry), `'requires'`)
       } else if (name === 'queries') {
-        for (const query of elementsOf(typeOf(entry), `'queries'`)) {
+        const queries = typeOf(entry)
+        // no select at all is no restriction, not a declaration that applies to nothing: say which was meant
+        if (queries.type === 'TSTupleType' && (queries.elementTypes as Node[]).length === 0) {
+          invalid(
+            "'queries' is empty: leave it out to declare for every select, or name one",
+            entry.start
+          )
+        }
+        for (const query of elementsOf(queries, `'queries'`)) {
           const value = stringLiteral(query)
           if (value === undefined) invalid("'queries' can only hold string literals", query.start)
           else out.queries.push({ value, at: query.start })

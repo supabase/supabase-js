@@ -927,6 +927,35 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       }
     }
 
+    // ---- the calls of the rpc entries: the declarations are checked against their shapes too
+    const outcomeOf = (id: string): CallOutcome | undefined => {
+      const stored = planned.entries.get(id)
+      if (!stored) return undefined
+      if ('call' in stored) return { plan: stored.call }
+      if ('error' in stored) return { error: stored.error }
+      return undefined
+    }
+    const codeOf = (id: string): string | null => {
+      const stored = planned.entries.get(id)
+      return stored && 'error' in stored ? stored.code : null
+    }
+    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
+    const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
+      !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
+    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
+    for (const k of rpcKeys) {
+      const outcome = outcomeOf(k.id)
+      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
+      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
+      rpcEntries.set(k.entry, group)
+      group.calls.push({
+        keys: k.keys,
+        method: k.method,
+        outcome,
+        ...(k.signature ? { signature: k.signature } : {}),
+        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
+      })
+    }
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
     const factsContext = createSelectsContext(contextInput)
@@ -943,7 +972,15 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           routines,
           composites: acquired.supplementary.composites,
           relationships: readRelationships(acquired.dump),
-          selects: entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
+          selects: [
+            ...entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
+            // the entry of an rpc is its key: what a declaration narrowed to it names, whichever call has the embed
+            ...[...rpcEntries].flatMap(([key, { calls }]) =>
+              calls.flatMap(({ outcome }) =>
+                'plan' in outcome && outcome.plan.shape ? [{ key, shape: outcome.plan.shape }] : []
+              )
+            ),
+          ],
         },
         moduleFile
       )
@@ -966,20 +1003,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(applied ? { overrides: applied.overrides } : {}),
     })
     // ---- rpc entries and operands
-    const outcomeOf = (id: string): CallOutcome | undefined => {
-      const stored = planned.entries.get(id)
-      if (!stored) return undefined
-      if ('call' in stored) return { plan: stored.call }
-      if ('error' in stored) return { error: stored.error }
-      return undefined
-    }
-    const codeOf = (id: string): string | null => {
-      const stored = planned.entries.get(id)
-      return stored && 'error' in stored ? stored.code : null
-    }
-    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
-    const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
-      !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
     const rootFieldsOf = (id: string): ReadonlySet<string> | undefined => {
       const outcome = outcomeOf(id)
       return outcome && 'plan' in outcome && outcome.plan.shape
@@ -987,20 +1010,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         : undefined
     }
 
-    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
-    for (const k of rpcKeys) {
-      const outcome = outcomeOf(k.id)
-      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
-      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
-      rpcEntries.set(k.entry, group)
-      group.calls.push({
-        keys: k.keys,
-        method: k.method,
-        outcome,
-        ...(k.signature ? { signature: k.signature } : {}),
-        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
-      })
-    }
     for (const [key, { select, calls }] of rpcEntries) {
       const printed = printRpcEntry(context, key, select, calls)
       if (printed) entries.push(printed)

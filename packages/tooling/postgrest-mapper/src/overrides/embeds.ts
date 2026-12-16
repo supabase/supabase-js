@@ -193,7 +193,7 @@ export function validateEmbeds(
         if (!first) {
           report(
             DiagnosticCode.OverridesUnknownPath,
-            `${where}: no planned select has an !inner embed of '${r.target.value}' through '${r.via.value}' below this embed`,
+            `${where}: ${embed.queries.length > 0 ? 'none of the selects it is narrowed to has' : 'no planned select has'} an !inner embed of '${r.target.value}' through '${r.via.value}' below this embed`,
             r.at
           )
           return []
@@ -206,10 +206,6 @@ export function validateEmbeds(
           },
         ]
       })
-    const requires = requirementsOf(
-      occurrences.map((o) => o.embed),
-      embed.requires
-    )
     for (const query of embed.queries) {
       if (!occurrences.some((o) => o.key === query.value)) {
         report(
@@ -219,6 +215,18 @@ export function validateEmbeds(
         )
       }
     }
+    // the descendants are those of the embeds the declaration reaches: the selects it is narrowed to, when it is. A
+    // narrowing that names no select has said so above: what is left to check them against is nothing.
+    const reached = occurrences.filter(
+      (o) => embed.queries.length === 0 || embed.queries.some((q) => q.value === o.key)
+    )
+    const requires =
+      embed.queries.length > 0 && reached.length === 0
+        ? []
+        : requirementsOf(
+            reached.map((o) => o.embed),
+            embed.requires
+          )
 
     valid.push({
       claim: {
