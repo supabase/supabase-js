@@ -303,7 +303,7 @@ export type Overrides = {
 }
 ```
 
-- **The file** is read with the TypeScript parser and no type checker. A key is `'schema.relation.column'`; a dimension is `read` (`Row` and the rows of every planned select), `insert` or `update`. Per dimension: `value` (any type expression; the mapper never evaluates it), `nullable` (`false` removes the null the database cannot prove away; `true` only restates a nullable column and is listed as redundant) and, for `insert` and `update`, `required` (whether the key must be in the payload). `reason` is required, a literal, and is what the manifest lists. `nullable`, `required` and `reason` must be literals; a `value` may be any type, including one imported or declared in the same file. A top-level `embeds` or `functions` key is refused (`3003`) until it is supported.
+- **The file** is read with the TypeScript parser and no type checker. A key is `'schema.relation.column'`; a dimension is `read` (`Row` and the rows of every planned select), `insert` or `update`. Per dimension: `value` (any type expression; the mapper never evaluates it), `nullable` (`false` removes the null the database cannot prove away; `true` only restates a nullable column and is listed as redundant) and, for `insert` and `update`, `required` (whether the key must be in the payload). `reason` is required, a literal, and is what the manifest lists. `nullable`, `required` and `reason` must be literals; a `value` may be any type, including one imported or declared in the same file. A top-level `functions` key is refused (`3003`) until it is supported; `embeds` is the second dimension (see Embed overrides).
 - **Emission by reference.** The generated declarations do not copy a `value`: they refer to it, `import('./supabase.overrides.js').Overrides['columns']['public.services.app_config']['read']['value']` (NodeNext, relative to the generated file when it is written with `--out`, absolute for the content mapper). `Database[...]['Row' | 'Insert' | 'Update']` and the planned select rows are printed from one source of effective types. `nullable: false` removes only the null of the column: widening by filters and outer embeds, and JSON path nulls, still apply on top. A JSON shape that a `read` declares is walked by `->` and `->>` paths of a planned select; it does not constrain `Insert` or `Update`, which have their own dimension.
 - **Validation** reports the code below, at the position of the declaration in the overrides file, and the generation fails without writing: a declaration that does not hold never reaches the types.
 
@@ -311,7 +311,7 @@ export type Overrides = {
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3001 | the overrides file cannot be read                                                                                                                                               |
 | 3002 | a syntax error, no `Overrides` type, or a member that is not of the agreed form (a `nullable`, `required` or `reason` that is not a literal; a field a dimension does not have) |
-| 3003 | a top-level `embeds` or `functions` key: not supported yet                                                                                                                      |
+| 3003 | a top-level `functions` key: not supported yet                                                                                                                                  |
 | 3004 | the schema, relation or column does not exist (or the API does not serve it)                                                                                                    |
 | 3005 | `reason` is missing or empty                                                                                                                                                    |
 | 3006 | a write to a generated or `GENERATED ALWAYS` column, or `insert` / `update` on a relation without that statement                                                                |
@@ -319,9 +319,48 @@ export type Overrides = {
 | 3008 | conflicting claims: `nullable: true` on a column the database proves non-null, or the same column or dimension declared twice                                                   |
 | 3009 | a `value` on the `read` of a database enum, which a read returns with every label                                                                                               |
 | 3010 | warning: the declaration says what the database already says (listed `redundant` in the manifest)                                                                               |
+| 3011 | an embed declaration names a relationship PostgREST does not offer between its `origin` and `target` through `via`                                                              |
+| 3012 | an embed declaration on a to-many relationship: its embed is an array that is never null                                                                                        |
+| 3013 | a `requires` path no planned select has: no `!inner` embed of that `target` through that `via` below the embed                                                                  |
+| 3014 | a `queries` entry that is not a planned select with an embed over the relationship                                                                                              |
+
+### Embed overrides
+
+A to-one embed is nullable when the planner cannot prove the related row exists: a view on either side, a nullable key, a foreign key that is not validated, a descendant an `!inner` join needs. The data may say otherwise. An embed declaration is about a **relationship**, not a query: the foreign key `via` from `origin` to `target`. It applies to every planned select that embeds that relationship, so one declaration cannot be true for one consumer and false for another, and there are no claims for a single caller.
+
+```ts
+export type Overrides = {
+  embeds: [
+    {
+      origin: 'public.posts'
+      via: 'posts_editor_id_fkey'
+      target: 'public.authors'
+      nullable: false
+      reason: 'the editors were backfilled: every post has one, whatever the NOT VALID foreign key promises'
+    },
+    {
+      // an `!inner` descendant is a join that drops the parent row without it: list it, or the embed keeps its null
+      origin: 'public.messages'
+      via: 'messages_channel_id_fkey'
+      target: 'public.channels'
+      nullable: false
+      reason: 'a channel always has its details row'
+      requires: [{ via: 'channel_details_id_fkey'; target: 'public.channel_details' }]
+      queries: ['r|public|messages|id, channel:channels(id, details:channel_details!inner(id))']
+    },
+  ]
+}
+```
+
+- **Vocabulary.** `origin` and `target` are `'schema.relation'` (a view is a relation), `via` is the foreign key constraint, `nullable: false` is the only claim (`nullable: true` is `3002`; a declaration without it declares nothing and is a `3010` warning), `reason` is required. `requires` lists the `!inner` descendants of the embed the declaration vouches for, each with its own `requires` (a chain of `!inner` joins is listed down to its end). `queries` narrows the declaration to some planned selects, by key (`r|public|<table>|<select>`, the select as written). The tuple is the only form: a declaration is a literal object, and two with the same relationship are `3008`.
+- **What it removes.** The null the data decides: a view origin or target, a nullable key column, a foreign key that is not validated, an unproven `!inner` descendant, a one-to-one from the referenced side. **It never removes a null something else makes**: a filter on a dotted path (`.eq('channels.slug', ...)`), an embedded `limit` or `range`, the null of an outer embed the inner one hangs from, a mutation's embed, an embed spread into a nullable parent, the rows of a function. Those still apply on top, as nullability does for a column. Every embed over the relationship that stays null for such a reason is left alone, and if the declaration changes none of them it is reported (`3010`).
+- **To-many is an error** (`3012`): the embed is an array, never null. A relationship that runs both ways between a relation and itself (a one-to-one on the same table) is `3011`: PostgREST needs a column hint to tell the directions apart, and a declaration has none. A self-referential many-to-one is fine: the declaration is about the to-one direction, whose identity (origin, `via`, target) the one-to-many twin shares.
+- **Identity.** A declaration is the triple (`origin`, `via`, `target`). Two foreign keys between the same relations, a table and itself included (`lab_main_fkey` and `lab_parent_fkey`), are two declarations: `via` says which, and the other embed keeps its null. One key that runs both ways (a parent and its children) is one identity: the declaration is about the to-one direction, at every depth, and the to-many twin is untouched. The same constraint read through a view names the view as `origin` or `target`, so it is another declaration (a `via` that relates other relations than the two named is `3011`, with the pair it does relate in the message).
+- **Warnings** (`3010`, found once the printer ran, `redundant` in the manifest when the planner proves every embed it reaches): the declaration is not used by any planned select, says what the planner already proves, or changes no embed.
+- **Limits.** Spreads (`...rel(col)`) and the rows of a function are untouched: a spread's nullability is its parent's. No `value`: an embed has no type to declare, so the check file asserts nothing for it. `requires` and `queries` are checked against the planned selects, so a declaration is validated when a select exists for it (`3013`, `3014`). An embed of a to-many parent or below an embedded `limit` stays as the planner types it.
 
 - **The check file**, `supabase.overrides.check.ts` next to the overrides file, asserts each declared `value` against the type the database gives the column, one assertion per claim: a string union must extend `string`; the value of a JSON column must be a JSON document (properties, optionality, unions and arrays are inspected; a nested `any`, function or class instance is refused, and so is a nested `unknown` in an insert or an update, which store the value; in a read a nested `unknown` is accepted, for every JSON value is one, so `{ [key: string]: unknown }` says no more than the database does; an interface without an index signature is accepted; nesting past twelve levels is not inspected). A violation is a `tsc` error in the program that includes the file, whose message names the declaration. **Add the file to the `include` of the project's tsconfig**: a declaration the program does not check is not reported. It is a `.ts` file on purpose: declaration files are skipped by `skipLibCheck`. The content mapper checks the same assertions inside its own module, where the errors surface at the index file.
-- **The manifest**, `supabase.overrides.manifest.json`, is deterministic and small: the generator revision, the `schemaInputFingerprint` of the schema the declarations were validated against, the fingerprint of the overrides file, the proofs (`columns`: the view columns the tracer proved non-null; `routines`: the overloads whose scalar result is proven never NULL, by signature; each with its basis), the claims (key, dimension, the fields declared, reason, `redundant`, and where each was applied: the relations and planned selects it changed), and coverage counts (the relations, proofs, claims, redundant claims and applications, the calls the scanner classified by kind (`speculative-select`, `unconnected-select`, ...), and the speculative pairings that were planned). It is a sidecar outside the TypeScript program: nothing imports it.
+- **The manifest**, `supabase.overrides.manifest.json`, is deterministic and small: the generator revision, the `schemaInputFingerprint` of the schema the declarations were validated against, the fingerprint of the overrides file, the proofs (`columns`: the view columns the tracer proved non-null; `embeds`: the to-one embeds the generation proved present, by relationship; `routines`: the overloads whose scalar result is proven never NULL, by signature; each with its basis), the claims (`kind: 'column'`: key, dimension, the fields declared, reason, `redundant`, and where each was applied: the relations and planned selects it changed; `kind: 'embed'`: the relationship, `requires` and `queries` as written, reason, `redundant`, and `applied`: each select and embed path it made present), and coverage counts (the relations, proofs, claims, redundant claims and applications, the calls the scanner classified by kind (`speculative-select`, `unconnected-select`, ...), and the speculative pairings that were planned). It is a sidecar outside the TypeScript program: nothing imports it.
 - **Staleness.** `generate --check` fails when the declarations, the check file or the manifest would change (the overrides file edited, the schema changed, the generator revision changed), and `generate` and `refresh` write the three together. The fingerprint of the overrides file is part of the identity of a run, so the content mapper and `--watch` pick an edit up. Stale declarations are not harmless: a removed key leaves `any` behind under `skipLibCheck`, which is why the check is part of `--check`.
 
 ## CLI

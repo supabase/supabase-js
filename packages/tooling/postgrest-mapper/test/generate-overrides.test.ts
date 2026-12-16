@@ -349,15 +349,11 @@ describe('column overrides: what a declaration may not do', () => {
     expect(messagesOf(r)[0]).toMatch(/Overrides/)
   }, 180_000)
 
-  it.each(['embeds', 'functions'])(
-    'says a top-level %s key is not supported yet',
-    async (key) => {
-      const r = await run(`export type Overrides = {\n  columns: {}\n  ${key}: {}\n}\n`)
-      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnsupported])
-      expect(messagesOf(r)[0]).toMatch(new RegExp(`'${key}'.*not supported yet`))
-    },
-    180_000
-  )
+  it('says a top-level functions key is not supported yet', async () => {
+    const r = await run(`export type Overrides = {\n  columns: {}\n  functions: {}\n}\n`)
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnsupported])
+    expect(messagesOf(r)[0]).toMatch(/'functions'.*not supported yet/)
+  }, 180_000)
 
   it('names a missing overrides file', async () => {
     const p = await createTempProject(acquired, { 'src/app.ts': SOURCE })

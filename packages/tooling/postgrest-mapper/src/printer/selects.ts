@@ -219,6 +219,13 @@ export function derivedType(
   )
 }
 
+/** How the manifest says a to-one embed is proven present: by the planner, or by a trace of the printer */
+const FK_PROVEN = 'foreign key: NOT NULL key columns and a validated constraint'
+const VIEW_TRACE =
+  'view trace: the key passes through a column of a base table whose key is validated'
+const FUNCTION_TRACE =
+  'function rows: the key columns are stored ones of the table that declares the key'
+
 class ShapePrinter {
   constructor(
     private readonly context: SelectsContext,
@@ -276,7 +283,11 @@ class ShapePrinter {
         join: embed.join,
         cardinality: embed.cardinality,
       }
-      const nullable = this.embedNullable(embed, shape.relation, rows)
+      const nullable = this.context.overrides.embedPresent(
+        shape.relation,
+        embed,
+        this.embedNullable(embed, shape.relation, rows)
+      )
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
       // trace matches by the node's relation is that one only when the node is in the request schema
       const embedRows =
@@ -338,7 +349,13 @@ class ShapePrinter {
     parent: QualifiedName,
     rows: FunctionRows | undefined
   ): boolean {
-    if (embed.reason === 'view-origin-traceable') return !this.viewKeyProven(embed, parent)
+    const overrides = this.context.overrides
+    if (embed.reason === 'fk-proven') overrides.provedEmbed(parent, embed, FK_PROVEN)
+    if (embed.reason === 'view-origin-traceable') {
+      const proven = this.viewKeyProven(embed, parent)
+      if (proven) overrides.provedEmbed(parent, embed, VIEW_TRACE)
+      return !proven
+    }
     const relationship = embed.relationship
     if (
       !rows?.setof ||
@@ -367,6 +384,7 @@ class ShapePrinter {
       origin.schema === rows.table.schema &&
       origin.relation === rows.table.name &&
       origin.column === from
+    if (proven) overrides.provedEmbed(parent, embed, FUNCTION_TRACE)
     return !proven
   }
 
@@ -661,8 +679,10 @@ function printEntry(key: string, body: string): string {
 function printPlanned(context: SelectsContext, entry: PlannedEntry): string | EntryError {
   let printed: PrintedShape
   try {
-    printed = context.overrides.within(`select ${entry.key}`, () =>
-      printResultShape(context, entry.shape, entry.degraded ?? [])
+    printed = context.overrides.within(
+      `select ${entry.key}`,
+      () => printResultShape(context, entry.shape, entry.degraded ?? []),
+      entry.key
     )
   } catch (error) {
     if (error instanceof EntryError) return error

@@ -84,9 +84,16 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 18,
+      generator: 19,
       overrides: { file: 'supabase.overrides.ts' },
-      claims: [{ column: 'public.inference_cases.note', dimension: 'read', redundant: false }],
+      claims: [
+        {
+          kind: 'column',
+          column: 'public.inference_cases.note',
+          dimension: 'read',
+          redundant: false,
+        },
+      ],
       coverage: { claims: 1, redundant: 0 },
     })
     expect((await generate()).stdout).toBe(`${OUT} is up to date\n`)
@@ -116,6 +123,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     })
     expect(manifest.claims).toEqual([
       {
+        kind: 'column',
         column: 'public.inference_cases.note',
         dimension: 'read',
         declares: ['value'],
@@ -127,6 +135,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
         ],
       },
       {
+        kind: 'column',
         column: 'public.inference_cases.note',
         dimension: 'update',
         declares: ['value'],
@@ -135,6 +144,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
         applied: ['database public.inference_cases Update'],
       },
       {
+        kind: 'column',
         column: 'public.inference_cases.price',
         dimension: 'read',
         declares: ['nullable'],
@@ -143,6 +153,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
         applied: [],
       },
       {
+        kind: 'column',
         column: 'public.inference_cases.quantity',
         dimension: 'insert',
         declares: ['required'],

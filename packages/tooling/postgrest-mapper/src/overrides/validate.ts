@@ -9,6 +9,7 @@ import {
 } from '../printer/column-facts'
 import type { ColumnClaim, Dimension } from '../printer/overrides'
 import { classifyType, isJsonType, type TypeContext } from '../printer/pg-types'
+import { validateEmbeds, type EmbedFacts, type ValidEmbedClaim } from './embeds'
 import type { DeclaredColumn, DeclaredDimension, DeclaredOverrides, OverrideFinding } from './read'
 
 /** What a declared `value` is asserted against in the check file. */
@@ -33,11 +34,7 @@ export interface ValidClaim {
 }
 
 /** What the database says, as far as a declaration is checked against it. */
-export interface OverrideFacts {
-  /** The printed relations by `relationKey` */
-  printed: ReadonlyMap<string, PrintedRelation>
-  /** The schemas the API serves */
-  schemas: ReadonlySet<string>
+export interface OverrideFacts extends EmbedFacts {
   /** The type facts the generated module is printed with */
   types: TypeContext
   jsonSchemas: ReadonlyMap<string, string>
@@ -72,7 +69,7 @@ function indexColumns(printed: ReadonlyMap<string, PrintedRelation>): Map<string
 export function validateOverrides(
   declared: DeclaredOverrides,
   facts: OverrideFacts
-): { claims: ValidClaim[]; findings: OverrideFinding[] } {
+): { claims: ValidClaim[]; embeds: ValidEmbedClaim[]; findings: OverrideFinding[] } {
   const claims: ValidClaim[] = []
   const findings: OverrideFinding[] = []
   const index = indexColumns(facts.printed)
@@ -106,7 +103,7 @@ export function validateOverrides(
       if (valid) claims.push({ ...valid, reason: column.reason?.value ?? '' })
     }
   }
-  return { claims, findings }
+  return { claims, embeds: validateEmbeds(declared.embeds, facts, report), findings }
 }
 
 /** The relation and column a key names, or a finding saying which part of it the database does not have. */

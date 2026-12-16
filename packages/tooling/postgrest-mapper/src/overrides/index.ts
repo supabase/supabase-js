@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { LineIndex } from '../scanner'
-import { PrintedOverrides } from '../printer/overrides'
+import { PrintedOverrides, type EmbedApplication } from '../printer/overrides'
 import type { PrintedRelation } from '../printer/column-facts'
 import { printCheckFile, printChecks } from './check'
 import { buildManifest, printManifest, type ManifestInput } from './manifest'
 import { readOverrides, type OverrideFinding } from './read'
+import { embedLabel, type ValidEmbedClaim } from './embeds'
 import { validateOverrides, type OverrideFacts, type ValidClaim } from './validate'
 
+export type { PlannedSelect } from './embeds'
 export type { OverrideFacts, ValidClaim } from './validate'
 
 /** The overrides file as it was read. */
@@ -42,10 +44,20 @@ export const checkFileOf = (file: string): string => file.replace(/\.([mc]?ts)$/
 export const manifestFileOf = (file: string): string =>
   `${file.replace(/\.[mc]?ts$/, '')}.manifest.json`
 
+/** `<file>:<line>:<column> <message>`: where a message about the overrides file points. */
+function locator(source: OverridesSource): (at: number, message: string) => string {
+  const lines = new LineIndex(source.text)
+  return (at, message) => {
+    const { line, column } = lines.at(at)
+    return `${source.label}:${line}:${column} ${message}`
+  }
+}
+
 export interface PreparedOverrides {
   /** What the printer applies */
   overrides: PrintedOverrides
   claims: ValidClaim[]
+  embeds: ValidEmbedClaim[]
   /** `<file>:<line>:<column> <message>`: a declaration that does not hold; the output is not to be written */
   errors: { code: number; message: string }[]
   /** The same, for what is only worth saying (a declaration that says nothing new) */
@@ -63,18 +75,17 @@ export function prepareOverrides(
 ): PreparedOverrides {
   const { declared, findings } = readOverrides(source.file, source.text)
   const validated = validateOverrides(declared, facts)
-  const lines = new LineIndex(source.text)
-  const located = (finding: OverrideFinding): string => {
-    const { line, column } = lines.at(finding.at)
-    return `${source.label}:${line}:${column} ${finding.message}`
-  }
+  const locate = locator(source)
+  const located = (finding: OverrideFinding): string => locate(finding.at, finding.message)
   const all = [...findings, ...validated.findings]
   return {
     overrides: new PrintedOverrides(
       specifierOf(moduleFile, source.file),
-      validated.claims.map((c) => c.claim)
+      validated.claims.map((c) => c.claim),
+      validated.embeds.map((e) => e.claim)
     ),
     claims: validated.claims,
+    embeds: validated.embeds,
     errors: all
       .filter((f) => f.severity === 'error')
       .map((f) => ({ code: f.code, message: located(f) })),
@@ -95,6 +106,8 @@ export interface OverridesOutput {
   checkFile: { path: string; text: string }
   /** `supabase.overrides.manifest.json` */
   manifest: { path: string; text: string }
+  /** What only the printer can tell of a declaration: that an embed claim changed nothing */
+  warnings: string[]
 }
 
 export interface EmitOverridesInput {
@@ -115,6 +128,7 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
   const checkPath = checkFileOf(source.file)
   const manifestPath = manifestFileOf(source.file)
   const name = source.file.split(sep).pop() ?? source.file
+  const embedApplications = prepared.overrides.embedApplications()
   const manifest = buildManifest({
     generator: input.generator,
     schemaInputFingerprint: input.schemaInputFingerprint,
@@ -125,6 +139,9 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
     printed: input.printed,
     claims: prepared.claims,
     applications: prepared.overrides.applications(),
+    embeds: prepared.embeds,
+    embedApplications,
+    embedProofs: prepared.overrides.embedProofs(),
     routineProofs: input.routineProofs,
     coverage: input.coverage,
     speculativePairings: input.speculativePairings,
@@ -141,5 +158,26 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
       ),
     },
     manifest: { path: manifestPath, text: printManifest(manifest) },
+    warnings: embedWarnings(source, prepared.embeds, embedApplications),
   }
+}
+
+/** The embed declarations that changed nothing: no select uses them, the planner proves every embed they reach, or each one stays null. */
+function embedWarnings(
+  source: OverridesSource,
+  embeds: readonly ValidEmbedClaim[],
+  applications: readonly EmbedApplication[]
+): string[] {
+  const locate = locator(source)
+  return embeds.flatMap(({ claim, declared }) => {
+    const application = applications.find((a) => a.claim === claim)
+    const message = !application
+      ? 'is not used: no planned select has an embed over this relationship'
+      : application.redundant
+        ? 'says what the planner already proves: every embed it reaches is present'
+        : application.inert
+          ? "changes no embed: each one it reaches stays null for a reason a declaration does not remove (a mutation, a spread, the rows of a function) or has an !inner descendant it does not list under 'requires'"
+          : undefined
+    return message === undefined ? [] : [locate(declared.at, `${embedLabel(declared)} ${message}`)]
+  })
 }

@@ -264,9 +264,14 @@ export function printRpcEntry(
   calls: readonly RpcCall[]
 ): RawEntry | undefined {
   if (calls.length === 0) return undefined
-  const blocks = dispatchOrder(
-    calls.map((call) => ({ ...call, tail: tailOf(context, select, call) }))
-  ).map(printBlock)
+  const blocks = context.overrides.within(
+    `select ${key}`,
+    () =>
+      dispatchOrder(calls.map((call) => ({ ...call, tail: tailOf(context, select, call) }))).map(
+        printBlock
+      ),
+    key
+  )
   return { key, body: `      calls: [\n${blocks.join('\n')}\n      ]` }
 }
 

@@ -2,7 +2,14 @@ import { columnTypeKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
 import type { ProofResult } from '../tracer'
 import type { CoverageEntry, CoverageKind } from '../types'
-import type { ClaimApplication, Dimension } from '../printer/overrides'
+import type {
+  ClaimApplication,
+  Dimension,
+  EmbedApplication,
+  EmbedProof,
+} from '../printer/overrides'
+import type { DeclaredRequirement } from './read'
+import type { ValidEmbedClaim } from './embeds'
 import type { DeclaredField, ValidClaim } from './validate'
 
 /** What the generation proved: the nullability of a view column no constraint says anything about. */
@@ -17,8 +24,12 @@ export interface ManifestRoutineProof {
   basis: string
 }
 
-/** What the project declared and the database cannot prove, apart from the proofs. */
-export interface ManifestClaim {
+/** What the generation proved about a to-one embed: that it is present, and by which rule. */
+export type ManifestEmbedProof = EmbedProof
+
+/** What the project declared and the database cannot prove, apart from the proofs: a column's dimension. */
+export interface ManifestColumnClaim {
+  kind: 'column'
   column: string
   dimension: Dimension
   declares: DeclaredField[]
@@ -28,6 +39,30 @@ export interface ManifestClaim {
   /** Where it changed what was generated: the members of `SupabaseDatabase` and the planned selects, sorted */
   applied: string[]
 }
+
+/** An `!inner` descendant an embed declaration vouches for, as written. */
+export interface ManifestRequirement {
+  via: string
+  target: string
+  requires?: ManifestRequirement[]
+}
+
+/** What the project declared of a to-one embed: that it is present. */
+export interface ManifestEmbedClaim {
+  kind: 'embed'
+  origin: string
+  via: string
+  target: string
+  requires?: ManifestRequirement[]
+  queries?: string[]
+  reason: string
+  /** Every embed over the relationship the declaration reaches was present already */
+  redundant: boolean
+  /** The embeds it made present: a select and the path of the embed in it, sorted */
+  applied: string[]
+}
+
+export type ManifestClaim = ManifestColumnClaim | ManifestEmbedClaim
 
 export interface Manifest {
   /** `GENERATOR_REVISION` */
@@ -42,6 +77,8 @@ export interface Manifest {
   }
   proofs: {
     columns: ManifestColumnProof[]
+    /** The to-one embeds proven present, by relationship */
+    embeds: ManifestEmbedProof[]
     /** The overloads whose scalar result is proven non-null, by signature */
     routines: ManifestRoutineProof[]
   }
@@ -98,6 +135,13 @@ function callsOf(coverage: readonly CoverageEntry[]): Partial<Record<CoverageKin
   return Object.fromEntries([...counts].sort(([a], [b]) => compare(a, b)))
 }
 
+const requirementsOf = (requires: readonly DeclaredRequirement[]): ManifestRequirement[] =>
+  requires.map((r) => ({
+    via: r.via?.value ?? '',
+    target: r.target?.value ?? '',
+    ...(r.requires.length > 0 ? { requires: requirementsOf(r.requires) } : {}),
+  }))
+
 export interface ManifestInput {
   generator: number
   schemaInputFingerprint: string
@@ -105,6 +149,9 @@ export interface ManifestInput {
   printed: ReadonlyMap<string, PrintedRelation>
   claims: readonly ValidClaim[]
   applications: readonly ClaimApplication[]
+  embeds: readonly ValidEmbedClaim[]
+  embedApplications: readonly EmbedApplication[]
+  embedProofs: EmbedProof[]
   routineProofs: ReadonlyMap<string, ProofResult>
   coverage: readonly CoverageEntry[]
   speculativePairings: number
@@ -112,9 +159,10 @@ export interface ManifestInput {
 
 export function buildManifest(input: ManifestInput): Manifest {
   const applied = new Map(input.applications.map((a) => [`${a.key}|${a.dimension}`, a.sites]))
-  const claims = input.claims
+  const columns = input.claims
     .map(
-      ({ claim, reason, declares, redundant }): ManifestClaim => ({
+      ({ claim, reason, declares, redundant }): ManifestColumnClaim => ({
+        kind: 'column',
         column: claim.key,
         dimension: claim.dimension,
         declares,
@@ -124,16 +172,40 @@ export function buildManifest(input: ManifestInput): Manifest {
       })
     )
     .sort((a, b) => compare(a.column, b.column) || compare(a.dimension, b.dimension))
+  const applicationOf = new Map(input.embedApplications.map((a) => [a.claim, a]))
+  const embeds = input.embeds
+    .map(({ claim, declared, reason }): ManifestEmbedClaim => {
+      const application = applicationOf.get(claim)
+      return {
+        kind: 'embed',
+        origin: declared.origin?.value ?? '',
+        via: claim.via,
+        target: declared.target?.value ?? '',
+        ...(declared.requires.length > 0 ? { requires: requirementsOf(declared.requires) } : {}),
+        ...(claim.queries.length > 0 ? { queries: claim.queries } : {}),
+        reason,
+        redundant: application?.redundant ?? false,
+        applied: application?.sites ?? [],
+      }
+    })
+    .sort(
+      (a, b) => compare(a.origin, b.origin) || compare(a.via, b.via) || compare(a.target, b.target)
+    )
+  const claims = [...columns, ...embeds]
   const proofs = proofsOf(input.printed)
   return {
     generator: input.generator,
     schemaInputFingerprint: input.schemaInputFingerprint,
     overrides: input.overrides,
-    proofs: { columns: proofs, routines: routineProofsOf(input.routineProofs) },
+    proofs: {
+      columns: proofs,
+      embeds: input.embedProofs,
+      routines: routineProofsOf(input.routineProofs),
+    },
     claims,
     coverage: {
       relations: input.printed.size,
-      proofs: proofs.length,
+      proofs: proofs.length + input.embedProofs.length,
       claims: claims.length,
       redundant: claims.filter((c) => c.redundant).length,
       applications: claims.reduce((n, c) => n + c.applied.length, 0),

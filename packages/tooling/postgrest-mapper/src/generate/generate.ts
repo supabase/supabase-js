@@ -49,6 +49,7 @@ import {
   exposedSchemas,
   schemaInputFingerprint,
 } from '../schema'
+import { readRelationships } from '../schema/relationships'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
@@ -85,7 +86,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 18
+export const GENERATOR_REVISION = 19
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -910,6 +911,21 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       jsonSchemas: planned.context.jsonSchemas,
       ...(importFrom ? { importFrom } : {}),
     }
+    const entries: SelectsEntry[] = []
+    for (const k of selectKeys) {
+      const stored = planned.entries.get(k.key)
+      if (!stored || 'call' in stored) continue
+      if ('shape' in stored) {
+        entries.push({ key: k.key, shape: stored.shape, degraded: stored.degraded })
+      } else if (k.speculative) {
+        continue // a pairing the scanner guessed: no chain looks it up unless it is real, and then it is scanned
+      } else if (stored.code === 'PGRST205' && k.schemaCount > 1) {
+        continue // the relation lives in another schema of the candidates
+      } else {
+        entries.push({ key: k.key, error: stored.error })
+      }
+    }
+
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
     const prepared =
@@ -921,6 +937,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           schemas: new Set(exposedSchemas(acquired.config)),
           types: createSelectsContext(contextInput).types,
           jsonSchemas: planned.context.jsonSchemas,
+          relationships: readRelationships(acquired.dump),
+          selects: entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
         },
         moduleFile
       )
@@ -939,21 +957,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...contextInput,
       ...(prepared ? { overrides: prepared.overrides } : {}),
     })
-    const entries: SelectsEntry[] = []
-    for (const k of selectKeys) {
-      const stored = planned.entries.get(k.key)
-      if (!stored || 'call' in stored) continue
-      if ('shape' in stored) {
-        entries.push({ key: k.key, shape: stored.shape, degraded: stored.degraded })
-      } else if (k.speculative) {
-        continue // a pairing the scanner guessed: no chain looks it up unless it is real, and then it is scanned
-      } else if (stored.code === 'PGRST205' && k.schemaCount > 1) {
-        continue // the relation lives in another schema of the candidates
-      } else {
-        entries.push({ key: k.key, error: stored.error })
-      }
-    }
-
     // ---- rpc entries and operands
     const outcomeOf = (id: string): CallOutcome | undefined => {
       const stored = planned.entries.get(id)
@@ -1104,6 +1107,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       warnings: [
         ...planned.warnings,
         ...(prepared?.warnings ?? []),
+        ...(overrides?.warnings ?? []),
         ...judged.warnings,
         ...scan.files
           .filter((file) => file.fallbackTruncated)

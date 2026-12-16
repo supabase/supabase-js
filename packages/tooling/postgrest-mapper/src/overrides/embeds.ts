@@ -1,0 +1,237 @@
+import type { ResultShape, ShapeEmbed } from '@supabase/postgrest-planner'
+import { DiagnosticCode } from '../content-mapper/options'
+import { relationKey } from '../keys'
+import type { PrintedRelation } from '../printer/column-facts'
+import type { EmbedClaim, EmbedRequirement } from '../printer/overrides'
+import type { DumpRelationship, RelationName } from '../schema/relationships'
+import type { DeclaredEmbed, DeclaredRequirement, DeclaredString, OverrideFinding } from './read'
+
+/** A planned select: the result shape the planner gave for the key. */
+export interface PlannedSelect {
+  key: string
+  shape: ResultShape
+}
+
+/** What the database and the planner say, as far as an embed declaration is checked against it. */
+export interface EmbedFacts {
+  printed: ReadonlyMap<string, PrintedRelation>
+  schemas: ReadonlySet<string>
+  /** The foreign-key relationships PostgREST offers, views included */
+  relationships: readonly DumpRelationship[]
+  selects: readonly PlannedSelect[]
+}
+
+/** An embed declaration that passed validation. */
+export interface ValidEmbedClaim {
+  claim: EmbedClaim
+  /** As written: the manifest says what the project declared in its own words */
+  declared: DeclaredEmbed
+  reason: string
+}
+
+type Report = (
+  code: number,
+  message: string,
+  at: number,
+  severity?: OverrideFinding['severity']
+) => void
+
+/** How a message names an embed declaration, in the words of the file. */
+export const embedLabel = (embed: DeclaredEmbed): string =>
+  `embed '${embed.origin?.value}' to '${embed.target?.value}' via '${embed.via?.value}'`
+
+const spelled = (name: RelationName): string => `${name.schema}.${name.name}`
+const keyOf = (name: RelationName): string => relationKey(name.schema, name.name)
+const idOf = (origin: string, via: string, target: string): string =>
+  JSON.stringify([origin, via, target])
+
+/** Every embed of the planned selects, with the relation it hangs from, empty ones (`rel!inner()`) included. */
+function* embedsOf(
+  shape: ResultShape
+): Generator<{ origin: RelationName; embed: ShapeEmbed }, void, undefined> {
+  for (const embed of shape.embeds) {
+    yield { origin: shape.relation, embed }
+    yield* embedsOf(embed.shape)
+  }
+}
+
+/**
+ * Checks every embed declaration against the relationships PostgREST offers and the selects the planner planned, and
+ * keeps the ones that hold. A declaration names a relationship and says its to-one embed is present, which only the
+ * data can promise: it is refused for a relationship that is not one, for a to-many one (an array is never null), and
+ * for a path or a query no planned select has.
+ */
+export function validateEmbeds(
+  declared: readonly DeclaredEmbed[],
+  facts: EmbedFacts,
+  report: Report
+): ValidEmbedClaim[] {
+  const relations = new Map<string, RelationName[]>()
+  for (const { relation } of facts.printed.values()) {
+    const name = spelled({ schema: relation.schema, name: relation.name })
+    relations.set(name, [...(relations.get(name) ?? []), relation])
+  }
+  const offered = new Map<string, DumpRelationship[]>()
+  for (const r of facts.relationships) {
+    const id = idOf(keyOf(r.origin), r.via, keyOf(r.target))
+    offered.set(id, [...(offered.get(id) ?? []), r])
+  }
+
+  const resolve = (name: DeclaredString, what: string, where: string): RelationName | undefined => {
+    const hits = relations.get(name.value) ?? []
+    if (hits.length === 1) return hits[0]
+    const unknown = (message: string): undefined => {
+      report(DiagnosticCode.OverridesUnknownTarget, `${where}: ${message}`, name.at)
+      return undefined
+    }
+    if (hits.length > 1) return unknown(`'${name.value}' names more than one relation`)
+    const parts = name.value.split('.')
+    if (parts.length !== 2 || parts.some((part) => part === '')) {
+      return unknown(`'${what}' must be a relation as 'schema.relation', not '${name.value}'`)
+    }
+    const [schema, relation] = parts as [string, string]
+    return facts.schemas.has(schema)
+      ? unknown(`'${schema}' has no table or view '${relation}' the API serves`)
+      : unknown(`the API does not serve a schema named '${schema}'`)
+  }
+
+  const valid: ValidEmbedClaim[] = []
+  const seen = new Set<string>()
+  for (const embed of declared) {
+    const { origin, via, target } = embed
+    if (!origin || !via || !target) continue // the reader reported it
+    const written = idOf(origin.value, via.value, target.value)
+    if (seen.has(written)) continue // the reader reported the second one
+    seen.add(written)
+    const where = embedLabel(embed)
+    const from = resolve(origin, 'origin', where)
+    const to = resolve(target, 'target', where)
+    if (!from || !to) continue
+    const id = idOf(keyOf(from), via.value, keyOf(to))
+
+    // ---- the relationship: one PostgREST offers, and a to-one one
+    const matches = offered.get(id) ?? []
+    if (matches.length === 0) {
+      // the relations the key relates, as a pair whichever way the relationship runs: the tables' own, else the views'
+      const named = facts.relationships.filter((r) => r.via === via.value)
+      const relates = [
+        ...new Set(
+          (named.some((r) => !r.derived) ? named.filter((r) => !r.derived) : named).map((r) =>
+            [spelled(r.origin), spelled(r.target)].sort().join(' and ')
+          )
+        ),
+      ]
+      report(
+        relates.length === 0
+          ? DiagnosticCode.OverridesUnknownTarget
+          : DiagnosticCode.OverridesNotARelationship,
+        relates.length === 0
+          ? `${where}: no relation the API serves has a foreign key named '${via.value}' (a key of a table the API does not serve is not one, nor is one a view does not select)`
+          : `${where}: PostgREST offers no relationship between them through '${via.value}', which relates ${relates.join(', ')}`,
+        embed.at
+      )
+      continue
+    }
+    const toOne = new Set(
+      matches.filter((r) => r.kind !== 'O2M').map((r) => `${r.kind}${r.parent}`)
+    )
+    if (toOne.size === 0) {
+      report(
+        DiagnosticCode.OverridesToMany,
+        `${where}: the relationship is to-many, its embed is an array that is never null: there is nothing to declare`,
+        embed.at
+      )
+      continue
+    }
+    if (toOne.size > 1) {
+      report(
+        DiagnosticCode.OverridesNotARelationship,
+        `${where}: the relationship runs both ways between a relation and itself, and a declaration cannot say which one it means`,
+        embed.at
+      )
+      continue
+    }
+
+    if (embed.reason === undefined || embed.reason.value.trim() === '') {
+      report(
+        DiagnosticCode.OverridesMissingReason,
+        `${where} needs a reason: say why the database cannot prove the embed is present`,
+        embed.reason?.at ?? embed.at
+      )
+    }
+    if (!embed.nullable) {
+      report(DiagnosticCode.OverridesRedundant, `${where} declares nothing`, embed.at, 'warning')
+      continue
+    }
+
+    // ---- what the planned selects have of it: the embeds over the relationship, and below them
+    const occurrences = facts.selects.flatMap(({ key, shape }) =>
+      [...embedsOf(shape)]
+        .filter(
+          (o) =>
+            o.embed.cardinality === 'one' &&
+            o.embed.relationship?.constraint === via.value &&
+            keyOf(o.origin) === keyOf(from) &&
+            keyOf(o.embed.target) === keyOf(to)
+        )
+        .map((o) => ({ key, embed: o.embed }))
+    )
+    const requirementsOf = (
+      parents: readonly ShapeEmbed[],
+      requires: readonly DeclaredRequirement[]
+    ): EmbedRequirement[] =>
+      requires.flatMap((r) => {
+        if (!r.via || !r.target) return [] // the reader reported it
+        const kids = parents.flatMap((p) =>
+          p.shape.embeds.filter(
+            (k) =>
+              k.join === 'inner' &&
+              k.relationship?.constraint === r.via!.value &&
+              spelled(k.target) === r.target!.value
+          )
+        )
+        const first = kids[0]
+        if (!first) {
+          report(
+            DiagnosticCode.OverridesUnknownPath,
+            `${where}: no planned select has an !inner embed of '${r.target.value}' through '${r.via.value}' below this embed`,
+            r.at
+          )
+          return []
+        }
+        return [
+          {
+            via: r.via.value,
+            target: keyOf(first.target),
+            requires: requirementsOf(kids, r.requires),
+          },
+        ]
+      })
+    const requires = requirementsOf(
+      occurrences.map((o) => o.embed),
+      embed.requires
+    )
+    for (const query of embed.queries) {
+      if (!occurrences.some((o) => o.key === query.value)) {
+        report(
+          DiagnosticCode.OverridesUnmatchedQuery,
+          `${where}: '${query.value}' is not a planned select with an embed over this relationship`,
+          query.at
+        )
+      }
+    }
+
+    valid.push({
+      claim: {
+        origin: keyOf(from),
+        via: via.value,
+        target: keyOf(to),
+        requires,
+        queries: embed.queries.map((q) => q.value),
+      },
+      declared: embed,
+      reason: embed.reason?.value ?? '',
+    })
+  }
+  return valid
+}

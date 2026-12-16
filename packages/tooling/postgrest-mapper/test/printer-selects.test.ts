@@ -8,10 +8,11 @@ import {
   type SelectsContext,
 } from '../src'
 import { columnKey } from '../src/keys'
+import { PrintedOverrides } from '../src/printer/overrides'
 import { column, supplementary, table } from './support/printer'
 
-/** Error and raw entries never read the database, so the printer's ordering rules need no context. */
-const context = {} as SelectsContext
+/** Error and raw entries never read the database, so the printer's ordering rules need no context but the overrides. */
+const context = { overrides: new PrintedOverrides('./supabase.overrides.js', []) } as SelectsContext
 
 describe('printSelects', () => {
   it('prints nothing without entries', () => {
