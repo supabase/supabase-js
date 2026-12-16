@@ -350,6 +350,12 @@
     "format": 1,
     "functions": [
       {
+        "argModes": [
+          "in",
+          "in",
+          "in",
+          "in"
+        ],
         "argNames": [
           "operationName",
           "query",
@@ -374,9 +380,13 @@
         "schema": "graphql_public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.ext_label_cases"
@@ -393,9 +403,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.ext_label_cases"
@@ -412,9 +426,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.ext_label_cases"
@@ -431,9 +449,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "name_param"
         ],
@@ -452,9 +474,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": "\n  SELECT status from users WHERE username=name_param;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.cast_cases"
@@ -471,9 +497,11 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -493,9 +521,11 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT id FROM messages; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -510,9 +540,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": " SELECT 'ok'::und_a._mood; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -531,9 +565,13 @@
         "schema": "personal",
         "searchPath": null,
         "source": "\n  SELECT upper(user_row.username);\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "item"
         ],
@@ -552,9 +590,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT item.qty;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.quoted_amounts"
@@ -571,9 +613,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 1::public.\"Amount\"; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.arity_parents"
@@ -590,9 +636,14 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.arity_children WHERE false;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "p",
           "n"
@@ -613,9 +664,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.arity_children WHERE id = n;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.messages"
@@ -632,9 +687,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\nselect substring($1.message, 1, 3);\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.cast_mood"
@@ -651,9 +710,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT NULL::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.computed_parents"
@@ -670,9 +733,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.computed_children WHERE false;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "n"
         ],
@@ -691,9 +758,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.computed_children WHERE id = n;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.computed_parents"
@@ -710,9 +781,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.computed_children WHERE false;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -732,9 +805,11 @@
         "schema": "public",
         "searchPath": "public",
         "source": " SELECT count(mood) FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -754,9 +829,13 @@
         "schema": "public",
         "searchPath": "arr_a, public",
         "source": " SELECT count(mood) FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.users_audit"
@@ -773,9 +852,14 @@
         "schema": "public",
         "searchPath": "\"\"",
         "source": "\n  SELECT ROUND(EXTRACT(EPOCH FROM (NOW() - $1.created_at)));\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "",
           "n"
@@ -796,9 +880,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'default'::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.default_arg_cases"
@@ -815,9 +903,15 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in",
+          "in",
+          "in"
+        ],
         "argNames": [
           "",
           "n",
@@ -840,9 +934,14 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'partial'::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "",
           "n"
@@ -863,9 +962,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'required'::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.default_arg_cases"
@@ -882,9 +985,14 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 1; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "",
           "n"
@@ -905,9 +1013,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'default'::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.events"
@@ -924,9 +1036,13 @@
         "schema": "public",
         "searchPath": "\"\"",
         "source": "\n  SELECT ROUND(EXTRACT(EPOCH FROM (NOW() - $1.created_at)) / 86400);\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "remote_row"
         ],
@@ -945,9 +1061,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT remote_row.username;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "count_row"
         ],
@@ -966,9 +1086,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT count_row.status::text || ': ' || count_row.total;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "address"
         ],
@@ -987,9 +1111,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT address;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "bigint_param"
         ],
@@ -1008,9 +1136,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select bigint_param::text;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "payload"
         ],
@@ -1029,9 +1161,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select payload->>'id';\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1046,9 +1180,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select * from public.users order by username desc limit 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1063,9 +1199,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select * from public.users order by username;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "messages"
         ],
@@ -1084,9 +1224,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select * from public.users order by username desc limit 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1105,9 +1249,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1126,9 +1274,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "param"
         ],
@@ -1147,9 +1299,13 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "param"
         ],
@@ -1168,9 +1324,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select param;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "active_user_row"
         ],
@@ -1189,9 +1349,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.messages WHERE username = active_user_row.username ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "channel_row"
         ],
@@ -1210,9 +1374,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.messages WHERE channel_id = channel_row.id ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1231,9 +1399,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.messages WHERE username = user_row.username ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "search_username"
         ],
@@ -1252,9 +1424,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.messages WHERE username = search_username ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1269,9 +1443,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM personal.users;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "search_username"
         ],
@@ -1290,9 +1468,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = search_username ORDER BY id DESC;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1307,9 +1487,13 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "name_param"
         ],
@@ -1328,9 +1512,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT status from users WHERE username=name_param;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "active_user_row"
         ],
@@ -1349,9 +1537,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = active_user_row.username ORDER BY id ASC LIMIT 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1370,9 +1562,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.messages WHERE username = user_row.username ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1391,9 +1587,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1412,9 +1612,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -1433,9 +1637,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = user_row.username ORDER BY id DESC;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "active_user_row"
         ],
@@ -1454,9 +1662,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = active_user_row.username ORDER BY id DESC;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1471,9 +1681,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.user_status_counts;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "name_param"
         ],
@@ -1501,9 +1715,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT username, status from users WHERE username=name_param;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "inference_row"
         ],
@@ -1522,9 +1740,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT inference_row.note;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "n"
         ],
@@ -1543,9 +1765,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT CASE WHEN n < 0 THEN NULL ELSE array(SELECT generate_series(1, n)) END;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.orb_invoices"
@@ -1562,9 +1788,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT jsonb_path_query_array($1.line_items, '$[*] ? (@.quantity != 0)')\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "message_row"
         ],
@@ -1583,9 +1813,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.channels WHERE id = message_row.channel_id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1600,9 +1832,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT 'note';\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "name_param"
         ],
@@ -1621,9 +1857,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  UPDATE users SET status = 'OFFLINE' WHERE username=name_param\n  RETURNING status;\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1643,9 +1881,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT ROW(1, 2)::public.arity_children;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1665,9 +1905,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT ROW(1, 'Ada')::public.out_domain_users; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "inout"
+        ],
         "argNames": [
           "n"
         ],
@@ -1691,9 +1935,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT n + 1;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -1717,9 +1965,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT a * 2::bigint;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -1743,9 +1995,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT a * 2::bigint;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1765,9 +2019,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT b FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1787,9 +2043,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT b FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1813,9 +2071,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT n::varchar(10), n FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1835,9 +2095,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT data FROM public.messages; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -1861,9 +2123,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT tstz, 1 FROM public.cast_cases; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "boolean"
@@ -1880,9 +2146,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "integer"
@@ -1899,9 +2169,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 2",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -1918,9 +2192,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'foo' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "n"
         ],
@@ -1939,9 +2217,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'named' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "jsonb"
@@ -1958,9 +2240,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -1975,9 +2259,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "boolean"
@@ -1994,9 +2282,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 2",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -2013,9 +2305,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'foo' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2030,9 +2324,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "integer"
@@ -2049,9 +2347,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 2",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -2068,9 +2370,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'foo' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2085,9 +2389,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "integer"
@@ -2104,9 +2412,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 2",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -2123,9 +2435,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'foo' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "boolean"
@@ -2142,9 +2458,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 3",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "integer"
@@ -2161,9 +2481,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "json"
@@ -2180,9 +2504,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "jsonb"
@@ -2199,9 +2527,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "jsonb"
@@ -2218,9 +2550,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -2237,9 +2573,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 'text' ",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "jsonb"
@@ -2256,9 +2596,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "text"
@@ -2275,9 +2619,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "xml"
@@ -2294,9 +2642,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "SELECT 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2311,9 +2661,13 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -2332,9 +2686,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "select 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "b"
         ],
@@ -2353,9 +2711,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT 'foo'\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "profile_id"
         ],
@@ -2374,9 +2736,14 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM user_profiles WHERE id = profile_id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "cid",
           "search"
@@ -2397,9 +2764,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM messages WHERE channel_id = cid AND message = search ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "user_row"
         ],
@@ -2418,9 +2789,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT * FROM messages WHERE messages.username = user_row.username ORDER BY id;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2435,9 +2808,13 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -2456,9 +2833,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "select 1",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -2477,9 +2858,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n    SELECT 'foo'\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "item"
         ],
@@ -2498,9 +2883,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT item.qty::public.return_only_amount;\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2515,9 +2902,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 1::public.return_only_amount; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2532,9 +2921,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT ARRAY[1]::public.return_only_amount[]; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "name_param"
         ],
@@ -2553,9 +2946,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  UPDATE users SET status = 'OFFLINE' WHERE username LIKE name_param RETURNING *;\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2575,9 +2970,14 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT 7; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "scores",
           "offset_by"
@@ -2598,9 +2998,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT coalesce(sum(score), 0)::integer + offset_by FROM unnest(scores) AS score;\n",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "a"
         ],
@@ -2628,9 +3032,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT a, 'x'::text; ",
+        "strict": false,
         "volatility": "i"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2645,9 +3051,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT ARRAY['ONLINE']::public.user_status[]; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2662,9 +3070,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT ARRAY['ONLINE']::public.user_status[]; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": [],
         "argTypes": [],
         "defaults": 0,
@@ -2688,9 +3098,11 @@
         "schema": "public",
         "searchPath": null,
         "source": " SELECT data, username FROM public.users; ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2705,9 +3117,11 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n",
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2722,9 +3136,11 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "v"
       },
       {
+        "argModes": [],
         "argNames": null,
         "argTypes": [],
         "defaults": 0,
@@ -2739,6 +3155,7 @@
         "schema": "public",
         "searchPath": null,
         "source": null,
+        "strict": false,
         "volatility": "v"
       }
     ],
@@ -2750,6 +3167,22 @@
       }
     ],
     "jsonSchemaChecks": [],
+    "referencedEnums": [
+      {
+        "labels": [
+          "hello"
+        ],
+        "name": "int4",
+        "schema": "extensions"
+      },
+      {
+        "labels": [
+          "ok"
+        ],
+        "name": "_mood",
+        "schema": "und_a"
+      }
+    ],
     "referencedForeignKeys": [
       {
         "constraint": "projects_org_id_fkey",
@@ -3025,6 +3458,22 @@
           "update": true
         },
         "viewDefinition": null
+      }
+    ],
+    "referencedTypes": [
+      {
+        "base": "integer",
+        "element": null,
+        "kind": "d",
+        "name": "d",
+        "schema": "cast_b"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "int4",
+        "schema": "cast_c"
       }
     ],
     "relations": [

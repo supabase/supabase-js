@@ -145,7 +145,7 @@ declare global {
         }
         underscore_mood: {
           Args: Record<string, never>
-          Returns: unknown | null
+          Returns: SupabasePrivateTypes['und_a']['_mood'] | null
         }
         username_label: {
           Args: {
@@ -421,15 +421,15 @@ declare global {
         builtin_named_enum_cases: {
           Row: {
             id: SupabaseColumnType<'public.builtin_named_enum_cases.id', number>
-            greeting: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', unknown>
+            greeting: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', SupabasePrivateTypes['extensions']['int4']>
           }
           Insert: {
             id: SupabaseColumnType<'public.builtin_named_enum_cases.id', number>
-            greeting: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', unknown>
+            greeting: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', SupabasePrivateTypes['extensions']['int4']>
           }
           Update: {
             id?: SupabaseColumnType<'public.builtin_named_enum_cases.id', number>
-            greeting?: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', unknown>
+            greeting?: SupabaseColumnType<'public.builtin_named_enum_cases.greeting', SupabasePrivateTypes['extensions']['int4']>
           }
           FactColumns: 'greeting' | 'id'
           Relationships: []
@@ -2521,6 +2521,15 @@ declare global {
           city: string | null
         }
       }
+    }
+  }
+
+  interface SupabasePrivateTypes {
+    extensions: {
+      int4: 'hello'
+    }
+    und_a: {
+      _mood: 'ok'
     }
   }
 

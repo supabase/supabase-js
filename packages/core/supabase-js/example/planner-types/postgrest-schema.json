@@ -86,6 +86,9 @@
     "format": 1,
     "functions": [
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "author_id"
         ],
@@ -104,9 +107,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " select count(*)::integer from public.posts p where p.author_id = author_post_count.author_id ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "p"
         ],
@@ -125,9 +132,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " select left(p.body, 40) ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "term"
         ],
@@ -146,9 +157,14 @@
         "schema": "public",
         "searchPath": null,
         "source": " select * from public.posts p where p.title ilike '%' || term || '%' ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in",
+          "in"
+        ],
         "argNames": [
           "author_id",
           "status"
@@ -182,9 +198,13 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  select p.id, p.title, p.views\n  from public.posts p\n  where p.author_id = find_posts.author_id and (find_posts.status is null or p.status = find_posts.status)\n",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "criteria"
         ],
@@ -203,9 +223,13 @@
         "schema": "public",
         "searchPath": null,
         "source": " select * from public.posts p where p.metadata @> criteria ",
+        "strict": false,
         "volatility": "s"
       },
       {
+        "argModes": [
+          "in"
+        ],
         "argNames": [
           "max_rows"
         ],
@@ -224,6 +248,7 @@
         "schema": "public",
         "searchPath": null,
         "source": " select * from public.posts order by created_at desc, id desc limit max_rows ",
+        "strict": false,
         "volatility": "s"
       }
     ],
@@ -241,9 +266,11 @@
         "validated": true
       }
     ],
+    "referencedEnums": [],
     "referencedForeignKeys": [],
     "referencedInheritanceParents": [],
     "referencedRelations": [],
+    "referencedTypes": [],
     "relations": [
       {
         "checkOption": false,
