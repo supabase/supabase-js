@@ -792,7 +792,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       const stored = planned.entries.get(k.key)
       if (!stored || 'call' in stored) continue
       if ('shape' in stored) {
-        entries.push({ key: k.key, shape: stored.shape, degraded: stored.degraded })
+        entries.push({
+          key: k.key,
+          shape: stored.shape,
+          degraded: stored.degraded,
+          ...(k.speculative ? { speculative: true as const } : {}),
+        })
       } else if (k.speculative) {
         continue // a pairing the scanner guessed: no chain looks it up unless it is real, and then it is scanned
       } else if (stored.code === 'PGRST205' && k.schemaCount > 1) {
@@ -914,7 +919,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     // what the planner answered per key, not the keys asked: a plan that timed out (no entry) and the same plan once
     // it recovers are different outputs (design v5 §5.1: the identity is the sorted (key, entry digest) list). The
     // emitted text and diagnostics are hashed too: the database context and the emission decisions (a recovered
-    // relation-wide plan, a speculative key becoming an error entry) change the output without changing any key's entry
+    // relation-wide plan, a speculative key the printer cannot type being left out) change the output without changing any key's entry
     const digests = ids.map((id): [string, string | null] => {
       const stored = planned.entries.get(id)
       return [id, stored ? hashOptions(stored) : null]

@@ -3073,9 +3073,6 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
-    'r|public|inference_cases|created_at': {
-      error: "unresolved select item `created_at`: no column or computed field created_at on public.inference_cases"
-    }
     'r|public|inference_cases|note': {
       row: PgrstObject<{ note: SupabaseColumnType<'public.inference_cases.note', string> | null }>
       base: 'inherit'
@@ -3260,9 +3257,6 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
-    'r|public|users_audit|note': {
-      error: "unresolved select item `note`: no column or computed field note on public.users_audit"
-    }
     'r|public|users|age_range': {
       row: PgrstObject<{ age_range: SupabaseColumnType<'public.users.age_range', unknown> | null }>
       base: 'inherit'
@@ -3280,9 +3274,6 @@ declare global {
       base: 'inherit'
       sources: { catchphrase: 'catchphrase' }
       embeds: {}
-    }
-    'r|public|users|created_at': {
-      error: "unresolved select item `created_at`: no column or computed field created_at on public.users"
     }
     'r|public|users|data': {
       row: PgrstObject<{ data: SupabaseColumnType<'public.users.data', Json> | null }>
@@ -3411,9 +3402,6 @@ declare global {
     }
     'r|public|users|msgs:messages(id, ...message_details(created_at, channel!inner(id, slug, owner:users(*))))': {
       error: "PGRST200: Could not find a relationship between 'messages' and 'message_details' in the schema cache"
-    }
-    'r|public|users|note': {
-      error: "unresolved select item `note`: no column or computed field note on public.users"
     }
     'r|public|users|s:status': {
       row: PgrstObject<{ s: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
