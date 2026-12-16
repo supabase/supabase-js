@@ -86,7 +86,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 22,
+      generator: 23,
       overrides: { file: 'supabase.overrides.ts' },
       claims: [
         {
@@ -532,6 +532,51 @@ export type Overrides = {
       `'public.users.data': { read: { value: { run: () => void } }, reason: 'r' }`,
       /not a JSON document \(function\)/,
     ],
+    [
+      'an any for a text column',
+      `'public.inference_cases.note': { read: { value: any }, reason: 'r' }`,
+      /public\.inference_cases\.note \(read\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an any for a text column, in an insert',
+      `'public.inference_cases.note': { insert: { value: any }, reason: 'r' }`,
+      /public\.inference_cases\.note \(insert\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an array of any for a text array column',
+      `'public.inference_cases.tags': { read: { value: any[] }, reason: 'r' }`,
+      /public\.inference_cases\.tags \(read\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an object for a JSON column, in an update',
+      `'public.users.data': { update: { value: object }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(object\)/,
+    ],
+    [
+      'an empty object type for a JSON column, in an insert',
+      `'public.users.data': { insert: { value: {} }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(object\)/,
+    ],
+    [
+      'an array of undefined for a JSON column, in an insert',
+      `'public.users.data': { insert: { value: undefined[] }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(undefined\)/,
+    ],
+    [
+      'an undefined as the value of a JSON read',
+      `'public.users.data': { read: { value: { a: string } | undefined }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(undefined\)/,
+    ],
+    [
+      'a Date as the value of a JSON update',
+      `'public.users.data': { update: { value: Date }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(function\)/,
+    ],
+    [
+      'an any below the depth the check inspects, which it cannot vouch for',
+      `'public.users.data': { read: { value: ${'{ a: '.repeat(14)}any${' }'.repeat(14)} }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(nested too deep to inspect\)/,
+    ],
   ])(
     'reports %s as an error of the check file',
     async (_name, declaration, message) => {
@@ -597,6 +642,21 @@ describe('the check file, for the declarations of a function', () => {
       'a record value that is not an object',
       `'public.result_form_record()': { returns: { value: string }, reason: 'r' }`,
       /public\.result_form_record\(\) \(returns\): the declared value is not assignable/,
+    ],
+    [
+      'an any in a function result',
+      `'public.fc_settings(text)': { returns: { value: { a: any } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(returns\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in the column of a function result',
+      `'public.fc_addresses()': { returns: { fields: { city: { value: any } } }, reason: 'r' }`,
+      /public\.fc_addresses\(\) \(returns\.fields\.city\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an any for the argument of a function',
+      `'public.fc_settings(text)': { args: { fields: { owner_name: { value: any } } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(args\.fields\.owner_name\): the declared value is not a type the check accepts \(any\)/,
     ],
   ])(
     'reports %s as an error of the check file',

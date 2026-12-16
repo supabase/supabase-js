@@ -8,46 +8,65 @@ import type { ValidClaim } from './validate'
  * TypeScript does, against the type the database gives the column, through one assertion per declared value.
  *
  * - The declared value must be assignable to what the database gives the column (a string union to `string`).
+ * - It must not contain an `any`, at any depth and in any column, because `any` is assignable to everything and so
+ *   proves nothing.
  * - A value declared for a JSON column must be a JSON document: properties, optionality, unions and arrays are
- *   inspected, a nested `any`, a function or a class instance (a `Date`, a `Map`) is not one. A nested `unknown` is one
- *   in a read, where it is sound (every JSON value is an `unknown`: `{ [key: string]: unknown }` says no more than
- *   the database does), and is not one in an insert or an update, where the value is stored and has to be assignable
- *   to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would refuse. Nesting
- *   past twelve levels is not inspected.
+ *   inspected. A nested function or class instance (a `Date`, a `Map`), an `object` or `{}` (no member to inspect), and
+ *   an `undefined` that is the value or an element of an array are not one (an optional member is: `Json` allows it). A
+ *   nested `unknown` is one in a read, where it is sound (every JSON value is an `unknown`: `{ [key: string]: unknown }`
+ *   says no more than the database does), and is not one in an insert or an update, where the value is stored and has
+ *   to be assignable to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would
+ *   refuse.
+ * - A value nested more than twelve levels is not inspected, and is rejected: a check that cannot see all of a value
+ *   cannot vouch for it.
  *
  * A violation is the message of the failed constraint in the program that includes the file: the first line names the
  * declaration, the position is the assertion that holds it.
  */
-const HELPERS = `type OverrideJsonProblem<T, Read extends boolean, D extends unknown[] = []> =
-  D['length'] extends 12
-    ? never
-    : 0 extends 1 & T
-      ? 'any'
-      : unknown extends T
-        ? Read extends true
-          ? never
-          : 'unknown'
-        : T extends string | number | boolean | null | undefined
-          ? never
+const HELPERS = `type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = []> =
+  0 extends 1 & T
+    ? 'any'
+    : unknown extends T
+      ? Mode extends 'write'
+        ? 'unknown'
+        : never
+      : T extends string | number | boolean | null
+        ? never
+        : T extends undefined
+          ? Mode extends 'plain'
+            ? never
+            : 'undefined'
           : T extends (...args: never[]) => unknown
-            ? 'function'
-            : T extends readonly unknown[]
-              ? OverrideJsonProblem<T[number], Read, [...D, 0]>
-              : T extends object
-                ? { [K in keyof T]-?: OverrideJsonProblem<T[K], Read, [...D, 0]> }[keyof T]
-                : 'unsupported'
+            ? Mode extends 'plain'
+              ? never
+              : 'function'
+            : D['length'] extends 12
+              ? 'nested too deep to inspect'
+              : T extends readonly unknown[]
+                ? OverrideProblem<T[number], Mode, [...D, 0]>
+                : T extends object
+                  ? [keyof T] extends [never]
+                    ? Mode extends 'plain'
+                      ? never
+                      : 'object'
+                    : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0]> }[keyof T]
+                  : Mode extends 'plain'
+                    ? never
+                    : 'unsupported'
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
-  ? [OverrideJsonProblem<V, Read>] extends [never]
+  ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
     ? [Json] extends [B]
       ? true
       : [V] extends [B]
         ? true
         : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a JSON document (\${OverrideJsonProblem<V, Read>})\`
-  : [V] extends [B]
-    ? true
-    : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
+    : \`\${Claim}: the declared value is not a JSON document (\${OverrideProblem<V, Read extends true ? 'read' : 'write'>})\`
+  : [OverrideProblem<V, 'plain'>] extends [never]
+    ? [V] extends [B]
+      ? true
+      : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
+    : \`\${Claim}: the declared value is not a type the check accepts (\${OverrideProblem<V, 'plain'>})\`
 
 type OverrideAssert<T extends true> = T`
 
