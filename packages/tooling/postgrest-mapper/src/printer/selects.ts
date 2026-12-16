@@ -243,19 +243,22 @@ class ShapePrinter {
 
   print(shape: ResultShape): PrintedShape {
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
-    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows, []), 0)
+    const joins: EmbedInfo[] = []
+    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows, [], joins), 0)
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
     // the embed of a member a later one replaced is not in the row, so it is not in the metadata either
-    const embeds = mergeEmbeds([...new Set(members.flatMap((m) => m.embeds))])
+    const embeds = mergeEmbeds([...new Set([...members.flatMap((m) => m.embeds), ...joins])])
     return { row: inlineObject(members), sources, embeds }
   }
 
   /**
    * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
    * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
-   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it.
+   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it. The `!inner()` embeds
+   * that output nothing are no member's, and the rows of the node they join are still the ones they leave: `joins` is
+   * where they go, with the spreads that hold them.
    */
   private members(
     shape: ResultShape,
@@ -263,7 +266,8 @@ class ShapePrinter {
     root: boolean,
     depth: number,
     rows: FunctionRows | undefined,
-    parents: readonly string[][]
+    parents: readonly string[][],
+    joins: EmbedInfo[]
   ): Member[] {
     const members: Member[] = []
     for (const field of shape.fields) {
@@ -277,13 +281,17 @@ class ShapePrinter {
       members.push(member)
     }
     for (const embed of shape.embeds) {
-      if (embed.empty) continue
       const info: EmbedInfo = {
         path: embed.path,
         rels: [...parents, [embed.name]],
         outputs: embed.outputs,
         join: embed.join,
         cardinality: embed.cardinality,
+      }
+      if (embed.empty) {
+        // a left join that outputs nothing changes no row: the inner one drops the rows of its parent that it does not match
+        if (embed.join === 'inner') joins.push(info)
+        continue
       }
       const nullable = this.context.overrides.embedPresent(
         shape.relation,
@@ -299,16 +307,20 @@ class ShapePrinter {
       if (embed.spread) {
         const op: SpreadOp | undefined =
           embed.cardinality === 'many' ? 'array' : nullable ? 'null' : undefined
+        const inner: EmbedInfo[] = []
         for (const member of this.members(
           embed.shape,
           op ? [...ops, op] : ops,
           false,
           depth,
           embedRows,
-          info.rels
+          info.rels,
+          inner
         )) {
           members.push({ ...member, embeds: [info, ...member.embeds] })
         }
+        // the spread joins its parent whatever it outputs, and the outputs of it that are replaced are not its to list
+        if (inner.length > 0) joins.push({ ...info, outputs: [] }, ...inner)
         continue
       }
       const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
@@ -329,9 +341,13 @@ class ShapePrinter {
     rows: FunctionRows | undefined,
     parents: readonly string[][]
   ): { type: string; embeds: EmbedInfo[] } {
-    const members = uniqueMembers(this.members(embed.shape, [], false, depth, rows, parents), depth)
+    const joins: EmbedInfo[] = []
+    const members = uniqueMembers(
+      this.members(embed.shape, [], false, depth, rows, parents, joins),
+      depth
+    )
     const object = inlineObject(members)
-    const embeds = members.flatMap((m) => m.embeds)
+    const embeds = [...members.flatMap((m) => m.embeds), ...joins]
     if (embed.cardinality === 'many')
       return { type: nullable ? orNull(array(object)) : array(object), embeds }
     return { type: nullable ? orNull(object) : object, embeds }

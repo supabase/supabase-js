@@ -95,3 +95,34 @@ export type Row = Expect<Equal<Data<typeof row>, { theme: 'light' | 'dark' }[]>>
     expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
   }, 180_000)
 })
+
+describe('soundness: an empty !inner() embed still joins its parent', () => {
+  // `channels` is the embed of `messages` the declaration says is present when its `channel_details` is, and the
+  // select asks for the details with `!inner()`: an inner join, whatever columns it outputs, filters the channel out
+  const OVERRIDES_TEXT = `export type Overrides = {
+  embeds: [
+    { origin: 'public.messages', via: 'messages_channel_id_fkey', target: 'public.channels', nullable: false, requires: [{ via: 'channel_details_id_fkey', target: 'public.channel_details' }], reason: 'r' },
+    { origin: 'public.fc_projects', via: 'fc_projects_org_id_fkey', target: 'public.fc_orgs', nullable: false, requires: [{ via: 'public.fc_billing_subscriptions(public.fc_orgs)', target: 'public.fc_billing_subscriptions' }], reason: 'r' },
+  ]
+}
+`
+  const APP = `
+const empty = supabase.from('messages').select('id, channel:channels(id, details:channel_details!inner())').eq('channel.details.id', -1)
+export type Empty = Expect<Equal<Data<typeof empty>, { id: number; channel: { id: number } | null }[]>>
+const filled = supabase.from('messages').select('id, channel:channels(id, details:channel_details!inner(id))').eq('channel.details.id', -1)
+export type Filled = Expect<Equal<Data<typeof filled>, { id: number; channel: { id: number; details: { id: number } } | null }[]>>
+const unfiltered = supabase.from('messages').select('id, channel:channels(id, details:channel_details!inner())')
+export type Unfiltered = Expect<Equal<Data<typeof unfiltered>, { id: number; channel: { id: number } }[]>>
+// the required descendant is a computed relationship
+const computedEmpty = supabase.from('fc_projects').select('id, org:fc_orgs(id, subs:fc_billing_subscriptions!inner())').eq('org.subs.id', -1)
+export type ComputedEmpty = Expect<Equal<Data<typeof computedEmpty>, { id: number; org: { id: number } | null }[]>>
+const computedUnfiltered = supabase.from('fc_projects').select('id, org:fc_orgs(id, subs:fc_billing_subscriptions!inner())')
+export type ComputedUnfiltered = Expect<Equal<Data<typeof computedUnfiltered>, { id: number; org: { id: number } }[]>>
+// a descendant the declaration does not require
+const other = supabase.from('messages').select('id, channel:channels(id, other:channel_details(id))')
+export type Other = Expect<Equal<Data<typeof other>, { id: number; channel: { id: number; other: { id: number } | null } }[]>>
+`
+  it('keeps the join of an embed with no output when the declaration requires the descendant', async () => {
+    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+  }, 180_000)
+})
