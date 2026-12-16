@@ -325,8 +325,10 @@ export type Overrides = {
 | 3015 | a function declaration whose key names no overload the API serves (the message lists the ones it does)                                                                          |
 | 3016 | an argument, or a column of the result, the overload does not have                                                                                                              |
 | 3017 | `returns` in a form the result does not have: `fields` on a scalar, `value` or `nullable` on a table or a composite                                                             |
-| 3018 | an `args.variants` entry that names an argument the overload does not have, or leaves out one it requires                                                                       |
+| 3018 | an `args.variants` entry that names an argument the overload does not have, or leaves out a required one that another entry lists                                               |
 | 3019 | a result declared for a function that returns `void`                                                                                                                            |
+
+`3003` is not issued: it refused a `functions` section before the file had one.
 
 ### Embed overrides
 
@@ -389,22 +391,22 @@ export type Overrides = {
       returns: { fields: { plan: { value: 'free' | 'pro'; nullable: false } } }
       reason: 'a plan is a column with a check constraint the function does not keep'
     }
-    // the arguments: a narrower type, and the key sets a call may carry
+    // the arguments: a narrower type, and the combinations a call may carry
     'public.find_accounts(text,text,text)': {
       args: {
         fields: { owner: { value: 'ada' | 'bob' } }
-        variants: [['search_name'], ['search_name', 'search']]
+        variants: [['search', 'in_plan'], []]
       }
-      reason: 'the dashboard only sends these two calls'
+      reason: 'a plan is only searched together with a word'
     }
   }
 }
 ```
 
-- **Vocabulary.** A result that is one value (a scalar, an array, an anonymous `record`, or each element of a set of them) takes `nullable: false` and `value`: a type for the scalar or the json document, or a declared object shape for the `record`. A result that has columns (`RETURNS TABLE`, `OUT` parameters, `SETOF` a composite type) takes `fields`, one entry per column with its own `value` and `nullable`; the other form is `3017`. `args` takes `fields`, one entry per argument with a `value` (it must stay assignable to the catalog type, which the check file asserts), and `variants`, a list of key sets. `reason` is required for the whole signature; `nullable`, `variants` and `reason` are literals and a `value` is any type, emitted by reference like a column's.
+- **Vocabulary.** A result that is one value (a scalar, an array, an anonymous `record`, or each element of a set of them) takes `nullable: false` and `value`: a type for the scalar or the json document, or a declared object shape for the `record`. A result that has columns (`RETURNS TABLE`, `OUT` parameters, `SETOF` a composite type) takes `fields`, one entry per column with its own `value` and `nullable`; the other form is `3017`. `args` takes `fields`, one entry per argument with a `value` (it must stay assignable to the catalog type, which the check file asserts), and `variants`, a list of the keys a call carries of the arguments the list names. `reason` is required for the whole signature; `nullable`, `variants` and `reason` are literals and a `value` is any type, emitted by reference like a column's.
 - **What a `returns` claim removes.** The null the data decides, never one the call adds. `nullable: false` on a scalar vouches for the call as a whole, including the NULL a SQL function gives when it finds no row. On a column it removes the null of the column, not the null of a row a function can return as a whole (a function returning one composite, not a set, keeps it: the claim is a `3010` warning). A claim the proof already makes (a scalar the tracer found never NULL) is `3010` and `redundant` in the manifest: a claim never weakens a proof, and a column the tracer proves non-null stays so.
 - **Propagation.** One source prints it everywhere the function result is typed: `Database[schema]['Functions'][name]['Returns']` and `['Args']`, the data of a planned call, its `.select()` projection, and the rows of a computed relationship or a set-returning embed (`users(username, get_messages(id, message))`). A claim of a column of the function wins over a claim of the stored column it comes from, per dimension: its `value` is the type, and the null goes when either says `nullable: false`. A claim of an exposed view column reaches a function that returns the rows of that view when the trace of its body proves the column is returned unchanged; a function that computes the column keeps its null.
-- **Variants.** Each key set is one member of the union of `Args`: its keys are the ones the variant names, and the other keys of the overload are `never`. A variant needs every argument the overload requires (`3018`), and a call that fits none of them is refused by the type checker. Without `variants` any subset of the optional arguments is a call.
+- **Variants.** The arguments a variant list names (the union of its keys) are the ones it is about. Each variant is one member of the union of `Args`: the keys it lists are required, the other arguments it is about are `never`, and the arguments no variant names are what the catalog says (`variants: [['search', 'in_plan'], []]` takes both or neither, and leaves the rest of the arguments free). An empty variant is the call that carries none of them. A call that fits no member is refused by the type checker. A variant cannot leave out an argument the overload requires and another variant lists, and cannot name one the overload does not have (`3018`). A list of every combination restricts nothing and is a `3010` warning. Without `variants` any subset of the optional arguments is a call.
 - **Limits.** A scalar function read as a computed column of a table (`select('title, excerpt')`) and a `->`, `->>` or aggregate of a claimed column are not reached by a function claim: they keep what the planner says of them. A function that returns `void` takes no result declaration (`3019`).
 
 ## CLI

@@ -1,8 +1,9 @@
 // Hand-written stand-in for what the mapper emits for the schema `fno` when the project declares function claims
 // (`functions` of supabase.overrides.ts next to this file): a declared `value` is referred to by type, a
 // `nullable: false` drops the null of a result or a column of one, `args.fields` narrows an argument, and
-// `args.variants` prints the function once per key set (the keys a variant leaves out are `never`). Everything not
-// declared is what the database proves.
+// `args.variants` prints the function once per variant: the keys it lists are required, the other keys some variant
+// lists are `never`, and the arguments no variant lists are what the catalog says. Everything not declared is what the
+// database proves.
 import type { SupabaseColumnType } from '../../../src/index'
 
 type PgrstObject<R> = [R] extends [unknown]
@@ -63,21 +64,21 @@ declare global {
           Returns: { street: string; city: City | null }[]
           SetofOptions: { from: '*'; to: ''; isOneToOne: false; isSetofReturn: true }
         }
-        // `args.variants`: the name alone, or the name and a word: `in_plan` is never sent
+        // `args.variants`: `search` and `in_plan` go together or are both left out; the name and `max_rows` are free
         find_accounts:
           | {
-              Args: { search_name: string; search?: never; in_plan?: never }
+              Args: { search_name: string; search: string; in_plan: string; max_rows?: number }
               Returns: { id: number; name: string; plan: string | null }[]
               SetofOptions: { from: '*'; to: 'accounts'; isOneToOne: false; isSetofReturn: true }
             }
           | {
-              Args: { search_name: string; search: string; in_plan?: never }
+              Args: { search_name: string; search?: never; in_plan?: never; max_rows?: number }
               Returns: { id: number; name: string; plan: string | null }[]
               SetofOptions: { from: '*'; to: 'accounts'; isOneToOne: false; isSetofReturn: true }
             }
         // the same signature without variants: any subset of the optional keys is a call
         find_accounts_plain: {
-          Args: { search_name: string; search?: string; in_plan?: string }
+          Args: { search_name: string; search?: string; in_plan?: string; max_rows?: number }
           Returns: { id: number; name: string; plan: string | null }[]
           SetofOptions: { from: '*'; to: 'accounts'; isOneToOne: false; isSetofReturn: true }
         }
@@ -157,7 +158,7 @@ declare global {
     'f|fno|find_accounts|*': {
       calls: [
         {
-          allowed: 'search_name' | 'search' | 'in_plan'
+          allowed: 'search_name' | 'search' | 'in_plan' | 'max_rows'
           method: 'POST'
           form: 'rows'
           row: AccountRow
@@ -168,7 +169,7 @@ declare global {
     'f|fno|find_accounts_plain|*': {
       calls: [
         {
-          allowed: 'search_name' | 'search' | 'in_plan'
+          allowed: 'search_name' | 'search' | 'in_plan' | 'max_rows'
           method: 'POST'
           form: 'rows'
           row: AccountRow

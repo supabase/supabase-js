@@ -72,10 +72,10 @@ export type Overrides = {
       returns: { fields: { street: { nullable: false }; city: { value: 'Lisbon' | 'Porto' } } }
       reason: 'every address has a street, the city is one of two'
     }
-    // the key sets a search takes: the name alone, or the name and a word
-    'fno.find_accounts(text,text,text)': {
-      args: { variants: [['search_name'], ['search_name', 'search']] }
-      reason: 'a plan is never searched on its own'
+    // a search on a word and a plan takes both or neither
+    'fno.find_accounts(text,text,text,integer)': {
+      args: { variants: [['search', 'in_plan'], []] }
+      reason: 'a plan is never searched without the word it is searched in'
     }
     // an anonymous record
     'fno.account_record()': {

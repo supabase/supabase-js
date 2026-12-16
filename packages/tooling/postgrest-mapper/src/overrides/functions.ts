@@ -351,9 +351,16 @@ function validateArgs(
         declared.variants.at
       )
     }
+    // the arguments the variants are about: a call carries the ones a variant lists and none of the others of these
+    const affected = unique(
+      declared.variants.sets
+        .flatMap((s) => s.keys.map((k) => k.value))
+        .filter((k) => allowedKeys.includes(k))
+    )
     for (const set of declared.variants.sets) {
       const keys = set.keys.map((k) => k.value)
       let valid = true
+      let unknownKey = false
       for (const key of set.keys) {
         if (!allowedKeys.includes(key.value)) {
           refuse(
@@ -362,6 +369,7 @@ function validateArgs(
             key.at
           )
           valid = false
+          unknownKey = true
         } else if (keys.indexOf(key.value) !== keys.lastIndexOf(key.value)) {
           if (keys.indexOf(key.value) === set.keys.indexOf(key)) {
             refuse(
@@ -373,11 +381,14 @@ function validateArgs(
           valid = false
         }
       }
-      const missing = requiredKeys.filter((k) => !keys.includes(k))
+      // a misspelt key is already reported: the argument it was meant to be would be reported missing as well
+      const missing = unknownKey
+        ? []
+        : requiredKeys.filter((k) => affected.includes(k) && !keys.includes(k))
       if (missing.length > 0) {
         refuse(
           DiagnosticCode.OverridesInvalidVariant,
-          `a variant has to carry every required argument: ${missing.map((k) => `'${k}'`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing`,
+          `${missing.map((k) => `'${k}'`).join(', ')} ${missing.length === 1 ? 'is a required argument' : 'are required arguments'} that another variant lists: a variant without ${missing.length === 1 ? 'it' : 'them'} would be a call that leaves ${missing.length === 1 ? 'it' : 'them'} out, so every variant lists ${missing.length === 1 ? 'it' : 'them'} or none does`,
           set.at
         )
         valid = false
@@ -395,11 +406,11 @@ function validateArgs(
       sets.add(id)
       variants.push(allowedKeys.filter((k) => keys.includes(k)))
     }
-    // every key set a call can carry is listed: the variants restrict nothing, so none is kept
-    if (variants.length === 2 ** (allowedKeys.length - requiredKeys.length)) {
+    // every combination of the optional arguments the variants are about is listed: they restrict nothing, so none is kept
+    if (variants.length === 2 ** affected.filter((k) => !requiredKeys.includes(k)).length) {
       warn(
         'args',
-        'variants lists every key set the function takes, which restricts nothing',
+        'variants lists every combination of the arguments it names, which restricts nothing',
         declared.variants.at
       )
       variants.length = 0

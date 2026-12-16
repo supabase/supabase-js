@@ -116,7 +116,10 @@ mut test/types/fixture/function-overrides.d.ts "/'f|fno|plan_of|\*'/,/source: {/
 mut test/types/fixture/function-overrides.d.ts "/'f|fno|plan_of|plan'/,/source: {/s/row: PgrstObject<{ plan: Plan }>/row: PgrstObject<{ plan: Plan | null }>/" loose "a declared column of a table function regains its null in the projection of an rpc"
 mut test/types/fixture/function-overrides.d.ts "/'f|fno|addresses|\*'/,/source: {/s/city: City | null/city: City/" loose "a composite attribute declared a value loses the null the composite may hold"
 mut test/types/fixture/function-overrides.d.ts "/'f|fno|account_record|\*'/,/source: never/s/row: Record_ | null/row: Record_/" loose "an anonymous record declared a shape loses the null of the call"
-mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" loose "the variants of a signature no longer restrict the key sets of a call"
-mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" strict "the variants of a signature no longer restrict the key sets of a call (strict)"
+mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" loose "a variant no longer leaves out one of the arguments that go together"
+mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" strict "a variant no longer leaves out one of the arguments that go together (strict)"
+mut test/types/fixture/function-overrides.d.ts "s/search?: never/search?: string/g" loose "a variant no longer leaves out the other one of the arguments that go together"
+mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/max_rows?: number/max_rows?: never/g" loose "the argument no variant lists is no longer free in a variant"
+mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/search_name: string;/search_name?: string;/g" loose "a variant makes the required argument it does not list optional"
 rm -rf .mut
 exit $rc

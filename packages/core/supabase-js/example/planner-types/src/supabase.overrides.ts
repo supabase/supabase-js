@@ -38,7 +38,7 @@ export type Overrides = {
   // prints it (`schema.name(argument types)`, no space after a comma: an overload of the same name is another function).
   // `returns` removes the null of a result the tracer could not prove, or states a shape for a scalar or json result
   // (`value`) or for the columns of a table result (`fields`); `args` narrows what a call may send (`fields`) or lists
-  // the key sets it may carry (`variants`).
+  // the combinations of some arguments it may carry (`variants`: `[['a', 'b'], []]` takes both or neither).
   functions: {
     // `criteria` is matched with `@>` against `posts.metadata`: it can only carry what that column does.
     'public.posts_matching(jsonb)': {

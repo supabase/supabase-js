@@ -78,7 +78,7 @@ describe('function overrides: what a declaration emits', () => {
       reason: 'every address has a street, the city is one of two',
     },
     'public.fc_find_messages(text,text,bigint)': {
-      args: { variants: [['search_username'], ['search_username', 'search']] },
+      args: { variants: [['search', 'in_channel'], []] },
       reason: 'a channel is only searched through a word',
     },
     'public.result_form_record()': {
@@ -178,14 +178,14 @@ supabase.from('users').select('username, get_messages(id, message)')
     )
   })
 
-  it('prints a function with variants as one Args per variant: the other keys are `never`', () => {
+  it('prints a function with variants as one Args per variant: the keys a variant leaves out are `never`', () => {
     const entry = functionEntry(generated.text, 'fc_find_messages')
     expect(entry.match(/\bArgs: \{/g)).toHaveLength(2)
     expect(entry).toContain(
-      'Args: {\n              search_username: string\n              search?: never\n              in_channel?: never\n            }'
+      'Args: {\n              search_username: string\n              search: string\n              in_channel: number\n            }'
     )
     expect(entry).toContain(
-      'Args: {\n              search_username: string\n              search: string\n              in_channel?: never\n            }'
+      'Args: {\n              search_username: string\n              search?: never\n              in_channel?: never\n            }'
     )
   })
 
@@ -377,13 +377,13 @@ describe('function overrides: a declaration that does not hold', () => {
       /a variant names 'nope', which is not an argument of/,
     ],
     [
-      'a variant without a required argument',
+      'a variant that leaves out a required argument another variant lists',
       fn(
         'public.fc_find_messages(text,text,bigint)',
-        "args: { variants: [['search']] }, reason: 'r'"
+        "args: { variants: [['search_username', 'search'], ['search']] }, reason: 'r'"
       ),
       DiagnosticCode.OverridesInvalidVariant,
-      /a variant has to carry every required argument: 'search_username' is missing/,
+      /'search_username' is a required argument that another variant lists/,
     ],
     [
       'the same key set twice',
@@ -469,12 +469,12 @@ describe('function overrides: a declaration that does not hold', () => {
         /nullable: false for 'status' is not kept: a function that returns one composite can return a row of nulls/,
       ],
       [
-        'every key set of the function, which restricts nothing',
+        'every combination of the arguments the variants name, which restricts nothing',
         fn(
           'public.fc_find_messages(text,text,bigint)',
-          "args: { variants: [['search_username'], ['search_username', 'search'], ['search_username', 'in_channel'], ['search_username', 'search', 'in_channel']] }, reason: 'r'"
+          "args: { variants: [['search'], ['in_channel'], ['search', 'in_channel'], []] }, reason: 'r'"
         ),
-        /variants lists every key set the function takes, which restricts nothing/,
+        /variants lists every combination of the arguments it names, which restricts nothing/,
       ],
       [
         'nothing at all',
@@ -494,6 +494,31 @@ describe('function overrides: a declaration that does not hold', () => {
       180_000
     )
   })
+})
+
+describe('function overrides: variants over some of the arguments', () => {
+  const SOURCE = "supabase.rpc('fc_find_messages', { search_username: 'x' })\n"
+  const find = (variants: string): string =>
+    declare(
+      `    'public.fc_find_messages(text,text,bigint)': { args: { variants: ${variants} }, reason: 'r' },`
+    )
+
+  it('leaves the arguments no variant lists as the catalog has them', async () => {
+    const r = await run(find("[['search']]"), SOURCE)
+    expect(r.diagnostics).toEqual([])
+    // `search` is always sent, the name stays required and `in_channel` stays optional
+    const entry = functionEntry(r.text, 'fc_find_messages')
+    expect(entry).toContain('search_username: string\n')
+    expect(entry).toContain('search: string\n')
+    expect(entry).toContain('in_channel?: number\n')
+    expect(entry).not.toContain('never')
+  }, 180_000)
+
+  it('reports one error for a misspelt key, not another for the argument it was meant to be', async () => {
+    const r = await run(find("[['search_username', 'search'], ['search_usrname']]"), SOURCE)
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalidVariant])
+    expect(String(r.diagnostics[0]!.messageText)).toMatch(/a variant names 'search_usrname'/)
+  }, 180_000)
 })
 
 describe('function overrides: the routine claim and the column claim of the same field', () => {

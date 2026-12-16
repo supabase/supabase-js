@@ -260,24 +260,30 @@ export function printDatabase(input: PrintDatabaseInput): string {
   }
 
   /**
-   * `Args` of an overload: with a `variant` (a key set the overrides file declares a call may pass) the keys it names are
-   * required and every other key is `never`, so a call that passes some other set fits no member.
+   * `Args` of an overload. With a `variant` (the keys a call carries of the arguments the overrides file's variants
+   * are about, `affected`) those are required and the other affected ones are `never`, so a call that carries some
+   * other combination fits no member. The arguments no variant names keep what the catalog says.
    */
-  const argsOf = (r: RoutineDescriptor, indent: string, variant?: readonly string[]): string => {
+  const argsOf = (
+    r: RoutineDescriptor,
+    indent: string,
+    variant?: readonly string[],
+    affected: ReadonlySet<string> = new Set()
+  ): string => {
     if (r.args.length === 0) return 'Record<string, never>'
     const seen = new Set<string>()
     const members: Member[] = []
     for (const arg of r.args) {
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
-      const optional = variant ? !variant.includes(arg.name) : !r.requiredKeys.includes(arg.name)
+      const listed = variant?.includes(arg.name) ?? false
+      const absent = variant !== undefined && !listed && affected.has(arg.name)
       members.push({
         name: arg.name,
-        optional,
-        type:
-          variant && optional
-            ? 'never'
-            : overrides.argType(r.signature.id, arg.name, tsTypeOf(arg.type, argCtx)),
+        optional: absent || (!listed && !r.requiredKeys.includes(arg.name)),
+        type: absent
+          ? 'never'
+          : overrides.argType(r.signature.id, arg.name, tsTypeOf(arg.type, argCtx)),
       })
     }
     return object(members, indent)
@@ -305,7 +311,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
         const variants = overrides.within(`database ${r.signature.id} Args`, () =>
           overrides.variantsOf(r.signature.id)
         )
-        return (variants.length === 0 ? [undefined] : variants).map((variant) => ({ r, variant }))
+        const affected = new Set(variants.flat())
+        return (variants.length === 0 ? [undefined] : variants).map((variant) => ({
+          r,
+          variant,
+          affected,
+        }))
       })
       const memberIndent = expanded.length === 1 ? inner : inner + '  '
       const returned = new Map(
@@ -316,10 +327,10 @@ export function printDatabase(input: PrintDatabaseInput): string {
           ),
         ])
       )
-      const members = expanded.map(({ r, variant }) => {
+      const members = expanded.map(({ r, variant, affected }) => {
         const setofOptions = setofOptionsOf(r, memberIndent + '  ')
         const args = overrides.within(`database ${r.signature.id} Args`, () =>
-          argsOf(r, memberIndent + '  ', variant)
+          argsOf(r, memberIndent + '  ', variant, affected)
         )
         const body =
           `${memberIndent}  Args: ${args}\n${memberIndent}  Returns: ${returned.get(r)}` +

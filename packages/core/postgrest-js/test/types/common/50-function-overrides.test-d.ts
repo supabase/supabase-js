@@ -41,19 +41,24 @@ type _50g = Expect<
 const record = fno.rpc('account_record')
 type _50h = Expect<Equal<Data<typeof record>, { id: number; label: string } | null>>
 
-// ---- variants: the key sets a call may carry are the ones a variant lists
+// ---- variants: `search` and `in_plan` go together or are both left out
 const v1 = fno.rpc('find_accounts', { search_name: 'a' })
 type _50i = Expect<Equal<Data<typeof v1>, { id: number; name: string; plan: string | null }[]>>
-const v2 = fno.rpc('find_accounts', { search_name: 'a', search: 'b' })
+const v2 = fno.rpc('find_accounts', { search_name: 'a', search: 'b', in_plan: 'pro' })
 type _50j = Expect<Equal<Data<typeof v2>, { id: number; name: string; plan: string | null }[]>>
-// ... a key outside every variant is refused, alone or with the keys of one
-// @ts-expect-error Argument of type '[{ search_name: string; in_plan: string; }]' is not assignable to parameter of type
-fno.rpc('find_accounts', { search_name: 'a', in_plan: 'pro' })
-// @ts-expect-error Argument of type '[{ search_name: string; search: string; in_plan: string; }]' is not assignable to parameter of type
-fno.rpc('find_accounts', { search_name: 'a', search: 'b', in_plan: 'pro' })
-// ... the required key is still required
-// @ts-expect-error Argument of type '[{ search: string; }]' is not assignable to parameter of type
-fno.rpc('find_accounts', { search: 'b' })
+// ... the argument no variant lists is free with either of them
+const v3 = fno.rpc('find_accounts', { search_name: 'a', max_rows: 5 })
+type _50m = Expect<Equal<Data<typeof v3>, { id: number; name: string; plan: string | null }[]>>
+const v4 = fno.rpc('find_accounts', { search_name: 'a', search: 'b', in_plan: 'pro', max_rows: 5 })
+type _50n = Expect<Equal<Data<typeof v4>, { id: number; name: string; plan: string | null }[]>>
+// ... one of the two alone is refused, with or without the free one
+// @ts-expect-error Argument of type '[{ search_name: string; search: string; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search_name: 'a', search: 'b' })
+// @ts-expect-error Argument of type '[{ search_name: string; in_plan: string; max_rows: number; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search_name: 'a', in_plan: 'pro', max_rows: 5 })
+// ... a variant leaves the required key where it is
+// @ts-expect-error Argument of type '[{ search: string; in_plan: string; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search: 'b', in_plan: 'pro' })
 
 // ---- the same signature without variants: any subset of the optional keys is a call
 const p1 = fno.rpc('find_accounts_plain', { search_name: 'a', in_plan: 'pro' })
