@@ -229,9 +229,13 @@ export {}
     expect(warnings).toEqual([])
     expect(notes.join('\n')).toMatch(/events_2024 is not in the PostgREST schema cache: left out/)
     expect(text).toContain('declare global {')
-    expect(text).toContain("import type { SupabaseColumnType } from '@supabase/postgrest-js'")
-    expect(text).toContain('export type Json =')
-    expect(text).toContain('export type JsonIn =')
+    expect(text).toContain(
+      "import type { Json, JsonIn, SupabaseColumnType } from '@supabase/postgrest-js'"
+    )
+    // `Json` and `JsonIn` are the SDK's, re-exported: a declaration here would make the types of a project that
+    // infers one of them non-portable (`printer-declaration-emit.test.ts`)
+    expect(text).toContain('export type { Json, JsonIn }')
+    expect(text).not.toMatch(/type Json(In)? =/)
     expect(text).toMatch(/interface SupabasePgrstStatus \{\s+state: 'ready'/)
     // the brand is a declaration only: the module has no value for it
     expect(text).toContain('declare const pgrstPlanned: unique symbol')

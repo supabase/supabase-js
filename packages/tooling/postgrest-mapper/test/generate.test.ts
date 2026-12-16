@@ -164,7 +164,9 @@ describe('generated declarations of a project', () => {
     expect(specifiers(def.text)).toEqual(['@supabase/postgrest-js'])
 
     const sdk = await run({ importFrom: '@supabase/supabase-js' })
-    expect(sdk.text).toContain("import type { SupabaseColumnType } from '@supabase/supabase-js'")
+    expect(sdk.text).toContain(
+      "import type { Json, JsonIn, SupabaseColumnType } from '@supabase/supabase-js'"
+    )
     expect(sdk.text).toContain("import('@supabase/supabase-js').PgrstJson<")
     expect(specifiers(sdk.text)).toEqual(['@supabase/supabase-js'])
     expect(sdk.identity).not.toBe(def.identity)

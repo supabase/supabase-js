@@ -19,6 +19,8 @@ export type {
   PostgrestTransformBuilder,
   PostgrestQueryBuilder,
   PostgrestClientOptions,
+  Json,
+  JsonIn,
   PgrstJson,
   PgrstJsonText,
   DefaultDatabase,

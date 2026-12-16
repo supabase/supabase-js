@@ -1,3 +1,21 @@
+/**
+ * Any JSON value: what a `json` / `jsonb` column holds when no schema narrows it, and what the generated types print
+ * for one.
+ */
+export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
+
+/**
+ * A JSON value as an argument: `const` inference reads a literal as readonly arrays and objects, which `Json` does
+ * not accept.
+ */
+export type JsonIn =
+  | string
+  | number
+  | boolean
+  | null
+  | { readonly [k: string]: JsonIn | undefined }
+  | readonly JsonIn[]
+
 // Fixed-depth indexers over the already-split JSON paths the generator emits (design §5.3). The type side only
 // indexes; it never parses a path.
 type IsAny<T> = 0 extends 1 & T ? true : false

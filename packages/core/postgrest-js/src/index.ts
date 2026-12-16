@@ -33,7 +33,7 @@ export type {
   PostgrestMaybeSingleResponse,
   PostgrestOpenApiSpec,
 } from './types/types'
-export type { PgrstJson, PgrstJsonText } from './types/planner/json'
+export type { Json, JsonIn, PgrstJson, PgrstJsonText } from './types/planner/json'
 export type { DefaultDatabase, GenericDatabase, SupabaseColumnType } from './types/planner/globals'
 export type { RpcOptions, SelectOptions, MutOptions } from './types/planner/options'
 export type { InsertOptions, UpsertOptions } from './PostgrestQueryBuilder'
