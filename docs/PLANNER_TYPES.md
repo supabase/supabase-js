@@ -493,6 +493,11 @@ The tracer proves a column non-null only where the database promises it, so some
   return NULL. A schema of the path that holds an operator or aggregate named like one the tracer proves (the name decides,
   not the argument types) takes those proofs away in that body. Views are not affected: their text qualifies every name
   outside `pg_catalog`.
+  One assumption stays: the path is the one the request sets (the request's schema, then `db-extra-search-path`). An
+  `ALTER ROLE <api role> SET search_path` applies after it, and for a body with no `SET search_path` of its own it can put
+  a schema first whose operator or aggregate wins over the builtin one. The tracer does not model that: withholding every
+  comparison proof for the chance of a shadowing operator would remove them almost everywhere, since the `extensions`
+  schema of a Supabase database defines `=`.
 - **Boolean operators.** `AND`, `OR` and `NOT` prove non-null only over operands that are built-in booleans: another type
   reaches them through a cast that may return NULL.
 
