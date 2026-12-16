@@ -3393,6 +3393,31 @@
             "volatility": "i"
         },
         {
+            "name": "ten_default_args",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "text",
+                "boolean",
+                "integer",
+                "text",
+                "boolean",
+                "integer",
+                "text",
+                "boolean",
+                "integer"
+            ],
+            "defaults": 10,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "unnamed_out",
             "schema": "public",
             "returns": {
