@@ -27,6 +27,26 @@ type _rows = Expect<
 const view = ovr.from('cases_view').select('label, label_raw')
 type _view = Expect<Equal<Data<typeof view>, { label: string; label_raw: string | null }[]>>
 
+// the view takes writes and does not enforce its query: a write can hand back a row the query rejects, so the answer of
+// a write has no null removed. The row of a write is the `WriteRow` the Database lists, in a planned select and in `*`
+const written = ovr.from('cases_view').insert({ id: 1 }).select('label, label_raw')
+type _written = Expect<
+  Equal<Data<typeof written>, { label: string | null; label_raw: string | null }[]>
+>
+const writtenStar = ovr.from('cases_view').insert({ id: 1 }).select()
+type _writtenStar = Expect<
+  Equal<Data<typeof writtenStar>, { id: number; label: string | null; label_raw: string | null }[]>
+>
+const updatedStar = ovr.from('cases_view').update({ label: null }).eq('id', 1).select()
+type _updatedStar = Expect<
+  Equal<Data<typeof updatedStar>, { id: number; label: string | null; label_raw: string | null }[]>
+>
+// the read of the same view keeps the declaration
+const readStar = ovr.from('cases_view').select()
+type _readStar = Expect<
+  Equal<Data<typeof readStar>, { id: number; label: string; label_raw: string | null }[]>
+>
+
 // ---- JSON paths walk the declared shape: `->` keeps the member, `->>` reads its text (a string member keeps its
 // literals, a number is `string`), and the column's own null stays in front of every path
 const paths = ovr

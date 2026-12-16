@@ -77,6 +77,23 @@ declare global {
             // the same expression, nothing declared
             label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
           }
+          // the view takes writes and does not enforce its query: a write can hand back a row the query rejects, so the
+          // declaration made for the reads does not hold for the row of a write
+          WriteRow: {
+            id: SupabaseColumnType<'ovr.cases.id', number>
+            label: SupabaseColumnType<'ovr.cases.label', string> | null
+            label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'ovr.cases.id', number>
+            label?: SupabaseColumnType<'ovr.cases.label', string> | null
+            label_raw?: SupabaseColumnType<'ovr.cases.label', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'ovr.cases.id', number>
+            label?: SupabaseColumnType<'ovr.cases.label', string> | null
+            label_raw?: SupabaseColumnType<'ovr.cases.label', string> | null
+          }
           FactColumns: 'id' | 'label' | 'label_raw'
           Relationships: []
         }
@@ -129,6 +146,16 @@ declare global {
     'r|ovr|cases_view|label, label_raw': {
       row: PgrstObject<{
         label: SupabaseColumnType<'ovr.cases.label', string>
+        label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+      }>
+      base: 'inherit'
+      sources: { label: 'label'; label_raw: 'label_raw' }
+      embeds: {}
+    }
+    // the answer of a write has no read declaration: the label can be NULL in the row a write hands back
+    'w|ovr|cases_view|label, label_raw': {
+      row: PgrstObject<{
+        label: SupabaseColumnType<'ovr.cases.label', string> | null
         label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
       }>
       base: 'inherit'

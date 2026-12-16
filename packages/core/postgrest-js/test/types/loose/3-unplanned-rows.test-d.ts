@@ -134,4 +134,12 @@ type _d3 = Expect<Equal<Data<typeof d3>, unknown>>
 declare const either: boolean
 const e1 = supabase.from('notes').select(either ? 'id' : 'id, tags(id)')
 type _e1 = Expect<Equal<Data<typeof e1>, ({ id: number } | Mixed<{ id: number }>)[]>>
+
+// ---- a write through a view that does not enforce its query: the row of the write is the Database's `WriteRow` when the
+// view lists one, so a declaration made for the reads (`ovr.cases_view.label` is never null) does not reach it
+const w1 = supabase.schema('ovr').from('cases_view').insert({ id: 1 }).select('id, label')
+type _w1 = Expect<Equal<Data<typeof w1>, { id: number; label: string | null }[]>>
+const w2 = supabase.schema('ovr').from('cases_view').select('id, label')
+type _w2 = Expect<Equal<Data<typeof w2>, { id: number; label: string }[]>>
+
 export {}

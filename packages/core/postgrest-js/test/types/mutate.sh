@@ -123,5 +123,16 @@ mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: stri
 mut test/types/fixture/function-overrides.d.ts "s/search?: never/search?: string/g" loose "a variant no longer leaves out the other one of the arguments that go together"
 mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/max_rows?: number/max_rows?: never/g" loose "the argument no variant lists is no longer free in a variant"
 mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/search_name: string;/search_name?: string;/g" loose "a variant makes the required argument it does not list optional"
+# a write through a view that does not enforce its query answers with the `WriteRow` the Database lists for it (fixture/
+# overrides.d.ts), not with the Row a declaration holds for the reads: in a planned select, in `*` and in an unplanned select
+mut $P/lookup.ts "s/^  ? { \[K in keyof Rel\]: K extends 'Row' ? W : Rel\[K\] }\$/  ? Rel/" loose "a write answers with the row of the reads: the WriteRow of the view is ignored"
+mut $P/lookup.ts "s/^  ? { \[K in keyof Rel\]: K extends 'Row' ? W : Rel\[K\] }\$/  ? Rel/" strict "a write answers with the row of the reads: the WriteRow of the view is ignored (strict)"
+mut $P/lookup.ts "s/^  row: RowOf<WriteRel<RelOf<DB, S, R>>>\$/  row: RowOf<RelOf<DB, S, R>>/" loose "the unplanned row of a write is the Row of the reads"
+mut $P/lookup.ts "s/^  st: StarOf<WriteRel<RelOf<DB, S, R>>, InferFns<DB, S>>\$/  st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>/" loose "the star of a write is the Row of the reads"
+mut $P/lookup.ts "s/^  st: StarOf<WriteRel<RelOf<DB, S, R>>, InferFns<DB, S>>\$/  st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>/" strict "the star of a write is the Row of the reads (strict)"
+mut test/types/fixture/overrides.d.ts "/^          WriteRow: {\$/,/^          }\$/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" loose "the WriteRow of a view takes the declaration of the reads: the label loses its null"
+mut test/types/fixture/overrides.d.ts "/^          WriteRow: {\$/,/^          }\$/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" strict "the WriteRow of a view takes the declaration of the reads: the label loses its null (strict)"
+mut test/types/fixture/overrides.d.ts "/'w|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" loose "the planned row of a write through a view regains the declaration of the reads"
+mut test/types/fixture/overrides.d.ts "/'w|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" strict "the planned row of a write through a view regains the declaration of the reads (strict)"
 rm -rf .mut
 exit $rc
