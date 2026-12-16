@@ -128,6 +128,7 @@ mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^    
 mut $P/columns.ts "s/^    : EmptyListMessage\$/    : unknown/" loose "an empty tuple is no longer rejected"
 mut $P/columns.ts "s/^      number extends Cols\['length'\]\$/      \[1\] extends \[0\]/" loose "an array that is not a tuple selects every column of its element type"
 mut $P/columns.ts "s/^        ? keyof R \& string\$/        ? string/" loose "a column list may name any string"
+mut $P/columns.ts "s/^> = ApplyFacts<ListDesc<RB<DB, Schema, Relation, Q0>, Cols>, {}>\$/> = Required<ApplyFacts<ListDesc<RB<DB, Schema, Relation, Q0>, Cols>, {}>>/" loose "the row of ColumnsRow is not the row .select(list) answers with, so a generic repository needs a cast"
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of a column list are no longer expected"
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error is not assignable to type 'Pick<UserRow, C> | null'#// ok#" loose "a generic repository returning the whole Pick of a loose array is accepted"
 mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awaited<typeof g3>, { username?: string } | null>>/type _51zo = Expect<Equal<Awaited<typeof g3>, { username: string } | null>>/" loose "the row of a non-tuple array expectation flipped"

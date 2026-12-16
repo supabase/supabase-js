@@ -74,6 +74,8 @@ async function getUser<const Cols extends readonly [Col, ...Col[]]>(
 const user = await getUser('ada', ['username', 'status']) // { username: string; status: Status | null } | null
 ```
 
+The return type can also be left out: the row is inferred, and the caller's literal tuple still resolves to the exact `Pick`. Neither form needs a cast, whatever follows `.select(columns)` (`.eq()`, `.order()`, `.limit()`, `.single()`, `.maybeSingle()`).
+
 `ColumnOf<Database, Relation, Schema?>` is the union of the column names, `ColumnsRow<Database, Relation, Cols, Schema?>` is the row `.select(columns)` returns for a list of type `Cols`. A parameter typed `readonly C[]` returns `Partial` rows, and TypeScript says so where the function claims the whole `Pick`.
 
 A filter on an embed name takes only a test for null: `.is('author', null)`, `.not('author', 'is', null)`, or an `or()` condition with `is` and `null`. Any other filter on the embed itself is a type error. Filters on the embed's columns (`author.name`) are unchanged.

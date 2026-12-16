@@ -198,6 +198,26 @@ async function getUser<const Cols extends readonly [Col, ...Col[]]>(
     .maybeSingle()
   return data
 }
+// the same with no annotation (the row is inferred), through more of the chain: the caller's literal tuple still
+// resolves to the exact Pick, and a list of rows keeps the alias through the modifiers
+async function getUserInferred<const Cols extends readonly [Col, ...Col[]]>(
+  username: string,
+  columns: Cols
+) {
+  const { data } = await supabase.from('users').select(columns).eq('username', username).single()
+  return data
+}
+async function listUsers<const Cols extends readonly [Col, ...Col[]]>(columns: Cols) {
+  const { data } = await supabase.from('users').select(columns).order('username').limit(5)
+  const rows: ColumnsRow<DB, 'users', Cols>[] | null = data
+  return rows
+}
+const gi = getUserInferred('x', ['username', 'age_range'])
+type _51zk0 = Expect<
+  Equal<Awaited<typeof gi>, { username: string; age_range: string | null } | null>
+>
+const gl = listUsers(['status'])
+type _51zk1 = Expect<Equal<Awaited<typeof gl>, { status: Status | null }[] | null>>
 // a literal tuple at the call site resolves to exactly the Pick of the row
 const g1 = getUser('x', ['username', 'status'])
 type _51zk = Expect<Equal<Awaited<typeof g1>, { username: string; status: Status | null } | null>>
