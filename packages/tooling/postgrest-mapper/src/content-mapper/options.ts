@@ -26,7 +26,7 @@ export const DiagnosticCode = {
   OverridesUnreadable: 3001,
   /** The overrides file has a syntax error, no `Overrides` type, or a member that is not of the agreed form */
   OverridesInvalid: 3002,
-  /** A declaration of a kind the overrides file does not support yet (`embeds`, `functions`) */
+  /** A declaration of a kind the overrides file does not support yet (`functions`) */
   OverridesUnsupported: 3003,
   /** A schema, relation or column the database does not have, or the API does not expose */
   OverridesUnknownTarget: 3004,
@@ -42,6 +42,14 @@ export const DiagnosticCode = {
   OverridesNarrowsEnum: 3009,
   /** A declaration that changes nothing the database does not already say (a warning) */
   OverridesRedundant: 3010,
+  /** An embed claim over a relationship PostgREST does not offer between the origin and the target (or an FK that is not between them) */
+  OverridesNotARelationship: 3011,
+  /** An embed claim on a to-many relationship, or one that would change an embed's cardinality */
+  OverridesToMany: 3012,
+  /** An embed claim whose `requires` path names no embed the relationship's planned selects have */
+  OverridesUnknownPath: 3013,
+  /** An embed claim whose `queries` entry matches no planned select */
+  OverridesUnmatchedQuery: 3014,
 } as const
 
 /** Where the upstream schema dump comes from (design v3 §4.2). */

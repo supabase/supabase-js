@@ -1,4 +1,5 @@
 import type { Supplementary } from '../schema'
+import { readRelationships } from '../schema/relationships'
 import { relationKey, type ColumnRef } from '../keys'
 import {
   catalogType,
@@ -62,57 +63,21 @@ interface DumpFacts {
   relationships: Map<string, Relationship[]>
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
-
-/** Reads the part of the PostgREST schema cache dump the printer needs, defensively: anything unexpected is skipped. */
+/** The forward foreign keys of the schema cache dump: what a table points to, not what points to it. */
 function readDump(text: string): DumpFacts {
   const facts: DumpFacts = { relationships: new Map() }
-  let dump: unknown
-  try {
-    dump = JSON.parse(text)
-  } catch {
-    return facts
-  }
-  if (!isRecord(dump)) return facts
-
-  const groups = Array.isArray(dump['dbRelationships']) ? dump['dbRelationships'] : []
-  for (const group of groups) {
-    const rels = Array.isArray(group) ? group[1] : undefined
-    if (!Array.isArray(rels)) continue
-    for (const rel of rels) {
-      if (!isRecord(rel) || rel['tag'] !== 'Relationship') continue
-      const card = rel['relCardinality']
-      const table = rel['relTable']
-      const foreign = rel['relForeignTable']
-      if (!isRecord(card) || !isRecord(table) || !isRecord(foreign)) continue
-      const tag = card['tag']
-      if (tag !== 'M2O' && tag !== 'O2O') continue
-      if (tag === 'O2O' && card['isParent'] === true) continue
-      const cols = Array.isArray(card['relColumns']) ? card['relColumns'] : []
-      const columns: string[] = []
-      const referencedColumns: string[] = []
-      for (const pair of cols) {
-        if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
-          columns.push(pair[0])
-          referencedColumns.push(pair[1])
-        }
-      }
-      const owner = relationKey(str(table['qiSchema']) ?? '', str(table['qiName']) ?? '')
-      const name = str(card['relCons'])
-      const referenced = str(foreign['qiName'])
-      if (name === undefined || referenced === undefined) continue
-      const list = facts.relationships.get(owner) ?? []
-      list.push({
-        foreignKeyName: name,
-        columns,
-        isOneToOne: tag === 'O2O',
-        referencedRelation: referenced,
-        referencedColumns,
-      })
-      facts.relationships.set(owner, list)
-    }
+  for (const rel of readRelationships(text)) {
+    if (rel.kind === 'O2M' || (rel.kind === 'O2O' && rel.parent)) continue
+    const owner = relationKey(rel.origin.schema, rel.origin.name)
+    const list = facts.relationships.get(owner) ?? []
+    list.push({
+      foreignKeyName: rel.via,
+      columns: rel.columns.map((c) => c.from),
+      isOneToOne: rel.kind === 'O2O',
+      referencedRelation: rel.target.name,
+      referencedColumns: rel.columns.map((c) => c.to),
+    })
+    facts.relationships.set(owner, list)
   }
   for (const list of facts.relationships.values()) {
     list.sort(
