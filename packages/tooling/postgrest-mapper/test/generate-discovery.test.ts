@@ -151,6 +151,18 @@ supabase.from('users').select('id,' + A)
       'src/app.ts:5:31 unresolved-select',
     ])
 
+    // a column list plans like the star: it names no embed, so it is neither a request nor a failure
+    const list = await run({
+      'src/app.ts': `import { supabase } from './client'
+const COLS = ['id', 'username'] as const
+supabase.from('users').select(['id', 'username'] as const)
+supabase.from('users').select(COLS)
+supabase.from('users').insert({ username: 'a' }).select(['id'] as const)
+`,
+    })
+    expect(list.failures).toEqual([])
+    expect(list.selects).toEqual([])
+
     const name = await run({
       'src/app.ts': `import { supabase } from './client'
 supabase.from('user' + 's').select('id')

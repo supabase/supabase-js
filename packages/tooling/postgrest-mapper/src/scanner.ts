@@ -59,6 +59,16 @@ interface Chain {
   /** the current select: `['*']` until a `.select(q)`; `undefined` when it doesn't resolve */
   select: string[] | undefined
 }
+/**
+ * The select strings an argument stands for. A column list (`.select(['id', 'name'] as const)`) selects plain
+ * columns of the relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path.
+ */
+function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
+  if (!arg || isUndefinedLiteral(arg)) return ['*']
+  if (followConst(arg, scope).node.type === 'ArrayExpression') return ['*']
+  return resolveStrings(arg, scope)
+}
+
 const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'] }
 
 interface NameUse {
@@ -385,8 +395,7 @@ export class FileScanner {
       case 'select': {
         if (!recv.root) return recv
         const a = args[0]
-        const select = !a || isUndefinedLiteral(a) ? ['*'] : resolveStrings(a, scope)
-        return { ...recv, select }
+        return { ...recv, select: selectValues(a, scope) }
       }
       default:
         return recv
@@ -658,7 +667,7 @@ export class FileScanner {
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || isUndefinedLiteral(arg)
-    const values = bare ? ['*'] : resolveStrings(arg, scope)
+    const values = selectValues(arg, scope)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     if (root?.names) {
