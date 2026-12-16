@@ -1,6 +1,6 @@
 import type { QualifiedName, ShapeEmbed } from '@supabase/postgrest-planner'
 import type { CallPlan } from './rpc'
-import { relationKey } from '../keys'
+import { columnKey, relationKey, type ColumnRef } from '../keys'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { canonicalType, normalizeType } from './pg-types'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
@@ -39,29 +39,83 @@ export function functionRowsOf(
 ): FunctionRows | undefined {
   const { rpc, routine } = plan
   if (!rpc || !routine) return undefined
-  const descriptor = routineOfCall(context.routines, plan)
-  const overloads = context.functions.get(relationKey(rpc.function.schema, rpc.function.name)) ?? []
+  const source = rpc.source
+  return rowsOf(
+    context,
+    tracedFunction(context, rpc.function, routine.params),
+    source?.kind === 'relation' && !source.view
+      ? { schema: source.schema, name: source.name }
+      : null,
+    routineOfCall(context.routines, plan)
+  )
+}
+
+/**
+ * The traced function of an overload by its arguments (`params`: names and types), found among the traced functions of
+ * its name by argument names, then by types as `SupabaseDatabase` matches the dump's overloads.
+ */
+function tracedFunction(
+  context: SelectsContext,
+  fn: { schema: string; name: string },
+  params: readonly { name: string; type: string }[]
+): TracedFunction | undefined {
+  const overloads = context.functions.get(relationKey(fn.schema, fn.name)) ?? []
   const named = overloads.filter(
-    (f) =>
-      f.argNames.length === routine.params.length &&
-      f.argNames.every((n, i) => n === routine.params[i]!.name)
+    (f) => f.argNames.length === params.length && f.argNames.every((n, i) => n === params[i]!.name)
   )
   // compared by type even when one overload has the names: an untraced overload of other types may be the one called
   const typed = named.filter(
     (f) =>
-      f.argTypes.length === routine.params.length &&
-      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(routine.params[i]!.type))
+      f.argTypes.length === params.length &&
+      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(params[i]!.type))
   )
-  const found: TracedFunction | undefined = typed.length === 1 ? typed[0] : undefined
-  const source = rpc.source
+  return typed.length === 1 ? typed[0] : undefined
+}
+
+/**
+ * The rows of an overload as `Functions[...]['Returns']` prints them: the same trace-backed rows as a call of it
+ * (`functionRowsOf`), found by the overload itself, not by what the planner said of a call.
+ */
+export function routineRowsOf(
+  context: SelectsContext,
+  descriptor: RoutineDescriptor
+): FunctionRows | undefined {
+  const { schema, name } = descriptor.signature
   return rowsOf(
     context,
-    found,
-    source?.kind === 'relation' && !source.view
-      ? { schema: source.schema, name: source.name }
-      : null,
+    tracedFunction(context, { schema, name }, descriptor.args),
+    null,
     descriptor
   )
+}
+
+/**
+ * The columns a declaration may name for a column of the rows of a function, the first that has one winning: the
+ * column of the relation the function returns (`exposed`) when the trace found the body read it through that very
+ * relation, a view, and the stored column the trace found it is unchanged. A declaration about the view's column says
+ * what its query leaves, and the rows of a body that read the stored column some other way, the table below the view
+ * or another view, need not satisfy that query: the same stored column is no evidence of the view.
+ */
+export function declarableBy(exposed: ColumnRef | undefined, traced: TracedColumn): ColumnRef[] {
+  const through =
+    exposed !== undefined &&
+    traced.via !== undefined &&
+    columnKey(traced.via) === columnKey(exposed)
+  return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
+}
+
+/** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
+export function rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
+  return !rows?.setof || traced.nullable
+}
+
+/**
+ * What is left of the NULL of a column of the rows of a function once the stored column's own is gone: the column's own
+ * NULL goes when the trace found every NULL of it is the stored column's (`storedNull`); what the query adds (an outer
+ * join, a null single composite) stays.
+ */
+export function rowFloor(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
+  return traced.storedNull ? rowNullable({ nullable: false }, rows) : rowNullable(traced, rows)
 }
 
 /**

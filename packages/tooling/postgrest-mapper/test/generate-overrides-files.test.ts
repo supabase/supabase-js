@@ -860,3 +860,48 @@ export const rows = supabase.from('users').select('username, get_messages(id, me
     expect(errors.every((e) => /TS2578/.test(e))).toBe(true)
   }, 180_000)
 })
+
+describe('the Returns of a function is the row a call of it answers with', () => {
+  const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient
+`
+  // the body of `fc_find_messages` selects the stored rows unchanged: the declaration of the column is the one of its
+  // rows, in the metadata a loose call falls back to and in the rows a planned call answers with
+  const DECLARED = `export type Overrides = {
+  columns: {
+    'public.messages.message': { read: { nullable: false, value: 'a' | 'b' }, reason: 'message is one of two words' },
+  }
+}
+`
+  const APP = `${PRELUDE}
+const call = supabase.rpc('fc_find_messages', { search_username: 'x' })
+type Called = NonNullable<Awaited<typeof call>['data']>[number]
+type Declared = SupabaseDatabase['public']['Functions']['fc_find_messages']['Returns'][number]
+export type Planned = Expect<Equal<Called['message'], 'a' | 'b'>>
+export type Metadata = Expect<Equal<Declared['message'], 'a' | 'b'>>
+export type Others = Expect<Equal<Declared['data'], Called['data']>>
+`
+
+  async function errorsOf(overrides: string, app: string): Promise<string[]> {
+    await setup(overrides, app)
+    expect(await generate()).toMatchObject({ code: 0, stderr: '' })
+    const checked = typecheckConsumer({
+      files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('says the declared value of a column the body passes through, as the planned rows do', async () => {
+    expect(await errorsOf(DECLARED, APP)).toEqual([])
+  }, 180_000)
+
+  it('says the database type where nothing is declared', async () => {
+    // the same program: the declared value is not there, in either place
+    const errors = await errorsOf(declare(''), APP)
+    expect(errors).toHaveLength(2)
+    expect(errors.every((e) => /TS2344/.test(e))).toBe(true)
+  }, 180_000)
+})

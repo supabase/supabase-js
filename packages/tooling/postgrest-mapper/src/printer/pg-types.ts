@@ -279,7 +279,7 @@ const isBuiltin = (schema: string | undefined, name: string): boolean =>
     (Object.hasOwn(EXTENSION_TYPES, schema) && EXTENSION_TYPES[schema]!.includes(name)))
 
 /** The schema of a non-builtin name spelled without one */
-const DEFAULT_SCHEMA = 'public'
+export const DEFAULT_SCHEMA = 'public'
 
 /** Kind of a normalised, non-array name: builtin, enum, composite, relation row, or unknown. */
 export type TypeKind = 'builtin' | 'enum' | 'composite' | 'relation' | 'unknown'

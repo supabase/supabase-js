@@ -2195,11 +2195,23 @@ declare global {
         }
         function_returning_row: {
           Args: Record<string, never>
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }
         }
         function_returning_set_of_rows: {
           Args: Record<string, never>
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'users'
@@ -2211,7 +2223,13 @@ declare global {
           Args: {
             messages: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
           }
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }
         }
         function_using_setof_rows_one: {
           Args: {
@@ -2294,7 +2312,12 @@ declare global {
         }
         get_personal_users: {
           Args: Record<string, never>
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }[]
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['personal.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'users'
@@ -2850,7 +2873,13 @@ declare global {
         }
         s14_active_bypassing_view: {
           Args: Record<string, never>
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'active_users'
@@ -2860,7 +2889,13 @@ declare global {
         }
         s14_active_through_view: {
           Args: Record<string, never>
-          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'active_users'
@@ -3031,7 +3066,7 @@ declare global {
         users_payload_and_name: {
           Args: Record<string, never>
           Returns: {
-            payload: Json | null
+            payload: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
             name: string | null
           }[]
           SetofOptions: {

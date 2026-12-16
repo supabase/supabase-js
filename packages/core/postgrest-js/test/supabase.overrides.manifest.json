@@ -1,5 +1,5 @@
 {
-  "generator": 24,
+  "generator": 26,
   "schemaInputFingerprint": "bd4929cc73cf8fbfb7fcd245454a76a3eb580c9011a4c165956cb7ec9af113be",
   "overrides": {
     "file": "supabase.overrides.ts",
@@ -420,7 +420,8 @@
       "reason": "the tests store documents of CustomUserDataType in the column",
       "redundant": false,
       "applied": [
-        "database personal.users Row"
+        "database personal.users Row",
+        "database public.get_personal_users() Returns"
       ]
     },
     {
@@ -433,7 +434,13 @@
       "reason": "the tests store documents of CustomUserDataType in the column",
       "redundant": false,
       "applied": [
+        "database public.function_returning_row() Returns",
+        "database public.function_returning_set_of_rows() Returns",
+        "database public.function_returning_single_row(public.messages) Returns",
+        "database public.s14_active_bypassing_view() Returns",
+        "database public.s14_active_through_view() Returns",
         "database public.users Row",
+        "database public.users_payload_and_name() Returns",
         "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->>en",
         "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->record",
         "select f|public|function_returning_row|*",
@@ -460,7 +467,7 @@
     "proofs": 50,
     "claims": 2,
     "redundant": 0,
-    "applications": 20,
+    "applications": 27,
     "calls": {
       "escaped-builder": 43,
       "speculative-select": 4,

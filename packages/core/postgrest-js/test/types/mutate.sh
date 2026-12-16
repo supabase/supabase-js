@@ -94,6 +94,8 @@ mut test/postgrest.generated.d.ts "/^        proof_count_messages: {\$/,/Returns
 mut test/postgrest.generated.d.ts "/'f|public|proof_count_messages|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the planned result of a proven count regains its null"
 mut test/postgrest.generated.d.ts "/'f|public|proof_message_ids|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the elements of a proven set regain their null"
 mut test/postgrest.generated.d.ts "/^        proof_strict_count: {\$/,/Returns:/s/Returns: number | null\$/Returns: number/" gen "proof forced on: an unproven STRICT result loses its null"
+# a column the file declares of a table reaches the `Returns` of a function whose body passes it through, as it does the planned rows
+mut test/postgrest.generated.d.ts "/^        function_returning_set_of_rows: {\$/,/}\[\]\$/s#^\( *data: \).*\$#\1Json | null#" gen "the Returns of a function loses the claim of the stored column it passes through"
 mut test/types/common/48-column-overrides.test-d.ts "s/^      t: 'light' | 'dark' | null\$/      t: string | null/" loose "a ->> of a declared string member no longer keeps its literals (expectation flipped)"
 mut test/types/common/48-column-overrides.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of an overridden Insert and Update are no longer expected"
 mut test/types/fixture/overrides.d.ts "/Insert: {/,/}/s/^\( *\)quantity:/\1quantity?:/" loose "an Insert requirement a column override declares is no longer required"

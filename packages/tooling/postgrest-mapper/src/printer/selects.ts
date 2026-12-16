@@ -10,7 +10,14 @@ import type {
 import { columnKey, relationKey, type ColumnRef } from '../keys'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
-import { computedRoutine, computedRowsOf, type FunctionRows } from './function-rows'
+import {
+  computedRoutine,
+  computedRowsOf,
+  declarableBy,
+  rowFloor,
+  rowNullable,
+  type FunctionRows,
+} from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
 import type { RoutineColumn } from './overrides'
 import { resultRowType } from './routines'
@@ -660,11 +667,11 @@ class ShapePrinter {
       const k = this.columnOf(prov.source, origin)
       const bypass = origin === undefined || !this.isJson(pgType)
       const column = this.derived(k.column, pgType, bypass)
-      const refs = traced ? this.declarableBy(prov.source, traced) : []
+      const refs = traced ? declarableBy(prov.source, traced) : []
       if (traced && refs.length > 0) {
         return this.storedColumn(refs, traced, rows, column, routine, valueOnly)
       }
-      const left = !valueOnly && (traced ? this.rowNullable(traced, rows) : true)
+      const left = !valueOnly && (traced ? rowNullable(traced, rows) : true)
       return this.context.overrides.rowType([], column, left, false, routine)
     }
     const ty = pgType === null ? 'unknown' : tsTypeOf(pgType, this.context.types)
@@ -674,7 +681,7 @@ class ShapePrinter {
         const column = this.derived(origin, pgType, !this.isJson(pgType))
         return this.storedColumn([origin], traced, rows, column, routine, valueOnly)
       }
-      return this.rowOf(ty, !valueOnly && this.rowNullable(traced, rows), routine)
+      return this.rowOf(ty, !valueOnly && rowNullable(traced, rows), routine)
     }
     // a function the body of which was not traced: its rows are the planner's, but the file can declare columns
     return routine ? this.rowOf(ty, !valueOnly && nullable, routine) : undefined
@@ -712,18 +719,6 @@ class ShapePrinter {
   }
 
   /**
-   * The columns a declaration may name for a column of the rows of a function, the first that has one winning: the
-   * column of the relation the function returns (`exposed`) when the trace found the body read it through that very
-   * relation, a view, and the stored column the trace found it is unchanged. A declaration about the view's column says
-   * what its query leaves, and the rows of a body that read the stored column some other way, the table below the view
-   * or another view, need not satisfy that query: the same stored column is no evidence of the view.
-   */
-  private declarableBy(exposed: ColumnRef, traced: TracedColumn): ColumnRef[] {
-    const through = traced.via !== undefined && columnKey(traced.via) === columnKey(exposed)
-    return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
-  }
-
-  /**
    * A column of the rows of a function that the trace of its body tied to the columns `refs`: what the overrides file
    * declares of the first of them that has a declaration holds for it. The column's own NULL goes when the file declares
    * it never NULL and the trace found every NULL of it is the stored column's own (`storedNull`); what the query adds
@@ -738,9 +733,8 @@ class ShapePrinter {
     routine: RoutineColumn | undefined,
     valueOnly: boolean
   ): string {
-    const nullable = !valueOnly && this.rowNullable(traced, rows)
-    const floor =
-      !valueOnly && (traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable)
+    const nullable = !valueOnly && rowNullable(traced, rows)
+    const floor = !valueOnly && rowFloor(traced, rows)
     return this.context.overrides.rowType(refs, column, nullable, floor, routine)
   }
 
@@ -755,11 +749,6 @@ class ShapePrinter {
   /** The column of the overload that has the rows, for what the file declares of it. */
   private routineColumn(column: string, rows: FunctionRows | undefined): RoutineColumn | undefined {
     return rows?.routine === undefined ? undefined : { routine: rows.routine, column }
-  }
-
-  /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
-  private rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
-    return !rows?.setof || traced.nullable
   }
 
   private isJson(pgType: string | null): boolean {

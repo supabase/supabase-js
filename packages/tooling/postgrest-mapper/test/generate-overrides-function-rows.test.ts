@@ -129,3 +129,46 @@ describe('a filter on a column of the rows of a function compares against what a
     expect(operandOf('claim_untraced_messages')).toContain('type: string;')
   })
 })
+
+/** The `Returns` of the function `name` in `SupabaseDatabase`, its members on one line each */
+function returnsOf(name: string): string {
+  const start = generated.text.indexOf(`\n        ${name}: {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const entry = shortened(
+    generated.text.slice(start, generated.text.indexOf('\n        }', start + 1))
+  )
+  const returns = /Returns: ([\s\S]*?)(?:\n {10}SetofOptions|$)/.exec(entry)?.[1]
+  expect(returns).toBeDefined()
+  return returns!
+}
+
+describe('the Returns of a function carries what a select of its rows does', () => {
+  it('applies the value and the non-null of a column a SETOF composite body passes through', () => {
+    const returns = returnsOf('fc_find_messages')
+    expect(returns).toContain(`message: ${CLAIMED}\n`)
+    // a column nobody claimed keeps what the table says
+    expect(returns).toContain('data: Json | null')
+  })
+
+  it('applies the claim to the columns of RETURNS TABLE the body selects from a stored column', () => {
+    expect(returnsOf('get_username_and_status')).toContain(
+      "status: SupabaseDatabase['public']['Enums']['user_status']\n"
+    )
+  })
+
+  it('leaves a body the tracer does not read as it was, nullable and the catalog type', () => {
+    expect(returnsOf('claim_untraced_messages')).toContain('message: string | null')
+  })
+
+  it('applies the value but keeps the null a LEFT JOIN adds, whatever the claim says', () => {
+    expect(returnsOf('claim_joined_messages')).toContain(`message: ${CLAIMED} | null`)
+  })
+
+  it('applies the value but keeps every field of a single composite nullable: it can be a null composite', () => {
+    const returns = returnsOf('function_returning_row')
+    expect(returns).toContain("status: SupabaseDatabase['public']['Enums']['user_status'] | null")
+    expect(returns).toContain(
+      "catchphrase: OV.Overrides['columns']['public.users.catchphrase']['read']['value'] | null"
+    )
+  })
+})
