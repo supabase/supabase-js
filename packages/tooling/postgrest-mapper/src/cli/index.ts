@@ -174,9 +174,15 @@ function present(ctx: Context, result: GenerateResult): boolean {
 
 const exitCode = (result: GenerateResult): number => (result.coverage.length > 0 ? 1 : 0)
 
-const wroteOrCurrent = (ctx: Context, out: string, changed: boolean): void => {
+const wroteOrCurrent = (
+  ctx: Context,
+  out: string,
+  changed: boolean,
+  changedSidecars: readonly string[] = []
+): void => {
   const shown = display(ctx.cwd, out)
   ctx.stdout.write(changed ? `wrote ${shown}\n` : `${shown} is up to date\n`)
+  for (const file of changedSidecars) ctx.stdout.write(`wrote ${display(ctx.cwd, file)}\n`)
 }
 
 async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
@@ -184,20 +190,25 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
   if (flags.check) {
     const result = await check(ctx.deps, input)
     if (!present(ctx, result)) return 1
-    const shown = display(ctx.cwd, result.out)
-    switch (result.status) {
-      case 'up-to-date':
-        ctx.stdout.write(`${shown} is up to date\n`)
-        return exitCode(result)
-      case 'missing':
+    // the declarations, then the files the overrides file brings: one that is not as the generation makes it fails
+    const files = [
+      { path: result.out, status: result.status, drift: result.drift },
+      ...result.sidecarStatus,
+    ]
+    const behind = files.filter((file) => file.status !== 'up-to-date')
+    for (const file of behind) {
+      const shown = display(ctx.cwd, file.path)
+      if (file.status === 'missing') {
         ctx.stderr.write(`${shown} does not exist; run 'postgrest-mapper generate' to create it\n`)
-        return 1
-      default:
+      } else {
         ctx.stderr.write(
-          `${shown} is out of date; run 'postgrest-mapper generate' to update it\n${result.drift.join('\n')}\n`
+          `${shown} is out of date; run 'postgrest-mapper generate' to update it\n${file.drift.join('\n')}\n`
         )
-        return 1
+      }
     }
+    if (behind.length > 0) return 1
+    ctx.stdout.write(`${display(ctx.cwd, result.out)} is up to date\n`)
+    return exitCode(result)
   }
   if (flags.watch) {
     await watch(
@@ -214,7 +225,12 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
         onEvent: (event) => {
           if (event.kind === 'error') ctx.stderr.write(`error: ${event.message}\n`)
           else if (present(ctx, event.result))
-            wroteOrCurrent(ctx, event.result.out, event.result.changed)
+            wroteOrCurrent(
+              ctx,
+              event.result.out,
+              event.result.changed,
+              event.result.changedSidecars
+            )
         },
       }
     )
@@ -222,7 +238,7 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
   }
   const result = await write(ctx.deps, input)
   if (!present(ctx, result)) return 1
-  wroteOrCurrent(ctx, result.out, result.changed)
+  wroteOrCurrent(ctx, result.out, result.changed, result.changedSidecars)
   return exitCode(result)
 }
 
@@ -241,7 +257,9 @@ async function runRefresh(ctx: Context, flags: Flags): Promise<number> {
   if (result.cleared !== undefined)
     ctx.stdout.write(`cleared ${display(ctx.cwd, result.cleared)}\n`)
   if (!present(ctx, result)) return 1
-  if (result.out !== undefined) wroteOrCurrent(ctx, result.out, result.changed === true)
+  if (result.out !== undefined) {
+    wroteOrCurrent(ctx, result.out, result.changed === true, result.changedSidecars)
+  }
   return exitCode(result)
 }
 

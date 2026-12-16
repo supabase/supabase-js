@@ -27,14 +27,28 @@ import {
   printOperands,
   printRpcEntry,
   printSelects,
+  printedRelations,
   routineSignatures,
 } from '../printer'
+import {
+  DEFAULT_OVERRIDES_FILE,
+  emitOverrides,
+  fingerprintOf,
+  prepareOverrides,
+} from '../overrides'
+import type { OverridesOutput, OverridesSource } from '../overrides'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
 import { ModuleGraph } from '../modules'
 import { scanFiles } from '../scanner'
-import { SchemaAcquisitionError, acquireSchema, connectPg, exposedSchemas } from '../schema'
+import {
+  SchemaAcquisitionError,
+  acquireSchema,
+  connectPg,
+  exposedSchemas,
+  schemaInputFingerprint,
+} from '../schema'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
@@ -71,7 +85,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 17
+export const GENERATOR_REVISION = 18
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -154,6 +168,12 @@ export interface GenerateOutput extends GenerateProjectResult {
    * an accepted call
    */
   warnings: string[]
+  /**
+   * What the `overrides` option adds to the run, once its file was read: the assertions for a module that is checked
+   * itself, and the two files written next to the overrides file. Absent without the option, or when the file could not be
+   * read (a diagnostic says so)
+   */
+  overrides?: OverridesOutput
 }
 
 /** One call of the project that was not planned, located. */
@@ -228,6 +248,11 @@ export interface Generator {
        * nothing is polled.
        */
       holder?: string
+      /**
+       * Absolute path of the declaration file the text is written to: the overrides file is imported relative to it.
+       * Absent, the text names the overrides file by its absolute path (a module that is not a file of the project)
+       */
+      moduleFile?: string
     }
   ): Promise<GenerateOutput>
   /** Takes the holder off every poller; a poller left without holders stops */
@@ -666,7 +691,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
   }
 
   const generateOne = async (
-    { configFileName, options, holder }: Parameters<Generator['generate']>[0],
+    { configFileName, options, holder, moduleFile }: Parameters<Generator['generate']>[0],
     key: string | undefined
   ): Promise<GenerateOutput> => {
     const projectDir = configFileName ? dirname(configFileName) : cwd
@@ -801,6 +826,26 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     logger.debug(
       `scanned ${resolved.files.length} files: ${selectKeys.length} selects, ${rpcKeys.length} rpc calls, ${operandKeys.length} operands, ${scan.coverage.length} classified calls`
     )
+    // the overrides file is read like a source: what it says is part of the output, so a change to it regenerates.
+    // Named by the option, or `supabase.overrides.ts` next to the tsconfig when there is one: that one is not
+    // required, but it is watched either way, so adding it regenerates.
+    const overridesFile = resolve(projectDir, options.overrides ?? DEFAULT_OVERRIDES_FILE)
+    let overridesSource: OverridesSource | undefined
+    {
+      const label = displayPath(projectDir, overridesFile)
+      try {
+        const text = await fs.readFile(overridesFile)
+        overridesSource = { file: overridesFile, label, text, fingerprint: fingerprintOf(text) }
+      } catch (error) {
+        const absent = (error as { code?: unknown }).code === 'ENOENT'
+        if (options.overrides !== undefined || !absent) {
+          report(
+            DiagnosticCode.OverridesUnreadable,
+            `could not read the overrides file ${label}: ${messageOf(error)}`
+          )
+        }
+      }
+    }
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
@@ -808,6 +853,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         ...loaded.modules,
         ...loaded.packageFiles,
         ...schemaWatched,
+        overridesFile,
       ]),
     ].sort()
 
@@ -855,6 +901,30 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     // ---- print
     const importFrom = options.importFrom
     const routines = buildRoutineDescriptors(acquired.supplementary, planned.context.routineProofs)
+    const contextInput = {
+      supplementary: acquired.supplementary,
+      plans: planned.context.plans,
+      traces: planned.context.traces,
+      functions: planned.context.functions,
+      routines,
+      jsonSchemas: planned.context.jsonSchemas,
+      ...(importFrom ? { importFrom } : {}),
+    }
+    // the declarations are checked against the same facts the types print from, then applied by the printer
+    const printed = printedRelations(contextInput)
+    const prepared =
+      overridesSource &&
+      prepareOverrides(
+        overridesSource,
+        {
+          printed,
+          schemas: new Set(exposedSchemas(acquired.config)),
+          types: createSelectsContext(contextInput).types,
+          jsonSchemas: planned.context.jsonSchemas,
+        },
+        moduleFile
+      )
+    for (const error of prepared?.errors ?? []) report(error.code, error.message)
     const database = printDatabase({
       supplementary: acquired.supplementary,
       dump: acquired.dump,
@@ -863,15 +933,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       plans: planned.context.plans,
       traces: planned.context.traces,
       jsonSchemas: planned.context.jsonSchemas,
+      ...(prepared ? { overrides: prepared.overrides } : {}),
     })
     const context = createSelectsContext({
-      supplementary: acquired.supplementary,
-      plans: planned.context.plans,
-      traces: planned.context.traces,
-      functions: planned.context.functions,
-      routines,
-      jsonSchemas: planned.context.jsonSchemas,
-      ...(importFrom ? { importFrom } : {}),
+      ...contextInput,
+      ...(prepared ? { overrides: prepared.overrides } : {}),
     })
     const entries: SelectsEntry[] = []
     for (const k of selectKeys) {
@@ -985,6 +1051,22 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(importFrom ? { importFrom } : {}),
     })
 
+    // after the printers: the manifest says where each declaration was applied
+    const overrides =
+      overridesSource && prepared
+        ? emitOverrides({
+            source: overridesSource,
+            prepared,
+            printed,
+            importFrom: importFrom ?? '@supabase/postgrest-js',
+            generator: GENERATOR_REVISION,
+            schemaInputFingerprint: schemaInputFingerprint(acquired),
+            routineProofs: planned.context.routineProofs,
+            coverage: scan.coverage,
+            speculativePairings: scan.fallbacks.length,
+          })
+        : undefined
+
     // what the planner answered per key, not the keys asked: a plan that timed out (no entry) and the same plan once
     // it recovers are different outputs (design v5 §5.1: the identity is the sorted (key, entry digest) list). The
     // emitted text and diagnostics are hashed too: the database context and the emission decisions (a recovered
@@ -1003,6 +1085,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       text,
       diagnostics,
       coverage: judged.failures,
+      // the files the declarations make: the fingerprint of the overrides file is in the manifest
+      overrides: overrides ? [overrides.inline, overrides.checkFile, overrides.manifest] : null,
     })
     return {
       identity,
@@ -1016,8 +1100,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedEntries,
       scannedSources,
       coverage: judged.failures,
+      ...(overrides ? { overrides } : {}),
       warnings: [
         ...planned.warnings,
+        ...(prepared?.warnings ?? []),
         ...judged.warnings,
         ...scan.files
           .filter((file) => file.fallbackTruncated)
@@ -1091,8 +1177,12 @@ export function createProjectGenerator(
   const run: ProjectGenerator = async ({ configFileName, projectHandle, options }) => {
     const turn = Symbol(projectHandle)
     latest.set(projectHandle, turn)
-    const { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings, coverage } =
-      await generator.generate({ configFileName, options, holder: projectHandle })
+    const generated = await generator.generate({ configFileName, options, holder: projectHandle })
+    const { identity, watchedFiles, diagnostics, optionDiagnostics, warnings, coverage } = generated
+    // the module is checked by TypeScript itself here, so the assertions on the declared values are part of it
+    const text = generated.overrides?.inline
+      ? `${generated.text}\n${generated.overrides.inline}`
+      : generated.text
     // a scan that missed files would drop the declarations of what it did not see: keep the previous ones
     const incomplete = diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
     if (
@@ -1169,7 +1259,7 @@ export async function generateDeclarations(
  */
 export async function generateFrom(
   generator: Generator,
-  input: { configFileName: string; options: unknown; holder?: string }
+  input: { configFileName: string; options: unknown; holder?: string; moduleFile?: string }
 ): Promise<GenerateOutput> {
   const validation = validateOptions(input.options)
   if (!validation.ok) {
@@ -1192,5 +1282,6 @@ export async function generateFrom(
     configFileName: input.configFileName,
     options: validation.options,
     ...(input.holder !== undefined ? { holder: input.holder } : {}),
+    ...(input.moduleFile !== undefined ? { moduleFile: input.moduleFile } : {}),
   })
 }

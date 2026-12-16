@@ -73,6 +73,19 @@ export interface ProjectInput extends SchemaOverrides {
   project?: string
 }
 
+/** `ProjectInput` for an operation that can say where the declarations go: the overrides file is imported relative to it. */
+export interface GenerateInput extends ProjectInput {
+  /** The declaration file the text is written to, absolute or relative to `cwd` */
+  out?: string
+}
+
+/** A file the generation makes besides the declarations. */
+export interface GeneratedFile {
+  /** Absolute path */
+  path: string
+  text: string
+}
+
 /** A diagnostic placed in a file: option diagnostics at the value in the tsconfig, the others at 1:1. */
 export interface LocatedDiagnostic {
   /** Absolute path */
@@ -101,6 +114,11 @@ export interface GenerateResult {
   coverage: LocatedDiagnostic[]
   /** Problems that do not stop the module (releases of another patch, selects left out, ...) */
   warnings: string[]
+  /**
+   * What the `overrides` option makes next to the overrides file: the check file and the manifest. Empty without the
+   * option, and when the run has a diagnostic
+   */
+  sidecars: GeneratedFile[]
   /** Absolute paths the text depends on, the tsconfig included */
   watchedFiles: string[]
   /** Absolute paths of the directories the scan listed: what a new file or directory under them can change */

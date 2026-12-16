@@ -109,8 +109,14 @@ describe('generated declarations of a project', () => {
     })
     expect(result.diagnostics).toEqual([])
     expect(result.optionDiagnostics).toEqual([])
+    // the overrides file is watched at its default place whether or not it exists yet
     expect(result.watchedFiles).toEqual(
-      [join(p.dir, 'src/app.ts'), p.snapshotPath, p.configFileName].sort()
+      [
+        join(p.dir, 'src/app.ts'),
+        p.snapshotPath,
+        p.configFileName,
+        join(p.dir, 'supabase.overrides.ts'),
+      ].sort()
     )
     expect(result.text).toContain("'r|public|messages|id, channels(id)': {")
     // an embed the planner rejects is an error entry carrying the planner's code and message
@@ -188,7 +194,12 @@ describe('generated declarations of a project', () => {
       const only = await run(['src/a.ts'])
       expect(only.keys).toEqual(['r|public|users|username'])
       expect(only.watchedFiles).toEqual(
-        [join(p.dir, 'src/a.ts'), p.snapshotPath, p.configFileName].sort()
+        [
+          join(p.dir, 'src/a.ts'),
+          p.snapshotPath,
+          p.configFileName,
+          join(p.dir, 'supabase.overrides.ts'),
+        ].sort()
       )
     } finally {
       await generator.close()
@@ -407,6 +418,7 @@ describe('the files of a project', () => {
           p.snapshotPath,
           p.configFileName,
           join(p.dir, 'configs/base.json'),
+          join(p.dir, 'supabase.overrides.ts'),
         ].sort()
       )
       expect(first.keys).toEqual(['r|public|users|username'])

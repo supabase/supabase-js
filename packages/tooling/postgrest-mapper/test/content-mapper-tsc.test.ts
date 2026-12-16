@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { createTempProject, type TempProject } from './support/project'
@@ -188,6 +188,70 @@ describe('tsc 7.1 with the content mapper', () => {
     expect(result.output).toMatch(
       /tsconfig\.json\(\d+,\d+\): error postgrest-mapper1004: Unknown option 'extra'/
     )
+  })
+
+  describe('with an overrides file', () => {
+    const OVERRIDES = 'src/supabase.overrides.ts'
+    const withOverrides = (overrides: string, usage: string[] = []) => ({
+      options: (defaults: Record<string, unknown>) => ({ ...defaults, overrides: OVERRIDES }),
+      files: {
+        ...INDEX,
+        [OVERRIDES]: overrides,
+        'src/app.ts': [
+          ...CLIENT,
+          "export const q = supabase.from('inference_cases').select('id, note')",
+          'export async function run() {',
+          '  const { data, error } = await q',
+          '  if (error) return',
+          ...usage,
+          '  return data',
+          '}',
+        ].join('\n'),
+      },
+    })
+    const declare = (columns: string) => `export type Overrides = { columns: { ${columns} } }\n`
+
+    it('types the rows of a select with the declared value', async () => {
+      const files = (usage: string[]) =>
+        withOverrides(
+          declare(
+            "'public.inference_cases.note': { read: { value: 'a' | 'b' }, reason: 'note holds one of two words' }"
+          ),
+          usage
+        )
+      expect(await check(files(["  const ok: 'a' | 'b' | null = data[0]!.note"]))).toEqual({
+        status: 0,
+        output: '',
+      })
+      const wrong = await check(files(["  const bad: 'c' | null = data[0]!.note"]))
+      expect(wrong.status).toBe(2)
+      expect(wrong.output).toContain('src/app.ts(7,9): error TS2322')
+    }, 180_000)
+
+    it('reports a declaration that does not hold at the index file, with its code and position', async () => {
+      const result = await check(
+        withOverrides(
+          declare("'public.inference_cases.nope': { read: { nullable: false }, reason: 'r' }")
+        )
+      )
+      expect(result.status).toBe(2)
+      expect(result.output).toMatch(
+        /src\/supabase\.pgrst-index\(1,1\): error postgrest-mapper3004: src\/supabase\.overrides\.ts:1:\d+ 'public\.inference_cases\.nope': 'public\.inference_cases' has no column 'nope'/
+      )
+    }, 180_000)
+
+    it('reports a declared value that does not fit its column as a type error of the index file', async () => {
+      const result = await check(
+        withOverrides(
+          declare("'public.inference_cases.note': { read: { value: number }, reason: 'r' }")
+        )
+      )
+      expect(result.status).toBe(2)
+      expect(result.output).toContain('src/supabase.pgrst-index')
+      expect(result.output).toContain(
+        'public.inference_cases.note (read): the declared value is not assignable to the type the database gives the column'
+      )
+    }, 180_000)
   })
 
   it('flags a second index file', async () => {

@@ -1,0 +1,145 @@
+import { createHash } from 'node:crypto'
+import { dirname, isAbsolute, relative, sep } from 'node:path'
+import { LineIndex } from '../scanner'
+import { ColumnOverrides } from '../printer/column-overrides'
+import type { PrintedRelation } from '../printer/column-facts'
+import { printCheckFile, printChecks } from './check'
+import { buildManifest, printManifest, type ManifestInput } from './manifest'
+import { readOverrides, type OverrideFinding } from './read'
+import { validateOverrides, type OverrideFacts, type ValidClaim } from './validate'
+
+export type { OverrideFacts, ValidClaim } from './validate'
+
+/** The overrides file as it was read. */
+export interface OverridesSource {
+  /** Absolute path */
+  file: string
+  /** How messages name it: relative to the project */
+  label: string
+  text: string
+  /** sha256 of `text` */
+  fingerprint: string
+}
+
+/** Where the overrides file is looked for when the `overrides` option does not name one: next to the tsconfig. */
+export const DEFAULT_OVERRIDES_FILE = 'supabase.overrides.ts'
+
+export const fingerprintOf = (text: string): string =>
+  createHash('sha256').update(text).digest('hex')
+
+/** How a module at `from` imports the overrides file, NodeNext style: relative to the module, `.ts` spelled `.js`. */
+export function specifierOf(from: string | undefined, file: string): string {
+  const spelled = file.replace(/\.([mc]?)ts$/, '.$1js')
+  if (from === undefined) return spelled.split(sep).join('/')
+  const path = relative(dirname(from), spelled).split(sep).join('/')
+  return path.startsWith('.') || isAbsolute(path) ? path : `./${path}`
+}
+
+/** `supabase.overrides.ts` -> `supabase.overrides.check.ts` */
+export const checkFileOf = (file: string): string => file.replace(/\.([mc]?ts)$/, '.check.$1')
+
+/** `supabase.overrides.ts` -> `supabase.overrides.manifest.json` */
+export const manifestFileOf = (file: string): string =>
+  `${file.replace(/\.[mc]?ts$/, '')}.manifest.json`
+
+export interface PreparedOverrides {
+  /** What the printer applies */
+  overrides: ColumnOverrides
+  claims: ValidClaim[]
+  /** `<file>:<line>:<column> <message>`: a declaration that does not hold; the output is not to be written */
+  errors: { code: number; message: string }[]
+  /** The same, for what is only worth saying (a declaration that says nothing new) */
+  warnings: string[]
+}
+
+/**
+ * Reads the declarations of the overrides file and checks each one against what the database says. The printer is
+ * given the ones that hold, so a declaration that does not never reaches the generated types.
+ */
+export function prepareOverrides(
+  source: OverridesSource,
+  facts: OverrideFacts,
+  moduleFile: string | undefined
+): PreparedOverrides {
+  const { declared, findings } = readOverrides(source.file, source.text)
+  const validated = validateOverrides(declared, facts)
+  const lines = new LineIndex(source.text)
+  const located = (finding: OverrideFinding): string => {
+    const { line, column } = lines.at(finding.at)
+    return `${source.label}:${line}:${column} ${finding.message}`
+  }
+  const all = [...findings, ...validated.findings]
+  return {
+    overrides: new ColumnOverrides(
+      specifierOf(moduleFile, source.file),
+      validated.claims.map((c) => c.claim)
+    ),
+    claims: validated.claims,
+    errors: all
+      .filter((f) => f.severity === 'error')
+      .map((f) => ({ code: f.code, message: located(f) })),
+    warnings: all.filter((f) => f.severity === 'warning').map(located),
+  }
+}
+
+/** What a generation writes besides the declarations, or serves next to them. */
+export interface OverridesOutput {
+  /** Absolute path of the overrides file */
+  file: string
+  /**
+   * The assertions for a module that is type-checked itself (the content mapper's), importing the overrides file by
+   * its absolute path. Empty when no declaration has a `value`
+   */
+  inline: string
+  /** `supabase.overrides.check.ts`: the same assertions as a file of the project */
+  checkFile: { path: string; text: string }
+  /** `supabase.overrides.manifest.json` */
+  manifest: { path: string; text: string }
+}
+
+export interface EmitOverridesInput {
+  source: OverridesSource
+  prepared: PreparedOverrides
+  printed: ReadonlyMap<string, PrintedRelation>
+  importFrom: string
+  generator: number
+  schemaInputFingerprint: string
+  routineProofs: ManifestInput['routineProofs']
+  coverage: ManifestInput['coverage']
+  speculativePairings: number
+}
+
+/** The sidecars of a generation. Call it once the printer has run: the manifest lists where each declaration applied. */
+export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
+  const { source, prepared } = input
+  const checkPath = checkFileOf(source.file)
+  const manifestPath = manifestFileOf(source.file)
+  const name = source.file.split(sep).pop() ?? source.file
+  const manifest = buildManifest({
+    generator: input.generator,
+    schemaInputFingerprint: input.schemaInputFingerprint,
+    overrides: {
+      file: relative(dirname(manifestPath), source.file).split(sep).join('/'),
+      fingerprint: source.fingerprint,
+    },
+    printed: input.printed,
+    claims: prepared.claims,
+    applications: prepared.overrides.applications(),
+    routineProofs: input.routineProofs,
+    coverage: input.coverage,
+    speculativePairings: input.speculativePairings,
+  })
+  return {
+    file: source.file,
+    inline: printChecks(prepared.claims, specifierOf(undefined, source.file)),
+    checkFile: {
+      path: checkPath,
+      text: printCheckFile(
+        printChecks(prepared.claims, specifierOf(checkPath, source.file)),
+        input.importFrom,
+        name
+      ),
+    },
+    manifest: { path: manifestPath, text: printManifest(manifest) },
+  }
+}

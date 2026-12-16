@@ -3,11 +3,12 @@ import { createGenerator, generateFrom, type Generator } from '../generate'
 import { locateOptionDiagnostic, readMapperConfig } from './config'
 import {
   resolveDeps,
+  type GenerateInput,
   type GenerateResult,
+  type GeneratedFile,
   type LocatedDiagnostic,
   type OperationDeps,
   type OperationFs,
-  type ProjectInput,
   type ResolvedDeps,
 } from './types'
 
@@ -17,7 +18,7 @@ import {
  */
 export async function generateWith(
   deps: ResolvedDeps,
-  input: ProjectInput,
+  input: GenerateInput,
   generator: Generator,
   holder?: string
 ): Promise<GenerateResult> {
@@ -26,6 +27,7 @@ export async function generateWith(
     configFileName: config.configFileName,
     options: config.options,
     ...(holder !== undefined ? { holder } : {}),
+    ...(input.out !== undefined ? { moduleFile: resolve(deps.cwd, input.out) } : {}),
   })
   const diagnostics: LocatedDiagnostic[] = [
     ...output.optionDiagnostics.map((diagnostic) => locateOptionDiagnostic(config, diagnostic)),
@@ -50,6 +52,10 @@ export async function generateWith(
       message: finding.message,
     })),
     warnings: output.warnings,
+    sidecars:
+      diagnostics.length === 0 && output.overrides
+        ? [output.overrides.checkFile, output.overrides.manifest]
+        : [],
     watchedFiles: [...output.watchedFiles, config.configFileName],
     scannedDirectories: output.scannedDirectories,
     scannedEntries: output.scannedEntries,
@@ -66,7 +72,7 @@ export async function generateWith(
  */
 export async function generate(
   deps: OperationDeps,
-  input: ProjectInput = {}
+  input: GenerateInput = {}
 ): Promise<GenerateResult> {
   const resolved = resolveDeps(deps)
   const generator = createGenerator(resolved)
@@ -77,7 +83,7 @@ export async function generate(
   }
 }
 
-export interface WriteInput extends ProjectInput {
+export interface WriteInput extends GenerateInput {
   /** The declaration file, absolute or relative to `cwd` */
   out: string
 }
@@ -87,6 +93,8 @@ export interface WriteResult extends GenerateResult {
   out: string
   /** Whether the file was written; false when it already held the text or when generation failed (nothing is written) */
   changed: boolean
+  /** The sidecars that were written (the others already held their text) */
+  changedSidecars: string[]
 }
 
 /** Writes `text` to `path` (creating its directory) unless the file already holds it. */
@@ -102,7 +110,22 @@ export async function writeIfChanged(
   return true
 }
 
-/** `generate`, then the declarations are written to `input.out` when the file differs. Nothing is written on diagnostics. */
+/** Writes the files that differ and returns their paths. */
+export async function writeFiles(
+  fs: Pick<OperationFs, 'readFile' | 'writeFile' | 'mkdir'>,
+  files: readonly GeneratedFile[]
+): Promise<string[]> {
+  const changed: string[] = []
+  for (const file of files) {
+    if (await writeIfChanged(fs, file.path, file.text)) changed.push(file.path)
+  }
+  return changed
+}
+
+/**
+ * `generate`, then the declarations are written to `input.out` when the file differs, and so are the files the overrides
+ * file brings. Nothing is written on diagnostics.
+ */
 export async function writeWith(
   deps: ResolvedDeps,
   input: WriteInput,
@@ -112,7 +135,8 @@ export async function writeWith(
   const out = resolve(deps.cwd, input.out)
   const result = await generateWith(deps, input, generator, holder)
   const changed = result.ok ? await writeIfChanged(deps.fs, out, result.text) : false
-  return { ...result, out, changed }
+  const changedSidecars = result.ok ? await writeFiles(deps.fs, result.sidecars) : []
+  return { ...result, out, changed, changedSidecars }
 }
 
 export async function write(deps: OperationDeps, input: WriteInput): Promise<WriteResult> {
@@ -127,13 +151,24 @@ export async function write(deps: OperationDeps, input: WriteInput): Promise<Wri
 
 export type CheckStatus = 'up-to-date' | 'missing' | 'stale' | 'failed'
 
+/** How one file stands against what the generation makes. */
+export interface CheckedFile {
+  /** Absolute path */
+  path: string
+  status: Exclude<CheckStatus, 'failed'>
+  /** For `stale`: the first differing lines, `  <line>: - <current>` and `  <line>: + <generated>` */
+  drift: string[]
+}
+
 export interface CheckResult extends GenerateResult {
   /** Absolute path of the output */
   out: string
-  /** `failed`: generation reported diagnostics and nothing was compared */
+  /** `failed`: generation reported diagnostics and nothing was compared. Else the status of `out`, the declarations */
   status: CheckStatus
-  /** For `stale`: the first differing lines, `  <line>: - <current>` and `  <line>: + <generated>` */
+  /** For `stale`: the first differing lines of `out`, `  <line>: - <current>` and `  <line>: + <generated>` */
   drift: string[]
+  /** The same for each file the overrides file brings: a stale one fails the check like a stale `out` */
+  sidecarStatus: CheckedFile[]
 }
 
 const MAX_SHOWN = 5
@@ -155,14 +190,36 @@ export function summarizeDrift(current: string, next: string): string[] {
   return lines
 }
 
-/** `generate`, then the declarations are compared with `input.out`; nothing is ever written. */
+/** One file against the text the generation makes of it. */
+async function checkFile(
+  fs: Pick<OperationFs, 'readFile'>,
+  path: string,
+  text: string
+): Promise<CheckedFile> {
+  const existing = await fs.readFile(path).catch(() => undefined)
+  if (existing === text) return { path, status: 'up-to-date', drift: [] }
+  if (existing === undefined) return { path, status: 'missing', drift: [] }
+  return { path, status: 'stale', drift: summarizeDrift(existing, text) }
+}
+
+/**
+ * `generate`, then the declarations are compared with `input.out`, and the check file and the manifest of the
+ * overrides file with theirs; nothing is ever written.
+ */
 export async function check(deps: OperationDeps, input: WriteInput): Promise<CheckResult> {
   const resolved = resolveDeps(deps)
   const out = resolve(resolved.cwd, input.out)
   const result = await generate(deps, input)
-  if (!result.ok) return { ...result, out, status: 'failed', drift: [] }
-  const existing = await resolved.fs.readFile(out).catch(() => undefined)
-  if (existing === result.text) return { ...result, out, status: 'up-to-date', drift: [] }
-  if (existing === undefined) return { ...result, out, status: 'missing', drift: [] }
-  return { ...result, out, status: 'stale', drift: summarizeDrift(existing, result.text) }
+  if (!result.ok) return { ...result, out, status: 'failed', drift: [], sidecarStatus: [] }
+  const declarations = await checkFile(resolved.fs, out, result.text)
+  const sidecarStatus = await Promise.all(
+    result.sidecars.map((file) => checkFile(resolved.fs, file.path, file.text))
+  )
+  return {
+    ...result,
+    out,
+    status: declarations.status,
+    drift: declarations.drift,
+    sidecarStatus,
+  }
 }

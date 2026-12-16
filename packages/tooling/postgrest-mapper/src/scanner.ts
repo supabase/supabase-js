@@ -110,7 +110,7 @@ export function operandRequestKey(r: OperandRequest): string {
   return JSON.stringify([targetKey(r.target), r.select, r.via, r.operand, r.table ?? null])
 }
 
-class LineIndex {
+export class LineIndex {
   private readonly starts: number[] = [0]
   constructor(text: string) {
     for (let i = 0; i < text.length; i++) {

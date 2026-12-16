@@ -1,0 +1,397 @@
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AcquiredSchema } from '../src'
+import { runCli } from '../src/cli'
+import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { typecheckConsumer } from './support/consumer'
+import { createTempProject, type TempProject } from './support/project'
+
+let acquired: AcquiredSchema
+beforeAll(async () => {
+  acquired = await acquireFromStack()
+}, 120_000)
+
+let project: TempProject
+afterEach(() => project?.remove())
+
+const OVERRIDES = 'src/supabase.overrides.ts'
+const CHECK = 'src/supabase.overrides.check.ts'
+const MANIFEST = 'src/supabase.overrides.manifest.json'
+const OUT = 'types/supabase.d.ts'
+
+const TSCONFIG = JSON.stringify({
+  compilerOptions: { strict: true, noEmit: true },
+  include: ['src'],
+  contentMappers: [
+    {
+      package: '@supabase/postgrest-mapper',
+      extensions: ['.pgrst-index'],
+      options: {
+        postgrest: '16.8',
+        defaultSchema: 'public',
+        schema: { source: 'snapshot', path: 'schema.snapshot.json' },
+        overrides: OVERRIDES,
+      },
+    },
+  ],
+})
+
+const APP = `declare const supabase: any
+export const q = supabase.from('inference_cases').select('id, note')
+`
+
+const declare = (columns: string): string =>
+  `export type Overrides = {\n  columns: {\n${columns}\n  }\n}\n`
+const NOTE = (value: string, reason = 'note holds one of two words') =>
+  declare(`    'public.inference_cases.note': { read: { value: ${value} }, reason: '${reason}' },`)
+
+async function setup(overrides: string): Promise<TempProject> {
+  project = await createTempProject(acquired, { 'src/app.ts': APP, [OVERRIDES]: overrides })
+  project.write('tsconfig.json', TSCONFIG)
+  return project
+}
+
+async function generate(...extra: string[]) {
+  let stdout = ''
+  let stderr = ''
+  const wasm = plannerWasmPath()
+  const code = await runCli(['generate', '--project', 'tsconfig.json', '--out', OUT, ...extra], {
+    stdout: { write: (chunk) => (stdout += chunk) },
+    stderr: { write: (chunk) => (stderr += chunk) },
+    cwd: project.dir,
+    env: { ...process.env },
+    ...(wasm ? { deps: { wasmPath: wasm } } : {}),
+  })
+  return { code, stdout, stderr }
+}
+
+const read = (name: string): string => readFileSync(join(project.dir, name), 'utf8')
+
+describe('postgrest-mapper generate with an overrides file', () => {
+  it('writes the check file and the manifest next to the overrides file', async () => {
+    await setup(NOTE(`'a' | 'b'`))
+    const written = await generate()
+    expect(written).toMatchObject({ code: 0, stderr: '' })
+    expect(written.stdout.split('\n').filter(Boolean)).toEqual([
+      `wrote ${OUT}`,
+      `wrote ${CHECK}`,
+      `wrote ${MANIFEST}`,
+    ])
+    // the declarations import the overrides file relative to themselves, as NodeNext spells it
+    expect(read(OUT)).toContain(
+      "import('../src/supabase.overrides.js').Overrides['columns']['public.inference_cases.note']['read']['value']"
+    )
+    expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
+    expect(JSON.parse(read(MANIFEST))).toMatchObject({
+      generator: 18,
+      overrides: { file: 'supabase.overrides.ts' },
+      claims: [{ column: 'public.inference_cases.note', dimension: 'read', redundant: false }],
+      coverage: { claims: 1, redundant: 0 },
+    })
+    expect((await generate()).stdout).toBe(`${OUT} is up to date\n`)
+  }, 120_000)
+
+  it('lists what was proven, what was declared and what was classified, in an order the file does not decide', async () => {
+    // three declarations, written out of order: the quantity one first, a redundant one (price is NOT NULL) in the middle
+    await setup(
+      declare(`    'public.inference_cases.quantity': { insert: { required: true }, reason: 'q' },
+    'public.inference_cases.price': { read: { nullable: false }, reason: 'p' },
+    'public.inference_cases.note': { read: { value: 'a' | 'b' }, update: { value: 'a' | 'b' }, reason: 'n' },`)
+    )
+    expect((await generate()).code).toBe(0)
+    const manifest = JSON.parse(read(MANIFEST))
+    expect(Object.keys(manifest)).toEqual([
+      'generator',
+      'schemaInputFingerprint',
+      'overrides',
+      'proofs',
+      'claims',
+      'coverage',
+    ])
+    expect(manifest.schemaInputFingerprint).toMatch(/^[0-9a-f]{64}$/)
+    expect(manifest.overrides).toEqual({
+      file: 'supabase.overrides.ts',
+      fingerprint: createHash('sha256').update(read(OVERRIDES)).digest('hex'),
+    })
+    expect(manifest.claims).toEqual([
+      {
+        column: 'public.inference_cases.note',
+        dimension: 'read',
+        declares: ['value'],
+        reason: 'n',
+        redundant: false,
+        applied: [
+          'database public.inference_cases Row',
+          'select r|public|inference_cases|id, note',
+        ],
+      },
+      {
+        column: 'public.inference_cases.note',
+        dimension: 'update',
+        declares: ['value'],
+        reason: 'n',
+        redundant: false,
+        applied: ['database public.inference_cases Update'],
+      },
+      {
+        column: 'public.inference_cases.price',
+        dimension: 'read',
+        declares: ['nullable'],
+        reason: 'p',
+        redundant: true,
+        applied: [],
+      },
+      {
+        column: 'public.inference_cases.quantity',
+        dimension: 'insert',
+        declares: ['required'],
+        reason: 'q',
+        redundant: false,
+        applied: ['database public.inference_cases Insert'],
+      },
+    ])
+    // what the generation proved is listed apart from the claims, each with its basis, sorted
+    const columns: { column: string; basis: string }[] = manifest.proofs.columns
+    expect(columns).toContainEqual({
+      column: 'public.active_users.username',
+      basis: 'view trace: passes through public.users.username',
+    })
+    expect(columns.map((p) => p.column)).toEqual(columns.map((p) => p.column).sort())
+    const routines: { routine: string; basis: string }[] = manifest.proofs.routines
+    expect(routines).toContainEqual({
+      routine: 'public.proof_count_messages(text)',
+      basis:
+        'count() never returns NULL; an ungrouped aggregate query returns exactly one row, even over no input',
+    })
+    expect(routines.map((r) => r.routine)).toEqual(routines.map((r) => r.routine).sort())
+    expect(manifest.coverage).toMatchObject({
+      proofs: columns.length,
+      claims: 4,
+      redundant: 1,
+      applications: 4,
+      calls: {},
+      speculativePairings: 0,
+    })
+  }, 120_000)
+
+  it('counts the calls the scanner classified, the speculative ones included', async () => {
+    await setup(NOTE(`'a' | 'b'`))
+    // a select on a builder the scanner cannot follow is planned against what its file names: a classified call, a pairing
+    project.write(
+      'src/loose.ts',
+      `declare const supabase: any
+declare function builder(): any
+export const q = supabase.from('inference_cases').select('id')
+export const loose = builder().select('id, note')
+`
+    )
+    expect((await generate()).code).toBe(0)
+    expect(JSON.parse(read(MANIFEST)).coverage).toMatchObject({
+      calls: { 'speculative-select': 1 },
+      speculativePairings: 1,
+    })
+  }, 120_000)
+
+  describe('without the `overrides` option', () => {
+    const DEFAULT = 'supabase.overrides.ts'
+    const withoutOption = JSON.stringify({
+      ...JSON.parse(TSCONFIG),
+      contentMappers: [
+        {
+          ...JSON.parse(TSCONFIG).contentMappers[0],
+          options: { ...JSON.parse(TSCONFIG).contentMappers[0].options, overrides: undefined },
+        },
+      ],
+    })
+
+    it('reads supabase.overrides.ts next to the tsconfig when it exists', async () => {
+      project = await createTempProject(acquired, {
+        'src/app.ts': APP,
+        [DEFAULT]: NOTE(`'a' | 'b'`),
+      })
+      project.write('tsconfig.json', withoutOption)
+      const written = await generate()
+      expect(written).toMatchObject({ code: 0, stderr: '' })
+      expect(written.stdout.split('\n').filter(Boolean)).toEqual([
+        `wrote ${OUT}`,
+        'wrote supabase.overrides.check.ts',
+        'wrote supabase.overrides.manifest.json',
+      ])
+      expect(read(OUT)).toContain("import('../supabase.overrides.js')")
+    }, 120_000)
+
+    it('generates no declarations of its own, no check file and no manifest, when it does not', async () => {
+      project = await createTempProject(acquired, { 'src/app.ts': APP })
+      project.write('tsconfig.json', withoutOption)
+      const written = await generate()
+      expect(written).toMatchObject({ code: 0, stderr: '', stdout: `wrote ${OUT}\n` })
+      expect(existsSync(join(project.dir, 'supabase.overrides.check.ts'))).toBe(false)
+      expect(existsSync(join(project.dir, 'supabase.overrides.manifest.json'))).toBe(false)
+    }, 120_000)
+  })
+
+  describe('--check', () => {
+    it('fails for each of the three files that would change, and never writes', async () => {
+      const p = await setup(NOTE(`'a' | 'b'`))
+      await generate()
+      expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+
+      // declarations: a new claim
+      const before = { out: read(OUT), check: read(CHECK), manifest: read(MANIFEST) }
+      p.write(
+        OVERRIDES,
+        declare(`    'public.inference_cases.note': { read: { value: 'a' | 'b' }, reason: 'r' },
+    'public.inference_cases.quantity': { insert: { required: true }, reason: 'r' },`)
+      )
+      const claim = await generate('--check')
+      expect(claim.code).toBe(1)
+      expect(claim.stderr).toContain(`${OUT} is out of date`)
+      expect(claim.stderr).toContain(`${MANIFEST} is out of date`)
+      expect(read(OUT)).toBe(before.out)
+
+      // the manifest alone: the reason is in it, and nowhere else
+      p.write(OVERRIDES, NOTE(`'a' | 'b'`, 'a different reason'))
+      const reason = await generate('--check')
+      expect(reason.code).toBe(1)
+      expect(reason.stderr).toContain(`${MANIFEST} is out of date`)
+      expect(reason.stderr).not.toContain(`${OUT} is out of date`)
+      expect(reason.stderr).not.toContain(`${CHECK} is out of date`)
+      expect(read(MANIFEST)).toBe(before.manifest)
+
+      // back to the written state, then each file on its own
+      p.write(OVERRIDES, NOTE(`'a' | 'b'`))
+      expect((await generate('--check')).code).toBe(0)
+
+      writeFileSync(join(p.dir, CHECK), `${before.check}// edited\n`)
+      const check = await generate('--check')
+      expect(check.code).toBe(1)
+      expect(check.stderr).toContain(`${CHECK} is out of date`)
+      expect(check.stderr).not.toContain(`${MANIFEST} is out of date`)
+
+      rmSync(join(p.dir, CHECK))
+      const missing = await generate('--check')
+      expect(missing.code).toBe(1)
+      expect(missing.stderr).toContain(`${CHECK} does not exist`)
+      expect(existsSync(join(p.dir, CHECK))).toBe(false) // --check never writes
+
+      expect((await generate()).code).toBe(0)
+      expect(read(CHECK)).toBe(before.check)
+      expect((await generate('--check')).code).toBe(0)
+    }, 180_000)
+
+    it('fails when the schema the declarations were checked against changed', async () => {
+      const p = await setup(NOTE(`'a' | 'b'`))
+      await generate()
+      const manifest = JSON.parse(read(MANIFEST))
+      // the manifest records the fingerprint of the schema the declarations were validated against
+      writeFileSync(
+        join(p.dir, MANIFEST),
+        `${JSON.stringify({ ...manifest, schemaInputFingerprint: '0'.repeat(64) }, null, 2)}\n`
+      )
+      const stale = await generate('--check')
+      expect(stale.code).toBe(1)
+      expect(stale.stderr).toContain(`${MANIFEST} is out of date`)
+    }, 120_000)
+
+    it('prints the diagnostic of a declaration that does not hold and writes nothing', async () => {
+      const p = await setup(NOTE(`'a' | 'b'`))
+      await generate()
+      const out = read(OUT)
+      p.write(
+        OVERRIDES,
+        declare(`    'public.inference_cases.nope': { read: { nullable: false }, reason: 'r' },`)
+      )
+      const bad = await generate('--check')
+      expect(bad.code).toBe(1)
+      expect(bad.stderr).toMatch(
+        /3004 .*src\/supabase\.overrides\.ts:\d+:\d+ .*has no column 'nope'/
+      )
+      const written = await generate()
+      expect(written.code).toBe(1)
+      expect(read(OUT)).toBe(out) // nothing is written while a declaration is rejected
+    }, 120_000)
+  })
+})
+
+/** The files of a consumer project: what `generate` wrote, and the overrides file itself */
+const consumer = (): Record<string, string> => ({
+  [OUT]: read(OUT),
+  [OVERRIDES]: read(OVERRIDES),
+  [CHECK]: read(CHECK),
+})
+
+describe('the check file, in the program of a consumer', () => {
+  async function checked(overrides: string) {
+    await setup(overrides)
+    expect((await generate()).code).toBe(0)
+    const result = typecheckConsumer({ files: consumer() })
+    return { errors: result.byFile.get(CHECK) ?? [], all: result.byFile, output: result.output }
+  }
+
+  it('accepts a string union for a text column, and a shape for a JSON column', async () => {
+    const result = await checked(
+      declare(`    'public.inference_cases.note': { read: { value: 'a' | 'b' }, reason: 'r' },
+    'public.users.data': { read: { value: { theme: 'light' | 'dark'; sizes?: number[] } | { kind: 'none' } }, reason: 'r' },`)
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
+  it('accepts an interface, which has no index signature, for a JSON column', async () => {
+    const result = await checked(
+      `interface Socials { github?: string; mastodon?: string }
+export type Overrides = {
+  columns: {
+    'public.users.data': { read: { value: Socials }, reason: 'r' },
+  }
+}
+`
+    )
+    expect(result.output).toBe('')
+  }, 180_000)
+
+  it.each([
+    [
+      'a number for a text column',
+      `'public.inference_cases.note': { read: { value: number }, reason: 'r' }`,
+      /public\.inference_cases\.note \(read\): the declared value is not assignable to the type the database gives the column/,
+    ],
+    [
+      'a string for an integer column',
+      `'public.inference_cases.quantity': { insert: { value: string }, reason: 'r' }`,
+      /public\.inference_cases\.quantity \(insert\): the declared value is not assignable/,
+    ],
+    [
+      'an any nested in a JSON shape',
+      `'public.users.data': { read: { value: { a: { b: any } } }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an unknown in a JSON shape',
+      `'public.users.data': { read: { value: { a: unknown } }, reason: 'r' }`,
+      /not a JSON document \(unknown\)/,
+    ],
+    [
+      'a class instance in a JSON shape',
+      `'public.users.data': { read: { value: { at: Date } }, reason: 'r' }`,
+      /not a JSON document \(function\)/,
+    ],
+    [
+      'a function in a JSON shape',
+      `'public.users.data': { read: { value: { run: () => void } }, reason: 'r' }`,
+      /not a JSON document \(function\)/,
+    ],
+  ])(
+    'reports %s as an error of the check file',
+    async (_name, declaration, message) => {
+      const result = await checked(declare(`    ${declaration},`))
+      // the error is in the check file, at the assertion of the declaration, and nowhere else
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0]).toMatch(/^src\/supabase\.overrides\.check\.ts:\d+ TS2344: /)
+      expect(result.errors[0]).toMatch(message)
+      expect([...result.all.keys()]).toEqual([CHECK])
+    },
+    180_000
+  )
+})

@@ -124,7 +124,7 @@ The package is a TypeScript 7.1 content mapper (microsoft/typescript-go#4712) fo
 
 `createContentMapperServer({ input, output, logger, generator })` is the whole server: JSON-RPC 2.0 with `Content-Length` framing over any pair of streams (`bin/content-mapper.cjs` passes stdio). It answers `initialize`, `openProject`, `transform` and `closeProject` (and `shutdown` / `exit`), turns every bad request into a JSON-RPC error, and logs only through the injected logger (`createStreamLogger(process.stderr, process.env)`: verbose when `TS_CONTENT_MAPPER_DEBUG` is set, like `tsc`'s own tracing).
 
-- **Options** are shape-checked by `validateOptions` (`postgrest`, `schema`, optional `defaultSchema`, `scan`, `unplanned` (`'loose'` by default, `'error'` makes an unplanned select literal a type error), `unresolved`: calls to accept (see Coverage), `importFrom`: the module the generated declarations import `SupabaseColumnType` from, `@supabase/postgrest-js` by default, `@supabase/supabase-js` for a project that depends on it, which `init` writes); problems are returned as `optionDiagnostics` and `tsc` reports them at the value in `tsconfig.json`. With invalid options the generator is not called and the index file transforms to an empty module.
+- **Options** are shape-checked by `validateOptions` (`postgrest`, `schema`, optional `defaultSchema`, `scan`, `unplanned` (`'loose'` by default, `'error'` makes an unplanned select literal a type error), `unresolved`: calls to accept (see Coverage), `importFrom`: the module the generated declarations import `SupabaseColumnType` from, `@supabase/postgrest-js` by default, `@supabase/supabase-js` for a project that depends on it, which `init` writes), `overrides`: the TypeScript file that declares what the database cannot prove (see Column overrides); problems are returned as `optionDiagnostics` and `tsc` reports them at the value in `tsconfig.json`. With invalid options the generator is not called and the index file transforms to an empty module.
 - **Discovery and coverage.** Names are resolved without a type checker through named, renamed and namespace imports, re-exports and barrels, tsconfig `paths` and `baseUrl`, package `exports` and `#imports` (project sources and linked workspace packages are read; a file below `node_modules` is not), `as const` object members, consts annotated with a string literal and templates whose substitutions resolve to finitely many strings (at most 256 combinations). `.join()` and concatenation stay unresolved. Every call the scanner finds and does not plan is classified with `file:line:column`: `unresolved-select`, `unresolved-relation`, `unresolved-function`, `unresolved-operand` and `discarded-widening` (a filter on an embed's column, or a `limit`/`range`/`order` with `referencedTable`, whose result a statement drops) fail the run: the declarations are still written, and the CLI exits 1 (the content mapper reports a diagnostic per finding). `unconnected-select`, `speculative-select` (a select paired with every candidate chain of its file, counted apart), `escaped-builder` (a builder that is returned, passed, stored or exported) and `unresolved-schema` are only reported as warnings. `<receiver>.from` of another library (`storage`, `Readable`, `Array`, `Buffer`, `KeyObject`, ...) is not a relation. A call that is dynamic on purpose is accepted per file and kind with `"unresolved": [{ "file": "src/dynamic.ts", "kind": "unresolved-select", "reason": "..." }]` (`file` is project-relative with `/`); an acceptance that matches nothing is reported.
 - **The generator** (`ProjectGenerator`) does all the work of `openProject`: `({ configFileName, projectHandle, options, compilerOptions }) => { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings? }`: the server logs each warning on stderr (`[postgrest-mapper] warning ...`). `transform` returns the stored `text` for the project's index file, with no span mappings: `tsc` reports the virtual module's diagnostics at the top of the index file. A generator is shared by all projects and owns every cache that should outlive `closeProject`; the server only keeps the last result per project handle and drops it on `closeProject`.
 - **Index file**: the first file transformed in a project is its index file; any other file with the extension gets diagnostic 2001 and an empty module.
@@ -273,6 +273,56 @@ declare global {
   }
 }
 ```
+
+## Column overrides
+
+What the planner proves stays proven. What the database cannot prove (the shape of a `jsonb` column, a text column that holds one of a few words, the null of a view column no constraint speaks for) is stated by the project in a file the mapper reads, validates and lists apart from the proofs. Nothing is validated at runtime: a declaration is a claim about the data, and the type is the honest wire type under that claim.
+
+```jsonc
+// tsconfig.json, in the options of the content mapper entry (the CLI and the content mapper read the same option)
+{ "overrides": "src/supabase.overrides.ts" }
+```
+
+The option is relative to the tsconfig. Without it the mapper looks for `supabase.overrides.ts` next to the tsconfig: no such file means no declarations, no check file and no manifest, and the file is watched either way, so creating it regenerates. A file the option names must exist (`3001` otherwise).
+
+```ts
+// src/supabase.overrides.ts: `Overrides` is the only export the mapper reads
+export type Overrides = {
+  columns: {
+    'public.services.app_config': {
+      read: { value: { region: 'eu' | 'us'; retries?: number }; nullable: false }
+      insert: { value: { region: 'eu' | 'us'; retries?: number } }
+      reason: 'the dashboard is the only writer, and it always sets a region'
+    }
+    'public.orders.note': {
+      read: { value: 'gift' | 'rush' }
+      update: { required: true }
+      reason: 'the API enforces it'
+    }
+  }
+}
+```
+
+- **The file** is read with the TypeScript parser and no type checker. A key is `'schema.relation.column'`; a dimension is `read` (`Row` and the rows of every planned select), `insert` or `update`. Per dimension: `value` (any type expression; the mapper never evaluates it), `nullable` (`false` removes the null the database cannot prove away; `true` only restates a nullable column and is listed as redundant) and, for `insert` and `update`, `required` (whether the key must be in the payload). `reason` is required, a literal, and is what the manifest lists. `nullable`, `required` and `reason` must be literals; a `value` may be any type, including one imported or declared in the same file. A top-level `embeds` or `functions` key is refused (`3003`) until it is supported.
+- **Emission by reference.** The generated declarations do not copy a `value`: they refer to it, `import('./supabase.overrides.js').Overrides['columns']['public.services.app_config']['read']['value']` (NodeNext, relative to the generated file when it is written with `--out`, absolute for the content mapper). `Database[...]['Row' | 'Insert' | 'Update']` and the planned select rows are printed from one source of effective types. `nullable: false` removes only the null of the column: widening by filters and outer embeds, and JSON path nulls, still apply on top. A JSON shape that a `read` declares is walked by `->` and `->>` paths of a planned select; it does not constrain `Insert` or `Update`, which have their own dimension.
+- **Validation** reports the code below, at the position of the declaration in the overrides file, and the generation fails without writing: a declaration that does not hold never reaches the types.
+
+| Code | Condition                                                                                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3001 | the overrides file cannot be read                                                                                                                                               |
+| 3002 | a syntax error, no `Overrides` type, or a member that is not of the agreed form (a `nullable`, `required` or `reason` that is not a literal; a field a dimension does not have) |
+| 3003 | a top-level `embeds` or `functions` key: not supported yet                                                                                                                      |
+| 3004 | the schema, relation or column does not exist (or the API does not serve it)                                                                                                    |
+| 3005 | `reason` is missing or empty                                                                                                                                                    |
+| 3006 | a write to a generated or `GENERATED ALWAYS` column, or `insert` / `update` on a relation without that statement                                                                |
+| 3007 | `required: false` on a key the database requires in an insert (`NOT NULL`, no default)                                                                                          |
+| 3008 | conflicting claims: `nullable: true` on a column the database proves non-null, or the same column or dimension declared twice                                                   |
+| 3009 | a `value` on the `read` of a database enum, which a read returns with every label                                                                                               |
+| 3010 | warning: the declaration says what the database already says (listed `redundant` in the manifest)                                                                               |
+
+- **The check file**, `supabase.overrides.check.ts` next to the overrides file, asserts each declared `value` against the type the database gives the column, one assertion per claim: a string union must extend `string`; the value of a JSON column must be a JSON document (properties, optionality, unions and arrays are inspected; a nested `any`, `unknown`, function or class instance is refused; an interface without an index signature is accepted; nesting past twelve levels is not inspected). A violation is a `tsc` error in the program that includes the file, whose message names the declaration. **Add the file to the `include` of the project's tsconfig**: a declaration the program does not check is not reported. It is a `.ts` file on purpose: declaration files are skipped by `skipLibCheck`. The content mapper checks the same assertions inside its own module, where the errors surface at the index file.
+- **The manifest**, `supabase.overrides.manifest.json`, is deterministic and small: the generator revision, the `schemaInputFingerprint` of the schema the declarations were validated against, the fingerprint of the overrides file, the proofs (`columns`: the view columns the tracer proved non-null; `routines`: the overloads whose scalar result is proven never NULL, by signature; each with its basis), the claims (key, dimension, the fields declared, reason, `redundant`, and where each was applied: the relations and planned selects it changed), and coverage counts (the relations, proofs, claims, redundant claims and applications, the calls the scanner classified by kind (`speculative-select`, `unconnected-select`, ...), and the speculative pairings that were planned). It is a sidecar outside the TypeScript program: nothing imports it.
+- **Staleness.** `generate --check` fails when the declarations, the check file or the manifest would change (the overrides file edited, the schema changed, the generator revision changed), and `generate` and `refresh` write the three together. The fingerprint of the overrides file is part of the identity of a run, so the content mapper and `--watch` pick an edit up. Stale declarations are not harmless: a removed key leaves `any` behind under `skipLibCheck`, which is why the check is part of `--check`.
 
 ## CLI
 
