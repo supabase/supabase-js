@@ -844,9 +844,16 @@ function printEntry(key: string, body: string): string {
 function printPlanned(context: SelectsContext, entry: PlannedEntry): string | EntryError {
   let printed: PrintedShape
   try {
+    const { schema, name } = entry.shape.relation
+    // the row a write to a view answers with: one its own query need not accept, so what is declared of what it reads is not
+    // claimed of it (an embed of the same view in the response is read through its query, and is left unclaimed too)
+    const written =
+      entry.key.startsWith('w|') && context.unenforcedViews.has(relationKey(schema, name))
+    const print = () => printResultShape(context, entry.shape, entry.degraded ?? [])
     printed = context.overrides.within(
       `select ${entry.key}`,
-      () => printResultShape(context, entry.shape, entry.degraded ?? []),
+      () =>
+        written ? context.overrides.withoutReadClaims(relationKey(schema, name), print) : print(),
       entry.key
     )
   } catch (error) {

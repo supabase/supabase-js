@@ -610,12 +610,17 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
   q: Q
   km: never
 }
+// the relation a write answers with: a view that does not enforce its own query can hand back a row the query rejects,
+// so the Database lists the row of its writes apart (`WriteRow`) where it differs from the row of its reads
+type WriteRel<Rel> = Rel extends { WriteRow: infer W }
+  ? { [K in keyof Rel]: K extends 'Row' ? W : Rel[K] }
+  : Rel
 export type WB<DB, S extends string, R extends string> = {
   k: 'w'
   s: SchemaOf<DB, S>
   r: R
-  row: RowOf<RelOf<DB, S, R>>
-  st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>
+  row: RowOf<WriteRel<RelOf<DB, S, R>>>
+  st: StarOf<WriteRel<RelOf<DB, S, R>>, InferFns<DB, S>>
   q: Q0
   km: never
 }

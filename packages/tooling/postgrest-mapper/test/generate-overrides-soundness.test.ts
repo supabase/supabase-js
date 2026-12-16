@@ -182,3 +182,47 @@ export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untrace
     expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
   }, 180_000)
 })
+
+describe('soundness: the response of a write to a view is not what the view reads', () => {
+  // `active_users` keeps the users that are online and takes writes without a CHECK OPTION: the row a write leaves
+  // behind need not satisfy the query of the view, so a claim that holds for what the view reads says nothing of it
+  const WRITES = `
+const updated = supabase.from('active_users').update({ status: null }).eq('username', 'ada').select('status')
+const updatedStar = supabase.from('active_users').update({ status: null }).eq('username', 'ada').select('*')
+const updatedBare = supabase.from('active_users').update({ status: null }).eq('username', 'ada').select()
+const updatedPath = supabase.from('active_users').update({ status: null }).eq('username', 'ada').select('theme:data->>theme')
+const inserted = supabase.from('active_users').insert({ username: 'x' }).select('status')
+const upserted = supabase.from('active_users').upsert({ username: 'x' }).select('status')
+const deleted = supabase.from('active_users').delete().eq('username', 'ada').select('status')
+`
+  const VIEW_CLAIMS = `export type Overrides = {
+  columns: {
+    'public.active_users.status': { read: { nullable: false }, reason: 'r' },
+    'public.active_users.data': { read: { value: { theme: 'light' | 'dark' }, nullable: false }, reason: 'r' },
+    'public.users.status': { read: { nullable: false }, reason: 'r' },
+  }
+}
+`
+  const APP = `${WRITES}
+// reading the view is what the claims are about
+const read = supabase.from('active_users').select('status')
+export type Read = Expect<Equal<Data<typeof read>, { status: 'ONLINE' | 'OFFLINE' }[]>>
+const readStar = supabase.from('active_users').select('*')
+export type ReadStar = Expect<Equal<Data<typeof readStar>[number]['status'], 'ONLINE' | 'OFFLINE'>>
+const readPath = supabase.from('active_users').select('theme:data->>theme')
+export type ReadPath = Expect<Equal<Data<typeof readPath>, { theme: 'light' | 'dark' }[]>>
+export type Updated = Expect<Equal<Data<typeof updated>, { status: 'ONLINE' | 'OFFLINE' | null }[]>>
+export type UpdatedStar = Expect<Equal<Data<typeof updatedStar>[number]['status'], 'ONLINE' | 'OFFLINE' | null>>
+export type UpdatedBare = Expect<Equal<Data<typeof updatedBare>[number]['status'], 'ONLINE' | 'OFFLINE' | null>>
+export type UpdatedPath = Expect<Equal<Data<typeof updatedPath>, { theme: string | null }[]>>
+export type Inserted = Expect<Equal<Data<typeof inserted>, { status: 'ONLINE' | 'OFFLINE' | null }[]>>
+export type Upserted = Expect<Equal<Data<typeof upserted>, { status: 'ONLINE' | 'OFFLINE' | null }[]>>
+export type Deleted = Expect<Equal<Data<typeof deleted>, { status: 'ONLINE' | 'OFFLINE' | null }[]>>
+// a write to the table the view is over answers with what holds for the table
+const table = supabase.from('users').update({ status: 'ONLINE' }).eq('username', 'ada').select('status')
+export type Table = Expect<Equal<Data<typeof table>, { status: 'ONLINE' | 'OFFLINE' }[]>>
+`
+  it('answers a write to the view without the claims about what the view reads, and a write to the table with its own', async () => {
+    expect(await rejected(VIEW_CLAIMS, APP)).toEqual([])
+  }, 180_000)
+})

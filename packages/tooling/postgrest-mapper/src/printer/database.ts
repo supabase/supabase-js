@@ -106,7 +106,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
   const overrides = input.overrides ?? new PrintedOverrides('', [])
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
-  const { types: ctx, routines } = createSelectsContext(input)
+  const { types: ctx, routines, unenforcedViews } = createSelectsContext(input)
   const argCtx: TypeContext = { ...ctx, jsonType: 'JsonIn' }
 
   const schemaNames = new Set<string>(input.schemas ?? [])
@@ -185,7 +185,20 @@ export function printDatabase(input: PrintDatabaseInput): string {
       members: () => Member[],
       empty?: string
     ) => object(overrides.within(`database ${name} ${section}`, members), inner, empty)
-    const lines = [`${inner}Row: ${member('Row', () => rowMembers(p))}`]
+    const row = member('Row', () => rowMembers(p))
+    const lines = [`${inner}Row: ${row}`]
+    // a write to a view that does not enforce its query answers with a row the query rejects: the row of a read, minus
+    // what the file declares of what the view reads, when there is any
+    const key = relationKey(p.relation.schema, p.relation.name)
+    if (unenforcedViews.has(key)) {
+      const written = object(
+        overrides.within(`database ${name} WriteRow`, () =>
+          overrides.withoutReadClaims(key, () => rowMembers(p))
+        ),
+        inner
+      )
+      if (written !== row) lines.push(`${inner}WriteRow: ${written}`)
+    }
     const writable = writableOf(p)
     if (writable.insert) {
       lines.push(

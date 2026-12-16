@@ -1,6 +1,6 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import type { Supplementary } from '../schema'
+import { buildTraceCatalog, type Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { PrintedOverrides } from './overrides'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
@@ -44,6 +44,12 @@ export interface SelectsContext {
   tables: ReadonlySet<string>
   /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
   validatedForeignKeys: ReadonlySet<string>
+  /**
+   * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects
+   * (`CatalogRelation.predicatesUnenforced`): what is declared of what such a view reads does not hold of the row a write
+   * to it returns
+   */
+  unenforcedViews: ReadonlySet<string>
   /** `relationKey(schema, name)` of the tables with children by ordinary inheritance, whose foreign keys the children lack */
   inheritanceParents: ReadonlySet<string>
   jsonSchemas: ReadonlyMap<string, string>
@@ -95,6 +101,11 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
     tables: new Set(
       supplementary.relations
         .filter((r) => r.kind === 'r' || r.kind === 'p')
+        .map((r) => relationKey(r.schema, r.name))
+    ),
+    unenforcedViews: new Set(
+      buildTraceCatalog(supplementary)
+        .relations.filter((r) => r.predicatesUnenforced)
         .map((r) => relationKey(r.schema, r.name))
     ),
     validatedForeignKeys: new Set(

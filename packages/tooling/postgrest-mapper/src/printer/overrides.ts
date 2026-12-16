@@ -191,6 +191,8 @@ export class PrintedOverrides {
     { claim: FunctionClaim; dimension: FunctionDimension; sites: Set<string> }
   >()
   private pending: Pending | undefined
+  /** `relationKey` of the relation whose read claims are withheld while a member or entry prints (`withoutReadClaims`) */
+  private unclaimed: string | undefined
 
   /** `specifier` is how the generated module names the overrides file: relative to it, NodeNext style (`./x.js`) */
   constructor(
@@ -253,6 +255,30 @@ export class PrintedOverrides {
   }
 
   /**
+   * Runs `print` with the read declarations about the columns of `relation` (`relationKey`) withheld: what is declared
+   * of what a view reads says nothing of the row a write to it answers with, when the view does not enforce its own
+   * predicates. The declarations about other relations apply, so do the ones about the relation in the other
+   * dimensions.
+   */
+  withoutReadClaims<T>(relation: string, print: () => T): T {
+    const before = this.unclaimed
+    this.unclaimed = relation
+    try {
+      return print()
+    } finally {
+      this.unclaimed = before
+    }
+  }
+
+  /** The declaration of one dimension of a column, unless `withoutReadClaims` withholds it. */
+  private claim(ref: ColumnRef, dimension: Dimension): ColumnClaim | undefined {
+    if (dimension === 'read' && this.unclaimed === relationKey(ref.schema, ref.relation)) {
+      return undefined
+    }
+    return this.claims.get(claimId(ref, dimension))
+  }
+
+  /**
    * The type of a column as a member: the declared value (a reference to it in the overrides file) in place of `base`,
    * and the declared nullability in place of `nullable`. With `valueOnly` the nullability stays the caller's: the
    * value of an aggregate is the column's, whether it is null is the planner's to say.
@@ -264,7 +290,7 @@ export class PrintedOverrides {
     nullable: boolean,
     valueOnly = false
   ): string {
-    const claim = this.claims.get(claimId(ref, dimension))
+    const claim = this.claim(ref, dimension)
     if (!claim) return `${base}${nullable ? ' | null' : ''}`
     const declaredNullable = valueOnly ? undefined : claim.nullable
     if (claim.value || (declaredNullable !== undefined && declaredNullable !== nullable)) {
@@ -304,7 +330,7 @@ export class PrintedOverrides {
     floor: boolean,
     routine?: RoutineColumn
   ): string | undefined {
-    const column = refs.map((ref) => this.claims.get(claimId(ref, 'read'))).find((c) => c)
+    const column = refs.map((ref) => this.claim(ref, 'read')).find((c) => c)
     const fn = routine && this.functions.get(routine.routine)
     const declared = routine && fn?.returns?.fields.get(routine.column)
     if (!column && !declared) return undefined
@@ -377,7 +403,7 @@ export class PrintedOverrides {
 
   /** Whether the key of an `Insert` or `Update` member is optional: the declared requirement in place of `optional`. */
   optional(ref: ColumnRef, dimension: Dimension, optional: boolean): boolean {
-    const claim = this.claims.get(claimId(ref, dimension))
+    const claim = this.claim(ref, dimension)
     if (claim?.required === undefined) return optional
     if (claim.required === optional) this.pending?.claims.push(claim)
     return !claim.required
