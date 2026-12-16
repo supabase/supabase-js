@@ -2419,6 +2419,30 @@ declare global {
             }
             Returns: number | null
           }
+        result_form_ints: {
+          Args: Record<string, never>
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        result_form_record: {
+          Args: Record<string, never>
+          Returns: Record<string, unknown> | null
+        }
+        result_form_records: {
+          Args: Record<string, never>
+          Returns: (Record<string, unknown> | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         return_only: {
           Args: {
             item: { id: number | null; qty: number | null }
