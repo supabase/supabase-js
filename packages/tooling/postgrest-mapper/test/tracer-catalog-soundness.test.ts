@@ -56,6 +56,21 @@ begin
 end $$;
 create trigger noted_trigger_insert instead of insert on soundness.noted_trigger
   for each row execute function soundness.noted_trigger_insert();
+-- a CHECK OPTION guards only the automatic write path: an INSTEAD OF trigger or an INSTEAD rule takes the write first
+create view soundness.noted_local_trigger as select id, note from soundness.items where note is not null
+  with local check option;
+create function soundness.noted_local_trigger_insert() returns trigger language plpgsql as $$
+begin
+  insert into soundness.items (id, note, label, other, state) values (new.id, new.note, 'a', 'a', 'happy');
+  return new;
+end $$;
+create trigger noted_local_trigger_insert instead of insert on soundness.noted_local_trigger
+  for each row execute function soundness.noted_local_trigger_insert();
+create view soundness.noted_local_rule as select id, note from soundness.items where note is not null
+  with local check option;
+create rule noted_local_rule_insert as on insert to soundness.noted_local_rule do instead
+  insert into soundness.items (id, note, label, other, state) values (new.id, new.note, 'a', 'a', 'happy')
+  returning id, note;
 create function soundness.noted_rows() returns table (id int, note text) language sql
   as 'select id, note from soundness.items where note is not null';
 
@@ -173,6 +188,25 @@ describe('a predicate of a view that takes writes (F1)', () => {
     expect(
       await verdicts(viewInput('noted_trigger'), 'select id, note from soundness.noted_trigger')
     ).toEqual({ id: 'nn', note: 'null' })
+  })
+
+  it('does not prove a column of a view with a CHECK OPTION whose writes a trigger or a rule takes', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.noted_local_trigger (id, note) values (106, null) returning note`
+      )
+    ).toEqual([[null]])
+    expect(
+      await attempt(
+        `insert into soundness.noted_local_rule (id, note) values (107, null) returning note`
+      )
+    ).toEqual([[null]])
+    for (const view of ['noted_local_trigger', 'noted_local_rule']) {
+      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
+        id: 'nn',
+        note: 'null',
+      })
+    }
   })
 
   it('proves it under WITH LOCAL or CASCADED CHECK OPTION, which rejects the write instead', async () => {

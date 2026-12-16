@@ -1,0 +1,57 @@
+import { PostgrestClient } from '../src/index'
+import { expectType, TypeEqual } from './types'
+
+const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
+
+// the writes below leave rows behind in the table: a rerun against the same database needs the ids free
+afterAll(async () => {
+  await postgrest.from('vw_notes').delete().gte('id', 90)
+})
+
+// The WHERE of a view proves a column for the rows the view returns, not for the row a write through it gives back. A
+// CHECK OPTION rejects such a row on the automatic write path; an INSTEAD OF trigger or an INSTEAD rule takes the write
+// before the option applies, so the row comes back as written and the column is nullable.
+describe('a column of a view with a CHECK OPTION', () => {
+  test('is non-null where the option is enforced: the write is rejected', async () => {
+    const read = await postgrest.from('vw_checked_notes').select('id, note')
+    expect(read.error).toBeNull()
+    type Read = Exclude<typeof read.data, null>
+    expectType<TypeEqual<Read, { id: number; note: string }[]>>(true)
+
+    const write = await postgrest.from('vw_checked_notes').insert({ id: 90 }).select('id, note')
+    expect(write.error).not.toBeNull()
+  })
+
+  test('is nullable in a write that an INSTEAD OF trigger takes', async () => {
+    const res = await postgrest
+      .from('vw_checked_trigger_notes')
+      .insert({ id: 91 })
+      .select('id, note')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    expect(res.data).toEqual([{ id: 91, note: null }])
+  })
+
+  test('is nullable in a write that an INSTEAD rule takes', async () => {
+    const res = await postgrest.from('vw_checked_rule_notes').insert({ id: 92 }).select('id, note')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    expect(res.data).toEqual([{ id: 92, note: null }])
+  })
+
+  test('is nullable in a read too: the proof is a fact of the view, not of the statement', async () => {
+    const trigger = await postgrest.from('vw_checked_trigger_notes').select('id, note').eq('id', 1)
+    expect(trigger.error).toBeNull()
+    type Trigger = Exclude<typeof trigger.data, null>
+    expectType<TypeEqual<Trigger, { id: number; note: string | null }[]>>(true)
+    expect(trigger.data).toEqual([{ id: 1, note: 'first' }])
+
+    const rule = await postgrest.from('vw_checked_rule_notes').select('id, note').eq('id', 1)
+    expect(rule.error).toBeNull()
+    type Rule = Exclude<typeof rule.data, null>
+    expectType<TypeEqual<Rule, { id: number; note: string | null }[]>>(true)
+    expect(rule.data).toEqual([{ id: 1, note: 'first' }])
+  })
+})

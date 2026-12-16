@@ -92,9 +92,23 @@ describe('schema acquisition from the supabase-local stack', () => {
     expect(supplementary.relations.find((r) => r.name === 'trigger_writable_view')).toMatchObject({
       updatable: { insert: false, update: false, delete: false },
       insteadTriggers: true,
+      insteadRules: false,
       checkOption: false,
     })
-    expect(view).toMatchObject({ insteadTriggers: false, checkOption: false })
+    expect(view).toMatchObject({ insteadTriggers: false, insteadRules: false, checkOption: false })
+    // a CHECK OPTION does not keep an INSTEAD OF trigger or an INSTEAD rule from taking the write
+    expect(
+      supplementary.relations.find((r) => r.name === 'vw_checked_trigger_notes')
+    ).toMatchObject({
+      checkOption: true,
+      insteadTriggers: true,
+      insteadRules: false,
+    })
+    expect(supplementary.relations.find((r) => r.name === 'vw_checked_rule_notes')).toMatchObject({
+      checkOption: true,
+      insteadTriggers: false,
+      insteadRules: true,
+    })
     const table = supplementary.relations.find((r) => r.schema === 'public' && r.name === 'users')
     expect(table?.columns.find((c) => c.name === 'username')).toMatchObject({
       notNull: true,

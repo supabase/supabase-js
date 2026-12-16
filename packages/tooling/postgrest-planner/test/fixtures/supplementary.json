@@ -916,6 +916,34 @@
         },
         {
             "base": null,
+            "kind": "b",
+            "name": "_vw_checked_notes",
+            "schema": "public",
+            "element": "public.vw_checked_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vw_checked_rule_notes",
+            "schema": "public",
+            "element": "public.vw_checked_rule_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vw_checked_trigger_notes",
+            "schema": "public",
+            "element": "public.vw_checked_trigger_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vw_notes",
+            "schema": "public",
+            "element": "public.vw_notes"
+        },
+        {
+            "base": null,
             "kind": "c",
             "name": "active_users",
             "schema": "public",
@@ -1394,6 +1422,34 @@
             "base": null,
             "kind": "c",
             "name": "vo_projects_mat",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_checked_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_checked_rule_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_checked_trigger_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_notes",
             "schema": "public",
             "element": null
         }
@@ -3219,6 +3275,20 @@
             "volatility": "v"
         },
         {
+            "name": "vw_checked_trigger_notes_insert",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "write_users_through_view",
             "schema": "public",
             "returns": {
@@ -4474,6 +4544,66 @@
                 },
                 {
                     "name": "org_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_checked_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_checked_rule_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_checked_trigger_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "vw_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
                     "attnum": 2
                 }
             ]

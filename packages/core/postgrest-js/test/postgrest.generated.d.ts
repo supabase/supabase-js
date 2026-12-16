@@ -1280,6 +1280,22 @@ declare global {
           FactColumns: 'a' | 'b' | 'label'
           Relationships: []
         }
+        vw_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
       }
       Views: {
         active_users: {
@@ -1667,6 +1683,54 @@ declare global {
               referencedColumns: ['id']
             }
           ]
+        }
+        vw_checked_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        vw_checked_rule_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        vw_checked_trigger_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
         }
       }
       Functions: {
@@ -4030,6 +4094,24 @@ declare global {
         org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'r|public|vw_checked_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|vw_checked_rule_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|vw_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'w|public|collections|id, parent:parent_id(id)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number>; parent: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number> }> | null }>
       base: 'inherit'
@@ -4088,6 +4170,24 @@ declare global {
         parent: { path: ['parent']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
         'parent.org': { path: ['parent', 'org']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
       }
+    }
+    'w|public|vw_checked_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|vw_checked_rule_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|vw_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
     }
   }
 

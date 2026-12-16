@@ -2712,6 +2712,23 @@
         "argTypes": [],
         "defaults": 0,
         "language": "plpgsql",
+        "name": "vw_checked_trigger_notes_insert",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "volatility": "v"
+      },
+      {
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
         "name": "write_users_through_view",
         "outColumns": null,
         "returns": {
@@ -2794,6 +2811,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "projects",
@@ -2827,6 +2845,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "checked_projects",
@@ -2860,6 +2879,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "members",
@@ -2902,6 +2922,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "pair_projects",
@@ -2944,6 +2965,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "pair_refs",
@@ -2986,6 +3008,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "projects",
@@ -3039,6 +3062,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "user_notes",
@@ -3090,6 +3114,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "users",
@@ -3150,6 +3175,7 @@
             "type": "tsvector"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "active_users",
@@ -3300,6 +3326,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "aggregate_types",
@@ -3333,6 +3360,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "arity_children",
@@ -3357,6 +3385,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "arity_parents",
@@ -3408,6 +3437,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "best_friends",
@@ -3441,6 +3471,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "booking",
@@ -3474,6 +3505,7 @@
             "type": "extensions.int4"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "builtin_named_enum_cases",
@@ -3570,6 +3602,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "cast_cases",
@@ -3612,6 +3645,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "categories",
@@ -3645,6 +3679,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "channel_details",
@@ -3687,6 +3722,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "channels",
@@ -3729,6 +3765,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "collections",
@@ -3762,6 +3799,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "computed_children",
@@ -3786,6 +3824,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "computed_parents",
@@ -3828,6 +3867,7 @@
             "type": "text[]"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "cornercase",
@@ -3852,6 +3892,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "default_arg_cases",
@@ -3885,6 +3926,7 @@
             "type": "public.item_amount"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "domain_items",
@@ -3927,6 +3969,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_cpk",
@@ -3960,6 +4003,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_nopk",
@@ -3993,6 +4037,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_pk",
@@ -4044,6 +4089,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "p",
         "name": "events",
@@ -4095,6 +4141,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "events_2024",
@@ -4146,6 +4193,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "events_2025",
@@ -4170,6 +4218,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "ext_label_cases",
@@ -4203,6 +4252,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "hotel",
@@ -4326,6 +4376,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "inference_cases",
@@ -4359,6 +4410,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "inh_all_projects",
@@ -4401,6 +4453,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "inh_archived_projects",
@@ -4434,6 +4487,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "inh_orgs",
@@ -4476,6 +4530,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "p",
         "name": "inh_part_projects",
@@ -4518,6 +4573,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "inh_part_projects_low",
@@ -4551,6 +4607,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "inh_private_projects",
@@ -4593,6 +4650,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "inh_projects",
@@ -4653,6 +4711,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "lab",
@@ -4713,6 +4772,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "messages",
@@ -4737,6 +4797,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "non_updatable_view",
@@ -4779,6 +4840,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "orb_invoices",
@@ -4821,6 +4883,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "orb_invoices_raw",
@@ -4854,6 +4917,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "out_domain_users",
@@ -4887,6 +4951,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "product_categories",
@@ -4938,6 +5003,7 @@
             "type": "numeric(10,2)"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "products",
@@ -4971,6 +5037,7 @@
             "type": "public.\"Amount\""
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "quoted_amounts",
@@ -5031,6 +5098,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "recent_messages",
@@ -5064,6 +5132,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "f",
         "name": "remote_users",
@@ -5106,6 +5175,7 @@
             "type": "extensions.geometry(Point,4326)"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "shops",
@@ -5139,6 +5209,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": true,
         "kind": "v",
         "name": "trigger_writable_view",
@@ -5172,6 +5243,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "updatable_view",
@@ -5205,6 +5277,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": true,
         "kind": "v",
         "name": "update_only_trigger_view",
@@ -5238,6 +5311,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "user_profiles",
@@ -5271,6 +5345,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "m",
         "name": "user_status_counts",
@@ -5331,6 +5406,7 @@
             "type": "tsvector"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "users",
@@ -5373,6 +5449,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "users_audit",
@@ -5415,6 +5492,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "vo_branches",
@@ -5448,6 +5526,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_checked_projects",
@@ -5481,6 +5560,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_members",
@@ -5514,6 +5594,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "vo_orgs",
@@ -5547,6 +5628,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_orgs_view",
@@ -5589,6 +5671,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_pair_projects",
@@ -5622,6 +5705,7 @@
             "type": "integer"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_pair_transitions",
@@ -5664,6 +5748,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "vo_pairs",
@@ -5706,6 +5791,7 @@
             "type": "text"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "vo_projects",
@@ -5739,6 +5825,7 @@
             "type": "bigint"
           }
         ],
+        "insteadRules": false,
         "insteadTriggers": false,
         "kind": "m",
         "name": "vo_projects_mat",
@@ -5749,6 +5836,142 @@
           "update": false
         },
         "viewDefinition": " SELECT id,\n    org_id\n   FROM view_origin_private.projects;"
+      },
+      {
+        "checkOption": true,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text"
+          }
+        ],
+        "insteadRules": false,
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "vw_checked_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": true,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text"
+          }
+        ],
+        "insteadRules": true,
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "vw_checked_rule_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": true,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text"
+          }
+        ],
+        "insteadRules": false,
+        "insteadTriggers": true,
+        "kind": "v",
+        "name": "vw_checked_trigger_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text"
+          }
+        ],
+        "insteadRules": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "vw_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
       }
     ],
     "schemas": [
@@ -7083,6 +7306,34 @@
       },
       {
         "base": null,
+        "element": "public.vw_checked_notes",
+        "kind": "b",
+        "name": "_vw_checked_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.vw_checked_rule_notes",
+        "kind": "b",
+        "name": "_vw_checked_rule_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.vw_checked_trigger_notes",
+        "kind": "b",
+        "name": "_vw_checked_trigger_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.vw_notes",
+        "kind": "b",
+        "name": "_vw_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": null,
         "kind": "c",
         "name": "active_users",
@@ -7562,6 +7813,34 @@
         "element": null,
         "kind": "c",
         "name": "vo_projects_mat",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vw_checked_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vw_checked_rule_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vw_checked_trigger_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vw_notes",
         "schema": "public"
       }
     ],
@@ -15712,6 +15991,46 @@
       ],
       [
         {
+          "qiName": "vw_checked_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "vw_checked_notes",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "shops",
           "qiSchema": "public"
         },
@@ -16029,6 +16348,46 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": false
+        }
+      ],
+      [
+        {
+          "qiName": "vw_checked_trigger_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "vw_checked_trigger_notes",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
         }
       ],
       [
@@ -16935,6 +17294,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "vo_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "vw_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "vw_notes",
           "tablePKCols": [
             "id"
           ],
@@ -18171,6 +18570,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "computed_parents",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "vw_checked_rule_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "vw_checked_rule_notes",
           "tablePKCols": [
             "id"
           ],

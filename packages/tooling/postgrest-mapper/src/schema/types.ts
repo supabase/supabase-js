@@ -50,6 +50,8 @@ export interface SupplementaryRelation {
   checkOption: boolean
   /** The relation has an INSTEAD OF trigger for INSERT or UPDATE: `updatable` does not count triggers */
   insteadTriggers: boolean
+  /** The relation has an INSTEAD rule (other than `_RETURN`) for INSERT or UPDATE, conditional or not */
+  insteadRules: boolean
 }
 
 export interface SupplementaryFunction {

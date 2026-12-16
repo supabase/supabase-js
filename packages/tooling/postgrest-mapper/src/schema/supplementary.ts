@@ -80,7 +80,9 @@ rel as (
       -- not for the rows a write produces)
       'checkOption', exists (select 1 from unnest(c.reloptions) o where o like 'check_option=%'),
       'insteadTriggers', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
-                                 and (t.tgtype & 64) <> 0 and (t.tgtype & (4 | 16)) <> 0)
+                                 and (t.tgtype & 64) <> 0 and (t.tgtype & (4 | 16)) <> 0),
+      'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
+                              and w.ev_type in ('2', '3'))
     ) as item
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'v', 'm', 'p', 'f')

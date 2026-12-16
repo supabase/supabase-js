@@ -47,6 +47,7 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   updatable: { insert: true, update: true, delete: true },
   checkOption: false,
   insteadTriggers: false,
+  insteadRules: false,
 })
 
 /** The module printed for a hand-built catalog and plans, like a generation prints it */

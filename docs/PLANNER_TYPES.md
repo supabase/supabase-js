@@ -467,8 +467,10 @@ The tracer proves a column non-null only where the database promises it, so some
 - **Writable views.** A `WHERE` or inner-join `ON` that rejects NULLs makes a view column non-null for the rows the view
   returns, but not for the row an `insert` or `update` through the view writes back with `.select()`: nothing checks that
   row against the view's `WHERE`. A view that takes `INSERT` or `UPDATE` (automatically, or through an `INSTEAD OF`
-  trigger) and has no `WITH CHECK OPTION` keeps those columns nullable. With a `CHECK OPTION`, for a view that takes no
-  write, and for a function body, the proof stays.
+  trigger or an `INSTEAD` rule) and has no `WITH CHECK OPTION` keeps those columns nullable, and so does a view whose
+  write an `INSTEAD OF` trigger or an `INSTEAD` rule takes even with a `CHECK OPTION`: the option guards only the
+  automatic write path. With a `CHECK OPTION` and no trigger or rule, for a view that takes no write, and for a
+  function body, the proof stays.
 - **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
   in the rows of a set that leaves it out, so `CASE`, casts, operators, `COALESCE` and `EXISTS` prove nothing there.
   `count` still does.
