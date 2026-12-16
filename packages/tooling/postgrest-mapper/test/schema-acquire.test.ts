@@ -295,15 +295,21 @@ describe('schema acquisition from the supabase-local stack', () => {
       const path = join(dir, 'stale.json')
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
       // the shape of format 1: no column of any relation says whether it can be written
+      const dropUpdatable = (column: Record<string, unknown>) => {
+        const { updatable: _updatable, ...rest } = column
+        return rest
+      }
       const stale = {
         ...good,
         format: 1,
         supplementary: {
           ...good.supplementary,
-          relations: good.supplementary.relations.map((r: { columns: object[] }) => ({
-            ...r,
-            columns: r.columns.map(({ updatable: _updatable, ...c }: Record<string, unknown>) => c),
-          })),
+          relations: good.supplementary.relations.map(
+            (r: { columns: Record<string, unknown>[] }) => ({
+              ...r,
+              columns: r.columns.map(dropUpdatable),
+            })
+          ),
         },
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
