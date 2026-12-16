@@ -55,7 +55,9 @@ describe('a column whose enum type is named like a builtin', () => {
     const text = await generate(`supabase.from('builtin_named_enum_cases').select('id, greeting')`)
     const row = /builtin_named_enum_cases[^\n]*\n\s+row: (.*)\n/.exec(text)?.[1]
     expect(row).toBeDefined()
-    expect(row).toMatch(/greeting: [^;]*unknown/)
+    // the enum lives in `extensions`, a schema the database does not expose: its labels are in the private dictionary
+    expect(row).toMatch(/greeting: [^;]*SupabasePrivateTypes\['extensions'\]\['int4'\]/)
+    expect(text).toMatch(/interface SupabasePrivateTypes \{[^}]*int4: 'hello'/s)
     expect(row).not.toMatch(/greeting: [^;]*number/)
   }, 180_000)
 })

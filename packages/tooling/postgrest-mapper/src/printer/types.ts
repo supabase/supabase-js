@@ -33,6 +33,11 @@ export interface PrintModuleInput {
    * `declare global { ... }`, emitted verbatim after the database interface.
    */
   selects?: string
+  /**
+   * Complete `interface SupabasePrivateTypes { ... }` text (`printPrivateTypes`): the enums of schemas that are not
+   * exposed, which the members of `SupabaseDatabase` name
+   */
+  privateTypes?: string
   /** Same, for `interface SupabaseOperands { ... }` */
   operands?: string
   /** Module every SDK type import of the generated text names. Default `@supabase/postgrest-js` */

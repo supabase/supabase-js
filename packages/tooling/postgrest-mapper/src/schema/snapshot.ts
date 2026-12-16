@@ -100,6 +100,8 @@ const SUPPLEMENTARY_ARRAYS = [
   'aggregates',
   'implicitCasts',
   'enums',
+  'referencedEnums',
+  'referencedTypes',
   'jsonSchemaChecks',
 ] as const
 

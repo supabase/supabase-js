@@ -50,6 +50,35 @@ overload_targets(oid) as (
   join pg_type t on t.oid = ot.oid
   where t.typtype = 'd' or (t.typcategory = 'A' and t.typelem <> 0)
 ),
+-- the functions of the exposed schemas that functions lists (an extension's members are left out)
+exposed_functions as (
+  select p.oid, p.prorettype, p.proargtypes, p.proallargtypes
+  from pg_proc p
+  where p.prokind = 'f' and p.pronamespace in (select oid from exposed)
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+),
+-- the types an exposed relation, composite type or function names: a column, an attribute, an argument or a result
+type_roots(oid) as (
+  select a.atttypid
+  from pg_attribute a join pg_class c on c.oid = a.attrelid
+  where c.relnamespace in (select oid from exposed) and c.relkind in ('r', 'v', 'm', 'p', 'f', 'c')
+    and a.attnum > 0 and not a.attisdropped
+  union
+  select f.prorettype from exposed_functions f
+  union
+  select unnest(coalesce(f.proargtypes::oid[], '{}')) from exposed_functions f
+  union
+  select unnest(f.proallargtypes) from exposed_functions f
+),
+-- those types and the ones they are made of, transitively: the base type of a domain, the element type of an array
+reachable_types(oid) as (
+  select oid from type_roots
+  union
+  select case when t.typtype = 'd' then t.typbasetype else t.typelem end
+  from reachable_types r
+  join pg_type t on t.oid = r.oid
+  where t.typtype = 'd' or (t.typcategory = 'A' and t.typelem <> 0)
+),
 -- every relation an exposed view selects from, transitively, through its rewrite rule
 deps(oid) as (
   select c.oid from pg_class c where c.relkind in ('v', 'm') and c.relnamespace in (select oid from exposed)
@@ -192,6 +221,12 @@ select jsonb_build_object(
                     end,
       'language', l.lanname,
       'source', case when l.lanname = 'sql' and p.prosrc <> '' then p.prosrc end,
+      -- the routine metadata a proof or a call descriptor needs (mapper-only): STRICT, and the mode of every input argument
+      'strict', p.proisstrict,
+      'argModes', case when p.proargmodes is null then (select coalesce(jsonb_agg('in'::text), '[]') from generate_series(1, p.pronargs))
+                       else (select coalesce(jsonb_agg(case p.proargmodes[i] when 'b' then 'inout' when 'v' then 'variadic' else 'in' end order by i), '[]')
+                             from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('i', 'b', 'v'))
+                  end,
       -- the value of the function's own SET search_path as stored (mapper-only: its body runs along it)
       'searchPath', (select substr(c, length('search_path=') + 1) from unnest(p.proconfig) c where c like 'search_path=%'),
       'argNames', case when p.proargnames is null then null
@@ -292,6 +327,31 @@ select jsonb_build_object(
     ) order by n.nspname, t.typname)
     from pg_type t join pg_namespace n on n.oid = t.typnamespace
     where t.typtype = 'e' and t.typnamespace in (select oid from exposed)
+  ), '[]'),
+  -- the enums the exposed schemas refer to from outside them (mapper-only): a column, an argument or a result of an
+  -- exposed relation or function, directly, as an array element or through a domain. Their schema is not exposed, so
+  -- they are no enums: the printer keeps them in a private dictionary
+  'referencedEnums', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'schema', n.nspname, 'name', t.typname,
+      'labels', (select coalesce(jsonb_agg(e.enumlabel order by e.enumsortorder), '[]') from pg_enum e where e.enumtypid = t.oid)
+    ) order by n.nspname, t.typname)
+    from pg_type t join pg_namespace n on n.oid = t.typnamespace
+    where t.typtype = 'e' and t.oid in (select oid from reachable_types)
+      and t.typnamespace not in (select oid from exposed) and n.nspname <> 'pg_catalog'
+  ), '[]'),
+  -- the domains and arrays on the way to those (mapper-only): what types lists for the covered schemas, for the
+  -- reachable ones outside them
+  'referencedTypes', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'schema', n.nspname, 'name', t.typname, 'kind', t.typtype,
+      'base', case when t.typtype = 'd' then format_type(t.typbasetype, t.typtypmod) end,
+      'element', case when el.oid is not null then format_type(el.oid, null) end
+    ) order by n.nspname, t.typname)
+    from pg_type t join pg_namespace n on n.oid = t.typnamespace
+    left join pg_type el on el.typarray = t.oid
+    where t.oid in (select oid from reachable_types) and (t.typtype = 'd' or el.oid is not null)
+      and n.nspname <> all ((select names from covered)::text[]) and n.nspname <> 'pg_catalog'
   ), '[]'),
   'jsonSchemaChecks', coalesce((
     select jsonb_agg(jsonb_build_object(

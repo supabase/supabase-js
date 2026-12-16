@@ -24,6 +24,7 @@ import {
   plannerErrorMessage,
   printDatabase,
   printModule,
+  printPrivateTypes,
   printOperands,
   printRpcEntry,
   printSelects,
@@ -904,6 +905,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
 
     const text = printModule({
       database,
+      privateTypes: printPrivateTypes(acquired.supplementary),
       selects: printSelects(context, entries),
       operands: printOperands(context, operands),
       postgrestVersion: acquired.postgrestVersion,

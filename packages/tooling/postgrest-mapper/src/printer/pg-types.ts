@@ -143,6 +143,11 @@ function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
 export interface TypeContext {
   /** Enum types of the exposed schemas */
   enums: ReadonlySet<string>
+  /**
+   * Enum types an exposed relation or function refers to from a schema that is not exposed (`auth.action`): printed
+   * from the private dictionary (`SupabasePrivateTypes`), never as a member of `SupabaseDatabase`. Default: none
+   */
+  privateEnums?: ReadonlySet<string>
   /** Composite types of the exposed schemas */
   composites: ReadonlySet<string>
   /**
@@ -175,6 +180,11 @@ export function rowTypeOf(
   return [...columns]
     .sort((a, b) => a.attnum - b.attnum)
     .map((c) => ({ name: c.name, type: c.type }))
+}
+
+/** `SupabasePrivateTypes['auth']['action']`: an enum of a schema the database does not expose */
+export function privateRef(schema: string, name: string): string {
+  return `SupabasePrivateTypes[${quote(schema)}][${quote(name)}]`
 }
 
 /** `SupabaseDatabase['public']['Enums']['user_status']` */
@@ -257,6 +267,8 @@ export interface ClassifiedType {
   kind: TypeKind
   /** The schema of an enum, a composite, a relation row (the default schema for a bare name); absent for a builtin */
   schema?: string
+  /** An enum outside the exposed schemas: its labels are in the private dictionary, not in `SupabaseDatabase` */
+  private?: true
   /** Normalised name after resolving domains, without schema */
   name: string
   /** Array dimensions of the type itself plus those a domain over an array adds */
@@ -275,6 +287,7 @@ export function classifyType(type: string | NormalizedType, ctx: TypeContext): C
   const schema = resolved.schema ?? DEFAULT_SCHEMA
   const key = relationKey(schema, name)
   if (ctx.enums.has(key)) return { kind: 'enum', schema, name, dims }
+  if (ctx.privateEnums?.has(key)) return { kind: 'enum', schema, name, dims, private: true }
   if (ctx.composites.has(key)) return { kind: 'composite', schema, name, dims }
   if (ctx.relations.has(key)) return { kind: 'relation', schema, name, dims }
   if (isBuiltin(resolved.schema, name)) return { kind: 'builtin', name, dims }
@@ -304,7 +317,7 @@ export function tsTypeOf(type: string | NormalizedType, ctx: TypeContext): strin
       break
     }
     case 'enum': {
-      ts = databaseRef(c.schema!, 'Enums', c.name)
+      ts = c.private ? privateRef(c.schema!, c.name) : databaseRef(c.schema!, 'Enums', c.name)
       break
     }
     case 'composite': {

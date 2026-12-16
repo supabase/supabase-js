@@ -209,6 +209,8 @@ describe('catalog builders', () => {
       language,
       source,
       argNames,
+      argModes: Array(args).fill('in'),
+      strict: false,
       defaults: 0,
       searchPath: null,
     }

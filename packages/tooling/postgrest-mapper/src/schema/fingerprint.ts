@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { withReadOnlyTransaction } from './db'
-import type { DbClient } from './types'
+import { serializeSnapshot, snapshotFromSchema } from './snapshot'
+import type { AcquiredSchema, DbClient } from './types'
 
 /**
  * One hash over the identity of every catalog row PostgREST's schema cache is built from. Each catalog row is
@@ -72,4 +74,17 @@ export async function schemaFingerprint(db: DbClient): Promise<string> {
     const rows = await tx.query(FINGERPRINT_SQL)
     return String(rows[0]?.['fingerprint'])
   })
+}
+
+/**
+ * The identity of the schema input a generation reads: sha256 (hex) of the canonical snapshot text of the acquisition,
+ * which holds the PostgREST and server versions, the redacted config, the supplementary catalog and the schema cache
+ * dump. Keys are sorted and every array is ordered by the catalog query, so equal input gives an equal digest, whether
+ * it was just acquired or read back from a snapshot file; the digest changes with any fact the generation can use.
+ * Unlike `schemaFingerprint` it reads no database.
+ */
+export function schemaInputFingerprint(schema: AcquiredSchema): string {
+  return createHash('sha256')
+    .update(serializeSnapshot(snapshotFromSchema(schema)))
+    .digest('hex')
 }

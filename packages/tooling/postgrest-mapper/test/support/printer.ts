@@ -1,5 +1,5 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
-import { printDatabase, printModule, type Supplementary } from '../../src'
+import { printDatabase, printModule, printPrivateTypes, type Supplementary } from '../../src'
 import { TYPE_HELPERS, typecheckConsumer } from './consumer'
 
 const HELPERS = `import type { Json } from './db'\n${TYPE_HELPERS}export type { Json }\n`
@@ -24,6 +24,8 @@ export const supplementary = (over: Partial<Supplementary>): Supplementary => ({
   userOperators: [],
   userFunctions: [],
   enums: [],
+  referencedEnums: [],
+  referencedTypes: [],
   jsonSchemaChecks: [],
   ...over,
 })
@@ -57,15 +59,16 @@ export function printed(
   plans: [string, ShapeField[]][],
   schemas = ['public']
 ): string {
+  const catalog = supplementary(input)
   const database = printDatabase({
-    supplementary: supplementary(input),
+    supplementary: catalog,
     dump: '{}',
     schemas,
     plans: new Map(plans),
     traces: new Map(),
     jsonSchemas: new Map(),
   })
-  return printModule({ database })
+  return printModule({ database, privateTypes: printPrivateTypes(catalog) })
 }
 
 /** Type-checks `consumer` against the printed module `db`: neither file has a diagnostic */

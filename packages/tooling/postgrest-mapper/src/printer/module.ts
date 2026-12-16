@@ -56,6 +56,7 @@ export function printModule(input: PrintModuleInput): string {
     input.database,
     `  }`,
   ]
+  if (input.privateTypes) parts.push('', input.privateTypes.replace(/\n+$/, ''))
   if (input.selects) parts.push('', input.selects.replace(/\n+$/, ''))
   if (input.operands) parts.push('', input.operands.replace(/\n+$/, ''))
   parts.push(

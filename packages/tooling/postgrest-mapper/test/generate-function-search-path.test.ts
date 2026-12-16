@@ -64,6 +64,8 @@ describe('the search path a body is traced along', () => {
     language: 'sql',
     source: 'select id from users',
     argNames: null,
+    argModes: [],
+    strict: false,
     searchPath,
   })
   const supplementary = (searchPaths: Record<string, string | null>): Supplementary =>

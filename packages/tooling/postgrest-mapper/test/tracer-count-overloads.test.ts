@@ -24,6 +24,8 @@ const body = (sql: string, searchPath: string | null): SupplementaryFunction => 
   language: 'sql',
   source: sql,
   argNames: null,
+  argModes: [],
+  strict: false,
   searchPath,
 })
 

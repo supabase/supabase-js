@@ -59,6 +59,9 @@ export interface SupplementaryRelation {
   insteadRulesBelow: boolean
 }
 
+/** An input argument of a routine: `inout` is `INOUT`, `variadic` the `VARIADIC` array (OUT columns are `outColumns`) */
+export type RoutineArgMode = 'in' | 'inout' | 'variadic'
+
 export interface SupplementaryFunction {
   schema: string
   name: string
@@ -75,6 +78,10 @@ export interface SupplementaryFunction {
   source: string | null
   /** Names of the input arguments, aligned with `argTypes` (`''` for an unnamed one); null when none is named */
   argNames: string[] | null
+  /** The mode of every input argument, aligned with `argTypes` (`pg_proc.proargmodes`; an OUT or TABLE column is no input) */
+  argModes: RoutineArgMode[]
+  /** `pg_proc.proisstrict`: the function returns null without running when an argument is null */
+  strict: boolean
   /**
    * The value of the function's own `SET search_path` (`proconfig`), as PostgreSQL stores it: identifiers separated by
    * commas, quoted where needed. null when the function sets none and runs along the search path of the request.
@@ -167,6 +174,17 @@ export interface Supplementary {
   /** The functions and aggregates outside `pg_catalog` named like an aggregate the tracer proves something about (mapper-only) */
   userFunctions: SupplementaryName[]
   enums: SupplementaryEnum[]
+  /**
+   * The enums an exposed relation or function refers to from a schema that is not exposed (mapper-only), directly, as
+   * the element of an array or through a domain: `auth.action[]` as an argument of a public function. Their schema is
+   * no part of the API, so they are never in `enums`; the printer keeps them in a private dictionary.
+   */
+  referencedEnums: SupplementaryEnum[]
+  /**
+   * The domains and arrays on the way to those, where `types` does not list them (mapper-only): reachable from an
+   * exposed relation or function, in a schema the catalog does not cover.
+   */
+  referencedTypes: SupplementaryType[]
   jsonSchemaChecks: SupplementaryJsonSchemaCheck[]
 }
 

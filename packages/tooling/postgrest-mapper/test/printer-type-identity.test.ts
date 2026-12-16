@@ -35,6 +35,8 @@ const fn = (name: string, type: string) => ({
   language: 'sql',
   source: null,
   argNames: ['v'],
+  argModes: ['in' as const],
+  strict: false,
   defaults: 0,
   searchPath: null,
 })

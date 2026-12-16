@@ -42,6 +42,8 @@ const fn = (
   language: 'sql',
   source: null,
   argNames: argTypes.map((_, i) => `a${i}`),
+  argModes: argTypes.map(() => 'in' as const),
+  strict: false,
   defaults: 0,
   searchPath: null,
 })

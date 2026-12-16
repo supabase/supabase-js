@@ -44,7 +44,7 @@ export interface SelectsContext {
 }
 
 /**
- * Mirrors the context `printDatabase` builds (`enums`, `composites`, `relations`, `domains`, `arrays`): a column's type must be
+ * Mirrors the context `printDatabase` builds (`enums`, `privateEnums`, `composites`, `relations`, `domains`, `arrays`): a column's type must be
  * spelled the same in `SupabaseDatabase` and in a select entry. `domains` also grows while entries print, for a
  * domain that only a select item (a cast) mentions.
  */
@@ -56,7 +56,10 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
     if (!input.plans.has(key)) continue
     relations.set(key, rowTypeOf(r.columns))
   }
-  const { domains, arrays } = catalogTypeFacts(supplementary.types)
+  const { domains, arrays } = catalogTypeFacts([
+    ...supplementary.types,
+    ...supplementary.referencedTypes,
+  ])
   for (const fields of input.plans.values()) {
     for (const f of fields) {
       if (f.pgType && f.baseType && f.baseType !== f.pgType)
@@ -66,6 +69,9 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
   return {
     types: {
       enums: new Set(supplementary.enums.map((e) => relationKey(e.schema, e.name))),
+      privateEnums: new Set(
+        supplementary.referencedEnums.map((e) => relationKey(e.schema, e.name))
+      ),
       composites: new Set(supplementary.composites.map((c) => relationKey(c.schema, c.name))),
       relations,
       domains,

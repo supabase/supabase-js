@@ -3,7 +3,9 @@ export { connectPg, withReadOnlyTransaction } from './db'
 export { ExecTimeoutError, SchemaAcquisitionError } from './errors'
 export type { SchemaErrorCode } from './errors'
 export { nodeExec } from './exec'
-export { schemaFingerprint } from './fingerprint'
+export { schemaFingerprint, schemaInputFingerprint } from './fingerprint'
+export { routineOverload, routineOverloads, routineSignature } from './routines'
+export type { RoutineArg, RoutineOverload } from './routines'
 export {
   configEnvName,
   containerDbUrl,
@@ -55,6 +57,7 @@ export type {
   ExecOptions,
   ExecResult,
   RelationKind,
+  RoutineArgMode,
   SchemaDeps,
   SchemaFs,
   SchemaLogger,
