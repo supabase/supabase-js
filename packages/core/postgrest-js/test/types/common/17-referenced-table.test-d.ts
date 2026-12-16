@@ -286,3 +286,9 @@ const paddedFilter = supabase
   .select('username, messages(id, channels(id))')
   .filter('channels.id', 'eq', 1, { referencedTable: ' messages' })
 type _17ap = Expect<Equal<Data<typeof paddedFilter>, UsersWide>>
+// a padded segment in a dotted column is read by PostgREST after the padding is removed, like one of the name
+const paddedColumn = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter(' channels.id', 'eq', 1, { referencedTable: 'messages' })
+type _17aq = Expect<Equal<Data<typeof paddedColumn>, UsersWide>>

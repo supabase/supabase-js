@@ -223,6 +223,14 @@ describe('a referencedTable that cannot be read as an embed path', () => {
     expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
   })
 
+  test('widens the embed when the column is padded: the embed path below the name', async () => {
+    const res = await read().filter(' org.slug', 'eq', 'globex', { referencedTable: 'parent' })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, Widened>>(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
   test('widens the embed when a segment is padded', async () => {
     const res = await read().filter('org.slug', 'eq', 'globex', { referencedTable: ' parent ' })
     expect(res.error).toBeNull()

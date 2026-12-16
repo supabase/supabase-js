@@ -175,13 +175,12 @@ type FilteredEmbed<T extends string, C extends string> = C extends unknown
     ? T
     : `${T}.${ColumnPrefix<C>}`
   : never
-type IsQuoted<C extends string> = C extends `${string}"${string}` ? true : false
 
 export type RefFilterFacts<O, C extends string> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : true extends IsUnreadable<T> | IsDynamic<C> | IsQuoted<C>
+      : true extends IsUnreadable<T> | IsUnreadable<C>
         ? { wide: true }
         : { embeds: { [P in FilteredEmbed<T, C>]: { widen: true } } }
     : {}
