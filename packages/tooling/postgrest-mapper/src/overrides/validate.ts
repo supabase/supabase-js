@@ -35,9 +35,7 @@ export interface ValidClaim {
 }
 
 /** What the database says, as far as a declaration is checked against it. */
-export interface OverrideFacts extends EmbedFacts, FunctionFacts {
-  jsonSchemas: ReadonlyMap<string, string>
-}
+export interface OverrideFacts extends EmbedFacts, FunctionFacts {}
 
 interface Target {
   p: PrintedRelation

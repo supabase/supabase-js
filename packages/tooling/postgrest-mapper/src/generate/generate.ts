@@ -928,6 +928,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
 
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
+    const factsContext = createSelectsContext(contextInput)
     const prepared =
       overridesSource &&
       prepareOverrides(
@@ -935,8 +936,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         {
           printed,
           schemas: new Set(exposedSchemas(acquired.config)),
-          types: createSelectsContext(contextInput).types,
+          types: factsContext.types,
           jsonSchemas: planned.context.jsonSchemas,
+          traced: factsContext.functions,
           routines,
           composites: acquired.supplementary.composites,
           relationships: readRelationships(acquired.dump),

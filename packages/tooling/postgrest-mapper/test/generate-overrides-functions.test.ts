@@ -72,8 +72,8 @@ describe('function overrides: what a declaration emits', () => {
       reason: 'the settings document of a user is one of two shapes',
     },
     'public.get_username_and_status(text)': {
-      returns: { fields: { status: { value: 'ONLINE' | 'OFFLINE', nullable: false } } },
-      reason: 'the user is there, with a status',
+      returns: { fields: { username: { value: 'ada' | 'bob', nullable: false } } },
+      reason: 'the users of the fixture are two',
     },
     'public.fc_addresses()': {
       returns: { fields: { street: { nullable: false }, city: { value: 'Lisbon' | 'Porto' } } },
@@ -97,7 +97,7 @@ describe('function overrides: what a declaration emits', () => {
 supabase.rpc('get_status', { name_param: 'x' })
 supabase.rpc('fc_settings', { owner_name: 'ada' })
 supabase.rpc('get_username_and_status', { name_param: 'x' })
-supabase.rpc('get_username_and_status', { name_param: 'x' }).select('status')
+supabase.rpc('get_username_and_status', { name_param: 'x' }).select('username')
 supabase.rpc('fc_addresses')
 supabase.rpc('fc_find_messages', { search_username: 'x' })
 supabase.rpc('result_form_record')
@@ -134,32 +134,32 @@ supabase.from('users').select('username, get_messages(id, message)')
   })
 
   it('declares the columns of RETURNS TABLE: the value, and the null of a column the body makes', () => {
-    const status = claimOf(
+    const username = claimOf(
       'public.get_username_and_status(text)',
       'returns',
       'fields',
-      'status',
+      'username',
       'value'
     )
     const returns = functionEntry(generated.text, 'get_username_and_status')
-    // `status` is a stored column the body passes through, `username` is left as it was
-    expect(returns).toContain(`status: ${status}\n`)
-    expect(returns).toContain('username: string')
+    // `username` is a stored column the body passes through, `status` is left as it was
+    expect(returns).toContain(`username: ${username}\n`)
+    expect(returns).toContain("status: SupabaseDatabase['public']['Enums']['user_status']")
     expect(entryOf(generated.text, 'f|public|get_username_and_status|*')).toContain(
-      `status: ${status} }>`
+      `username: ${username}`
     )
   })
 
   it('applies a declared column to an rpc `.select()` projection too', () => {
-    const status = claimOf(
+    const username = claimOf(
       'public.get_username_and_status(text)',
       'returns',
       'fields',
-      'status',
+      'username',
       'value'
     )
-    expect(entryOf(generated.text, 'f|public|get_username_and_status|status')).toContain(
-      `row: PgrstObject<{ status: ${status} }>`
+    expect(entryOf(generated.text, 'f|public|get_username_and_status|username')).toContain(
+      `row: PgrstObject<{ username: ${username} }>`
     )
   })
 
@@ -332,6 +332,21 @@ describe('function overrides: a declaration that does not hold', () => {
       fn('public.get_status(integer)', "returns: { nullable: false }, reason: 'r'"),
       DiagnosticCode.OverridesUnknownRoutine,
       /names no overload the API serves of 'public\.get_status': 'public\.get_status\(text\)'/,
+    ],
+    [
+      'a value for a result that is a database enum',
+      fn('public.get_status(text)', "returns: { value: 'ONLINE' }, reason: 'r'"),
+      DiagnosticCode.OverridesNarrowsEnum,
+      /'public\.get_status\(text\)': 'returns\.value': 'public\.user_status' is a database enum/,
+    ],
+    [
+      'a value for a column that is a database enum',
+      fn(
+        'public.get_username_and_status(text)',
+        "returns: { fields: { status: { value: 'ONLINE' } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesNarrowsEnum,
+      /'public\.get_username_and_status\(text\)': 'returns\.fields\.status': 'status' is a database enum/,
     ],
     [
       'an argument the function does not take',

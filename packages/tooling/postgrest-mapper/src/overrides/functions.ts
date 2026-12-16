@@ -1,7 +1,11 @@
 import { DiagnosticCode } from '../content-mapper/options'
+import { relationKey } from '../keys'
+import { catalogType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import {
   attributesOf,
+  canonicalType,
+  classifyType,
   isJsonType,
   tsTypeOf,
   type CompositeAttribute,
@@ -9,6 +13,7 @@ import {
 } from '../printer/pg-types'
 import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
 import type { Supplementary } from '../schema'
+import type { TracedColumn, TracedFunction } from '../tracer'
 import type {
   DeclaredArgs,
   DeclaredFunction,
@@ -22,6 +27,10 @@ export interface FunctionFacts {
   routines: RoutineDescriptors
   types: TypeContext
   composites: Supplementary['composites']
+  /** The JSON Schema type of a stored column by `columnKey`, which the printer gives it wherever the column is read unchanged */
+  jsonSchemas: ReadonlyMap<string, string>
+  /** What the tracer proved of the rows of each `LANGUAGE sql` function, by `relationKey(schema, name)` */
+  traced: ReadonlyMap<string, readonly TracedFunction[]>
 }
 
 /** A declared `value`, asserted in the check file against what the database gives that place. */
@@ -214,7 +223,7 @@ function validateReturns(
         )
         continue
       }
-      const field = validateField(member, column, routine, facts.types, sink)
+      const field = validateField(member, column, routine, facts, sink)
       if (field) fields.set(member.name, field)
     }
     return fields.size > 0 ? { value: false, nonNull: false, fields } : undefined
@@ -229,7 +238,13 @@ function validateReturns(
       declared.fieldsAt
     )
   }
-  if (declared.value !== undefined) {
+  if (declared.value !== undefined && classifyType(result.type, facts.types).kind === 'enum') {
+    refuse(
+      DiagnosticCode.OverridesNarrowsEnum,
+      `'returns.value': '${result.type}' is a database enum, which a call returns with every label: its value cannot be declared`,
+      declared.value
+    )
+  } else if (declared.value !== undefined) {
     value = true
     sink.effective.add('returns')
     declares.returns.push('value')
@@ -256,23 +271,60 @@ function validateReturns(
   return value || nonNull ? { value, nonNull, fields: new Map() } : undefined
 }
 
+/**
+ * What the printer gives a column of the rows of a function before any declaration: the JSON Schema type of the stored
+ * column the trace of the body found it is unchanged, else the type of its Postgres type.
+ */
+function fieldBase(
+  column: CompositeAttribute,
+  routine: RoutineDescriptor,
+  { types, jsonSchemas, traced }: FunctionFacts
+): string {
+  const origin = tracedOf(routine, traced)?.get(column.name)?.source
+  return origin !== undefined && isJsonType(column.type, types)
+    ? catalogType(origin, column.type, types, jsonSchemas)
+    : tsTypeOf(column.type, types)
+}
+
+/** The verdicts of the trace of the overload's body per output column, found as the printer finds them: by argument names, then types. */
+function tracedOf(
+  routine: RoutineDescriptor,
+  traced: FunctionFacts['traced']
+): ReadonlyMap<string, TracedColumn> | undefined {
+  const { schema, name } = routine.signature
+  const found = (traced.get(relationKey(schema, name)) ?? []).filter(
+    (f) =>
+      f.argNames.length === routine.args.length &&
+      f.argNames.every((n, i) => n === routine.args[i]!.name) &&
+      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(routine.args[i]!.type))
+  )
+  return found.length === 1 ? new Map(found[0]!.columns) : undefined
+}
+
 /** One column of the rows: its value, and that it is never NULL, which holds only for a set of rows. */
 function validateField(
   member: DeclaredMember,
   column: CompositeAttribute,
   routine: RoutineDescriptor,
-  types: TypeContext,
-  { warn, checks, declares, effective }: Sink
+  facts: FunctionFacts,
+  { warn, refuse, checks, declares, effective }: Sink
 ): FieldClaim | undefined {
+  const { types } = facts
   const field: FieldClaim = { value: false, nonNull: false }
-  if (member.value !== undefined) {
+  if (member.value !== undefined && classifyType(column.type, types).kind === 'enum') {
+    refuse(
+      DiagnosticCode.OverridesNarrowsEnum,
+      `'returns.fields.${member.name}': '${member.name}' is a database enum, which a read returns with every label: its value cannot be declared`,
+      member.value
+    )
+  } else if (member.value !== undefined) {
     field.value = true
     effective.add('returns')
     declares.returns.push(`fields.${member.name}.value`)
     checks.push({
       name: `${routine.signature.id} (returns.fields.${member.name})`,
       path: ['returns', 'fields', member.name, 'value'],
-      base: tsTypeOf(column.type, types),
+      base: fieldBase(column, routine, facts),
       json: isJsonType(column.type, types),
       read: true,
     })
