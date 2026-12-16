@@ -39,13 +39,21 @@ export type EnclosingOf<B extends BState, C extends string> =
     : never
 
 // facts on reads (GET / HEAD) and rpc (the filters constrain the returned rows); mutation filters constrain the old row,
-// so a mutation drops what they narrow. What they widen it keeps: a filter or limit on an embed of the response (or on a
-// column the planner can't place) can still drop the embedded row, whatever the write proves about its key.
+// so a mutation drops what they narrow. What they widen it keeps: a filter on an embed of the response (or on a column
+// the planner can't place) still applies to the embedded rows, whatever the write proves about the row's key. (Request
+// ranges don't apply to mutations, PostgREST skips them: a `limit` or `range` on an embed is kept as a conservative
+// widening, not a requirement.)
+// The fact of a filter on a union of columns is a union (one member per column). Widening is what any member may do:
+// `wide` when one member is wide, an embed widened when one member widens it. One distributive pass per key set.
 export type Gate<B extends BState, X> = B['k'] extends 'w' ? Widening<X> : X
-type Widening<X> = (X extends { wide: true } ? { wide: true } : {}) &
-  (X extends { embeds: infer Em }
-    ? { embeds: { [P in keyof Em as Em[P] extends { widen: true } ? P : never]: { widen: true } } }
-    : {})
+type WideOf<X> = X extends { wide: true } ? true : never
+type WidenedEmbeds<X> = X extends { embeds: infer Em }
+  ? { [P in keyof Em]: Em[P] extends { widen: true } ? P : never }[keyof Em]
+  : never
+type Widening<X> = ([WideOf<X>] extends [never] ? {} : { wide: true }) &
+  ([WidenedEmbeds<X>] extends [never]
+    ? {}
+    : { embeds: { [P in WidenedEmbeds<X>]: { widen: true } } })
 
 // enum / boolean-like: a finite set of literals (text, numbers, json are not narrowed)
 export type IsFinite<T> = T extends string
@@ -249,6 +257,30 @@ export type Land<E, P> = P extends keyof E
       ? Land<E, Init<Pa>>
       : P
   : never
+// A `referencedTable` names an embed by its alias, or (`url-use-legacy-target-names`, on by default in PostgREST) by the
+// relation it embeds even when it has an alias. The embed metadata keeps the alias only, so a name that is no embed's
+// key may be any embed's relation: it widens every embed at its depth, the closest the metadata can tell.
+type Segments<P extends string> = P extends `${string}.${infer R}`
+  ? [unknown, ...Segments<R>]
+  : [unknown]
+type AtDepthOf<E, P extends string> = {
+  [K in keyof E]: E[K] extends { path: infer Pa extends readonly string[] }
+    ? Pa['length'] extends Segments<P>['length']
+      ? K
+      : never
+    : never
+}[keyof E]
+// the embeds a widened name that is no key may be: those at its depth, landed like any other
+type Unmatched<E, P> = [Exclude<P, keyof E>] extends [never]
+  ? never
+  : Land<
+      E,
+      Exclude<P, keyof E> extends infer N extends string
+        ? N extends unknown
+          ? AtDepthOf<E, N>
+          : never
+        : never
+    >
 
 type KeysWith<Em, T> = { [K in keyof Em]: Em[K] extends T ? K : never }[keyof Em]
 
@@ -256,14 +288,25 @@ type KeysWith<Em, T> = { [K in keyof Em]: Em[K] extends T ? K : never }[keyof Em
 export type ResolveFacts<E, F> = F extends { embeds: infer Em }
   ? (F extends { cols: infer C } ? { cols: C } : {}) &
       (F extends { wide: true } ? { wide: true } : {}) & {
-        embeds: { [K in Land<E, KeysWith<Em, { widen: true }>>]: { widen: true } } & {
+        embeds: {
+          [K in
+            | Land<E, KeysWith<Em, { widen: true }>>
+            | Unmatched<E, KeysWith<Em, { widen: true }>>]: { widen: true }
+        } & {
           [K in KeysWith<Em, { nn: true }>]: { nn: true }
         }
       }
   : F
 
+// no fact at all: a union of fact sets (a filter on a union of columns) is empty only when every member is
+type NoFacts<F> = [F extends unknown ? ([keyof F] extends [never] ? true : false) : never] extends [
+  true,
+]
+  ? true
+  : false
+
 export type ApplyFacts<D, F> = D extends { row: infer R; sources: infer S; embeds: infer E }
-  ? keyof F extends never
+  ? NoFacts<F> extends true
     ? R
     : R extends object
       ? ResolveFacts<E, F> extends infer Fx

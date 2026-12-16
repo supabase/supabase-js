@@ -92,13 +92,13 @@ type _da18 = Expect<Equal<Data<typeof ff>, Wide>>
 const fc = embed().or('id.eq.1', { foreignTable: 'channels' })
 type _da19 = Expect<Equal<Data<typeof fc>, Wide>>
 // ... and not another one
-const fx = embed().limit(1, { foreignTable: 'other' })
+const fx = embed().limit(1, { foreignTable: 'other.deep' })
 type _da20 = Expect<Equal<Data<typeof fx>, Plain>>
 
 // referencedTable wins when both are given
 const both = embed().limit(1, { referencedTable: 'channels', foreignTable: 'other' })
 type _da21 = Expect<Equal<Data<typeof both>, Wide>>
-const bothOther = embed().limit(1, { referencedTable: 'other', foreignTable: 'channels' })
+const bothOther = embed().limit(1, { referencedTable: 'other.deep', foreignTable: 'channels' })
 type _da22 = Expect<Equal<Data<typeof bothOther>, Plain>>
 // foreignTable fills in when referencedTable is undefined
 const undef = embed().limit(1, { referencedTable: undefined, foreignTable: 'channels' })

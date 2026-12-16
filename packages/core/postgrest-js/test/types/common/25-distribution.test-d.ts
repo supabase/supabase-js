@@ -73,3 +73,26 @@ type _25n = Expect<Equal<Data<typeof c1>, null>>
 declare const getOrNot: { get: true } | { count: 'exact' }
 const c2 = supabase.rpc('get_status', { name_param: 'x' }, getOrNot)
 type _25o = Expect<Equal<Data<typeof c2>, Status | null>>
+
+// ---- a column that may be the root's or an embed's: a write keeps the widening of the member that has it
+declare const embedOrRoot: 'id' | 'channels.id'
+const w1 = supabase
+  .from('messages')
+  .update({ message: 'x' })
+  .eq('id', 1)
+  .select('id, channels(id)')
+  .eq(embedOrRoot, 2)
+type _25p = Expect<Equal<Data<typeof w1>, { id: number; channels: { id: number } | null }[]>>
+// ... and a read the same
+const w2 = supabase.from('messages').select('id, channels(id)').eq(embedOrRoot, 2)
+type _25q = Expect<Equal<Data<typeof w2>, Wide>>
+// a union that widens two different embeds widens both
+declare const twoEmbeds: 'id' | 'a.id' | 'b.id'
+const w3 = supabase
+  .from('messages')
+  .update({ message: 'x' })
+  .select('id, a:channels(id), b:channels(id)')
+  .eq(twoEmbeds, 2)
+type _25r = Expect<
+  Equal<Data<typeof w3>, { id: number; a: { id: number } | null; b: { id: number } | null }[]>
+>

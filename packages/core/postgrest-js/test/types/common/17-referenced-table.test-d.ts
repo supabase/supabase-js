@@ -40,16 +40,17 @@ const rl = supabase
   .select('id, channels(id)')
   .range(0, 1, { referencedTable: 'channels' })
 type _17g = Expect<Equal<Data<typeof rl>, Wide>>
-// ... not another one
+// ... not another one (a name at another depth: a name that is no embed's key may be the relation of an aliased embed,
+// see the end of the file)
 const rx = supabase
   .from('messages')
   .select('id, channels(id)')
-  .range(0, 1, { referencedTable: 'other' })
+  .range(0, 1, { referencedTable: 'other.deep' })
 type _17h = Expect<Equal<Data<typeof rx>, Plain>>
 const lx = supabase
   .from('messages')
   .select('id, channels(id)')
-  .limit(1, { referencedTable: 'other' })
+  .limit(1, { referencedTable: 'other.deep' })
 type _17i = Expect<Equal<Data<typeof lx>, Plain>>
 // a union of literals widens each member
 const lu = supabase
@@ -146,3 +147,36 @@ const oe = supabase
 type _17v = Expect<Equal<Data<typeof oe>, Plain>>
 // @ts-expect-error PGRST108: 'channels' is not an embedded resource in this request
 supabase.from('messages').select('id').order('channels(id)', { referencedTable: '' })
+
+// ---- PostgREST matches a referencedTable against an embed's relation name even when the embed is aliased
+// (`url-use-legacy-target-names`, on by default): the metadata keeps only the alias, so a name that is no alias widens
+// every embed at that level
+const ax = supabase
+  .from('messages')
+  .select('id, chan:channels(id)')
+  .filter('id', 'eq', 1, { referencedTable: 'channels' })
+type _17w = Expect<Equal<Data<typeof ax>, { id: number; chan: { id: number } | null }[]>>
+const axm = supabase
+  .from('messages')
+  .update({ message: 'x' })
+  .eq('id', 1)
+  .select('id, chan:channels(id)')
+  .filter('id', 'eq', 1, { referencedTable: 'channels' })
+type _17x = Expect<Equal<Data<typeof axm>, { id: number; chan: { id: number } | null }[]>>
+// ... the alias itself still names the embed alone
+const aa = supabase
+  .from('messages')
+  .select('id, chan:channels(id)')
+  .filter('id', 'eq', 1, { referencedTable: 'chan' })
+type _17y = Expect<Equal<Data<typeof aa>, { id: number; chan: { id: number } | null }[]>>
+// ... and the level is the path's: a deeper name widens the embeds at its depth, not the ones above
+const ad = supabase
+  .from('users')
+  .select('username, msgs:messages(id, chan:channels(id))')
+  .limit(1, { referencedTable: 'msgs.channels' })
+type _17z = Expect<
+  Equal<
+    Data<typeof ad>,
+    { username: string; msgs: { id: number; chan: { id: number } | null }[] }[]
+  >
+>

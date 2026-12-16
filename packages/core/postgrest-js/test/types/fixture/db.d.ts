@@ -342,6 +342,24 @@ declare global {
         }
       }
     }
+    // nested under aliases: the result keys are the aliases
+    'r|public|users|username, msgs:messages(id, chan:channels(id))': {
+      row: PgrstObject<{
+        username: string
+        msgs: PgrstObject<{ id: number; chan: PgrstObject<{ id: number }> }>[]
+      }>
+      base: 'inherit'
+      sources: { username: 'username' }
+      embeds: {
+        msgs: { path: ['msgs']; outputs: [['msgs']]; join: 'left'; cardinality: 'many' }
+        'msgs.chan': {
+          path: ['msgs', 'chan']
+          outputs: [['msgs', 'chan']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
     // a spread to-many: its children are lifted to the root as arrays, both embeds claim the output `channels`
     'r|public|users|username, ...messages(channels(id))': {
       row: PgrstObject<{ username: string; channels: PgrstObject<{ id: number }>[] }>
@@ -494,6 +512,26 @@ declare global {
       sources: { id: 'id' }
       embeds: {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|messages|id, chan:channels(id)': {
+      row: PgrstObject<{ id: number; chan: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: { chan: { path: ['chan']; outputs: [['chan']]; join: 'left'; cardinality: 'one' } }
+    }
+    // two embeds of one relation under different aliases
+    'w|public|messages|id, a:channels(id), b:channels(id)': {
+      row: PgrstObject<{
+        id: number
+        a: PgrstObject<{ id: number }>
+        b: PgrstObject<{ id: number }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        a: { path: ['a']; outputs: [['a']]; join: 'left'; cardinality: 'one' }
+        b: { path: ['b']; outputs: [['b']]; join: 'left'; cardinality: 'one' }
       }
     }
     // the embed of the written relation itself: the statement cannot see its own rows (planner reason `write`)
@@ -855,6 +893,8 @@ declare global {
       embed: ['channels']
     }
     'w|public|messages|id, channels(id)|channels.id': { type: number; embed: ['channels'] }
+    'w|public|messages|id, a:channels(id), b:channels(id)|a.id': { type: number; embed: ['a'] }
+    'w|public|messages|id, a:channels(id), b:channels(id)|b.id': { type: number; embed: ['b'] }
     'r|public|messages|id, chan:channels(id)|chan': {
       type: unknown
       embed: ['chan']
