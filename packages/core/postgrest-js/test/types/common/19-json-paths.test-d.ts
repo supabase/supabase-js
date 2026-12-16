@@ -91,6 +91,8 @@ type _e6 = Expect<Equal<PgrstJson<D, [Arrow<'rest'>, At<0>]>, string>>
 // past the fixed head the element type is the union of the head and the rest
 type _e7 = Expect<Equal<PgrstJson<D, [Arrow<'rest'>, At<1>]>, string | number | null>>
 type _e8 = Expect<Equal<PgrstJson<D, [Arrow<'maybe'>, At<1>]>, number | null>>
+// a key on a tuple is NULL: its positions are indexes, not members
+type _e9 = Expect<Equal<PgrstJson<D, [Arrow<'pair'>, Arrow<'0'>]>, null>>
 
 // ---- value of unknown shape
 type _f1 = Expect<Equal<PgrstJsonText<Json, [Text<'a'>]>, string | null>>
