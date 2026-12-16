@@ -46,8 +46,8 @@ const declare = (columns: string): string =>
 const NOTE = (value: string, reason = 'note holds one of two words') =>
   declare(`    'public.inference_cases.note': { read: { value: ${value} }, reason: '${reason}' },`)
 
-async function setup(overrides: string): Promise<TempProject> {
-  project = await createTempProject(acquired, { 'src/app.ts': APP, [OVERRIDES]: overrides })
+async function setup(overrides: string, app = APP): Promise<TempProject> {
+  project = await createTempProject(acquired, { 'src/app.ts': app, [OVERRIDES]: overrides })
   project.write('tsconfig.json', TSCONFIG)
   return project
 }
@@ -304,6 +304,51 @@ export const loose = builder().select('id, note')
       expect(stale.code).toBe(1)
       expect(stale.stderr).toContain(`${MANIFEST} is out of date`)
     }, 120_000)
+
+    it('covers an embed declaration: the claim set is in the types, its reason in the manifest only', async () => {
+      const app = `declare const supabase: any
+export const q = supabase.from('vo_branches').select('id, project:vo_projects(name)')
+`
+      const embeds = (reason: string) =>
+        `export type Overrides = {
+  embeds: [{ origin: 'public.vo_branches', via: 'vo_branches_project_id_fkey', target: 'public.vo_projects', nullable: false, reason: '${reason}' }]
+}
+`
+      // the printed row of the select: its embed is nullable unless the declaration says it is present
+      const projectRow = () =>
+        read(OUT)
+          .split('\n')
+          .find((l, i, lines) =>
+            lines[i - 1]?.includes("'r|public|vo_branches|id, project:vo_projects(name)'")
+          )!
+      const p = await setup(embeds('the branch row is deleted with its project'), app)
+      expect((await generate()).code).toBe(0)
+      expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+      expect(projectRow()).toMatch(/project: PgrstObject<\{ name: [^}]+\}>\s*\}>$/)
+      expect(JSON.parse(read(MANIFEST)).claims).toEqual([
+        expect.objectContaining({ kind: 'embed', via: 'vo_branches_project_id_fkey' }),
+      ])
+      const before = { out: read(OUT), manifest: read(MANIFEST) }
+
+      // the reason is in the manifest, and nowhere else
+      p.write(OVERRIDES, embeds('another reason'))
+      const reason = await generate('--check')
+      expect(reason.code).toBe(1)
+      expect(reason.stderr).toContain(`${MANIFEST} is out of date`)
+      expect(reason.stderr).not.toContain(`${OUT} is out of date`)
+      expect(reason.stderr).not.toContain(`${CHECK} is out of date`)
+
+      // taking the declaration out gives the embed its null back: the types and the manifest change
+      p.write(OVERRIDES, NOTE(`'a' | 'b'`))
+      const removed = await generate('--check')
+      expect(removed.code).toBe(1)
+      expect(removed.stderr).toContain(`${OUT} is out of date`)
+      expect(removed.stderr).toContain(`${MANIFEST} is out of date`)
+      expect(read(OUT)).toBe(before.out) // --check never writes
+      expect(read(MANIFEST)).toBe(before.manifest)
+      expect((await generate()).code).toBe(0)
+      expect(projectRow()).toMatch(/project: PgrstObject<\{ name: [^}]+\}> \| null\s*\}>$/)
+    }, 180_000)
 
     it('prints the diagnostic of a declaration that does not hold and writes nothing', async () => {
       const p = await setup(NOTE(`'a' | 'b'`))
