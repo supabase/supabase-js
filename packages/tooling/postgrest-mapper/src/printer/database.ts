@@ -12,7 +12,7 @@ import {
 } from './column-facts'
 import { PrintedOverrides, type Dimension } from './overrides'
 import { memberName as key, quote } from './literal'
-import { classifyType, tsTypeOf, type TypeContext } from './pg-types'
+import { attributesOf, classifyType, tsTypeOf, type TypeContext } from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
@@ -202,16 +202,45 @@ export function printDatabase(input: PrintDatabaseInput): string {
   }
 
   // ---- functions
+  /**
+   * `Returns` of an overload. What the overrides file declares of the result is applied here, once, as it is for the
+   * planned rpc selects: its value (a scalar, an array, an anonymous record, an element of a set), that it is never
+   * NULL, and the columns of the rows of a table, a set of composites or OUT parameters.
+   */
   const returnsOf = (r: RoutineDescriptor, indent: string): string => {
     const { result } = r
-    const row =
-      result.kind === 'table'
-        ? object(
-            result.columns.map((c) => ({ name: c.name, type: `${tsTypeOf(c.type, ctx)} | null` })),
-            indent
-          )
-        : resultRowType(result, ctx)
-    if (!result.nullable) return result.setof ? `${row}[]` : row
+    const routine = r.signature.id
+    const column = (name: string, type: string): Member => {
+      const ts = tsTypeOf(type, ctx)
+      return {
+        name,
+        type:
+          overrides.declaredRow([], ts, true, true, { routine, column: name }) ?? `${ts} | null`,
+      }
+    }
+    let row: string
+    let nullable = result.nullable
+    const attributes =
+      result.kind === 'named-composite' && overrides.hasFields(routine)
+        ? attributesOf(result.type, ctx, supplementary.composites)
+        : undefined
+    if (result.kind === 'table') {
+      row = object(
+        result.columns.map((c) => column(c.name, c.type)),
+        indent
+      )
+    } else if (attributes) {
+      row = object(
+        attributes.map((a) => column(a.name, a.type)),
+        indent
+      )
+    } else {
+      const base = resultRowType(result, ctx)
+      const declared = overrides.returned(routine, base, nullable)
+      row = declared?.value ?? base
+      nullable = declared?.nullable ?? nullable
+    }
+    if (!nullable) return result.setof ? `${row}[]` : row
     return result.setof ? `(${row} | null)[]` : `${row} | null`
   }
 
@@ -230,17 +259,25 @@ export function printDatabase(input: PrintDatabaseInput): string {
     )
   }
 
-  const argsOf = (r: RoutineDescriptor, indent: string): string => {
+  /**
+   * `Args` of an overload: with a `variant` (a key set the overrides file declares a call may pass) the keys it names are
+   * required and every other key is `never`, so a call that passes some other set fits no member.
+   */
+  const argsOf = (r: RoutineDescriptor, indent: string, variant?: readonly string[]): string => {
     if (r.args.length === 0) return 'Record<string, never>'
     const seen = new Set<string>()
     const members: Member[] = []
     for (const arg of r.args) {
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
+      const optional = variant ? !variant.includes(arg.name) : !r.requiredKeys.includes(arg.name)
       members.push({
         name: arg.name,
-        optional: !r.requiredKeys.includes(arg.name),
-        type: tsTypeOf(arg.type, argCtx),
+        optional,
+        type:
+          variant && optional
+            ? 'never'
+            : overrides.argType(r.signature.id, arg.name, tsTypeOf(arg.type, argCtx)),
       })
     }
     return object(members, indent)
@@ -263,11 +300,29 @@ export function printDatabase(input: PrintDatabaseInput): string {
       overloads.sort((a, b) =>
         compare(a.signature.argTypes.join(','), b.signature.argTypes.join(','))
       )
-      const members = overloads.map((r) => {
-        const memberIndent = overloads.length === 1 ? inner : inner + '  '
+      // one member per overload, and per variant of the key sets the overrides file allows a call of it
+      const expanded = overloads.flatMap((r) => {
+        const variants = overrides.within(`database ${r.signature.id} Args`, () =>
+          overrides.variantsOf(r.signature.id)
+        )
+        return (variants.length === 0 ? [undefined] : variants).map((variant) => ({ r, variant }))
+      })
+      const memberIndent = expanded.length === 1 ? inner : inner + '  '
+      const returned = new Map(
+        overloads.map((r) => [
+          r,
+          overrides.within(`database ${r.signature.id} Returns`, () =>
+            returnsOf(r, memberIndent + '  ')
+          ),
+        ])
+      )
+      const members = expanded.map(({ r, variant }) => {
         const setofOptions = setofOptionsOf(r, memberIndent + '  ')
+        const args = overrides.within(`database ${r.signature.id} Args`, () =>
+          argsOf(r, memberIndent + '  ', variant)
+        )
         const body =
-          `${memberIndent}  Args: ${argsOf(r, memberIndent + '  ')}\n${memberIndent}  Returns: ${returnsOf(r, memberIndent + '  ')}` +
+          `${memberIndent}  Args: ${args}\n${memberIndent}  Returns: ${returned.get(r)}` +
           (setofOptions === undefined ? '' : `\n${memberIndent}  SetofOptions: ${setofOptions}`)
         return `{\n${body}\n${memberIndent}}`
       })

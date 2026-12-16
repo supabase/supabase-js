@@ -3,6 +3,7 @@ import type { CallPlan } from './rpc'
 import { relationKey } from '../keys'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { canonicalType, normalizeType } from './pg-types'
+import { exposedRoutines, routineOfCall, type RoutineDescriptor } from './routines'
 import type { SelectsContext } from './selects-context'
 
 /**
@@ -14,8 +15,15 @@ export interface FunctionRows {
   setof: boolean
   /** `STABLE` or `IMMUTABLE`: the function runs on the snapshot of the calling statement */
   snapshot: boolean
+  /**
+   * The body was traced. Rows of a function that was not are here only for a function the file declares columns of:
+   * `columns` is then empty and says nothing, `setof` and `snapshot` are not the trace's
+   */
+  traced: boolean
   /** The verdict per output column name */
   columns: ReadonlyMap<string, TracedColumn>
+  /** The overload by its signature (`RoutineDescriptor.signature.id`), where the file's declarations of its columns are found */
+  routine?: string
   /** The table the rows are those of (`SETOF table`), where the planner hangs the embeds of the rows from */
   table: { schema: string; name: string } | null
 }
@@ -23,7 +31,7 @@ export interface FunctionRows {
 /**
  * The traced function behind a call: the overload the planner chose (`routine.params`), found among the traced
  * functions of its name by argument names, then by types as `SupabaseDatabase` matches the dump's overloads. `undefined`
- * when the body was not traced or the overload cannot be told.
+ * when the body was not traced or the overload cannot be told, unless the file declares columns of the overload.
  */
 export function functionRowsOf(
   context: SelectsContext,
@@ -31,6 +39,7 @@ export function functionRowsOf(
 ): FunctionRows | undefined {
   const { rpc, routine } = plan
   if (!rpc || !routine) return undefined
+  const descriptor = routineOfCall(context.routines, plan)
   const overloads = context.functions.get(relationKey(rpc.function.schema, rpc.function.name)) ?? []
   const named = overloads.filter(
     (f) =>
@@ -44,20 +53,22 @@ export function functionRowsOf(
       f.argTypes.every((t, i) => canonicalType(t) === canonicalType(routine.params[i]!.type))
   )
   const found: TracedFunction | undefined = typed.length === 1 ? typed[0] : undefined
-  if (!found) return undefined
   const source = rpc.source
   return rowsOf(
+    context,
     found,
     source?.kind === 'relation' && !source.view
       ? { schema: source.schema, name: source.name }
-      : null
+      : null,
+    descriptor
   )
 }
 
 /**
  * The traced function behind a computed relationship embed: the overload of the relationship's function whose only
  * argument is the row type of `parent`, the relation the embed hangs from (upstream's computed relationships take
- * exactly one argument). `undefined` when the body was not traced, so its rows stay all nullable.
+ * exactly one argument). `undefined` when the body was not traced, so its rows stay all nullable, unless the file
+ * declares columns of the function.
  */
 export function computedRowsOf(
   context: SelectsContext,
@@ -73,20 +84,48 @@ export function computedRowsOf(
   const found = (context.functions.get(relationKey(fn.schema, fn.name)) ?? []).filter(
     (f) => f.argTypes.length === 1 && takesParent(f.argTypes[0]!)
   )
-  if (found.length !== 1) return undefined
   // the rows are those of the relation the embed reads, a table or a view
   const returned = embed.shape.relation
+  const descriptors = exposedRoutines(context.routines, fn.schema, fn.name).filter(
+    (r) => r.args.length === 1 && takesParent(r.args[0]!.type)
+  )
   return rowsOf(
-    found[0]!,
-    context.tables.has(relationKey(returned.schema, returned.name)) ? returned : null
+    context,
+    found.length === 1 ? found[0] : undefined,
+    context.tables.has(relationKey(returned.schema, returned.name)) ? returned : null,
+    descriptors.length === 1 ? descriptors[0] : undefined
   )
 }
 
-function rowsOf(found: TracedFunction, table: FunctionRows['table']): FunctionRows {
+/**
+ * The rows of a function: what the trace of its body proved, with the overload that has it. Without a trace there are
+ * rows only where the file declares columns of the function, for those declarations to find the overload by.
+ */
+function rowsOf(
+  context: SelectsContext,
+  found: TracedFunction | undefined,
+  table: FunctionRows['table'],
+  descriptor: RoutineDescriptor | undefined
+): FunctionRows | undefined {
+  const routine = descriptor?.signature.id
+  if (!found) {
+    return routine !== undefined && context.overrides.hasFields(routine)
+      ? {
+          traced: false,
+          setof: descriptor!.result.setof,
+          snapshot: false,
+          columns: new Map(),
+          table: null,
+          routine,
+        }
+      : undefined
+  }
   return {
+    traced: true,
     setof: found.setof,
     snapshot: found.snapshot,
     columns: new Map(found.columns),
     table: table && { schema: table.schema, name: table.name },
+    ...(routine === undefined ? {} : { routine }),
   }
 }

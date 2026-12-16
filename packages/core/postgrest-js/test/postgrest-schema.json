@@ -1220,6 +1220,131 @@
         "argTypes": [],
         "defaults": 0,
         "language": "sql",
+        "name": "fc_addresses",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.address"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT ('1 Main Street', 'Lisbon')::public.address;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "org"
+        ],
+        "argTypes": [
+          "public.fc_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "fc_billing_subscriptions",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.fc_billing_subscriptions"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.fc_billing_subscriptions WHERE org_id = org.id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "org"
+        ],
+        "argTypes": [
+          "public.fc_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "fc_computed_subscriptions",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.fc_billing_subscriptions"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT id, org_id, NULL::jsonb AS price_intervals FROM public.fc_billing_subscriptions WHERE org_id = org.id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "search_username",
+          "search",
+          "in_channel"
+        ],
+        "argTypes": [
+          "text",
+          "text",
+          "bigint"
+        ],
+        "defaults": 2,
+        "language": "sql",
+        "name": "fc_find_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.messages\n  WHERE username = search_username\n    AND (search IS NULL OR message ILIKE '%' || search || '%')\n    AND (in_channel IS NULL OR channel_id = in_channel);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "owner_name"
+        ],
+        "argTypes": [
+          "text"
+        ],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "fc_settings",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "jsonb"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
         "name": "function_returning_row",
         "outColumns": null,
         "returns": {
@@ -3677,6 +3802,50 @@
             "identity": null,
             "name": "id",
             "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "price_intervals",
+            "notNull": false,
+            "type": "jsonb"
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "subscriptions",
+        "schema": "function_claims_private",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
             "type": "integer"
           },
           {
@@ -5148,6 +5317,85 @@
         "insteadTriggers": false,
         "kind": "r",
         "name": "ext_label_cases",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": false,
+            "type": "bigint"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "price_intervals",
+            "notNull": false,
+            "type": "jsonb"
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "fc_billing_subscriptions",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    org_id,\n    price_intervals\n   FROM function_claims_private.subscriptions;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "fc_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8071,6 +8319,20 @@
       },
       {
         "base": null,
+        "element": "public.fc_billing_subscriptions",
+        "kind": "b",
+        "name": "_fc_billing_subscriptions",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.fc_orgs",
+        "kind": "b",
+        "name": "_fc_orgs",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.hotel",
         "kind": "b",
         "name": "_hotel",
@@ -8613,6 +8875,20 @@
         "element": null,
         "kind": "c",
         "name": "ext_label_cases",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "fc_billing_subscriptions",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "fc_orgs",
         "schema": "public"
       },
       {
@@ -11322,6 +11598,59 @@
       [
         [
           {
+            "qiName": "fc_orgs",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relForeignTable": {
+              "qiName": "fc_billing_subscriptions",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "fc_billing_subscriptions",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "fc_orgs",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "fc_billing_subscriptions",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "fc_computed_subscriptions",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "fc_orgs",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "active_users",
             "qiSchema": "public"
           },
@@ -13769,6 +14098,59 @@
       ],
       [
         {
+          "qiName": "fc_find_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_find_messages",
+            "pdParams": [
+              {
+                "ppName": "search_username",
+                "ppReq": true,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              },
+              {
+                "ppName": "search",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              },
+              {
+                "ppName": "in_channel",
+                "ppReq": false,
+                "ppType": "bigint",
+                "ppTypeMaxLength": "bigint",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_personal_users",
           "qiSchema": "public"
         },
@@ -15363,6 +15745,45 @@
       ],
       [
         {
+          "qiName": "fc_billing_subscriptions",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_billing_subscriptions",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.fc_orgs",
+                "ppTypeMaxLength": "public.fc_orgs",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "fc_billing_subscriptions",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "function_returning_single_row",
           "qiSchema": "public"
         },
@@ -15462,6 +15883,45 @@
                 "contents": [
                   {
                     "qiName": "user_profiles",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "fc_computed_subscriptions",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_computed_subscriptions",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.fc_orgs",
+                "ppTypeMaxLength": "public.fc_orgs",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "fc_billing_subscriptions",
                     "qiSchema": "public"
                   },
                   false
@@ -16236,6 +16696,37 @@
       ],
       [
         {
+          "qiName": "fc_addresses",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_addresses",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "address",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_remote_users",
           "qiSchema": "public"
         },
@@ -16508,6 +16999,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "fc_settings",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_settings",
+            "pdParams": [
+              {
+                "ppName": "owner_name",
+                "ppReq": true,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "jsonb",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -18121,6 +18648,46 @@
       ],
       [
         {
+          "qiName": "fc_orgs",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "fc_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "non_updatable_view",
           "qiSchema": "public"
         },
@@ -19171,6 +19738,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "inh_part_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "fc_billing_subscriptions",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "price_intervals": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "price_intervals",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "fc_billing_subscriptions",
           "tablePKCols": [
             "id"
           ],

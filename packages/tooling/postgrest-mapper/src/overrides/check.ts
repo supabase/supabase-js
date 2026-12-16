@@ -1,5 +1,6 @@
-import { declarationOf } from '../printer/overrides'
+import { declarationOf, functionDeclarationOf } from '../printer/overrides'
 import { quote } from '../printer/literal'
+import type { ValidFunctionClaim } from './functions'
 import type { ValidClaim } from './validate'
 
 /**
@@ -51,15 +52,27 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read ext
 type OverrideAssert<T extends true> = T`
 
 /** The lines of the checks, for the module that holds them: nothing when no declaration has a `value`. */
-export function printChecks(claims: readonly ValidClaim[], specifier: string): string {
-  const checked = claims.filter((c) => c.check !== undefined)
-  if (checked.length === 0) return ''
-  const lines = checked.map(({ claim, check }) => {
-    const name = `${claim.key} (${claim.dimension})`
-    const value = `${declarationOf(specifier, claim.key, claim.dimension)}['value']`
-    const read = claim.dimension === 'read'
-    return `  OverrideAssert<OverrideResult<${quote(name)}, ${value}, ${check!.base}, ${check!.json}, ${read}>>`
-  })
+export function printChecks(
+  claims: readonly ValidClaim[],
+  functions: readonly ValidFunctionClaim[],
+  specifier: string
+): string {
+  const columns = claims
+    .filter((c) => c.check !== undefined)
+    .map(({ claim, check }) => {
+      const name = `${claim.key} (${claim.dimension})`
+      const value = `${declarationOf(specifier, claim.key, claim.dimension)}['value']`
+      const read = claim.dimension === 'read'
+      return `  OverrideAssert<OverrideResult<${quote(name)}, ${value}, ${check!.base}, ${check!.json}, ${read}>>`
+    })
+  const routines = functions.flatMap(({ claim, checks }) =>
+    checks.map(
+      (c) =>
+        `  OverrideAssert<OverrideResult<${quote(c.name)}, ${functionDeclarationOf(specifier, claim.key, c.path)}, ${c.base}, ${c.json}, ${c.read}>>`
+    )
+  )
+  const lines = [...columns, ...routines]
+  if (lines.length === 0) return ''
   return [HELPERS, '', `export type OverrideChecks = [`, lines.join(',\n'), `]`, ''].join('\n')
 }
 
@@ -68,7 +81,7 @@ export function printChecks(claims: readonly ValidClaim[], specifier: string): s
  * declaration file is not checked under `skipLibCheck`, and the assertions are only worth anything when they are.
  */
 export function printCheckFile(body: string, importFrom: string, source: string): string {
-  const names = ['Json', 'SupabaseColumnType'].filter((name) =>
+  const names = ['Json', 'JsonIn', 'SupabaseColumnType'].filter((name) =>
     new RegExp(`\\b${name}\\b`).test(body)
   )
   return [

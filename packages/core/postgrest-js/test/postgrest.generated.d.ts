@@ -723,6 +723,22 @@ declare global {
           FactColumns: 'id'
           Relationships: []
         }
+        fc_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.fc_orgs.id', number>
+            name: SupabaseColumnType<'public.fc_orgs.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.fc_orgs.id', number>
+            name: SupabaseColumnType<'public.fc_orgs.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.fc_orgs.id', number>
+            name?: SupabaseColumnType<'public.fc_orgs.name', string>
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
         hotel: {
           Row: {
             id: SupabaseColumnType<'public.hotel.id', number>
@@ -1323,6 +1339,25 @@ declare global {
           FactColumns: 'age_range' | 'catchphrase' | 'status' | 'username'
           Relationships: []
         }
+        fc_billing_subscriptions: {
+          Row: {
+            id: SupabaseColumnType<'function_claims_private.subscriptions.id', number>
+            org_id: SupabaseColumnType<'function_claims_private.subscriptions.org_id', number>
+            price_intervals: SupabaseColumnType<'function_claims_private.subscriptions.price_intervals', Json> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'function_claims_private.subscriptions.id', number>
+            org_id?: SupabaseColumnType<'function_claims_private.subscriptions.org_id', number>
+            price_intervals?: SupabaseColumnType<'function_claims_private.subscriptions.price_intervals', Json> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'function_claims_private.subscriptions.id', number>
+            org_id?: SupabaseColumnType<'function_claims_private.subscriptions.org_id', number>
+            price_intervals?: SupabaseColumnType<'function_claims_private.subscriptions.price_intervals', Json> | null
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: []
+        }
         inh_all_projects: {
           Row: {
             id: SupabaseColumnType<'public.inh_projects.id', number>
@@ -1907,6 +1942,60 @@ declare global {
             payload: JsonIn
           }
           Returns: string | null
+        }
+        fc_addresses: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['address'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        fc_billing_subscriptions: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'fc_billing_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        fc_computed_subscriptions: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'fc_billing_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        fc_find_messages: {
+          Args: {
+            search_username: string
+            search?: string
+            in_channel?: number
+          }
+          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        fc_settings: {
+          Args: {
+            owner_name: string
+          }
+          Returns: Json | null
         }
         function_returning_row: {
           Args: Record<string, never>

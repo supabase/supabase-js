@@ -26,8 +26,6 @@ export const DiagnosticCode = {
   OverridesUnreadable: 3001,
   /** The overrides file has a syntax error, no `Overrides` type, or a member that is not of the agreed form */
   OverridesInvalid: 3002,
-  /** A declaration of a kind the overrides file does not support yet (`functions`) */
-  OverridesUnsupported: 3003,
   /** A schema, relation or column the database does not have, or the API does not expose */
   OverridesUnknownTarget: 3004,
   /** A declaration without a reason */
@@ -50,6 +48,16 @@ export const DiagnosticCode = {
   OverridesUnknownPath: 3013,
   /** An embed claim whose `queries` entry matches no planned select */
   OverridesUnmatchedQuery: 3014,
+  /** A function declaration whose key names no function overload the API serves */
+  OverridesUnknownRoutine: 3015,
+  /** An argument or an output column the function does not have */
+  OverridesUnknownMember: 3016,
+  /** `returns` declared in a form the result does not have: `fields` on a scalar, `value` or `nullable` on a table or a composite */
+  OverridesResultForm: 3017,
+  /** An `args.variants` entry the function's arguments cannot take */
+  OverridesInvalidVariant: 3018,
+  /** A result declared for a function that returns `void` */
+  OverridesVoidResult: 3019,
 } as const
 
 /** Where the upstream schema dump comes from (design v3 §4.2). */

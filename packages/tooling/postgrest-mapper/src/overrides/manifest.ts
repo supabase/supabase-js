@@ -7,9 +7,12 @@ import type {
   Dimension,
   EmbedApplication,
   EmbedProof,
+  FunctionApplication,
+  FunctionDimension,
 } from '../printer/overrides'
 import type { DeclaredRequirement } from './read'
 import type { ValidEmbedClaim } from './embeds'
+import type { ValidFunctionClaim } from './functions'
 import type { DeclaredField, ValidClaim } from './validate'
 
 /** What the generation proved: the nullability of a view column no constraint says anything about. */
@@ -62,7 +65,22 @@ export interface ManifestEmbedClaim {
   applied: string[]
 }
 
-export type ManifestClaim = ManifestColumnClaim | ManifestEmbedClaim
+/** What the project declared of an overload of a function: the type of its arguments and the key sets, or of its result. */
+export interface ManifestFunctionClaim {
+  kind: 'function'
+  /** The overload by signature: `public.f(bigint)` */
+  routine: string
+  dimension: FunctionDimension
+  /** The parts of the declaration that were kept: `value`, `nullable`, `fields.<name>.value`, `variants` */
+  declares: string[]
+  reason: string
+  /** Nothing the declaration says differs from what the database says */
+  redundant: boolean
+  /** Where it changed what was generated: the members of `SupabaseDatabase` and the planned selects, sorted */
+  applied: string[]
+}
+
+export type ManifestClaim = ManifestColumnClaim | ManifestEmbedClaim | ManifestFunctionClaim
 
 export interface Manifest {
   /** `GENERATOR_REVISION` */
@@ -152,6 +170,8 @@ export interface ManifestInput {
   embeds: readonly ValidEmbedClaim[]
   embedApplications: readonly EmbedApplication[]
   embedProofs: EmbedProof[]
+  functions: readonly ValidFunctionClaim[]
+  functionApplications: readonly FunctionApplication[]
   routineProofs: ReadonlyMap<string, ProofResult>
   coverage: readonly CoverageEntry[]
   speculativePairings: number
@@ -191,7 +211,27 @@ export function buildManifest(input: ManifestInput): Manifest {
     .sort(
       (a, b) => compare(a.origin, b.origin) || compare(a.via, b.via) || compare(a.target, b.target)
     )
-  const claims = [...columns, ...embeds]
+  const functionApplied = new Map(
+    input.functionApplications.map((a) => [`${a.key}|${a.dimension}`, a.sites])
+  )
+  const functions = input.functions
+    .flatMap(({ claim, reason, declares, effective }) =>
+      (['args', 'returns'] as const)
+        .filter((dimension) => declares[dimension].length > 0)
+        .map(
+          (dimension): ManifestFunctionClaim => ({
+            kind: 'function',
+            routine: claim.key,
+            dimension,
+            declares: declares[dimension],
+            reason,
+            redundant: !effective.has(dimension),
+            applied: functionApplied.get(`${claim.key}|${dimension}`) ?? [],
+          })
+        )
+    )
+    .sort((a, b) => compare(a.routine, b.routine) || compare(a.dimension, b.dimension))
+  const claims = [...columns, ...embeds, ...functions]
   const proofs = proofsOf(input.printed)
   return {
     generator: input.generator,

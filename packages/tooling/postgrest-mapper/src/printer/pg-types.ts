@@ -182,6 +182,27 @@ export function rowTypeOf(
     .map((c) => ({ name: c.name, type: c.type }))
 }
 
+/**
+ * The attributes of the value of a named composite result, in `attnum` order: the row type of a relation, or what a
+ * composite type holds. `undefined` for a type that is neither.
+ */
+export function attributesOf(
+  type: string,
+  ctx: TypeContext,
+  composites: readonly {
+    schema: string
+    name: string
+    attributes: readonly (CompositeAttribute & { attnum: number })[]
+  }[]
+): CompositeAttribute[] | undefined {
+  const c = classifyType(type, ctx)
+  const key = relationKey(c.schema ?? DEFAULT_SCHEMA, c.name)
+  if (c.kind === 'relation') return [...(ctx.relations.get(key) ?? [])]
+  if (c.kind !== 'composite') return undefined
+  const found = composites.find((x) => relationKey(x.schema, x.name) === key)
+  return found && rowTypeOf(found.attributes)
+}
+
 /** `SupabasePrivateTypes['auth']['action']`: an enum of a schema the database does not expose */
 export function privateRef(schema: string, name: string): string {
   return `SupabasePrivateTypes[${quote(schema)}][${quote(name)}]`

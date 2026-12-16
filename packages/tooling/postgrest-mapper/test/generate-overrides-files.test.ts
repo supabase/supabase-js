@@ -43,6 +43,8 @@ export const q = supabase.from('inference_cases').select('id, note')
 
 const declare = (columns: string): string =>
   `export type Overrides = {\n  columns: {\n${columns}\n  }\n}\n`
+const declareFunctions = (functions: string): string =>
+  `export type Overrides = {\n  functions: {\n${functions}\n  }\n}\n`
 const NOTE = (value: string, reason = 'note holds one of two words') =>
   declare(`    'public.inference_cases.note': { read: { value: ${value} }, reason: '${reason}' },`)
 
@@ -84,7 +86,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 20,
+      generator: 21,
       overrides: { file: 'supabase.overrides.ts' },
       claims: [
         {
@@ -350,6 +352,40 @@ export const q = supabase.from('vo_branches').select('id, project:vo_projects(na
       expect(projectRow()).toMatch(/project: PgrstObject<\{ name: [^}]+\}> \| null\s*\}>$/)
     }, 180_000)
 
+    it('covers a function declaration: the value is a type of the overrides file, the reason is in the manifest', async () => {
+      const app = `declare const supabase: any
+export const q = supabase.rpc('fc_settings', { owner_name: 'ada' })
+`
+      const settings = (value: string, reason = 'r') =>
+        declareFunctions(
+          `    'public.fc_settings(text)': { returns: { value: ${value} }, reason: '${reason}' },`
+        )
+      const p = await setup(settings('{ theme: string }'), app)
+      expect((await generate()).code).toBe(0)
+      expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+      expect(JSON.parse(read(MANIFEST)).claims).toEqual([
+        expect.objectContaining({ kind: 'function', routine: 'public.fc_settings(text)' }),
+      ])
+      const before = { out: read(OUT), check: read(CHECK), manifest: read(MANIFEST) }
+
+      // the declarations and the check file name the value by type: a new shape is in the fingerprint of the manifest alone
+      p.write(OVERRIDES, settings('{ theme: string; size: number }'))
+      const shape = await generate('--check')
+      expect(shape.code).toBe(1)
+      expect(shape.stderr).toContain(`${MANIFEST} is out of date`)
+      expect(shape.stderr).not.toContain(`${OUT} is out of date`)
+      expect(shape.stderr).not.toContain(`${CHECK} is out of date`)
+
+      // taking the declaration out gives the result its type back: the three files change
+      p.write(OVERRIDES, NOTE(`'a' | 'b'`))
+      const removed = await generate('--check')
+      expect(removed.code).toBe(1)
+      expect(removed.stderr).toContain(`${OUT} is out of date`)
+      expect(removed.stderr).toContain(`${CHECK} is out of date`)
+      expect(removed.stderr).toContain(`${MANIFEST} is out of date`)
+      expect({ out: read(OUT), check: read(CHECK), manifest: read(MANIFEST) }).toEqual(before) // --check never writes
+    }, 180_000)
+
     it('prints the diagnostic of a declaration that does not hold and writes nothing', async () => {
       const p = await setup(NOTE(`'a' | 'b'`))
       await generate()
@@ -508,6 +544,84 @@ export type Overrides = {
     },
     180_000
   )
+})
+
+describe('the check file, for the declarations of a function', () => {
+  async function checked(overrides: string) {
+    await setup(overrides)
+    expect((await generate()).code).toBe(0)
+    const result = typecheckConsumer({ files: consumer() })
+    return { errors: result.byFile.get(CHECK) ?? [], all: result.byFile, output: result.output }
+  }
+
+  it('accepts a shape for a JSON result, a narrower type for an argument and for a column of a result', async () => {
+    const result = await checked(
+      declareFunctions(`    'public.fc_settings(text)': {
+      returns: { value: { theme: 'light' | 'dark' } },
+      args: { fields: { owner_name: { value: 'ada' | 'bob' } } },
+      reason: 'r',
+    },
+    'public.get_username_and_status(text)': {
+      returns: { fields: { status: { value: 'ONLINE' | 'OFFLINE', nullable: false } } },
+      reason: 'r',
+    },
+    'public.result_form_record()': { returns: { value: { a: number; b: string } }, reason: 'r' },
+    'public.fc_find_messages(text,text,bigint)': { args: { variants: [['search_username']] }, reason: 'r' },`)
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
+  it.each([
+    [
+      'an argument type that is not one the function takes',
+      `'public.fc_settings(text)': { args: { fields: { owner_name: { value: number } } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(args\.fields\.owner_name\): the declared value is not assignable to the type the database gives the column/,
+    ],
+    [
+      'a result that is not a JSON document',
+      `'public.fc_settings(text)': { returns: { value: { at: Date } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(returns\): the declared value is not a JSON document \(function\)/,
+    ],
+    [
+      'a column value outside the enum the column has',
+      `'public.get_username_and_status(text)': { returns: { fields: { status: { value: 'ONLINE' | 'GONE' } } }, reason: 'r' }`,
+      /public\.get_username_and_status\(text\) \(returns\.fields\.status\): the declared value is not assignable/,
+    ],
+    [
+      'a column value that is not the text the column has',
+      `'public.fc_addresses()': { returns: { fields: { city: { value: number } } }, reason: 'r' }`,
+      /public\.fc_addresses\(\) \(returns\.fields\.city\): the declared value is not assignable/,
+    ],
+    [
+      'a record value that is not an object',
+      `'public.result_form_record()': { returns: { value: string }, reason: 'r' }`,
+      /public\.result_form_record\(\) \(returns\): the declared value is not assignable/,
+    ],
+  ])(
+    'reports %s as an error of the check file',
+    async (_name, declaration, message) => {
+      const result = await checked(declareFunctions(`    ${declaration},`))
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0]).toMatch(/^src\/supabase\.overrides\.check\.ts:\d+ TS2344: /)
+      expect(result.errors[0]).toMatch(message)
+      expect([...result.all.keys()]).toEqual([CHECK])
+    },
+    180_000
+  )
+
+  it('reports a bad argument and a bad result of one declaration, each at its own assertion', async () => {
+    const result = await checked(
+      declareFunctions(`    'public.fc_settings(text)': {
+      returns: { value: { at: Date } },
+      args: { fields: { owner_name: { value: number } } },
+      reason: 'r',
+    },`)
+    )
+    expect(result.errors).toHaveLength(2)
+    expect(result.errors.filter((e) => /\(args\.fields\.owner_name\)/.test(e))).toHaveLength(1)
+    expect(result.errors.filter((e) => /\(returns\)/.test(e))).toHaveLength(1)
+  }, 180_000)
 })
 
 describe('the operand of a filter is the declared read value', () => {

@@ -25,6 +25,47 @@ export interface ClaimApplication {
   sites: string[]
 }
 
+/** What a declaration says of a column of the rows of a function, or of its one value: `nonNull` is `nullable: false`. */
+export interface FieldClaim {
+  value: boolean
+  nonNull: boolean
+}
+
+export type FunctionDimension = 'args' | 'returns'
+
+/** One validated declaration about one overload of a function. */
+export interface FunctionClaim {
+  /** `schema.name(argument types)`: the key as written in the file and `RoutineDescriptor.signature.id` */
+  key: string
+  returns?: {
+    /** The result (a scalar, an array, an anonymous record) is typed by the declared value */
+    value: boolean
+    /** `nullable: false` for the result as a whole */
+    nonNull: boolean
+    /** The columns of the rows, by name */
+    fields: ReadonlyMap<string, FieldClaim>
+  }
+  args?: {
+    /** The arguments typed by a declared value */
+    values: ReadonlySet<string>
+    /** The key sets of the arguments the variants name a call may carry, one tuple of keys each */
+    variants: readonly (readonly string[])[]
+  }
+}
+
+/** Where a function claim changed what was printed: `sites` are the database members and the select entries, sorted. */
+export interface FunctionApplication {
+  key: string
+  dimension: FunctionDimension
+  sites: string[]
+}
+
+/** The column of the rows of a function a type is printed for: the overload by its signature, and the column's name. */
+export interface RoutineColumn {
+  routine: string
+  column: string
+}
+
 /** An `!inner` descendant of an embed a declaration vouches for, reached by the foreign key `via` to `target`. */
 export interface EmbedRequirement {
   via: string
@@ -86,6 +127,7 @@ const CLAIMABLE: ReadonlySet<ShapeEmbedReason> = new Set<ShapeEmbedReason>([
 ])
 
 const claimId = (ref: ColumnRef, dimension: Dimension): string => `${columnKey(ref)}|${dimension}`
+const functionId = (key: string, dimension: FunctionDimension): string => `${key}|${dimension}`
 const embedId = (origin: string, via: string, target: string): string =>
   JSON.stringify([origin, via, target])
 
@@ -105,6 +147,17 @@ export const declarationOf = (specifier: string, key: string, dimension: Dimensi
   `import(${quote(specifier)}).Overrides['columns'][${quote(key)}][${quote(dimension)}]`
 
 /**
+ * `import('./supabase.overrides.js').Overrides['functions']['public.f(bigint)']['returns']['value']`: a part of a
+ * function declaration, as a type of the overrides file
+ */
+export const functionDeclarationOf = (
+  specifier: string,
+  key: string,
+  path: readonly string[]
+): string =>
+  `import(${quote(specifier)}).Overrides['functions'][${quote(key)}]${path.map((part) => `[${quote(part)}]`).join('')}`
+
+/**
  * The declarations of the overrides file, as the printer applies them. Every column type of the generated module goes
  * through `type` and every key placement through `optional`, so what a declaration changes is decided here and
  * nowhere else: `Row`, `Insert`, `Update` and the rows of the planned selects print from the same answers. The same
@@ -119,18 +172,25 @@ export class PrintedOverrides {
     { claim: EmbedClaim; sites: Set<string>; proven: number; kept: number }
   >()
   private readonly proofs = new Map<string, EmbedProof>()
+  private readonly functions = new Map<string, FunctionClaim>()
+  private readonly functionsApplied = new Map<
+    string,
+    { claim: FunctionClaim; dimension: FunctionDimension; sites: Set<string> }
+  >()
   private pending: Pending | undefined
 
   /** `specifier` is how the generated module names the overrides file: relative to it, NodeNext style (`./x.js`) */
   constructor(
     private readonly specifier: string,
     claims: readonly ColumnClaim[],
-    embeds: readonly EmbedClaim[] = []
+    embeds: readonly EmbedClaim[] = [],
+    functions: readonly FunctionClaim[] = []
   ) {
     for (const claim of claims) this.claims.set(claimId(claim.ref, claim.dimension), claim)
     for (const claim of embeds) {
       this.embedClaims.set(embedId(claim.origin, claim.via, claim.target), claim)
     }
+    for (const claim of functions) this.functions.set(claim.key, claim)
   }
 
   /**
@@ -138,7 +198,7 @@ export class PrintedOverrides {
    * `query` is the key of the select the entry prints, which an embed claim can be narrowed to.
    */
   within<T>(site: string, print: () => T, query?: string): T {
-    const pending: Pending = { query, claims: [], embeds: [], proofs: [] }
+    const pending: Pending = { query, claims: [], embeds: [], proofs: [], functions: [] }
     this.pending = pending
     try {
       const outcome = print()
@@ -159,6 +219,16 @@ export class PrintedOverrides {
         this.embedsApplied.set(id, entry)
         if (outcome === 'changed') entry.sites.add(`${site} @ ${path}`)
         else entry[outcome] += 1
+      }
+      for (const { claim, dimension } of pending.functions) {
+        const id = functionId(claim.key, dimension)
+        const entry = this.functionsApplied.get(id) ?? {
+          claim,
+          dimension,
+          sites: new Set<string>(),
+        }
+        this.functionsApplied.set(id, entry)
+        entry.sites.add(site)
       }
       for (const proof of pending.proofs) {
         this.proofs.set(JSON.stringify([proof.origin, proof.via, proof.target, proof.basis]), proof)
@@ -192,17 +262,98 @@ export class PrintedOverrides {
   }
 
   /**
-   * The type of a column of the rows of a function whose body's trace found it is the stored column `ref` unchanged: the
-   * declared value in place of `base`. `nullable` is what the rows leave of its NULL, `floor` what is left once the
-   * stored column's own NULL is gone: a declaration that the column is never NULL lowers `nullable` to `floor`, no further.
+   * The type of a column of the rows of a function. `refs` are the columns the file may declare it by, the first that
+   * has a declaration winning: the stored column the trace of the function's body found it is unchanged, and the column
+   * of the relation the function returns when that one is the stored column unchanged too (a view over a table the API
+   * does not serve). `routine` is the column of the function (what the file declares of it wins). `nullable` is what the
+   * rows leave of its NULL, `floor` what is left once the stored column's own NULL is gone: a declaration that the
+   * column is never NULL lowers `nullable` to `floor`, no further.
    */
-  rowType(ref: ColumnRef, base: string, nullable: boolean, floor: boolean): string {
-    const claim = this.claims.get(claimId(ref, 'read'))
-    if (!claim) return `${base}${nullable ? ' | null' : ''}`
-    const removed = claim.nullable === false && nullable && !floor
-    if (claim.value || removed) this.pending?.claims.push(claim)
-    const value = claim.value ? this.valueOf(claim) : base
-    return `${value}${nullable && !removed ? ' | null' : ''}`
+  rowType(
+    refs: readonly ColumnRef[],
+    base: string,
+    nullable: boolean,
+    floor: boolean,
+    routine?: RoutineColumn
+  ): string {
+    return (
+      this.declaredRow(refs, base, nullable, floor, routine) ??
+      `${base}${nullable ? ' | null' : ''}`
+    )
+  }
+
+  /** `rowType` where a declaration is the only thing to apply: `undefined` when none reaches the column. */
+  declaredRow(
+    refs: readonly ColumnRef[],
+    base: string,
+    nullable: boolean,
+    floor: boolean,
+    routine?: RoutineColumn
+  ): string | undefined {
+    const column = refs.map((ref) => this.claims.get(claimId(ref, 'read'))).find((c) => c)
+    const fn = routine && this.functions.get(routine.routine)
+    const declared = routine && fn?.returns?.fields.get(routine.column)
+    if (!column && !declared) return undefined
+    const byColumn = column?.nullable === false && nullable && !floor
+    const byFunction = declared?.nonNull === true && nullable
+    if (declared?.value || byFunction)
+      this.pending?.functions.push({ claim: fn!, dimension: 'returns' })
+    if (column && ((column.value && !declared?.value) || (byColumn && !byFunction))) {
+      this.pending?.claims.push(column)
+    }
+    const value = declared?.value
+      ? functionDeclarationOf(this.specifier, fn!.key, [
+          'returns',
+          'fields',
+          routine!.column,
+          'value',
+        ])
+      : column?.value
+        ? this.valueOf(column)
+        : base
+    return `${value}${nullable && !byColumn && !byFunction ? ' | null' : ''}`
+  }
+
+  /**
+   * The type of the result of a function as one value (a scalar, an array, an anonymous record, or each element of a
+   * set of them), or `undefined` when the file declares nothing that reaches it. `base` is the value without its null.
+   */
+  returned(
+    key: string,
+    base: string,
+    nullable: boolean
+  ): { value: string; nullable: boolean } | undefined {
+    const fn = this.functions.get(key)
+    const claim = fn?.returns
+    if (!fn || !claim) return undefined
+    const removed = claim.nonNull && nullable
+    if (!claim.value && !removed) return undefined
+    this.pending?.functions.push({ claim: fn, dimension: 'returns' })
+    return {
+      value: claim.value ? functionDeclarationOf(this.specifier, key, ['returns', 'value']) : base,
+      nullable: nullable && !removed,
+    }
+  }
+
+  /** Whether the file declares a column of the rows of a function: its rows are printed column by column then. */
+  hasFields(key: string): boolean {
+    return (this.functions.get(key)?.returns?.fields.size ?? 0) > 0
+  }
+
+  /** The type of an argument as a member of `Args`: the declared value in place of `base`. */
+  argType(key: string, name: string, base: string): string {
+    const fn = this.functions.get(key)
+    if (!fn?.args?.values.has(name)) return base
+    this.pending?.functions.push({ claim: fn, dimension: 'args' })
+    return functionDeclarationOf(this.specifier, key, ['args', 'fields', name, 'value'])
+  }
+
+  /** The key sets the declared variants of a function name, or none. */
+  variantsOf(key: string): readonly (readonly string[])[] {
+    const fn = this.functions.get(key)
+    const variants = fn?.args?.variants ?? []
+    if (fn && variants.length > 0) this.pending?.functions.push({ claim: fn, dimension: 'args' })
+    return variants
   }
 
   /** Whether the key of an `Insert` or `Update` member is optional: the declared requirement in place of `optional`. */
@@ -283,6 +434,17 @@ export class PrintedOverrides {
     }))
   }
 
+  /** What each function declaration changed, sorted by signature then dimension. */
+  functionApplications(): FunctionApplication[] {
+    return [...this.functionsApplied.values()]
+      .map(({ claim, dimension, sites }) => ({
+        key: claim.key,
+        dimension,
+        sites: [...sites].sort(),
+      }))
+      .sort((a, b) => compare(a.key, b.key) || compare(a.dimension, b.dimension))
+  }
+
   /** The to-one embeds proven present, sorted. */
   embedProofs(): EmbedProof[] {
     return [...this.proofs.values()].sort(
@@ -301,6 +463,7 @@ interface Pending {
   claims: ColumnClaim[]
   embeds: { claim: EmbedClaim; path: string; outcome: 'changed' | 'proven' | 'kept' }[]
   proofs: EmbedProof[]
+  functions: { claim: FunctionClaim; dimension: FunctionDimension }[]
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

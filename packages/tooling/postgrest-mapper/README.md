@@ -303,7 +303,7 @@ export type Overrides = {
 }
 ```
 
-- **The file** is read with the TypeScript parser and no type checker. A key is `'schema.relation.column'`; a dimension is `read` (`Row` and the rows of every planned select), `insert` or `update`. Per dimension: `value` (any type expression; the mapper never evaluates it), `nullable` (`false` removes the null the database cannot prove away; `true` only restates a nullable column and is listed as redundant) and, for `insert` and `update`, `required` (whether the key must be in the payload). `reason` is required, a literal, and is what the manifest lists. `nullable`, `required` and `reason` must be literals; a `value` may be any type, including one imported or declared in the same file. A top-level `functions` key is refused (`3003`) until it is supported; `embeds` is the second dimension (see Embed overrides).
+- **The file** is read with the TypeScript parser and no type checker. A key is `'schema.relation.column'`; a dimension is `read` (`Row` and the rows of every planned select), `insert` or `update`. Per dimension: `value` (any type expression; the mapper never evaluates it), `nullable` (`false` removes the null the database cannot prove away; `true` only restates a nullable column and is listed as redundant) and, for `insert` and `update`, `required` (whether the key must be in the payload). `reason` is required, a literal, and is what the manifest lists. `nullable`, `required` and `reason` must be literals; a `value` may be any type, including one imported or declared in the same file. `embeds` and `functions` are the other two kinds of declaration (see Embed overrides and Function overrides).
 - **Emission by reference.** The generated declarations do not copy a `value`: they refer to it, `import('./supabase.overrides.js').Overrides['columns']['public.services.app_config']['read']['value']` (NodeNext, relative to the generated file when it is written with `--out`, absolute for the content mapper). `Database[...]['Row' | 'Insert' | 'Update']` and the planned select rows are printed from one source of effective types. `nullable: false` removes only the null of the column: widening by filters and outer embeds, and JSON path nulls, still apply on top. A JSON shape that a `read` declares is walked by `->` and `->>` paths of a planned select; it does not constrain `Insert` or `Update`, which have their own dimension.
 - **Validation** reports the code below, at the position of the declaration in the overrides file, and the generation fails without writing: a declaration that does not hold never reaches the types.
 
@@ -311,7 +311,6 @@ export type Overrides = {
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3001 | the overrides file cannot be read                                                                                                                                               |
 | 3002 | a syntax error, no `Overrides` type, or a member that is not of the agreed form (a `nullable`, `required` or `reason` that is not a literal; a field a dimension does not have) |
-| 3003 | a top-level `functions` key: not supported yet                                                                                                                                  |
 | 3004 | the schema, relation or column does not exist (or the API does not serve it)                                                                                                    |
 | 3005 | `reason` is missing or empty                                                                                                                                                    |
 | 3006 | a write to a generated or `GENERATED ALWAYS` column, or `insert` / `update` on a relation without that statement                                                                |
@@ -323,6 +322,11 @@ export type Overrides = {
 | 3012 | an embed declaration on a to-many relationship: its embed is an array that is never null                                                                                        |
 | 3013 | a `requires` path no planned select has: no `!inner` embed of that `target` through that `via` below the embed                                                                  |
 | 3014 | a `queries` entry that is not a planned select with an embed over the relationship                                                                                              |
+| 3015 | a function declaration whose key names no overload the API serves (the message lists the ones it does)                                                                          |
+| 3016 | an argument, or a column of the result, the overload does not have                                                                                                              |
+| 3017 | `returns` in a form the result does not have: `fields` on a scalar, `value` or `nullable` on a table or a composite                                                             |
+| 3018 | an `args.variants` entry that names an argument the overload does not have, or leaves out one it requires                                                                       |
+| 3019 | a result declared for a function that returns `void`                                                                                                                            |
 
 ### Embed overrides
 
@@ -359,9 +363,49 @@ export type Overrides = {
 - **Warnings** (`3010`, found once the printer ran, `redundant` in the manifest when the planner proves every embed it reaches): the declaration is not used by any planned select, says what the planner already proves, or changes no embed.
 - **Limits.** Spreads (`...rel(col)`) and the rows of a function are untouched: a spread's nullability is its parent's. No `value`: an embed has no type to declare, so the check file asserts nothing for it. `requires` and `queries` are checked against the planned selects, so a declaration is validated when a select exists for it (`3013`, `3014`). An embed of a to-many parent or below an embedded `limit` stays as the planner types it.
 
-- **The check file**, `supabase.overrides.check.ts` next to the overrides file, asserts each declared `value` against the type the database gives the column, one assertion per claim: a string union must extend `string`; the value of a JSON column must be a JSON document (properties, optionality, unions and arrays are inspected; a nested `any`, function or class instance is refused, and so is a nested `unknown` in an insert or an update, which store the value; in a read a nested `unknown` is accepted, for every JSON value is one, so `{ [key: string]: unknown }` says no more than the database does; an interface without an index signature is accepted; nesting past twelve levels is not inspected). A violation is a `tsc` error in the program that includes the file, whose message names the declaration. **Add the file to the `include` of the project's tsconfig**: a declaration the program does not check is not reported. It is a `.ts` file on purpose: declaration files are skipped by `skipLibCheck`. The content mapper checks the same assertions inside its own module, where the errors surface at the index file.
-- **The manifest**, `supabase.overrides.manifest.json`, is deterministic and small: the generator revision, the `schemaInputFingerprint` of the schema the declarations were validated against, the fingerprint of the overrides file, the proofs (`columns`: the view columns the tracer proved non-null; `embeds`: the to-one embeds the generation proved present, by relationship; `routines`: the overloads whose scalar result is proven never NULL, by signature; each with its basis), the claims (`kind: 'column'`: key, dimension, the fields declared, reason, `redundant`, and where each was applied: the relations and planned selects it changed; `kind: 'embed'`: the relationship, `requires` and `queries` as written, reason, `redundant`, and `applied`: each select and embed path it made present), and coverage counts (the relations, proofs, claims, redundant claims and applications, the calls the scanner classified by kind (`speculative-select`, `unconnected-select`, ...), and the speculative pairings that were planned). It is a sidecar outside the TypeScript program: nothing imports it.
+- **The check file**, `supabase.overrides.check.ts` next to the overrides file, asserts each declared `value` against the type the database gives the column (a function's result, column of a result or argument: the type of the catalog), one assertion per claim: a string union must extend `string`; the value of a JSON column must be a JSON document (properties, optionality, unions and arrays are inspected; a nested `any`, function or class instance is refused, and so is a nested `unknown` in an insert or an update, which store the value; in a read a nested `unknown` is accepted, for every JSON value is one, so `{ [key: string]: unknown }` says no more than the database does; an interface without an index signature is accepted; nesting past twelve levels is not inspected). A violation is a `tsc` error in the program that includes the file, whose message names the declaration. **Add the file to the `include` of the project's tsconfig**: a declaration the program does not check is not reported. It is a `.ts` file on purpose: declaration files are skipped by `skipLibCheck`. The content mapper checks the same assertions inside its own module, where the errors surface at the index file.
+- **The manifest**, `supabase.overrides.manifest.json`, is deterministic and small: the generator revision, the `schemaInputFingerprint` of the schema the declarations were validated against, the fingerprint of the overrides file, the proofs (`columns`: the view columns the tracer proved non-null; `embeds`: the to-one embeds the generation proved present, by relationship; `routines`: the overloads whose scalar result is proven never NULL, by signature; each with its basis), the claims (`kind: 'column'`: key, dimension, the fields declared, reason, `redundant`, and where each was applied: the relations and planned selects it changed; `kind: 'embed'`: the relationship, `requires` and `queries` as written, reason, `redundant`, and `applied`: each select and embed path it made present; `kind: 'function'`: the overload by signature, the dimension (`returns` or `args`), what it declares, reason, `redundant`, and `applied`: the `Returns` or `Args` of the database member and the planned selects it changed), and coverage counts (the relations, proofs, claims, redundant claims and applications, the calls the scanner classified by kind (`speculative-select`, `unconnected-select`, ...), and the speculative pairings that were planned). It is a sidecar outside the TypeScript program: nothing imports it.
 - **Staleness.** `generate --check` fails when the declarations, the check file or the manifest would change (the overrides file edited, the schema changed, the generator revision changed), and `generate` and `refresh` write the three together. The fingerprint of the overrides file is part of the identity of a run, so the content mapper and `--watch` pick an edit up. Stale declarations are not harmless: a removed key leaves `any` behind under `skipLibCheck`, which is why the check is part of `--check`.
+
+### Function overrides
+
+A function result is `T | null` unless the tracer proved the function never returns NULL, and its arguments are the types of the catalog. What the signature cannot say (the shape of a json document, a column of a `RETURNS TABLE` that is never null, an argument that only takes a few words, the key sets a call may carry) is stated by the project in the same file. A declaration is about one **overload**, named the way the catalog names it: `schema.name(argument types)`, with no space after a comma, a composite argument as `schema.relation`. `find_posts(text)` and `find_posts(bigint,public.post_status)` are two declarations, and a key that names no overload the API serves is `3015`, with the ones it does serve in the message.
+
+```ts
+export type Overrides = {
+  functions: {
+    // a scalar that is never null
+    'public.author_post_count(bigint)': {
+      returns: { nullable: false }
+      reason: 'a count is a number'
+    }
+    // a json document with a known shape
+    'public.settings(text)': {
+      returns: { value: { theme: 'light' | 'dark'; seats: number } }
+      reason: 'the dashboard is the only writer'
+    }
+    // the columns of a RETURNS TABLE, an OUT list or a SETOF composite, by name
+    'public.plan_of(text)': {
+      returns: { fields: { plan: { value: 'free' | 'pro'; nullable: false } } }
+      reason: 'a plan is a column with a check constraint the function does not keep'
+    }
+    // the arguments: a narrower type, and the key sets a call may carry
+    'public.find_accounts(text,text,text)': {
+      args: {
+        fields: { owner: { value: 'ada' | 'bob' } }
+        variants: [['search_name'], ['search_name', 'search']]
+      }
+      reason: 'the dashboard only sends these two calls'
+    }
+  }
+}
+```
+
+- **Vocabulary.** A result that is one value (a scalar, an array, an anonymous `record`, or each element of a set of them) takes `nullable: false` and `value`: a type for the scalar or the json document, or a declared object shape for the `record`. A result that has columns (`RETURNS TABLE`, `OUT` parameters, `SETOF` a composite type) takes `fields`, one entry per column with its own `value` and `nullable`; the other form is `3017`. `args` takes `fields`, one entry per argument with a `value` (it must stay assignable to the catalog type, which the check file asserts), and `variants`, a list of key sets. `reason` is required for the whole signature; `nullable`, `variants` and `reason` are literals and a `value` is any type, emitted by reference like a column's.
+- **What a `returns` claim removes.** The null the data decides, never one the call adds. `nullable: false` on a scalar vouches for the call as a whole, including the NULL a SQL function gives when it finds no row. On a column it removes the null of the column, not the null of a row a function can return as a whole (a function returning one composite, not a set, keeps it: the claim is a `3010` warning). A claim the proof already makes (a scalar the tracer found never NULL) is `3010` and `redundant` in the manifest: a claim never weakens a proof, and a column the tracer proves non-null stays so.
+- **Propagation.** One source prints it everywhere the function result is typed: `Database[schema]['Functions'][name]['Returns']` and `['Args']`, the data of a planned call, its `.select()` projection, and the rows of a computed relationship or a set-returning embed (`users(username, get_messages(id, message))`). A claim of a column of the function wins over a claim of the stored column it comes from, per dimension: its `value` is the type, and the null goes when either says `nullable: false`. A claim of an exposed view column reaches a function that returns the rows of that view when the trace of its body proves the column is returned unchanged; a function that computes the column keeps its null.
+- **Variants.** Each key set is one member of the union of `Args`: its keys are the ones the variant names, and the other keys of the overload are `never`. A variant needs every argument the overload requires (`3018`), and a call that fits none of them is refused by the type checker. Without `variants` any subset of the optional arguments is a call.
+- **Limits.** A scalar function read as a computed column of a table (`select('title, excerpt')`) and a `->`, `->>` or aggregate of a claimed column are not reached by a function claim: they keep what the planner says of them. A function that returns `void` takes no result declaration (`3019`).
 
 ## CLI
 

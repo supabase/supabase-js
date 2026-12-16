@@ -349,10 +349,21 @@ describe('column overrides: what a declaration may not do', () => {
     expect(messagesOf(r)[0]).toMatch(/Overrides/)
   }, 180_000)
 
-  it('says a top-level functions key is not supported yet', async () => {
-    const r = await run(`export type Overrides = {\n  columns: {}\n  functions: {}\n}\n`)
-    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnsupported])
-    expect(messagesOf(r)[0]).toMatch(/'functions'.*not supported yet/)
+  it('accepts a functions section next to the columns', async () => {
+    const r = await run(
+      `export type Overrides = {
+  columns: {}
+  functions: {
+    'public.get_status(text)': { returns: { nullable: false }, reason: 'every user has a status' },
+  }
+}
+`,
+      `supabase.rpc('get_status', { name_param: 'x' })\n`
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(JSON.parse(r.overrides!.manifest.text).claims).toEqual([
+      expect.objectContaining({ kind: 'function', routine: 'public.get_status(text)' }),
+    ])
   }, 180_000)
 
   it('names a missing overrides file', async () => {

@@ -11,6 +11,7 @@ import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import { computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
+import type { RoutineColumn } from './overrides'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
 
@@ -478,13 +479,20 @@ class ShapePrinter {
       const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
       // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
       // trace of the body found the column is the stored one unchanged
-      if (traced?.source) return this.storedColumn(traced.source, traced, rows, column)
+      const routine = functionRows ? this.routineColumn(prov.source.column, rows) : undefined
+      if (traced?.source) {
+        return this.storedColumn(traced.source, prov.source, traced, rows, column, routine)
+      }
       return functionRows
-        ? `${column}${nullable ? ' | null' : ''}`
+        ? this.context.overrides.rowType([], column, nullable, nullable, routine)
         : this.context.overrides.type(prov.source, 'read', column, nullable)
     }
     if (prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
       // the rows of a function the trace of its body covers: a traced stored column keeps its identity
+      const routine = this.routineColumn(
+        prov.kind === 'outColumn' ? prov.column : prov.attribute,
+        rows
+      )
       const traced = this.tracedOf(prov, rows)
       if (traced) {
         const nullable = this.rowNullable(traced, rows)
@@ -492,10 +500,15 @@ class ShapePrinter {
         if (origin) {
           const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
           const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
-          return this.storedColumn(origin, traced, rows, column)
+          return this.storedColumn(origin, undefined, traced, rows, column, routine)
         }
         const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-        return nullable ? orNull(ty) : ty
+        return this.rowOf(ty, nullable, routine)
+      }
+      // a function the body of which was not traced: its rows are the planner's, but the file can declare columns
+      if (routine) {
+        const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
+        return this.rowOf(ty, field.nullable, routine)
       }
     }
     if (prov.kind === 'jsonPath') {
@@ -538,7 +551,7 @@ class ShapePrinter {
 
   /** What the trace of the function body says about its output column, when the rows of the field's node have a trace. */
   private traced(column: string, rows: FunctionRows | undefined): TracedColumn | undefined {
-    return rows ? (rows.columns.get(column) ?? { nullable: true }) : undefined
+    return rows?.traced ? (rows.columns.get(column) ?? { nullable: true }) : undefined
   }
 
   /** The verdict of the trace for an `OUT` column or composite attribute of the rows of a function, when there is one */
@@ -555,18 +568,45 @@ class ShapePrinter {
 
   /**
    * A column of the rows of a function that the trace of its body found is the stored column `source` unchanged: what the
-   * overrides file declares of that column holds for it. The column's own NULL goes when the file declares it never NULL;
-   * what the query adds (an outer join, a null single composite) stays.
+   * overrides file declares of that column holds for it. So does what it declares of the column of the relation the
+   * function returns (`exposed`) when that one is the same stored column unchanged: the base table of a view can be in a
+   * schema the API does not serve, where nothing can be declared. The column's own NULL goes when the file declares it
+   * never NULL; what the query adds (an outer join, a null single composite) stays.
    */
   private storedColumn(
     source: ColumnRef,
+    exposed: ColumnRef | undefined,
     traced: TracedColumn,
     rows: FunctionRows | undefined,
-    column: string
+    column: string,
+    routine: RoutineColumn | undefined
   ): string {
     const nullable = this.rowNullable(traced, rows)
     const floor = traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable
-    return this.context.overrides.rowType(source, column, nullable, floor)
+    const viaRelation =
+      exposed !== undefined &&
+      columnTypeKey(exposed) !== columnTypeKey(source) &&
+      columnTypeKey(columnKeyOf(this.context, exposed).column) === columnTypeKey(source)
+    return this.context.overrides.rowType(
+      viaRelation ? [exposed, source] : [source],
+      column,
+      nullable,
+      floor,
+      routine
+    )
+  }
+
+  /** A computed column of the rows of a function, or one the trace could not tie to a stored column. */
+  private rowOf(ty: string, nullable: boolean, routine: RoutineColumn | undefined): string {
+    return (
+      this.context.overrides.declaredRow([], ty, nullable, nullable, routine) ??
+      (nullable ? orNull(ty) : ty)
+    )
+  }
+
+  /** The column of the overload that has the rows, for what the file declares of it. */
+  private routineColumn(column: string, rows: FunctionRows | undefined): RoutineColumn | undefined {
+    return rows?.routine === undefined ? undefined : { routine: rows.routine, column }
   }
 
   /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */

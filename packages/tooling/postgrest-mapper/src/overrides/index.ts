@@ -1,12 +1,17 @@
 import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { LineIndex } from '../scanner'
-import { PrintedOverrides, type EmbedApplication } from '../printer/overrides'
+import {
+  PrintedOverrides,
+  type EmbedApplication,
+  type FunctionApplication,
+} from '../printer/overrides'
 import type { PrintedRelation } from '../printer/column-facts'
 import { printCheckFile, printChecks } from './check'
 import { buildManifest, printManifest, type ManifestInput } from './manifest'
 import { readOverrides, type OverrideFinding } from './read'
 import { embedLabel, type ValidEmbedClaim } from './embeds'
+import type { ValidFunctionClaim } from './functions'
 import { validateOverrides, type OverrideFacts, type ValidClaim } from './validate'
 
 export type { PlannedSelect } from './embeds'
@@ -58,6 +63,7 @@ export interface PreparedOverrides {
   overrides: PrintedOverrides
   claims: ValidClaim[]
   embeds: ValidEmbedClaim[]
+  functions: ValidFunctionClaim[]
   /** `<file>:<line>:<column> <message>`: a declaration that does not hold; the output is not to be written */
   errors: { code: number; message: string }[]
   /** The same, for what is only worth saying (a declaration that says nothing new) */
@@ -82,10 +88,12 @@ export function prepareOverrides(
     overrides: new PrintedOverrides(
       specifierOf(moduleFile, source.file),
       validated.claims.map((c) => c.claim),
-      validated.embeds.map((e) => e.claim)
+      validated.embeds.map((e) => e.claim),
+      validated.functions.map((f) => f.claim)
     ),
     claims: validated.claims,
     embeds: validated.embeds,
+    functions: validated.functions,
     errors: all
       .filter((f) => f.severity === 'error')
       .map((f) => ({ code: f.code, message: located(f) })),
@@ -106,7 +114,7 @@ export interface OverridesOutput {
   checkFile: { path: string; text: string }
   /** `supabase.overrides.manifest.json` */
   manifest: { path: string; text: string }
-  /** What only the printer can tell of a declaration: that an embed claim changed nothing */
+  /** What only the printer can tell of a declaration: that a claim changed nothing */
   warnings: string[]
 }
 
@@ -129,6 +137,7 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
   const manifestPath = manifestFileOf(source.file)
   const name = source.file.split(sep).pop() ?? source.file
   const embedApplications = prepared.overrides.embedApplications()
+  const functionApplications = prepared.overrides.functionApplications()
   const manifest = buildManifest({
     generator: input.generator,
     schemaInputFingerprint: input.schemaInputFingerprint,
@@ -142,23 +151,28 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
     embeds: prepared.embeds,
     embedApplications,
     embedProofs: prepared.overrides.embedProofs(),
+    functions: prepared.functions,
+    functionApplications,
     routineProofs: input.routineProofs,
     coverage: input.coverage,
     speculativePairings: input.speculativePairings,
   })
   return {
     file: source.file,
-    inline: printChecks(prepared.claims, specifierOf(undefined, source.file)),
+    inline: printChecks(prepared.claims, prepared.functions, specifierOf(undefined, source.file)),
     checkFile: {
       path: checkPath,
       text: printCheckFile(
-        printChecks(prepared.claims, specifierOf(checkPath, source.file)),
+        printChecks(prepared.claims, prepared.functions, specifierOf(checkPath, source.file)),
         input.importFrom,
         name
       ),
     },
     manifest: { path: manifestPath, text: printManifest(manifest) },
-    warnings: embedWarnings(source, prepared.embeds, embedApplications),
+    warnings: [
+      ...embedWarnings(source, prepared.embeds, embedApplications),
+      ...functionWarnings(source, prepared.functions, functionApplications),
+    ],
   }
 }
 
@@ -180,4 +194,29 @@ function embedWarnings(
           : undefined
     return message === undefined ? [] : [locate(declared.at, `${embedLabel(declared)} ${message}`)]
   })
+}
+
+/** The function declarations that changed nothing in what was printed. */
+function functionWarnings(
+  source: OverridesSource,
+  functions: readonly ValidFunctionClaim[],
+  applications: readonly FunctionApplication[]
+): string[] {
+  const locate = locator(source)
+  return functions.flatMap(({ claim, declared, declares, effective }) =>
+    (['args', 'returns'] as const)
+      // a part that repeats the database was already said, at the declaration
+      .filter(
+        (dimension) =>
+          declares[dimension].length > 0 &&
+          effective.has(dimension) &&
+          !applications.some((a) => a.key === claim.key && a.dimension === dimension)
+      )
+      .map((dimension) =>
+        locate(
+          declared.at,
+          `'${claim.key}' (${dimension}) changes nothing: no generated type or call is affected by it`
+        )
+      )
+  )
 }

@@ -1,0 +1,562 @@
+import { join } from 'node:path'
+import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
+import { DiagnosticCode } from '../src/content-mapper/options'
+import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { createTempProject } from './support/project'
+
+let acquired: AcquiredSchema
+beforeAll(async () => {
+  acquired = await acquireFromStack()
+}, 120_000)
+
+const OVERRIDES = 'src/supabase.overrides.ts'
+
+/** An overrides file with `body` as its `functions` (and `columns` when there are any) */
+const declare = (body: string, columns = ''): string =>
+  `export type Overrides = {\n${columns ? `  columns: {\n${columns}\n  }\n` : ''}  functions: {\n${body}\n  }\n}\n`
+
+type Run = GenerateDeclarationsResult & { dir: string }
+
+/** What the generator makes of `source` and an overrides file with `overrides` as its text */
+async function run(overrides: string, source: string): Promise<Run> {
+  const p = await createTempProject(acquired, { 'src/app.ts': source, [OVERRIDES]: overrides })
+  try {
+    const result = await generateDeclarations({
+      configFileName: p.configFileName,
+      options: { ...p.options, defaultSchema: 'public', unplanned: 'error', overrides: OVERRIDES },
+      deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+    })
+    return { ...result, dir: p.dir }
+  } finally {
+    p.remove()
+  }
+}
+
+/** The overrides module a claim is referenced from, shortened to `OV` */
+const shortened = (text: string): string =>
+  text.replaceAll(/import\('[^']*supabase\.overrides\.js'\)/g, 'OV')
+
+/** `OV.Overrides['functions'][key]` and the path into it */
+const claimOf = (key: string, ...path: string[]): string =>
+  `OV.Overrides['functions']['${key}']${path.map((p) => `['${p}']`).join('')}`
+
+/** The entry of the planned select or call `key`, from `'key': {` to its closing brace */
+function entryOf(text: string, key: string): string {
+  const start = text.indexOf(`'${key}': {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  return shortened(text.slice(start, text.indexOf('\n    }', start)))
+}
+
+/** The entry of `name` in `SupabaseDatabase['public']['Functions']`, as printed */
+function functionEntry(text: string, name: string): string {
+  const schema = text.indexOf('\n    public: {\n      Tables: {')
+  const functions = text.indexOf('\n      Functions: {', schema)
+  const start = text.indexOf(`\n        ${name}: `, functions)
+  expect(start).toBeGreaterThan(functions)
+  const end = text.slice(start + 1).search(/\n {8}\S/)
+  return shortened(`${text.slice(start, start + 1 + end)}\n`)
+}
+
+const warningsOf = (r: GenerateDeclarationsResult, text: RegExp): string[] =>
+  r.warnings.filter((w) => text.test(w))
+const manifestOf = (r: GenerateDeclarationsResult) => JSON.parse(r.overrides!.manifest.text)
+
+describe('function overrides: what a declaration emits', () => {
+  const DECLARED =
+    declare(`    'public.get_status(text)': { returns: { nullable: false }, reason: 'every user has a status' },
+    'public.fc_settings(text)': {
+      returns: { value: { theme: 'light' | 'dark' } },
+      args: { fields: { owner_name: { value: 'ada' | 'bob' } } },
+      reason: 'the settings document of a user is one of two shapes',
+    },
+    'public.get_username_and_status(text)': {
+      returns: { fields: { status: { value: 'ONLINE' | 'OFFLINE', nullable: false } } },
+      reason: 'the user is there, with a status',
+    },
+    'public.fc_addresses()': {
+      returns: { fields: { street: { nullable: false }, city: { value: 'Lisbon' | 'Porto' } } },
+      reason: 'every address has a street, the city is one of two',
+    },
+    'public.fc_find_messages(text,text,bigint)': {
+      args: { variants: [['search_username'], ['search_username', 'search']] },
+      reason: 'a channel is only searched through a word',
+    },
+    'public.result_form_record()': {
+      returns: { value: { a: number; b: string } },
+      reason: 'the record the body builds',
+    },
+    'public.proof_count_messages(text)': { returns: { nullable: false }, reason: 'a count is a number' },
+    'public.get_messages(public.users)': {
+      returns: { fields: { message: { value: 'hello' | 'bye', nullable: false } } },
+      reason: 'the greetings of a user',
+    },`)
+
+  const SOURCE = `
+supabase.rpc('get_status', { name_param: 'x' })
+supabase.rpc('fc_settings', { owner_name: 'ada' })
+supabase.rpc('get_username_and_status', { name_param: 'x' })
+supabase.rpc('get_username_and_status', { name_param: 'x' }).select('status')
+supabase.rpc('fc_addresses')
+supabase.rpc('fc_find_messages', { search_username: 'x' })
+supabase.rpc('result_form_record')
+supabase.rpc('proof_count_messages', { search_username: 'x' })
+supabase.from('users').select('username, get_messages(id, message)')
+`
+
+  let generated: Run
+  beforeAll(async () => {
+    generated = await run(DECLARED, SOURCE)
+  }, 180_000)
+
+  it('accepts the declarations: no diagnostic, and a warning only for the one the generator already proves', () => {
+    expect(generated.diagnostics).toEqual([])
+    expect(generated.warnings).toHaveLength(1)
+    expect(generated.warnings[0]).toMatch(
+      /'public\.proof_count_messages\(text\)' \(returns\): nullable: false says what the generator already proves/
+    )
+  })
+
+  it('removes the null of a scalar, in Functions and in the planned call', () => {
+    expect(functionEntry(generated.text, 'get_status')).toContain(
+      "Returns: SupabaseDatabase['public']['Enums']['user_status']\n"
+    )
+    expect(entryOf(generated.text, 'f|public|get_status|*')).toContain(
+      "row: SupabaseDatabase['public']['Enums']['user_status']\n"
+    )
+  })
+
+  it('references the declared shape of a scalar by type, and keeps its null', () => {
+    const value = claimOf('public.fc_settings(text)', 'returns', 'value')
+    expect(functionEntry(generated.text, 'fc_settings')).toContain(`Returns: ${value} | null`)
+    expect(entryOf(generated.text, 'f|public|fc_settings|*')).toContain(`row: ${value} | null`)
+  })
+
+  it('declares the columns of RETURNS TABLE: the value, and the null of a column the body makes', () => {
+    const status = claimOf(
+      'public.get_username_and_status(text)',
+      'returns',
+      'fields',
+      'status',
+      'value'
+    )
+    const returns = functionEntry(generated.text, 'get_username_and_status')
+    // `status` is a stored column the body passes through, `username` is left as it was
+    expect(returns).toContain(`status: ${status}\n`)
+    expect(returns).toContain('username: string')
+    expect(entryOf(generated.text, 'f|public|get_username_and_status|*')).toContain(
+      `status: ${status} }>`
+    )
+  })
+
+  it('applies a declared column to an rpc `.select()` projection too', () => {
+    const status = claimOf(
+      'public.get_username_and_status(text)',
+      'returns',
+      'fields',
+      'status',
+      'value'
+    )
+    expect(entryOf(generated.text, 'f|public|get_username_and_status|status')).toContain(
+      `row: PgrstObject<{ status: ${status} }>`
+    )
+  })
+
+  it('declares the columns of a SETOF composite: a set, so a column can be declared not null', () => {
+    const city = claimOf('public.fc_addresses()', 'returns', 'fields', 'city', 'value')
+    const returns = functionEntry(generated.text, 'fc_addresses')
+    // the street loses its null, the city is the declared value and keeps the null the composite type allows
+    expect(returns).toContain('street: string\n')
+    expect(returns).toContain(`city: ${city} | null\n`)
+    expect(entryOf(generated.text, 'f|public|fc_addresses|*')).toContain(
+      `PgrstObject<{ street: string; city: ${city} | null }>`
+    )
+  })
+
+  it('narrows an argument to the declared type', () => {
+    expect(functionEntry(generated.text, 'fc_settings')).toContain(
+      `owner_name: ${claimOf('public.fc_settings(text)', 'args', 'fields', 'owner_name', 'value')}\n`
+    )
+  })
+
+  it('prints a function with variants as one Args per variant: the other keys are `never`', () => {
+    const entry = functionEntry(generated.text, 'fc_find_messages')
+    expect(entry.match(/\bArgs: \{/g)).toHaveLength(2)
+    expect(entry).toContain(
+      'Args: {\n              search_username: string\n              search?: never\n              in_channel?: never\n            }'
+    )
+    expect(entry).toContain(
+      'Args: {\n              search_username: string\n              search: string\n              in_channel?: never\n            }'
+    )
+  })
+
+  it('gives an anonymous record the declared shape', () => {
+    const value = claimOf('public.result_form_record()', 'returns', 'value')
+    expect(functionEntry(generated.text, 'result_form_record')).toContain(
+      `Returns: ${value} | null`
+    )
+    expect(entryOf(generated.text, 'f|public|result_form_record|*')).toContain(
+      `row: ${value} | null`
+    )
+  })
+
+  it('leaves a function the generator proves non-null as it was, and lists the claim as redundant', () => {
+    expect(functionEntry(generated.text, 'proof_count_messages')).toContain('Returns: number\n')
+    const claim = manifestOf(generated).claims.find(
+      (c: { routine?: string }) => c.routine === 'public.proof_count_messages(text)'
+    )
+    expect(claim).toEqual({
+      kind: 'function',
+      routine: 'public.proof_count_messages(text)',
+      dimension: 'returns',
+      declares: ['nullable'],
+      reason: 'a count is a number',
+      redundant: true,
+      applied: [],
+    })
+  })
+
+  it('reaches the rows of a computed relationship embedded in a select', () => {
+    const message = claimOf(
+      'public.get_messages(public.users)',
+      'returns',
+      'fields',
+      'message',
+      'value'
+    )
+    const entry = entryOf(generated.text, 'r|public|users|username, get_messages(id, message)')
+    // the declared value, and no null: the claim removes the one `messages.message` is not declared with
+    expect(entry).toContain(
+      `get_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: ${message} }>[]`
+    )
+  })
+
+  it('lists each dimension of a declaration as a claim, with where it applied', () => {
+    const claims = manifestOf(generated).claims.filter(
+      (c: { kind: string }) => c.kind === 'function'
+    )
+    expect(
+      claims.map((c: { routine: string; dimension: string }) => `${c.routine} ${c.dimension}`)
+    ).toEqual([
+      'public.fc_addresses() returns',
+      'public.fc_find_messages(text,text,bigint) args',
+      'public.fc_settings(text) args',
+      'public.fc_settings(text) returns',
+      'public.get_messages(public.users) returns',
+      'public.get_status(text) returns',
+      'public.get_username_and_status(text) returns',
+      'public.proof_count_messages(text) returns',
+      'public.result_form_record() returns',
+    ])
+    const find = claims.find((c: { routine: string }) => c.routine.startsWith('public.fc_find'))
+    expect(find).toMatchObject({
+      declares: ['variants'],
+      redundant: false,
+      applied: ['database public.fc_find_messages(text,text,bigint) Args'],
+    })
+    const status = claims.find((c: { routine: string }) => c.routine === 'public.get_status(text)')
+    expect(status.applied).toEqual([
+      'database public.get_status(text) Returns',
+      'select f|public|get_status|*',
+    ])
+    const coverage = manifestOf(generated).coverage
+    expect(coverage.claims).toBe(9)
+    expect(coverage.redundant).toBe(1)
+  })
+})
+
+describe('function overrides: a column claim reaches the rows of a function through the view it returns', () => {
+  // `fc_orgs.fc_billing_subscriptions` is a SETOF the view of the same name, which reads a table the API does not serve:
+  // the column of that table cannot be declared (3004), the column of the view can
+  const SOURCE = `
+supabase.from('fc_orgs').select('id, fc_billing_subscriptions(id, price_intervals), fc_computed_subscriptions(id, price_intervals)')
+`
+  const claim = (read: string): string =>
+    `export type Overrides = {
+  columns: {
+    'public.fc_billing_subscriptions.price_intervals': { read: { ${read} }, reason: 'the billing view always has intervals' },
+  }
+}
+`
+  const ROW =
+    'r|public|fc_orgs|id, fc_billing_subscriptions(id, price_intervals), fc_computed_subscriptions(id, price_intervals)'
+  const PRIVATE =
+    "SupabaseColumnType<'function_claims_private.subscriptions.price_intervals', Json>"
+  const CLAIMED =
+    "OV.Overrides['columns']['public.fc_billing_subscriptions.price_intervals']['read']['value']"
+
+  /** The rows of the computed relationship `name` of the select */
+  function embedRows(r: Run, name: string): string {
+    const rows = new RegExp(`${name}: PgrstObject<\\{(.*?)\\}>\\[\\]`).exec(
+      entryOf(r.text, ROW)
+    )?.[1]
+    expect(rows).toBeDefined()
+    return rows!
+  }
+
+  it('applies the value and the non-null when the function returns the view column unchanged', async () => {
+    const r = await run(claim('value: { interval: string }[], nullable: false'), SOURCE)
+    expect(r.diagnostics).toEqual([])
+    expect(embedRows(r, 'fc_billing_subscriptions')).toContain(`price_intervals: ${CLAIMED}`)
+    expect(embedRows(r, 'fc_billing_subscriptions')).not.toMatch(/price_intervals: [^;]*\| null/)
+  }, 180_000)
+
+  it('does not apply it to a function that computes the column: the view column is not what it returns', async () => {
+    const r = await run(claim('value: { interval: string }[], nullable: false'), SOURCE)
+    expect(embedRows(r, 'fc_computed_subscriptions')).toContain(
+      `price_intervals: ${PRIVATE} | null`
+    )
+  }, 180_000)
+
+  it('applies the value alone and keeps the null of the stored column', async () => {
+    const r = await run(claim('value: { interval: string }[]'), SOURCE)
+    expect(r.diagnostics).toEqual([])
+    expect(embedRows(r, 'fc_billing_subscriptions')).toContain(`price_intervals: ${CLAIMED} | null`)
+  }, 180_000)
+})
+
+describe('function overrides: a declaration that does not hold', () => {
+  const SOURCE = "supabase.rpc('get_status', { name_param: 'x' })\n"
+  const fn = (key: string, body: string): string => declare(`    '${key}': { ${body} },`)
+
+  const CASES: [name: string, overrides: string, code: number, message: RegExp][] = [
+    [
+      'a routine the API does not serve',
+      fn('public.nope()', "returns: { nullable: false }, reason: 'r'"),
+      DiagnosticCode.OverridesUnknownRoutine,
+      /'public\.nope\(\)': the API serves no function 'public\.nope'/,
+    ],
+    [
+      'an overload that does not exist, naming the served ones',
+      fn('public.get_status(integer)', "returns: { nullable: false }, reason: 'r'"),
+      DiagnosticCode.OverridesUnknownRoutine,
+      /names no overload the API serves of 'public\.get_status': 'public\.get_status\(text\)'/,
+    ],
+    [
+      'an argument the function does not take',
+      fn('public.fc_settings(text)', "args: { fields: { nope: { value: string } } }, reason: 'r'"),
+      DiagnosticCode.OverridesUnknownMember,
+      /has no argument 'nope' \('owner_name'\)/,
+    ],
+    [
+      'an output column the function does not have',
+      fn(
+        'public.get_username_and_status(text)',
+        "returns: { fields: { nope: { nullable: false } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesUnknownMember,
+      /has no output column 'nope' \('username', 'status'\)/,
+    ],
+    [
+      'columns declared for a function that returns one value',
+      fn(
+        'public.get_status(text)',
+        "returns: { fields: { status: { nullable: false } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesResultForm,
+      /'fields' declares the columns of rows, and 'public\.get_status\(text\)' returns one value/,
+    ],
+    [
+      'a value declared for the rows of a table',
+      fn('public.get_username_and_status(text)', "returns: { value: string }, reason: 'r'"),
+      DiagnosticCode.OverridesResultForm,
+      /'value' declares the whole result, which is the rows of a table/,
+    ],
+    [
+      'a result declared for a function that returns void',
+      fn('public.void_func()', "returns: { nullable: false }, reason: 'r'"),
+      DiagnosticCode.OverridesVoidResult,
+      /'public\.void_func\(\)' returns void: there is no result to declare/,
+    ],
+    [
+      'a variant of a key the function does not take',
+      fn(
+        'public.fc_find_messages(text,text,bigint)',
+        "args: { variants: [['search_username', 'nope']] }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesInvalidVariant,
+      /a variant names 'nope', which is not an argument of/,
+    ],
+    [
+      'a variant without a required argument',
+      fn(
+        'public.fc_find_messages(text,text,bigint)',
+        "args: { variants: [['search']] }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesInvalidVariant,
+      /a variant has to carry every required argument: 'search_username' is missing/,
+    ],
+    [
+      'the same key set twice',
+      fn(
+        'public.fc_find_messages(text,text,bigint)',
+        "args: { variants: [['search_username'], ['search_username']] }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesInvalidVariant,
+      /the key set \['search_username'\] is listed twice/,
+    ],
+    [
+      'a list of variants that is empty',
+      fn('public.fc_find_messages(text,text,bigint)', "args: { variants: [] }, reason: 'r'"),
+      DiagnosticCode.OverridesInvalidVariant,
+      /'variants' lists no key set, which no call fits/,
+    ],
+    [
+      'no reason',
+      fn('public.get_status(text)', 'returns: { nullable: false }'),
+      DiagnosticCode.OverridesMissingReason,
+      /'public\.get_status\(text\)' needs a reason/,
+    ],
+    [
+      'nullable: true, which no declaration can say',
+      fn('public.get_status(text)', "returns: { nullable: true }, reason: 'r'"),
+      DiagnosticCode.OverridesInvalid,
+      /'nullable' must be false: a declaration says a result is never null/,
+    ],
+    [
+      'a field that is not one of returns',
+      fn('public.get_status(text)', "returns: { nope: 1 }, reason: 'r'"),
+      DiagnosticCode.OverridesInvalid,
+      /'nope' is not a field of 'returns'/,
+    ],
+    [
+      'a nullability for an argument',
+      fn(
+        'public.fc_settings(text)',
+        "args: { fields: { owner_name: { nullable: false } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesInvalid,
+      /'nullable' is not a field of an argument \(value\)/,
+    ],
+    [
+      'a function declared twice',
+      declare(`    'public.get_status(text)': { returns: { nullable: false }, reason: 'r' },
+    'public.get_status(text)': { returns: { nullable: false }, reason: 'r' },`),
+      DiagnosticCode.OverridesConflict,
+      /'public\.get_status\(text\)' is declared twice/,
+    ],
+  ]
+
+  it.each(CASES)(
+    'rejects %s, and applies nothing of it',
+    async (_name, overrides, code, message) => {
+      const r = await run(overrides, SOURCE)
+      expect(r.diagnostics.map((d) => d.code)).toContain(code)
+      expect(r.diagnostics.map((d) => String(d.messageText)).join('\n')).toMatch(message)
+      expect(r.text).not.toContain("Overrides['functions']")
+    },
+    180_000
+  )
+
+  it('points at the declaration in the overrides file', async () => {
+    const r = await run(fn('public.nope()', "returns: { nullable: false }, reason: 'r'"), SOURCE)
+    expect(r.diagnostics[0]).toMatchObject({ code: DiagnosticCode.OverridesUnknownRoutine })
+    expect(String(r.diagnostics[0]!.messageText)).toMatch(/^src\/supabase\.overrides\.ts:3:5 /)
+  }, 180_000)
+
+  describe('warns, and goes on, when a declaration changes nothing', () => {
+    const WARNED: [name: string, overrides: string, message: RegExp][] = [
+      [
+        'what a bounded proof of the generator already gives',
+        fn('public.proof_count_messages(text)', "returns: { nullable: false }, reason: 'r'"),
+        /nullable: false says what the generator already proves \(count\(\) never returns NULL/,
+      ],
+      [
+        'a column that is not null in a function that returns one composite: any column of it can be',
+        fn(
+          'public.function_returning_row()',
+          "returns: { fields: { status: { nullable: false } } }, reason: 'r'"
+        ),
+        /nullable: false for 'status' is not kept: a function that returns one composite can return a row of nulls/,
+      ],
+      [
+        'every key set of the function, which restricts nothing',
+        fn(
+          'public.fc_find_messages(text,text,bigint)',
+          "args: { variants: [['search_username'], ['search_username', 'search'], ['search_username', 'in_channel'], ['search_username', 'search', 'in_channel']] }, reason: 'r'"
+        ),
+        /variants lists every key set the function takes, which restricts nothing/,
+      ],
+      [
+        'nothing at all',
+        fn('public.get_status(text)', "reason: 'r'"),
+        /'public\.get_status\(text\)' declares nothing/,
+      ],
+    ]
+
+    it.each(WARNED)(
+      'says so for %s',
+      async (_name, overrides, message) => {
+        const r = await run(overrides, SOURCE)
+        expect(r.diagnostics).toEqual([])
+        expect(warningsOf(r, message)).toHaveLength(1)
+        expect(manifestOf(r).claims.every((c: { redundant: boolean }) => c.redundant)).toBe(true)
+      },
+      180_000
+    )
+  })
+})
+
+describe('function overrides: the routine claim and the column claim of the same field', () => {
+  it('takes the value of the routine and the null the column claim removes', async () => {
+    const r = await run(
+      declare(
+        `    'public.get_messages(public.users)': { returns: { fields: { message: { value: 'b' } } }, reason: 'the routine says b' },`,
+        `    'public.messages.message': { read: { value: 'a', nullable: false }, reason: 'the column says a' },`
+      ),
+      "supabase.from('users').select('username, get_messages(id, message)')\n"
+    )
+    expect(r.diagnostics).toEqual([])
+    const entry = entryOf(r.text, 'r|public|users|username, get_messages(id, message)')
+    expect(entry).toContain(
+      `message: ${claimOf('public.get_messages(public.users)', 'returns', 'fields', 'message', 'value')} }>[]`
+    )
+    // the null the column claim removes stays removed: the routine claim says nothing about it
+    expect(entry).not.toMatch(/message: [^;}]*\| null/)
+  }, 180_000)
+})
+
+describe('function overrides: the run the cache and the watchers key on', () => {
+  const SOURCE = "supabase.rpc('fc_settings', { owner_name: 'ada' })\n"
+  const claim = (value: string, reason = 'r'): string =>
+    declare(
+      `    'public.fc_settings(text)': { returns: { value: ${value} }, reason: '${reason}' },`
+    )
+
+  it('changes the identity of a run when a function declaration changes, even one the declarations do not print', async () => {
+    const p = await createTempProject(acquired, {
+      'src/app.ts': SOURCE,
+      [OVERRIDES]: claim('{ theme: string }'),
+    })
+    try {
+      const generate = () =>
+        generateDeclarations({
+          configFileName: p.configFileName,
+          options: {
+            ...p.options,
+            defaultSchema: 'public',
+            unplanned: 'error',
+            overrides: OVERRIDES,
+          },
+          deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+        })
+      const a = await generate()
+      expect((await generate()).identity).toBe(a.identity)
+      // the declarations refer to the value by type: a new shape changes the file, and the check file's assertion only
+      p.write(OVERRIDES, claim('{ theme: string; size: number }'))
+      const b = await generate()
+      expect(b.text).toBe(a.text)
+      expect(b.overrides!.manifest.text).not.toBe(a.overrides!.manifest.text)
+      expect(b.identity).not.toBe(a.identity)
+      expect(b.watchedFiles).toContain(join(p.dir, OVERRIDES))
+      // a new reason is in the manifest alone
+      p.write(OVERRIDES, claim('{ theme: string; size: number }', 'another reason'))
+      const c = await generate()
+      expect(c.text).toBe(b.text)
+      expect(c.overrides!.checkFile.text).toBe(b.overrides!.checkFile.text)
+      expect(c.overrides!.manifest.text).not.toBe(b.overrides!.manifest.text)
+      expect(c.identity).not.toBe(b.identity)
+    } finally {
+      p.remove()
+    }
+  }, 180_000)
+})

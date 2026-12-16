@@ -57,9 +57,46 @@ export interface DeclaredEmbed {
   queries: DeclaredString[]
 }
 
+/** A column of a declared result, or an argument: where its `value` is, and whether it says `nullable: false`. */
+export interface DeclaredMember {
+  name: string
+  at: number
+  value?: number
+  nullable?: { at: number }
+}
+
+/** What a function declaration says of the result: the whole of it, or the columns of its rows. */
+export interface DeclaredReturns {
+  at: number
+  value?: number
+  nullable?: { at: number }
+  fields: DeclaredMember[]
+  /** Where `fields` is, when the declaration has it */
+  fieldsAt?: number
+}
+
+/** What a function declaration says of the arguments: the type of some, and which key sets a call may carry. */
+export interface DeclaredArgs {
+  at: number
+  fields: DeclaredMember[]
+  /** `variants`: each tuple lists the keys a call carries of the ones the tuples name */
+  variants?: { at: number; sets: { at: number; keys: DeclaredString[] }[] }
+}
+
+/** One declaration about an overload of a function, by the signature as written. */
+export interface DeclaredFunction {
+  /** `schema.name(argument types)`, as written */
+  key: string
+  at: number
+  reason?: { value: string; at: number }
+  returns?: DeclaredReturns
+  args?: DeclaredArgs
+}
+
 export interface DeclaredOverrides {
   columns: DeclaredColumn[]
   embeds: DeclaredEmbed[]
+  functions: DeclaredFunction[]
 }
 
 const DIMENSIONS: readonly Dimension[] = ['read', 'insert', 'update']
@@ -68,21 +105,20 @@ const FIELDS: Readonly<Record<Dimension, readonly string[]>> = {
   insert: ['value', 'nullable', 'required'],
   update: ['value', 'nullable', 'required'],
 }
-/** Declarations of the overrides file that later slices read: a clear refusal now, not a silent skip */
-const UNSUPPORTED: readonly string[] = ['functions']
 const EMBED_FIELDS = ['origin', 'via', 'target', 'nullable', 'requires', 'queries', 'reason']
 
 /**
  * Reads `export type Overrides = { columns: { 'schema.relation.column': { read?, insert?, update?, reason } }, embeds: [
- * { origin, via, target, nullable: false, reason } ] }` from the text of the overrides file, syntactically. Nothing is evaluated: keys, `reason`, `nullable` and `required` must be
- * literals, and a `value` is any type, of which only the presence is recorded. What is declared and well formed is
- * returned even when other members are not, so one mistake does not hide the rest.
+ * { origin, via, target, nullable: false, reason } ], functions: { 'schema.name(types)': { args?, returns?, reason } } }`
+ * from the text of the overrides file, syntactically. Nothing is evaluated: keys, `reason`, `nullable`, `required` and
+ * the names of `variants` must be literals, and a `value` is any type, of which only the presence is recorded. What is
+ * declared and well formed is returned even when other members are not, so one mistake does not hide the rest.
  */
 export function readOverrides(
   fileName: string,
   sourceText: string
 ): { declared: DeclaredOverrides; findings: OverrideFinding[] } {
-  const declared: DeclaredOverrides = { columns: [], embeds: [] }
+  const declared: DeclaredOverrides = { columns: [], embeds: [], functions: [] }
   const findings: OverrideFinding[] = []
   const invalid = (message: string, at: number): void => {
     findings.push({ severity: 'error', code: DiagnosticCode.OverridesInvalid, message, at })
@@ -157,6 +193,15 @@ export function readOverrides(
     const value = stringLiteral(typeOf(member))
     if (value === undefined) invalid(`'${nameOf(member)}' must be a string literal`, member.start)
     return value
+  }
+  /**
+   * Whether a `nullable` member is the literal `false`, the one thing a declaration of a presence says: `message` is
+   * what a `true` is told.
+   */
+  const neverNull = (member: Node, message: string): boolean => {
+    const value = booleanOf(member)
+    if (value === true) invalid(message, member.start)
+    return value === false
   }
   /** The elements of a tuple type, each as its type; an optional, rest or named element is reported, not read. */
   const elementsOf = (type: Node, what: string): Node[] => {
@@ -246,13 +291,13 @@ export function readOverrides(
         const value = stringOf(entry)
         if (value !== undefined) out[name] = { value, at: entry.start }
       } else if (name === 'nullable') {
-        const value = booleanOf(entry)
-        if (value === false) out.nullable = { at: entry.start }
-        else if (value === true) {
-          invalid(
-            "'nullable' must be false: an embed declaration says the embed is present, the planner already says when it is not",
-            entry.start
+        if (
+          neverNull(
+            entry,
+            "'nullable' must be false: an embed declaration says the embed is present, the planner already says when it is not"
           )
+        ) {
+          out.nullable = { at: entry.start }
         }
       } else if (name === 'requires') {
         out.requires = readRequirements(typeOf(entry), `'requires'`)
@@ -275,6 +320,109 @@ export function readOverrides(
     return out
   }
 
+  /** A column of a declared result, or an argument: `{ value?, nullable?: false }` as far as `allowed` goes. */
+  const readMember = (
+    name: string,
+    member: Node,
+    what: string,
+    allowed: readonly string[]
+  ): DeclaredMember => {
+    const out: DeclaredMember = { name, at: member.start }
+    const seen = new Set<string>()
+    for (const [field, entry] of membersOf(typeOf(member), `'${name}'`, member.start)) {
+      if (!allowed.includes(field)) {
+        invalid(`'${field}' is not a field of ${what} (${allowed.join(', ')})`, entry.start)
+        continue
+      }
+      if (seen.has(field)) duplicate(`'${field}' of '${name}'`, entry.start)
+      seen.add(field)
+      if (field === 'value') out.value = entry.start
+      else if (
+        neverNull(entry, "'nullable' must be false: a declaration says a column is never null")
+      ) {
+        out.nullable = { at: entry.start }
+      }
+    }
+    return out
+  }
+
+  const readMembers = (member: Node, of: string, allowed: readonly string[]): DeclaredMember[] => {
+    const seen = new Set<string>()
+    return membersOf(typeOf(member), `'fields'`, member.start).map(([name, entry]) => {
+      if (seen.has(name)) duplicate(`'${name}' of 'fields'`, entry.start)
+      seen.add(name)
+      return readMember(name, entry, of, allowed)
+    })
+  }
+
+  const readReturns = (member: Node): DeclaredReturns => {
+    const out: DeclaredReturns = { at: member.start, fields: [] }
+    const seen = new Set<string>()
+    for (const [name, entry] of membersOf(typeOf(member), "'returns'", member.start)) {
+      if (seen.has(name)) duplicate(`'returns' ${name}`, entry.start)
+      seen.add(name)
+      if (name === 'value') out.value = entry.start
+      else if (name === 'nullable') {
+        if (
+          neverNull(entry, "'nullable' must be false: a declaration says a result is never null")
+        ) {
+          out.nullable = { at: entry.start }
+        }
+      } else if (name === 'fields') {
+        out.fieldsAt = entry.start
+        out.fields = readMembers(entry, 'an output column', ['value', 'nullable'])
+      } else {
+        invalid(`'${name}' is not a field of 'returns' (value, nullable, fields)`, entry.start)
+      }
+    }
+    return out
+  }
+
+  const readArgs = (member: Node): DeclaredArgs => {
+    const out: DeclaredArgs = { at: member.start, fields: [] }
+    const seen = new Set<string>()
+    for (const [name, entry] of membersOf(typeOf(member), "'args'", member.start)) {
+      if (seen.has(name)) duplicate(`'args' ${name}`, entry.start)
+      seen.add(name)
+      if (name === 'fields') {
+        out.fields = readMembers(entry, 'an argument', ['value'])
+      } else if (name === 'variants') {
+        out.variants = {
+          at: entry.start,
+          sets: elementsOf(typeOf(entry), "'variants'").map((set) => ({
+            at: set.start,
+            keys: elementsOf(set, 'a variant').flatMap((key) => {
+              const value = stringLiteral(key)
+              if (value === undefined) invalid('a variant can only hold string literals', key.start)
+              return value === undefined ? [] : [{ value, at: key.start }]
+            }),
+          })),
+        }
+      } else {
+        invalid(`'${name}' is not a field of 'args' (fields, variants)`, entry.start)
+      }
+    }
+    return out
+  }
+
+  const readFunction = (key: string, member: Node): DeclaredFunction => {
+    const out: DeclaredFunction = { key, at: member.start }
+    const seen = new Set<string>()
+    for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start)) {
+      if (seen.has(name)) duplicate(`'${key}' ${name}`, entry.start)
+      seen.add(name)
+      if (name === 'reason') {
+        const value = stringOf(entry)
+        if (value !== undefined) out.reason = { value, at: entry.start }
+      } else if (name === 'returns') out.returns = readReturns(entry)
+      else if (name === 'args') out.args = readArgs(entry)
+      else {
+        invalid(`'${name}' is not a declaration of a function (args, returns, reason)`, entry.start)
+      }
+    }
+    return out
+  }
+
   const alias = (program.body as Node[])
     .map((statement) =>
       statement.type === 'ExportNamedDeclaration' ? statement.declaration : null
@@ -285,7 +433,7 @@ export function readOverrides(
     )
   if (!alias) {
     invalid(
-      "the file must export a type named 'Overrides': export type Overrides = { columns: { ... }, embeds: [ ... ] }",
+      "the file must export a type named 'Overrides': export type Overrides = { columns: { ... }, embeds: [ ... ], functions: { ... } }",
       0
     )
     return { declared, findings }
@@ -293,16 +441,10 @@ export function readOverrides(
 
   const keys = new Set<string>()
   const relationships = new Set<string>()
+  const functions = new Set<string>()
   let declares = false
   for (const [name, member] of membersOf(alias.typeAnnotation, "'Overrides'", alias.start)) {
-    if (UNSUPPORTED.includes(name)) {
-      findings.push({
-        severity: 'error',
-        code: DiagnosticCode.OverridesUnsupported,
-        message: `declaring '${name}' is not supported yet`,
-        at: member.start,
-      })
-    } else if (name === 'columns') {
+    if (name === 'columns') {
       declares = true
       for (const [key, column] of membersOf(typeOf(member), "'columns'", member.start)) {
         if (keys.has(key)) duplicate(`'${key}'`, column.start)
@@ -321,10 +463,20 @@ export function readOverrides(
         relationships.add(id)
         declared.embeds.push(embed)
       }
+    } else if (name === 'functions') {
+      declares = true
+      for (const [key, fn] of membersOf(typeOf(member), "'functions'", member.start)) {
+        if (functions.has(key)) duplicate(`'${key}'`, fn.start)
+        functions.add(key)
+        declared.functions.push(readFunction(key, fn))
+      }
     } else {
-      invalid(`'${name}' is not a declaration of Overrides (columns, embeds)`, member.start)
+      invalid(
+        `'${name}' is not a declaration of Overrides (columns, embeds, functions)`,
+        member.start
+      )
     }
   }
-  if (!declares) invalid("'Overrides' must declare 'columns' or 'embeds'", alias.start)
+  if (!declares) invalid("'Overrides' must declare 'columns', 'embeds' or 'functions'", alias.start)
   return { declared, findings }
 }

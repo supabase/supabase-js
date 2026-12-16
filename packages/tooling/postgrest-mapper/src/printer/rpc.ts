@@ -5,7 +5,13 @@ import { quote, quoteDouble } from './literal'
 import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
 import { columnTypeKey } from '../keys'
 import { rememberDomain, tsTypeOf } from './pg-types'
-import { resultRowType, routineOfCall, type CallSignature, type ValueResult } from './routines'
+import {
+  resultRowType,
+  routineOfCall,
+  type CallSignature,
+  type RoutineDescriptor,
+  type ValueResult,
+} from './routines'
 import type { SelectsContext } from './selects-context'
 import {
   EntryError,
@@ -150,9 +156,16 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
  * routine never returns NULL (`RoutineResult.nullable`, the field `Returns` of the database type reads too). `void` is
  * sent as `null`.
  */
-function scalarRow(context: SelectsContext, result: ValueResult): string {
+function scalarRow(
+  context: SelectsContext,
+  routine: RoutineDescriptor,
+  result: ValueResult
+): string {
   if (result.kind === 'void') return 'null'
   const row = resultRowType(result, context.types)
+  // what the overrides file declares of the result: its value, or that it is never NULL
+  const declared = context.overrides.returned(routine.signature.id, row, result.nullable)
+  if (declared) return declared.nullable ? orNull(declared.value) : declared.value
   return result.nullable ? orNull(row) : row
 }
 
@@ -189,7 +202,7 @@ function callMembers(
     }
     return [
       `form: ${plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"}`,
-      `row: ${scalarRow(context, routine.result)}`,
+      `row: ${scalarRow(context, routine, routine.result)}`,
       'source: never',
     ]
   }

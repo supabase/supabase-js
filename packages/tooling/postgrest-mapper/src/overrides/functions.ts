@@ -1,0 +1,414 @@
+import { DiagnosticCode } from '../content-mapper/options'
+import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
+import {
+  attributesOf,
+  isJsonType,
+  tsTypeOf,
+  type CompositeAttribute,
+  type TypeContext,
+} from '../printer/pg-types'
+import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
+import type { Supplementary } from '../schema'
+import type {
+  DeclaredArgs,
+  DeclaredFunction,
+  DeclaredMember,
+  DeclaredReturns,
+  OverrideFinding,
+} from './read'
+
+/** What the database says, as far as a function declaration is checked against it. */
+export interface FunctionFacts {
+  routines: RoutineDescriptors
+  types: TypeContext
+  composites: Supplementary['composites']
+}
+
+/** A declared `value`, asserted in the check file against what the database gives that place. */
+export interface FunctionCheck {
+  /** `public.f(bigint) (returns)`: how the assertion names the declaration */
+  name: string
+  /** Where the value is in the declaration: `['returns', 'fields', 'author', 'value']` */
+  path: string[]
+  /** What the database gives it */
+  base: string
+  /** A JSON document is declared: whatever its own shape is, it must be one */
+  json: boolean
+  /** A value that is read (a result) or one that is sent (an argument) */
+  read: boolean
+}
+
+/** A function declaration that passed validation (the parts that did not are left out and reported). */
+export interface ValidFunctionClaim {
+  claim: FunctionClaim
+  /** As written: the manifest says what the project declared in its own words */
+  declared: DeclaredFunction
+  reason: string
+  /** What was kept of each dimension: `value`, `nullable`, `fields.<name>`, `variants` */
+  declares: Record<FunctionDimension, string[]>
+  /** The dimensions where a kept part says something new: the others only repeat what the database says */
+  effective: ReadonlySet<FunctionDimension>
+  checks: FunctionCheck[]
+}
+
+type Report = (
+  code: number,
+  message: string,
+  at: number,
+  severity?: OverrideFinding['severity']
+) => void
+
+const unique = (names: readonly string[]): string[] => [...new Set(names)]
+
+/**
+ * Checks every function declaration against the overloads PostgREST serves, and keeps what holds. A declaration says
+ * what the generator cannot prove about a call: the type of its result, that the result is never NULL, which key sets
+ * it takes. It may not remove a NULL the call can introduce itself: a function that returns one composite finds no row
+ * and returns a row of nulls whatever its columns are declared.
+ */
+export function validateFunctions(
+  declared: readonly DeclaredFunction[],
+  facts: FunctionFacts,
+  report: Report
+): ValidFunctionClaim[] {
+  const served = new Map<string, RoutineDescriptor>()
+  const byName = new Map<string, RoutineDescriptor[]>()
+  for (const overloads of facts.routines.values()) {
+    for (const r of overloads) {
+      if (!r.exposed) continue
+      served.set(r.signature.id, r)
+      const name = `${r.signature.schema}.${r.signature.name}`
+      byName.set(name, [...(byName.get(name) ?? []), r])
+    }
+  }
+  const argTypes: TypeContext = { ...facts.types, jsonType: 'JsonIn' }
+
+  const valid: ValidFunctionClaim[] = []
+  const seen = new Set<string>()
+  for (const fn of declared) {
+    if (seen.has(fn.key)) continue // the reader reported the second one
+    seen.add(fn.key)
+    const routine = served.get(fn.key)
+    if (!routine) {
+      const name = fn.key.split('(')[0]!
+      const offered = byName.get(name)
+      report(
+        DiagnosticCode.OverridesUnknownRoutine,
+        offered
+          ? `'${fn.key}' names no overload the API serves of '${name}': ${offered.map((r) => `'${r.signature.id}'`).join(', ')}`
+          : `'${fn.key}': the API serves no function '${name}', written as 'schema.name(argument types)'`,
+        fn.at
+      )
+      continue
+    }
+    if (fn.reason === undefined || fn.reason.value.trim() === '') {
+      report(
+        DiagnosticCode.OverridesMissingReason,
+        `'${fn.key}' needs a reason: say why the database cannot prove what it declares`,
+        fn.reason?.at ?? fn.at
+      )
+    }
+    const claim: FunctionClaim = { key: fn.key }
+    const declares: Record<FunctionDimension, string[]> = { args: [], returns: [] }
+    const sink: Sink = {
+      checks: [],
+      declares,
+      effective: new Set(),
+      warn: (dimension, message, at) =>
+        report(
+          DiagnosticCode.OverridesRedundant,
+          `'${fn.key}' (${dimension}): ${message}`,
+          at,
+          'warning'
+        ),
+      refuse: (code, message, at) => report(code, `'${fn.key}': ${message}`, at),
+    }
+
+    if (fn.returns) {
+      const returns = validateReturns(fn.returns, routine, facts, sink)
+      if (returns) claim.returns = returns
+    }
+    if (fn.args) {
+      const args = validateArgs(fn.args, routine, argTypes, sink)
+      if (args) claim.args = args
+    }
+    if (!fn.returns && !fn.args) {
+      report(DiagnosticCode.OverridesRedundant, `'${fn.key}' declares nothing`, fn.at, 'warning')
+    }
+    if (!claim.returns && !claim.args) continue
+    valid.push({
+      claim,
+      declared: fn,
+      reason: fn.reason?.value ?? '',
+      declares,
+      effective: sink.effective,
+      checks: sink.checks,
+    })
+  }
+  return valid
+}
+
+interface Sink {
+  warn: (dimension: FunctionDimension, message: string, at: number) => void
+  refuse: (code: number, message: string, at: number) => void
+  checks: FunctionCheck[]
+  declares: Record<FunctionDimension, string[]>
+  effective: Set<FunctionDimension>
+}
+
+/** `returns`: the value of the result, that it is never NULL, or the columns of its rows. */
+function validateReturns(
+  declared: DeclaredReturns,
+  routine: RoutineDescriptor,
+  facts: FunctionFacts,
+  sink: Sink
+): FunctionClaim['returns'] | undefined {
+  const { refuse, checks, declares } = sink
+  const { result } = routine
+  const name = `${routine.signature.id} (returns)`
+  if (result.kind === 'void') {
+    refuse(
+      DiagnosticCode.OverridesVoidResult,
+      `'${routine.signature.id}' returns void: there is no result to declare`,
+      declared.at
+    )
+    return undefined
+  }
+
+  if (result.kind === 'table' || result.kind === 'named-composite') {
+    for (const [field, at] of [
+      ['value', declared.value],
+      ['nullable', declared.nullable?.at],
+    ] as const) {
+      if (at !== undefined) {
+        refuse(
+          DiagnosticCode.OverridesResultForm,
+          `'${field}' declares the whole result, which is the rows of ${result.kind === 'table' ? 'a table' : `a ${result.type}`}: declare its columns under 'fields'`,
+          at
+        )
+      }
+    }
+    const columns: readonly CompositeAttribute[] | undefined =
+      result.kind === 'table'
+        ? result.columns
+        : attributesOf(result.type, facts.types, facts.composites)
+    if (declared.fieldsAt !== undefined && columns === undefined) {
+      refuse(
+        DiagnosticCode.OverridesResultForm,
+        `the columns of '${result.type}' are not known, so none can be declared`,
+        declared.fieldsAt
+      )
+      return undefined
+    }
+    const fields = new Map<string, FieldClaim>()
+    const seen = new Set<string>()
+    for (const member of declared.fields) {
+      if (seen.has(member.name)) continue // the reader reported the second one
+      seen.add(member.name)
+      const column = columns?.find((c) => c.name === member.name)
+      if (!column) {
+        refuse(
+          DiagnosticCode.OverridesUnknownMember,
+          `'${routine.signature.id}' has no output column '${member.name}' (${(columns ?? []).map((c) => `'${c.name}'`).join(', ')})`,
+          member.at
+        )
+        continue
+      }
+      const field = validateField(member, column, routine, facts.types, sink)
+      if (field) fields.set(member.name, field)
+    }
+    return fields.size > 0 ? { value: false, nonNull: false, fields } : undefined
+  }
+
+  let value = false
+  let nonNull = false
+  if (declared.fieldsAt !== undefined) {
+    refuse(
+      DiagnosticCode.OverridesResultForm,
+      `'fields' declares the columns of rows, and '${routine.signature.id}' returns one ${result.kind === 'anonymous-record' ? 'record' : 'value'}: declare its 'value' or that it is never null`,
+      declared.fieldsAt
+    )
+  }
+  if (declared.value !== undefined) {
+    value = true
+    sink.effective.add('returns')
+    declares.returns.push('value')
+    checks.push({
+      name,
+      path: ['returns', 'value'],
+      base: resultRowType(result, facts.types),
+      json: isJsonType(result.type, facts.types),
+      read: true,
+    })
+  }
+  if (declared.nullable) {
+    if (result.nullable) sink.effective.add('returns')
+    else {
+      sink.warn(
+        'returns',
+        `nullable: false says what the generator already proves${routine.proof?.nonNull ? ` (${routine.proof.basis})` : ''}: a call never returns NULL`,
+        declared.nullable.at
+      )
+    }
+    nonNull = true
+    declares.returns.push('nullable')
+  }
+  return value || nonNull ? { value, nonNull, fields: new Map() } : undefined
+}
+
+/** One column of the rows: its value, and that it is never NULL, which holds only for a set of rows. */
+function validateField(
+  member: DeclaredMember,
+  column: CompositeAttribute,
+  routine: RoutineDescriptor,
+  types: TypeContext,
+  { warn, checks, declares, effective }: Sink
+): FieldClaim | undefined {
+  const field: FieldClaim = { value: false, nonNull: false }
+  if (member.value !== undefined) {
+    field.value = true
+    effective.add('returns')
+    declares.returns.push(`fields.${member.name}.value`)
+    checks.push({
+      name: `${routine.signature.id} (returns.fields.${member.name})`,
+      path: ['returns', 'fields', member.name, 'value'],
+      base: tsTypeOf(column.type, types),
+      json: isJsonType(column.type, types),
+      read: true,
+    })
+  }
+  if (member.nullable) {
+    if (routine.result.setof) {
+      field.nonNull = true
+      effective.add('returns')
+      declares.returns.push(`fields.${member.name}.nullable`)
+    } else {
+      // a call that finds no row returns a row of nulls, and so does a null composite
+      warn(
+        'returns',
+        `nullable: false for '${member.name}' is not kept: a function that returns one composite can return a row of nulls, so every column of it can be null`,
+        member.nullable.at
+      )
+    }
+  }
+  if (member.value === undefined && member.nullable === undefined) {
+    warn('returns', `'${member.name}' declares nothing`, member.at)
+  }
+  return field.value || field.nonNull ? field : undefined
+}
+
+/** `args`: the type of some arguments, and the key sets a call may carry. */
+function validateArgs(
+  declared: DeclaredArgs,
+  routine: RoutineDescriptor,
+  types: TypeContext,
+  { warn, refuse, checks, declares, effective }: Sink
+): FunctionClaim['args'] | undefined {
+  const names = unique(routine.args.map((a) => a.name))
+  const unknown = (name: string, at: number): void =>
+    refuse(
+      DiagnosticCode.OverridesUnknownMember,
+      names.length === 0
+        ? `'${routine.signature.id}' takes no arguments, so '${name}' is not one`
+        : `'${routine.signature.id}' has no argument '${name}' (${names.map((n) => `'${n}'`).join(', ')})`,
+      at
+    )
+
+  const values = new Set<string>()
+  const seen = new Set<string>()
+  for (const member of declared.fields) {
+    if (seen.has(member.name)) continue // the reader reported the second one
+    seen.add(member.name)
+    const arg = routine.args.find((a) => a.name === member.name)
+    if (!arg) {
+      unknown(member.name, member.at)
+      continue
+    }
+    if (member.value === undefined) {
+      warn('args', `'${member.name}' declares nothing`, member.at)
+      continue
+    }
+    values.add(member.name)
+    effective.add('args')
+    declares.args.push(`fields.${member.name}.value`)
+    checks.push({
+      name: `${routine.signature.id} (args.fields.${member.name})`,
+      path: ['args', 'fields', member.name, 'value'],
+      base: tsTypeOf(arg.type, types),
+      json: isJsonType(arg.type, types),
+      read: false,
+    })
+  }
+
+  const variants: string[][] = []
+  if (declared.variants) {
+    const sets = new Set<string>()
+    const { allowedKeys, requiredKeys } = routine
+    if (declared.variants.sets.length === 0) {
+      refuse(
+        DiagnosticCode.OverridesInvalidVariant,
+        "'variants' lists no key set, which no call fits",
+        declared.variants.at
+      )
+    }
+    for (const set of declared.variants.sets) {
+      const keys = set.keys.map((k) => k.value)
+      let valid = true
+      for (const key of set.keys) {
+        if (!allowedKeys.includes(key.value)) {
+          refuse(
+            DiagnosticCode.OverridesInvalidVariant,
+            `a variant names '${key.value}', which is not an argument of '${routine.signature.id}' (${allowedKeys.map((k) => `'${k}'`).join(', ')})`,
+            key.at
+          )
+          valid = false
+        } else if (keys.indexOf(key.value) !== keys.lastIndexOf(key.value)) {
+          if (keys.indexOf(key.value) === set.keys.indexOf(key)) {
+            refuse(
+              DiagnosticCode.OverridesInvalidVariant,
+              `a variant names '${key.value}' twice`,
+              key.at
+            )
+          }
+          valid = false
+        }
+      }
+      const missing = requiredKeys.filter((k) => !keys.includes(k))
+      if (missing.length > 0) {
+        refuse(
+          DiagnosticCode.OverridesInvalidVariant,
+          `a variant has to carry every required argument: ${missing.map((k) => `'${k}'`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing`,
+          set.at
+        )
+        valid = false
+      }
+      if (!valid) continue
+      const id = JSON.stringify([...keys].sort())
+      if (sets.has(id)) {
+        refuse(
+          DiagnosticCode.OverridesInvalidVariant,
+          `the key set ${tuple(keys)} is listed twice`,
+          set.at
+        )
+        continue
+      }
+      sets.add(id)
+      variants.push(allowedKeys.filter((k) => keys.includes(k)))
+    }
+    // every key set a call can carry is listed: the variants restrict nothing, so none is kept
+    if (variants.length === 2 ** (allowedKeys.length - requiredKeys.length)) {
+      warn(
+        'args',
+        'variants lists every key set the function takes, which restricts nothing',
+        declared.variants.at
+      )
+      variants.length = 0
+    } else if (variants.length > 0) {
+      effective.add('args')
+      declares.args.push('variants')
+    }
+  }
+  return values.size > 0 || variants.length > 0 ? { values, variants } : undefined
+}
+
+const tuple = (keys: readonly string[]): string => `[${keys.map((k) => `'${k}'`).join(', ')}]`
