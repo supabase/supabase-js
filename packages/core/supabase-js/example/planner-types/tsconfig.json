@@ -20,6 +20,9 @@
         "postgrest": "16.8",
         "defaultSchema": "public",
         "schema": { "source": "snapshot", "path": "postgrest-schema.json" },
+        // What the project declares about columns the database cannot prove (see src/supabase.overrides.ts). The file it
+        // generates next to it (supabase.overrides.check.ts) must be in `include`
+        "overrides": "src/supabase.overrides.ts",
         // A select built at run time is a failure of `pnpm types` unless a project accepts it, per file and kind
         "unresolved": [
           {

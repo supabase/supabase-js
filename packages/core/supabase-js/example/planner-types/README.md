@@ -49,8 +49,13 @@ Every chain is commented with what to hover and what it shows.
   `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()`.
 - `src/rpc.ts`: a SETOF rpc with `.select()`; a scalar rpc; an overloaded rpc dispatched by argument keys; a `{ get: true }` call that sends its
   object argument as JSON text; and one whose `'eq.…'` argument PostgREST would read as a filter, rejected by the planner (PGRSTJS01).
-- `src/overrides.ts`: `SupabaseColumnTypes` (state the shape of a plain jsonb column), `.cast<Row>()`, and the loose fallback of a
-  select the mapper cannot plan.
+- `src/overrides.ts`: `SupabaseColumnTypes` (state the shape of a plain jsonb column), `.cast<Row>()`, the loose fallback of a
+  select the mapper cannot plan, and the effect of the declarations of `src/supabase.overrides.ts`.
+- `src/supabase.overrides.ts`: what the project declares about columns the database cannot prove (a view column that is never
+  null, a text column that is an address, an insert that must state a column), each with its reason. `pnpm types` checks every
+  declaration against the schema and writes `src/supabase.overrides.check.ts` (a declared value that does not fit its column is an
+  error of `pnpm check`; keep the file in `include`) and `src/supabase.overrides.manifest.json` (what was proven, what was declared
+  and where it applied; `pnpm types:check` fails when any of the three files is stale).
 - `src/client.ts`: the client. It takes no type argument: the types are global declarations from the generated file.
 - `db/schema.sql`, `db/seed.sql`: the schema (tables, a NOT VALID foreign key, a view, an enum, a domain, a JSON Schema CHECK, a computed
   field, rpc functions, grants) and the data.

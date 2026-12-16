@@ -1,6 +1,6 @@
 import { supabase } from './client'
 
-// The planner derives types from the database. Three ways to say more, or to cope with what it cannot know.
+// The planner derives types from the database. Four ways to say more, or to cope with what it cannot know.
 
 // --- 1. SupabaseColumnTypes: state the type of a column the database does not describe ------------------------------
 // `authors.socials` is a plain jsonb column (no JSON Schema CHECK), so it is `Json | null`. Declaring its shape here
@@ -42,5 +42,24 @@ export async function overrides() {
   const columns = ['id', 'title'].join(',')
   const { data: dynamic } = await supabase.from('posts').select(columns)
 
-  return { socials, cast, dynamic }
+  // --- 4. supabase.overrides.ts: declare what the database cannot prove --------------------------------------------
+  // The declarations live in src/supabase.overrides.ts, each with its reason. The mapper checks them against the schema,
+  // so a column that does not exist, or a requirement the database imposes, is an error of `pnpm types`, and a declared
+  // value that does not fit its column is an error of `pnpm check`. What was proven and what was declared is listed in
+  // src/supabase.overrides.manifest.json.
+
+  // HOVER `declared`. `email` is a template literal (declared: the sign-up form validates it) where the database says
+  // `string`; `editor_name` has no null (declared) while `author_name` never had one (proven by the planner).
+  const { data: email } = await supabase.from('authors').select('name, email')
+  const { data: declared } = await supabase
+    .from('post_summaries')
+    .select('author_name, editor_name')
+
+  // A declared requirement applies to an insert, and only there: the column keeps its default for the table.
+  supabase.from('comments').insert({ post_id: 1, commenter: 'x', body: 'y', likes: 0 })
+  // @ts-expect-error `likes` is required: supabase.overrides.ts declares it for an insert
+  supabase.from('comments').insert({ post_id: 1, commenter: 'x', body: 'y' })
+  supabase.from('comments').update({ body: 'edited' })
+
+  return { socials, cast, dynamic, email, declared }
 }

@@ -58,7 +58,8 @@ export async function selects() {
   const { data: computed } = await supabase.from('posts').select('title, excerpt')
 
   // HOVER `view`. The view `post_summaries` joins posts with authors: `author_name` comes from an inner join,
-  // `editor_name` from a left join, and the planner traces that through the view definition.
+  // `editor_name` from a left join, and the planner traces that through the view definition. `editor_name` would be
+  // `string | null`; src/supabase.overrides.ts declares it non-null (see `declared` in src/overrides.ts).
   const { data: view } = await supabase
     .from('post_summaries')
     .select('title, author_name, editor_name')
