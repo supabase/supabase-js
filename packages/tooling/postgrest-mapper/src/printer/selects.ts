@@ -7,6 +7,7 @@ import type {
   ShapeField,
 } from '@supabase/postgrest-planner'
 import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import { computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
@@ -412,6 +413,12 @@ class ShapePrinter {
   /** The stored column a root field is the value of, so a filter fact on the column applies to it */
   private sourceColumn(field: ShapeField): string | undefined {
     const prov = field.provenance
+    // a JSON path is the expression it reads, not a column (its text starts with a NUL, which no column name can)
+    if (prov.kind === 'jsonPath') {
+      return prov.of.kind === 'plain' && prov.of.functionRows !== true && prov.path.length > 0
+        ? jsonExpr(prov.of.source.column, prov.path)
+        : undefined
+    }
     const column =
       prov.kind === 'plain'
         ? prov.source.column
@@ -573,10 +580,21 @@ class ShapePrinter {
     const column = star?.find((f) => f.name === source.column)
     const k = this.columnOf(source, stored)
     const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb', bypass)}>`
-    const steps = prov.path.map((s) => ('key' in s ? s.key : String(s.index)))
-    const last = prov.path[prov.path.length - 1]!
-    const helper = last.op === '->>' ? 'PgrstJsonText' : 'PgrstJson'
-    return `import(${quote(this.context.importFrom)}).${helper}<${columnType}, ${tuple(steps)}>`
+    // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
+    const functionRows = base.kind === 'plain' && base.functionRows === true
+    const traced = functionRows
+      ? this.traced(source.column, rows)
+      : base.kind === 'plain'
+        ? undefined
+        : this.tracedOf(base, rows)
+    const nullable = traced
+      ? this.rowNullable(traced, rows)
+      : functionRows || (k.nullable ?? column?.nullable ?? true)
+    return jsonValueType(
+      this.context.importFrom,
+      nullable ? `${columnType} | null` : columnType,
+      prov.path
+    )
   }
 }
 

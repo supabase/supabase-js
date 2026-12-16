@@ -33,8 +33,8 @@ export type T1 = Expect<Equal<Data<typeof q1>, {
   c: number
   m: Status | null
   t: string
-  theme: PgrstJsonText<Json, ['theme']>
-  deep: PgrstJson<Json, ['a', 'b']>
+  theme: PgrstJsonText<Json | null, [{ op: '->>'; key: 'theme' }]>
+  deep: PgrstJson<Json | null, [{ op: '->'; key: 'a' }, { op: '->'; key: 'b' }]>
 }[]>>
 
 // many-to-one embed, the key proves the row

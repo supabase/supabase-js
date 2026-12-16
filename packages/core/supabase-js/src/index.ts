@@ -22,6 +22,8 @@ export type {
   Json,
   JsonIn,
   PgrstJson,
+  PgrstJsonNull,
+  PgrstJsonStep,
   PgrstJsonText,
   DefaultDatabase,
   GenericDatabase,

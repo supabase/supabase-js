@@ -47,5 +47,14 @@ mut src/PostgrestBuilder.ts "s/^  declare readonly '~facts'?: (facts: F) => F\$/
 mut test/types/common/43-filter-state.test-d.ts "s/Equal<Elem<typeof data>\['channels'\], { id: number } | null>>\$/Equal<Elem<typeof data>['channels'], { id: number }>>/" loose "ternary and union expectations flipped"
 mut test/types/common/43-filter-state.test-d.ts "s/^type Wide = { id: number; channels: { id: number } | null }\[\]\$/type Wide = { id: number; channels: { id: number } }[]/" loose "wide expectation of an embed filter flipped"
 mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? Widening<X> : X/export type Gate<B extends BState, X> = B['k'] extends 'w' ? {} : X/" loose "a mutation drops the widening of an embed filter"
+mut $P/json.ts "/S extends { readonly key: infer K extends string }\$/{n;s/M extends readonly unknown\[\]/M extends never/;}" loose "a key reads the element of an array: ->'0' on an array is no longer NULL"
+mut $P/json.ts "s/^  ? K extends OwnKeys<M>\$/  ? K extends keyof M/" loose "a member only an index signature matches is no longer optional"
+mut $P/json.ts "s/^  : number extends M\['length'\]\$/  : number extends never/" loose "an array element past what the type knows is no longer missing"
+mut $P/json.ts "s/^  ? M\[\`\${I}\`\]\$/  ? M[number]/" loose "a tuple position reads any element"
+mut $P/json.ts "s/^        : null extends V\$/        : undefined extends V/" loose "a missing member counts as a JSON null"
+mut $P/json.ts "s/^        : V extends string\$/        : V extends never/" loose "->> no longer keeps a string member's literals"
+mut $P/facts.ts "s/^  ? En extends { jnull: true }\$/  ? En extends { jnull: 0 }/" loose "an IS NOT NULL on a -> path removes a JSON null"
+mut $P/facts.ts "s/^type Literal<V> = V extends string\$/type Literal<V> = V extends 0/" loose "an eq on an enum member narrows to the enum member, not its literal"
+mut test/types/common/45-json-facts.test-d.ts "s/type _indexK = Expect<Equal<typeof onIndexRow.k, string | null>>/type _indexK = Expect<Equal<typeof onIndexRow.k, string>>/" loose "a filter on an index narrows the numeric key's expression"
 rm -rf .mut
 exit $rc

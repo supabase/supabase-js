@@ -18,7 +18,7 @@ const c = supabase.from('users').select('username, status').eq('status', presenc
 type _44c = Expect<Equal<Data<typeof c>, { username: string; status: 'ONLINE' | 'OFFLINE' }[]>>
 
 // a member of another enum is not a value of the column
-// @ts-expect-error
+// @ts-expect-error is not assignable to parameter of type
 supabase.from('users').select('status').eq('status', Other.Away)
 
 // predicates that contradict each other still leave `never`

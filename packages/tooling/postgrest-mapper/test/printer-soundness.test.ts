@@ -91,7 +91,9 @@ describe('JSON Schema of a CHECK constraint', () => {
       withThemeCheck(acquired)
     )
     const derived = (key: string): string =>
-      /SupabaseColumnType<'public\.users\.data', (.*?)>, \[/.exec(entryOf(text, key))?.[1] ?? ''
+      /SupabaseColumnType<'public\.users\.data', (.*?)>(?: \| null)?, \[/.exec(
+        entryOf(text, key)
+      )?.[1] ?? ''
     // the table's own rows satisfy the CHECK
     expect(derived('r|public|users|theme:data->>theme')).toContain("'light' | 'dark'")
     // the rows of a function do not have to
@@ -130,7 +132,7 @@ export type Latest = Expect<Equal<Selects['r|public|users|latest:data->>theme.ma
       'r|public|users|first:data->>theme.min()',
     ]) {
       expect(entryOf(text, key)).toContain(
-        "PgrstJsonText<SupabaseColumnType<'public.users.data', Json>, ['theme']>"
+        "PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->>'; key: 'theme' }]>"
       )
     }
     const checked = typecheckConsumer({

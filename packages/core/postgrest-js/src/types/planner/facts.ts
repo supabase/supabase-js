@@ -114,12 +114,24 @@ export type MultiOpFacts<B extends BState, K extends string> = [K] extends [neve
   ? {}
   : UnionToIntersection<K extends unknown ? OpFacts<B, K> : never>
 
+// `IS NOT NULL` on a root JSON path removes the SQL NULL of the expression (a NULL column, a member that is not there),
+// and the JSON `null` of a `->>` too, as text has none: the fact is keyed by the expression itself (`expr`, which only
+// a field that reads exactly it shares). A `->` path keeps a JSON `null` it can hold, which is no SQL NULL: `jnull`
+// says whether it can.
+type JsonNotNull<En> = En extends { expr: infer X extends string }
+  ? En extends { jnull: true }
+    ? {}
+    : { cols: { [P in X]: {} } }
+  : never
+
 export type NotNullFact<B extends BState, C extends string> =
   true extends IsDynamic<C>
     ? {}
     : C extends keyof B['row']
       ? { cols: { [P in C]: {} } }
-      : { embeds: { [P in EmbedPathOf<B, C> & C]: { nn: true } } }
+      : [JsonNotNull<OperandEntry<B, C>>] extends [never]
+        ? { embeds: { [P in EmbedPathOf<B, C> & C]: { nn: true } } }
+        : JsonNotNull<OperandEntry<B, C>>
 
 // the table an option bag member names: `referencedTable`, and `foreignTable` (its deprecated alias) when that is
 // `undefined`, like the runtime's default

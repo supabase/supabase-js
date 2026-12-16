@@ -192,6 +192,8 @@ describe('select entries over a relation whose name has a dot', () => {
     // traced to its base column and proven non-null, not the view's own nullable column
     expect(text).toMatch(/id: SupabaseColumnType<'public\.t\.id', number>;/)
     // the JSON path is typed against the column's planned type (`text` here), not the `jsonb` fallback
-    expect(text).toContain("PgrstJson<SupabaseColumnType<'public.t.id', string>, ['a']>")
+    expect(text).toContain(
+      "PgrstJson<SupabaseColumnType<'public.t.id', string>, [{ op: '->'; key: 'a' }]>"
+    )
   })
 })

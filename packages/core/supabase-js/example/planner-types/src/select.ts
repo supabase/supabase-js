@@ -45,8 +45,9 @@ export async function selects() {
   const { data: casts } = await supabase.from('posts').select('title, views::text')
 
   // HOVER `jsonPath`. `metadata` has a JSON Schema CHECK (pg_jsonschema), so its TypeScript type is that schema.
-  // `seo_title` reads into it with a JSON path (`->seo->>title`): hover it to see a `PgrstJsonText<Schema, ['seo',
-  // 'title']>`, which the type system resolves to the text at that path (`string | null`); `tags` is the array.
+  // `seo_title` reads into it with a JSON path (`->seo->>title`): the path is kept as written (`[{ op: '->'; key: 'seo' },
+  // { op: '->>'; key: 'title' }]`) and the type system resolves it to the text at that path (`string | null`); `tags`
+  // is the array.
   const { data: jsonPath } = await supabase
     .from('posts')
     .select('title, metadata, seo_title:metadata->seo->>title, tags:metadata->tags')

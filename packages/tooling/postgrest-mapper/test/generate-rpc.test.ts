@@ -218,7 +218,7 @@ describe('rpc entries and operands of a project', () => {
 
     // operands: a column of the row has no entry; a path, an embed's column and a tested embed do
     expect(text).toContain(
-      "'r|public|users|username, data|data->theme': { type: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json>, ['theme']> }"
+      "'r|public|users|username, data|data->theme': { type: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'theme' }]>; expr: '\\u0000data->\\'theme\\''; jnull: import('@supabase/postgrest-js').PgrstJsonNull<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'theme' }]> }"
     )
     expect(text).toContain(
       "'r|public|messages|id, channels(id, slug)|channels.slug': { type: SupabaseColumnType<'public.channels.slug', string>; embed: ['channels'] }"

@@ -1,5 +1,10 @@
 // Hand-written stand-in for what the mapper would emit, modelled on the postgrest-js test schema.
-import type { SupabaseColumnType } from '../../../src/index'
+import type {
+  PgrstJson,
+  PgrstJsonNull,
+  PgrstJsonText,
+  SupabaseColumnType,
+} from '../../../src/index'
 
 export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
 // what `const` inference makes of a literal argument: readonly arrays and objects
@@ -17,6 +22,15 @@ type PgrstObject<R> = [R] extends [unknown]
 type Status = 'ONLINE' | 'OFFLINE'
 // a composite type: `address` columns return an object even when every attribute is NULL
 export type Address = { street: string | null; city: string | null }
+// a column the mapper shapes (JSON Schema): the paths of the select entries below read it
+type Settings = {
+  theme: 'light' | 'dark'
+  value: string | null
+  size?: number
+  list: { x: string }[]
+  '0': { x: string } | null
+}
+type SettingsColumn = SupabaseColumnType<'public.users.settings', Settings> | null
 type Ident<K extends string> = { [P in K]: P }
 // FactColumns: columns whose returned value is the stored value (no jsonb, no composite, no representation)
 type UserFacts = 'username' | 'status' | 'age_range' | 'catchphrase'
@@ -210,6 +224,32 @@ declare global {
       row: PgrstObject<{ username: string; max: Status | null }>
       base: 'inherit'
       sources: { username: 'username' }
+      embeds: {}
+    }
+    // JSON paths: the expression each reads is its `sources` entry (it starts with a NUL), a key is not an index
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x': {
+      row: PgrstObject<{
+        username: string
+        a: PgrstJson<SettingsColumn, [{ op: '->'; key: 'theme' }]>
+        t: PgrstJsonText<SettingsColumn, [{ op: '->>'; key: 'theme' }]>
+        v: PgrstJson<SettingsColumn, [{ op: '->'; key: 'value' }]>
+        w: PgrstJsonText<SettingsColumn, [{ op: '->>'; key: 'value' }]>
+        l: PgrstJsonText<
+          SettingsColumn,
+          [{ op: '->'; key: 'list' }, { op: '->'; index: 0 }, { op: '->>'; key: 'x' }]
+        >
+        k: PgrstJsonText<SettingsColumn, [{ op: '->'; key: '0' }, { op: '->>'; key: 'x' }]>
+      }>
+      base: 'inherit'
+      sources: {
+        username: 'username'
+        a: "\u0000data->'theme'"
+        t: "\u0000data->>'theme'"
+        v: "\u0000data->'value'"
+        w: "\u0000data->>'value'"
+        l: "\u0000data->'list'->0->>'x'"
+        k: "\u0000data->'0'->>'x'"
+      }
       embeds: {}
     }
     // planner rejected
@@ -1034,6 +1074,37 @@ declare global {
     'order@channels|w|public|messages|id, channels(id)|id': { ok: true }
     'order@channels|w|public|messages|id, channels(id)|nope': {
       error: 'unresolved order column `nope`: no column or computed field nope on public.channels'
+    }
+    // the operands of the JSON paths above: `expr` is the expression a fact is about, `jnull` whether a `->` path can hold
+    // a JSON null (a `->>` path has none)
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->theme': {
+      type: PgrstJson<SettingsColumn, [{ op: '->'; key: 'theme' }]>
+      expr: "\u0000data->'theme'"
+      jnull: PgrstJsonNull<SettingsColumn, [{ op: '->'; key: 'theme' }]>
+    }
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->>theme': {
+      type: PgrstJsonText<SettingsColumn, [{ op: '->>'; key: 'theme' }]>
+      expr: "\u0000data->>'theme'"
+    }
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->value': {
+      type: PgrstJson<SettingsColumn, [{ op: '->'; key: 'value' }]>
+      expr: "\u0000data->'value'"
+      jnull: PgrstJsonNull<SettingsColumn, [{ op: '->'; key: 'value' }]>
+    }
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->>value': {
+      type: PgrstJsonText<SettingsColumn, [{ op: '->>'; key: 'value' }]>
+      expr: "\u0000data->>'value'"
+    }
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->list->0->>x': {
+      type: PgrstJsonText<
+        SettingsColumn,
+        [{ op: '->'; key: 'list' }, { op: '->'; index: 0 }, { op: '->>'; key: 'x' }]
+      >
+      expr: "\u0000data->'list'->0->>'x'"
+    }
+    'r|public|users|username, a:data->theme, t:data->>theme, v:data->value, w:data->>value, l:data->list->0->>x, k:data->"0"->>x|data->"0"->>x': {
+      type: PgrstJsonText<SettingsColumn, [{ op: '->'; key: '0' }, { op: '->>'; key: 'x' }]>
+      expr: "\u0000data->'0'->>'x'"
     }
     // same JSON path operand on a root column
     'r|public|users|username, data|data->theme': { type: string }

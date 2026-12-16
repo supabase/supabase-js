@@ -80,7 +80,9 @@ describe('the rows of a function the tracer proves', () => {
       withThemeCheck(acquired)
     )
     const derived = (key: string): string =>
-      /SupabaseColumnType<'public\.users\.data', (.*?)>, \[/.exec(entryOf(text, key))?.[1] ?? ''
+      /SupabaseColumnType<'public\.users\.data', (.*?)>(?: \| null)?, \[/.exec(
+        entryOf(text, key)
+      )?.[1] ?? ''
     // a set returned by `SELECT * FROM users` holds stored rows
     expect(derived('f|public|function_returning_set_of_rows|theme:data->>theme')).toContain(
       "'light' | 'dark'"
@@ -138,7 +140,7 @@ describe('a JSON path or an aggregate over a column of the rows of a function', 
     const text = await declarationsOf(SOURCE, withThemeCheck(acquired))
     const row = rowOf(text, KEY)
     expect(row).toMatch(
-      /PgrstJsonText<SupabaseColumnType<'public\.users\.data', [^>]*'light' \| 'dark'[^>]*>, \['kind'\]>/
+      /PgrstJsonText<SupabaseColumnType<'public\.users\.data', [^>]*'light' \| 'dark'[^>]*> \| null, \[\{ op: '->>'; key: 'kind' \}\]>/
     )
     expect(row).toContain("max: SupabaseColumnType<'public.users.username', string> | null")
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(

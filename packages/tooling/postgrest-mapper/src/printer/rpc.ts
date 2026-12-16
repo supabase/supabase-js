@@ -2,6 +2,7 @@ import type { PlanFilter, PlanForm, ResultShape, RpcInfo } from '@supabase/postg
 import type { RpcMethod } from '../types'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
+import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
 import { columnTypeKey } from '../keys'
 import { rememberDomain, tsTypeOf } from './pg-types'
 import { resultRowType, routineOfCall, type ValueResult } from './routines'
@@ -244,7 +245,7 @@ export type OperandInput =
     }
 
 type OperandType =
-  | { type: string; embed?: string[]; kind?: 'embed' }
+  | { type: string; embed?: string[]; kind?: 'embed'; expr?: string; jnull?: string }
   | { ok: true }
   | { error: string }
 
@@ -303,13 +304,17 @@ function operandTypeOf(
     )
     const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${own}>`
     if (filter.jsonPath.length === 0) return { type: column, ...embed }
-    const steps = filter.jsonPath.map((s) => ('key' in s ? s.key : String(s.index)))
-    const helper =
-      filter.jsonPath[filter.jsonPath.length - 1]!.op === '->>' ? 'PgrstJsonText' : 'PgrstJson'
-    return {
-      type: `import(${quote(context.importFrom)}).${helper}<${column}, ${tuple(steps)}>`,
-      ...embed,
-    }
+    const nullable = k.nullable ?? filter.nullable
+    const ofType = nullable ? `${column} | null` : column
+    const value = jsonValueType(context.importFrom, ofType, filter.jsonPath)
+    // what a fact on the filter reaches: a root path only, on the stored column (a function's rows are not one)
+    if (filter.embed.length > 0 || filter.reason === 'function-rows')
+      return { type: value, ...embed }
+    const expr = { expr: jsonExpr(prov.source.column, filter.jsonPath) }
+    // an `IS NOT NULL` on a `->` path keeps a JSON `null` (it only removes a missing member): the type says whether there is one
+    return readsText(filter.jsonPath)
+      ? { type: value, ...expr }
+      : { type: value, ...expr, jnull: jsonNullType(context.importFrom, ofType, filter.jsonPath) }
   }
   if (filter.jsonPath.length > 0 || filter.pgType === null) return { type: 'unknown', ...embed }
   return { type: tsTypeOf(filter.pgType, context.types), ...embed }
@@ -336,6 +341,8 @@ const operandMembers = (t: OperandType): string[] =>
           `type: ${t.type}`,
           ...(t.embed ? [`embed: ${tuple(t.embed)}`] : []),
           ...(t.kind ? [`kind: ${quote(t.kind)}`] : []),
+          ...(t.expr ? [`expr: ${quote(t.expr)}`] : []),
+          ...(t.jnull ? [`jnull: ${t.jnull}`] : []),
         ]
 
 /**

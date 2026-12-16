@@ -71,9 +71,7 @@ describe('result hovers print resolved types', () => {
   )
 
   test('-> and ->> paths read as plain types', () => {
-    expect(hoverOf('jsonPaths').text).toBe(
-      '{ bar: string | number | boolean | { [k: string]: Json | undefined; } | Json[] | null; baz: string | null; }'
-    )
+    expect(hoverOf('jsonPaths').text).toBe('{ bar: Json; baz: string | null; }')
     expect(fieldText('jsonPaths', 'baz')).toBe('string | null')
   })
 
