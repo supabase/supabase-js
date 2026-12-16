@@ -175,7 +175,6 @@ describe('the rows of an rpc call', () => {
     },
     rpc: null,
     routine: null,
-    returns: null,
     filters: [],
     degraded: [],
   })
@@ -202,23 +201,6 @@ describe('the rows of an rpc call', () => {
     ])
     expect(entry?.body).toContain('row: PgrstObject<{ a: number }>\n')
     expect(entry?.body).toContain('source: { row: PgrstObject<{ a: number }>; sources: {} }')
-  })
-
-  it('leaves the row of a scalar as it is', () => {
-    const plan: CallPlan = {
-      form: 'single-scalar',
-      shape: null,
-      rpc: null,
-      routine: null,
-      returns: { kind: 'scalar', multiplicity: 'single', type: { name: 'int4', dims: 0 } },
-      filters: [],
-      degraded: [],
-    }
-    const entry = printRpcEntry(context, 'f|public|f|*', '*', [
-      { keys: [], method: 'POST', outcome: { plan } },
-    ])
-    expect(entry?.body).toContain('row: number | null\n')
-    expect(entry?.body).not.toContain('PgrstObject')
   })
 })
 
@@ -452,7 +434,6 @@ describe('printOperands on a set-returning computed field', () => {
       shape: null,
       rpc: null,
       routine: null,
-      returns: null,
       degraded: [],
       filters: [
         {

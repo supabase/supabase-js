@@ -183,6 +183,7 @@ export type {
 } from './host'
 export {
   BUILTIN_TS,
+  buildRoutineDescriptors,
   classifyType,
   isJsonType,
   normalizeType,
@@ -198,6 +199,9 @@ export type {
   PrintDatabaseInput,
   PrintDiagnostic,
   PrintModuleInput,
+  RoutineDescriptor,
+  RoutineDescriptors,
+  RoutineResult,
   TypeContext,
   TypeKind,
 } from './printer'

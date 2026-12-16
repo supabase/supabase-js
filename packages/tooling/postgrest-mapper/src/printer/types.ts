@@ -1,6 +1,7 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import type { Supplementary } from '../schema'
 import type { TracedColumn } from '../tracer'
+import type { RoutineDescriptors } from './routines'
 
 export interface PrintDiagnostic {
   severity: 'info' | 'warning' | 'error'
@@ -10,7 +11,7 @@ export interface PrintDiagnostic {
 /** Everything `printDatabase` needs, already computed: the printer reads no database and runs no planner. */
 export interface PrintDatabaseInput {
   supplementary: Supplementary
-  /** `postgrest --dump-schema` text: relationships and the optionality of function arguments come from it */
+  /** `postgrest --dump-schema` text: the relationships come from it */
   dump: string
   /** Schemas to print even when nothing in them was found (`db-schemas`) */
   schemas?: readonly string[]
@@ -21,6 +22,8 @@ export interface PrintDatabaseInput {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   /** Tracer verdicts per `relationKey(schema, view)`, then per column name. A view without an entry has every column nullable */
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
+  /** The routine descriptors of `supplementary` (`buildRoutineDescriptors`), when the caller has them already. Default: built here */
+  routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
   jsonSchemas: ReadonlyMap<string, string>
 }

@@ -6,7 +6,6 @@ import {
   type CallPlan,
   type Supplementary,
 } from '../src'
-import { callReturnsOf } from '../src/printer'
 import { column as columnOf, expectClean, printed, supplementary, table } from './support/printer'
 
 /**
@@ -83,6 +82,15 @@ describe('a scalar rpc returning a type whose name holds a modifier', () => {
           { schema: 'public', name: 'mood', labels: ['happy'] },
           { schema: 'public', name: 'mood(1)', labels: ['sad'] },
         ],
+        functions: [
+          {
+            ...fn('current_mood', 'integer'),
+            argTypes: [],
+            argNames: null,
+            argModes: [],
+            returns: { kind: 'scalar', setof: false, type: 'public."mood(1)"' },
+          },
+        ],
       }),
       plans: new Map(),
       traces: new Map(),
@@ -91,15 +99,12 @@ describe('a scalar rpc returning a type whose name holds a modifier', () => {
     const plan: CallPlan = {
       form: 'single-scalar',
       shape: null,
-      rpc: null,
-      routine: null,
-      returns: callReturnsOf({
-        returnType: {
-          kind: 'scalar',
-          multiplicity: 'single',
-          type: { schema: 'public', name: 'mood(1)' },
-        },
-      }),
+      rpc: {
+        function: { schema: 'public', name: 'current_mood' },
+        volatility: 'volatile',
+        source: null,
+      },
+      routine: { params: [] },
       filters: [],
       degraded: [],
     }
@@ -107,21 +112,6 @@ describe('a scalar rpc returning a type whose name holds a modifier', () => {
       { keys: [], method: 'POST', outcome: { plan } },
     ])
     expect(entry?.body).toContain("row: SupabaseDatabase['public']['Enums']['mood(1)'] | null")
-  })
-
-  test('reads an array of a builtin as its element type', () => {
-    const returns = callReturnsOf({
-      returnType: {
-        kind: 'scalar',
-        multiplicity: 'setof',
-        type: { schema: 'pg_catalog', name: '_int4' },
-      },
-    })
-    expect(returns).toEqual({
-      kind: 'scalar',
-      multiplicity: 'setof',
-      type: { name: 'int4', dims: 1 },
-    })
   })
 })
 

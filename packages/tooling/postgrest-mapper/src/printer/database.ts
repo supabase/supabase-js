@@ -1,9 +1,10 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
-import type { Supplementary, SupplementaryFunction, SupplementaryRelation } from '../schema'
+import type { Supplementary, SupplementaryRelation } from '../schema'
 import type { TracedColumn } from '../tracer'
 import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
 import { memberName as key, quote } from './literal'
-import { canonicalType, classifyType, tsTypeOf, type TypeContext } from './pg-types'
+import { classifyType, tsTypeOf, type TypeContext } from './pg-types'
+import { resultRowType, type RoutineDescriptor } from './routines'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
 
@@ -37,7 +38,7 @@ function compare(a: string, b: string): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The schema dump: relationships and function argument optionality
+// The schema dump: relationships
 // ---------------------------------------------------------------------------------------------------------------
 
 interface Relationship {
@@ -48,26 +49,18 @@ interface Relationship {
   referencedColumns: string[]
 }
 
-interface DumpParam {
-  name: string
-  required: boolean
-  type: string
-}
-
 interface DumpFacts {
   /** `schema.relation` to its forward foreign keys, sorted */
   relationships: Map<string, Relationship[]>
-  /** `schema.function` to every overload's parameters */
-  routines: Map<string, DumpParam[][]>
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 
-/** Reads the parts of the PostgREST schema cache dump the printer needs, defensively: anything unexpected is skipped. */
+/** Reads the part of the PostgREST schema cache dump the printer needs, defensively: anything unexpected is skipped. */
 function readDump(text: string): DumpFacts {
-  const facts: DumpFacts = { relationships: new Map(), routines: new Map() }
+  const facts: DumpFacts = { relationships: new Map() }
   let dump: unknown
   try {
     dump = JSON.parse(text)
@@ -122,97 +115,7 @@ function readDump(text: string): DumpFacts {
     )
   }
 
-  const routines = Array.isArray(dump['dbRoutines']) ? dump['dbRoutines'] : []
-  for (const entry of routines) {
-    const overloads = Array.isArray(entry) ? entry[1] : undefined
-    if (!Array.isArray(overloads)) continue
-    for (const routine of overloads) {
-      if (!isRecord(routine)) continue
-      const schema = str(routine['pdSchema'])
-      const name = str(routine['pdName'])
-      if (schema === undefined || name === undefined || !Array.isArray(routine['pdParams']))
-        continue
-      const params: DumpParam[] = []
-      for (const p of routine['pdParams']) {
-        if (!isRecord(p)) continue
-        params.push({
-          name: str(p['ppName']) ?? '',
-          required: p['ppReq'] !== false,
-          type: str(p['ppType']) ?? '',
-        })
-      }
-      const k = relationKey(schema, name)
-      const list = facts.routines.get(k) ?? []
-      list.push(params)
-      facts.routines.set(k, list)
-    }
-  }
   return facts
-}
-
-/** The dump's parameters of a catalog function, when exactly one overload matches by arity, names and types. */
-function matchParams(fn: SupplementaryFunction, dump: DumpFacts): DumpParam[] | undefined {
-  const candidates = dump.routines.get(relationKey(fn.schema, fn.name)) ?? []
-  const names = fn.argNames ?? fn.argTypes.map(() => '')
-  const named = candidates.filter(
-    (p) => p.length === fn.argTypes.length && p.every((param, i) => param.name === names[i])
-  )
-  if (named.length === 1) return named[0]
-  const wanted = fn.argTypes.map(canonicalType)
-  const typed = named.filter((p) => p.every((param, i) => canonicalType(param.type) === wanted[i]))
-  return typed.length === 1 ? typed[0] : undefined
-}
-
-/** The only parameter types PostgREST passes the request body to when the parameter is unnamed. */
-const BODY_TYPES: ReadonlySet<string> = new Set(['bytea', 'json', 'jsonb', 'text', 'xml'])
-
-/**
- * Whether PostgREST can call an overload: the `callable` column of its schema cache query (`SchemaCache.hs`, v16.8),
- * which keeps a function unless it has no argument names at all (`proargnames` is null: every argument is unnamed)
- * and takes more than one argument, or one whose type is not json, jsonb, text, xml or bytea. The name of an
- * argument of a partly named function is an empty string, which that query counts as a name.
- */
-function isCallable(fn: SupplementaryFunction): boolean {
-  if (fn.argNames !== null) return true
-  return fn.argTypes.length < 2 && (fn.argTypes.length === 0 || BODY_TYPES.has(fn.argTypes[0]!))
-}
-
-/** The argument names of one overload of a function, as `SupabaseDatabase` prints them in `Args`. */
-export interface RoutineSignature {
-  /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */
-  required: string[]
-  /** Members printed optional (`name?:`): a default value, or variadic */
-  optional: string[]
-}
-
-/**
- * Every printed overload of every function, by `relationKey(schema, function)`: the same names and optionality `printDatabase`
- * puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` enumerates.
- */
-export function routineSignatures(
-  supplementary: Supplementary,
-  dumpText: string
-): Map<string, RoutineSignature[]> {
-  const dump = readDump(dumpText)
-  const out = new Map<string, RoutineSignature[]>()
-  for (const fn of supplementary.functions) {
-    if (fn.returns.type === 'trigger' || fn.returns.type === 'event_trigger') continue
-    if (!isCallable(fn)) continue
-    const params = matchParams(fn, dump)
-    const seen = new Set<string>()
-    const signature: RoutineSignature = { required: [], optional: [] }
-    fn.argTypes.forEach((_, i) => {
-      const name = fn.argNames?.[i] ?? ''
-      if (seen.has(name)) return
-      seen.add(name)
-      ;(params && !params[i]!.required ? signature.optional : signature.required).push(name)
-    })
-    const k = relationKey(fn.schema, fn.name)
-    const list = out.get(k) ?? []
-    list.push(signature)
-    out.set(k, list)
-  }
-  return out
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -254,7 +157,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
   }
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
-  const ctx = createSelectsContext(input).types
+  const { types: ctx, routines } = createSelectsContext(input)
   const argCtx: TypeContext = { ...ctx, jsonType: 'JsonIn' }
 
   const schemaNames = new Set<string>(input.schemas ?? [])
@@ -364,90 +267,72 @@ export function printDatabase(input: PrintDatabaseInput): string {
   }
 
   // ---- functions
-  const returnsOf = (fn: SupplementaryFunction, indent: string): string => {
-    const { kind, setof, type } = fn.returns
-    // OUT columns describe the rows of a function that returns `record` or one scalar (`f(INOUT n int)`). One OUT
-    // column of a named row type returns that row, expanded (`f(OUT u users)` answers the columns of `users`, not
-    // a `u` key), which is the composite branch below, as it is for the planner.
-    const outRows = kind === 'scalar' || type === 'record'
-    if (outRows && fn.outColumns && fn.outColumns.length > 0) {
-      const row = object(
-        fn.outColumns.map((c) => ({ name: c.name, type: `${tsTypeOf(c.type, ctx)} | null` })),
-        indent
-      )
-      return setof ? `${row}[]` : row
-    }
-    if (kind === 'composite') {
-      const c = classifyType(type, ctx)
-      const row =
-        c.kind === 'composite' || c.kind === 'relation'
-          ? tsTypeOf(type, ctx)
-          : 'Record<string, unknown>'
-      return setof ? `${row}[]` : row
-    }
-    const ts = tsTypeOf(type, ctx)
-    if (ts === 'undefined') return setof ? 'undefined[]' : 'undefined'
-    // a function can return NULL as the element of a set; no analysis of its body proves otherwise
-    if (setof) return `(${ts} | null)[]`
-    return `${ts} | null`
+  const returnsOf = (r: RoutineDescriptor, indent: string): string => {
+    const { result } = r
+    const row =
+      result.kind === 'table'
+        ? object(
+            result.columns.map((c) => ({ name: c.name, type: `${tsTypeOf(c.type, ctx)} | null` })),
+            indent
+          )
+        : resultRowType(result, ctx)
+    if (!result.nullable) return result.setof ? `${row}[]` : row
+    return result.setof ? `(${row} | null)[]` : `${row} | null`
   }
 
-  // What `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
-  // with a row per element, while an array is the one value of a function returning it. A set over a table names it.
-  const setofOptionsOf = (fn: SupplementaryFunction, indent: string): string | undefined => {
-    const { setof, type } = fn.returns
-    const outRows =
-      (fn.returns.kind === 'scalar' || type === 'record') && (fn.outColumns?.length ?? 0) > 0
-    const c = outRows ? undefined : classifyType(type, ctx)
-    if (!setof && (c === undefined || c.dims === 0)) return undefined
+  const setofOptionsOf = (r: RoutineDescriptor, indent: string): string | undefined => {
+    if (r.setof === null) return undefined
+    const { isSetofReturn, elementType } = r.setof
+    const c = isSetofReturn && elementType !== null ? classifyType(elementType, ctx) : undefined
     return object(
       [
         { name: 'from', type: quote('*') },
-        { name: 'to', type: quote(setof && c?.kind === 'relation' ? c.name : '') },
+        { name: 'to', type: quote(c?.kind === 'relation' ? c.name : '') },
         { name: 'isOneToOne', type: 'false' },
-        { name: 'isSetofReturn', type: String(setof) },
+        { name: 'isSetofReturn', type: String(isSetofReturn) },
       ],
       indent
     )
   }
 
-  const argsOf = (fn: SupplementaryFunction, indent: string): string => {
-    if (fn.argTypes.length === 0) return 'Record<string, never>'
-    const params = matchParams(fn, dump)
+  const argsOf = (r: RoutineDescriptor, indent: string): string => {
+    if (r.args.length === 0) return 'Record<string, never>'
     const seen = new Set<string>()
     const members: Member[] = []
-    fn.argTypes.forEach((type, i) => {
-      const name = fn.argNames?.[i] ?? ''
-      if (seen.has(name)) return
-      seen.add(name)
+    for (const arg of r.args) {
+      if (seen.has(arg.name)) continue
+      seen.add(arg.name)
       members.push({
-        name,
-        optional: params ? !params[i]!.required : false,
-        type: tsTypeOf(type, argCtx),
+        name: arg.name,
+        optional: !r.requiredKeys.includes(arg.name),
+        type: tsTypeOf(arg.type, argCtx),
       })
-    })
+    }
     return object(members, indent)
   }
 
-  const printFunctions = (functions: SupplementaryFunction[], indent: string): string => {
-    const byFunction = new Map<string, SupplementaryFunction[]>()
-    for (const fn of functions) {
-      if (fn.returns.type === 'trigger' || fn.returns.type === 'event_trigger') continue
-      if (!isCallable(fn)) continue
-      const list = byFunction.get(fn.name) ?? []
-      list.push(fn)
-      byFunction.set(fn.name, list)
+  const printFunctions = (schema: string, indent: string): string => {
+    const byFunction = new Map<string, RoutineDescriptor[]>()
+    for (const overloads of routines.values()) {
+      for (const r of overloads) {
+        if (r.signature.schema !== schema || !r.exposed) continue
+        const list = byFunction.get(r.signature.name) ?? []
+        list.push(r)
+        byFunction.set(r.signature.name, list)
+      }
     }
     const inner = indent + '  '
     const entries = [...byFunction.entries()].sort(([a], [b]) => compare(a, b))
     if (entries.length === 0) return EMPTY_OBJECT
     const lines = entries.map(([name, overloads]) => {
-      overloads.sort((a, b) => compare(a.argTypes.join(','), b.argTypes.join(',')))
-      const members = overloads.map((fn) => {
+      overloads.sort((a, b) =>
+        compare(a.signature.argTypes.join(','), b.signature.argTypes.join(','))
+      )
+      const members = overloads.map((r) => {
         const memberIndent = overloads.length === 1 ? inner : inner + '  '
-        const setofOptions = setofOptionsOf(fn, memberIndent + '  ')
+        const setofOptions = setofOptionsOf(r, memberIndent + '  ')
         const body =
-          `${memberIndent}  Args: ${argsOf(fn, memberIndent + '  ')}\n${memberIndent}  Returns: ${returnsOf(fn, memberIndent + '  ')}` +
+          `${memberIndent}  Args: ${argsOf(r, memberIndent + '  ')}\n${memberIndent}  Returns: ${returnsOf(r, memberIndent + '  ')}` +
           (setofOptions === undefined ? '' : `\n${memberIndent}  SetofOptions: ${setofOptions}`)
         return `{\n${body}\n${memberIndent}}`
       })
@@ -496,12 +381,11 @@ export function printDatabase(input: PrintDatabaseInput): string {
         i2
       )
     }
-    const functions = supplementary.functions.filter((f) => f.schema === schema)
     out.push(
       `    ${key(schema)}: {\n` +
         `${i2}Tables: ${section('Tables')}\n` +
         `${i2}Views: ${section('Views')}\n` +
-        `${i2}Functions: ${printFunctions(functions, i2)}\n` +
+        `${i2}Functions: ${printFunctions(schema, i2)}\n` +
         `${i2}Enums: ${enumsOf(schema, i2)}\n` +
         `${i2}CompositeTypes: ${compositesOf(schema, i2)}\n` +
         `    }`

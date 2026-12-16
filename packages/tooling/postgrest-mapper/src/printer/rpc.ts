@@ -1,11 +1,10 @@
 import type { PlanFilter, PlanForm, ResultShape, RpcInfo } from '@supabase/postgrest-planner'
 import type { RpcMethod } from '../types'
-import type { RoutineSignature } from './database'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
 import { columnTypeKey } from '../keys'
 import { rememberDomain, tsTypeOf } from './pg-types'
-import type { NormalizedType } from './pg-types'
+import { resultRowType, routineOfCall, type ValueResult } from './routines'
 import type { SelectsContext } from './selects-context'
 import {
   EntryError,
@@ -23,14 +22,6 @@ import type { RawEntry } from './selects'
 // What the planner said about one call, and how it is stored
 // ---------------------------------------------------------------------------------------------------------------
 
-/** What an RPC returns, from the planner's `routine.returnType`: the only place a scalar's type is reported. */
-export interface CallReturns {
-  kind: 'scalar' | 'composite'
-  multiplicity: 'single' | 'setof'
-  /** Structured, so a name with a dot or parenthesis in it is not mistaken for a qualified one: `int4`, `public.status`, `text[]` */
-  type: NormalizedType
-}
-
 /** The overload the planner chose, from `routine.params`: what tells it apart from the others of its name. */
 export interface CallRoutine {
   params: { name: string; type: string }[]
@@ -43,7 +34,6 @@ export interface CallPlan {
   rpc: RpcInfo | null
   /** `null` for an operand request, and when the planner did not say */
   routine: CallRoutine | null
-  returns: CallReturns | null
   filters: PlanFilter[]
   degraded: string[]
 }
@@ -64,46 +54,6 @@ export interface RpcCall {
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
-
-/**
- * `PlanSuccess.routine` (untyped in the planner) as the return type of the function. `null` when the planner did
- * not say, which only matters for a scalar: the rows of a composite come from the plan's `shape`.
- */
-export function callReturnsOf(routine: unknown): CallReturns | null {
-  if (!isRecord(routine) || !isRecord(routine['returnType'])) return null
-  const { kind, multiplicity, type } = routine['returnType']
-  if (kind !== 'scalar' && kind !== 'composite') return null
-  if (multiplicity !== 'single' && multiplicity !== 'setof') return null
-  if (!isRecord(type) || typeof type['name'] !== 'string') return null
-  const schema = typeof type['schema'] === 'string' ? type['schema'] : ''
-  let name = type['name']
-  let dims = 0
-  if (schema === 'pg_catalog' && name.startsWith('_')) {
-    name = name.slice(1) // an array type is `_int4`
-    dims = 1
-  }
-  const builtin = schema === '' || schema === 'pg_catalog'
-  return { kind, multiplicity, type: builtin ? { name, dims } : { schema, name, dims } }
-}
-
-/**
- * Whether the planner chose the overload that takes the whole request body: the only overload of the function, a lone
- * unnamed json or jsonb parameter. The body is that parameter whatever keys it has (an unnamed text parameter takes a
- * `text/plain` body, not this one), so a POST of any key set gets this answer, which the consumer reads off one call
- * printed for any key set. That holds only for a function with no other overload: the planner is asked about key sets
- * one at a time, and does not say which another overload would have taken, a named one, one with no parameters, or an
- * unnamed one with a default value (which takes the empty key set before the body does). `overloads` are those of the
- * function (`routineSignatures`); a function with more keeps every key set planned by itself.
- */
-export function isBodyPlan(plan: CallPlan, overloads: readonly RoutineSignature[]): boolean {
-  const params = plan.routine?.params
-  return (
-    overloads.length === 1 &&
-    params?.length === 1 &&
-    params[0]!.name === '' &&
-    (params[0]!.type === 'json' || params[0]!.type === 'jsonb')
-  )
-}
 
 /** `PlanSuccess.routine` (untyped in the planner) as the parameters of the overload. `null` when it does not say. */
 export function callRoutineOf(routine: unknown): CallRoutine | null {
@@ -145,17 +95,12 @@ function dispatchOrder<C extends { keys: readonly string[]; method: string; body
   return body ? [...named, body] : named
 }
 
-/** The row of a scalar return: `T | null`, for one value and for each element of a set (nothing proves it is not null). */
-function scalarRow(context: SelectsContext, returns: CallReturns): string {
-  // `void` is sent as `null`
-  if (
-    returns.type.schema === undefined &&
-    returns.type.name === 'void' &&
-    returns.type.dims === 0
-  ) {
-    return 'null'
-  }
-  return orNull(tsTypeOf(returns.type, context.types))
+/**
+ * The row of a scalar form: `T | null`, for one value and for each element of a set (nothing proves it is not null).
+ * `void` is sent as `null`.
+ */
+function scalarRow(context: SelectsContext, result: ValueResult): string {
+  return result.kind === 'void' ? 'null' : orNull(resultRowType(result, context.types))
 }
 
 const CALL_INDENT = '          '
@@ -170,16 +115,30 @@ function callMembers(
   plan: CallPlan,
   star: CallOutcome | undefined
 ): string[] {
+  if (
+    plan.form !== 'single-scalar' &&
+    plan.form !== 'setof-scalar' &&
+    plan.form !== 'rowset' &&
+    plan.form !== 'single-composite'
+  ) {
+    throw new CallError(`the planner returned no result form for this call${degradedNotes(plan)}`)
+  }
+  // the overload the planner chose, whose result the database type prints too: both say the same form
+  const routine = routineOfCall(context.routines, plan)
+  if (routine && routine.result.form !== plan.form) {
+    throw new CallError(
+      `the planner reports the form ${plan.form} for ${routine.signature.id}, which the catalog says is ${routine.result.form}`
+    )
+  }
   if (plan.form === 'single-scalar' || plan.form === 'setof-scalar') {
-    if (!plan.returns) throw new CallError('the planner did not report what the function returns')
+    if (!routine || routine.result.kind === 'table') {
+      throw new CallError('the planner did not say which function overload the call is')
+    }
     return [
       `form: ${plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"}`,
-      `row: ${scalarRow(context, plan.returns)}`,
+      `row: ${scalarRow(context, routine.result)}`,
       'source: never',
     ]
-  }
-  if (plan.form !== 'rowset' && plan.form !== 'single-composite') {
-    throw new CallError(`the planner returned no result form for this call${degradedNotes(plan)}`)
   }
   if (!plan.shape)
     throw new CallError(`the planner returned no result shape for this call${degradedNotes(plan)}`)

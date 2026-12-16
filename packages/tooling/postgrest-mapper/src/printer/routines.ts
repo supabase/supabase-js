@@ -1,0 +1,309 @@
+import type { PlanForm } from '@supabase/postgrest-planner'
+import { relationKey } from '../keys'
+import { routineOverload, type RoutineArg, type Supplementary } from '../schema'
+import type { RpcMethod } from '../types'
+import {
+  canonicalType,
+  catalogTypeFacts,
+  classifyType,
+  tsTypeOf,
+  type TypeContext,
+} from './pg-types'
+
+/**
+ * What one overload of a function is, said once: `Database[schema]['Functions']` (`printDatabase`) and the planned call
+ * of an rpc entry (`printRpcEntry`) both print from it, so they cannot disagree about the result of the same routine.
+ * It is derived from the catalog alone; the planner's answer for a call is checked against it, never the other way.
+ */
+export interface RoutineDescriptor {
+  /** `schema.name(argument types)` as `regprocedure` writes it, with the parts it is made of */
+  signature: { id: string; schema: string; name: string; argTypes: readonly string[] }
+  /**
+   * Whether PostgREST can call it and the database type lists it: not a trigger, and not one of the overloads its schema
+   * cache drops (`isCallable`)
+   */
+  exposed: boolean
+  /** The input arguments in order: `Args` keys the call may carry, by name (`''` for an unnamed one) */
+  args: readonly RoutineArg[]
+  /** The names a call must pass, each once, in argument order */
+  requiredKeys: readonly string[]
+  /** Every name a call may pass, each once, in argument order: the required ones and those with a default value or variadic */
+  allowedKeys: readonly string[]
+  /** How the request reaches it */
+  transport: {
+    /** The one unnamed parameter that takes the request body, when that is the only parameter: PostgREST passes it the body */
+    body: BodyType | null
+  }
+  /** The methods PostgREST accepts for the overload. A non-volatile function takes `GET` and `HEAD`, which name their arguments */
+  methods: readonly RpcMethod[]
+  result: RoutineResult
+  /** `SetofOptions`: null when the function returns neither a set nor an array. `elementType` is the returned type, null for a table's columns */
+  setof: { isSetofReturn: boolean; elementType: string | null } | null
+}
+
+/** The parameter types PostgREST passes the request body to when the parameter is unnamed. */
+export type BodyType = 'bytea' | 'json' | 'jsonb' | 'text' | 'xml'
+
+const BODY_TYPES: ReadonlySet<string> = new Set<BodyType>(['bytea', 'json', 'jsonb', 'text', 'xml'])
+
+/** How a routine answers, by the forms of the result (design v5 §2.6). */
+export type ResultKind =
+  /** `RETURNS void`: the body is `null` */
+  | 'void'
+  /** one scalar, or a set of them: `T | null` each */
+  | 'scalar'
+  /** an array of scalars: one value, `T[] | null`, or a set of them */
+  | 'scalar-array'
+  /** `RETURNS record` with no OUT columns: the columns are not known, and a record can be NULL */
+  | 'anonymous-record'
+  /** a named composite type or a table row, one (expanded to its columns) or a set */
+  | 'named-composite'
+  /** `RETURNS TABLE (...)` or OUT parameters: one object, or a set of them */
+  | 'table'
+
+interface ResultFacts {
+  setof: boolean
+  /** The form the planner reports for a call of it. A plan that says another is the planner's disagreement with the catalog */
+  form: PlanForm
+  /** The returned type, as the catalog writes it (`record` for an anonymous record and the OUT columns of a record) */
+  type: string
+  /**
+   * Whether the value (each element of a set) can be NULL: nothing proves a scalar, an array or a record is not. A
+   * composite is expanded to its columns, so a null one is a row of nulls, and a table row is an object.
+   */
+  nullable: boolean
+}
+
+/** `RETURNS TABLE (...)` or OUT parameters: the columns, in order, as the catalog types them. */
+export interface TableResult extends ResultFacts {
+  kind: 'table'
+  columns: readonly { name: string; type: string }[]
+}
+
+/** Every other result: the planner, not the catalog, says the columns of a composite. */
+export interface ValueResult extends ResultFacts {
+  kind: Exclude<ResultKind, 'table'>
+}
+
+export type RoutineResult = TableResult | ValueResult
+
+const trigger = (type: string): boolean => type === 'trigger' || type === 'event_trigger'
+
+/**
+ * Whether PostgREST can call an overload: the `callable` column of its schema cache query (`SchemaCache.hs`, v16.8),
+ * which keeps a function unless it has no argument names at all (`proargnames` is null: every argument is unnamed)
+ * and takes more than one argument, or one whose type is not json, jsonb, text, xml or bytea. The name of an
+ * argument of a partly named function is an empty string, which that query counts as a name.
+ */
+function isCallable(argNames: readonly string[] | null, argTypes: readonly string[]): boolean {
+  if (argNames !== null) return true
+  return argTypes.length < 2 && (argTypes.length === 0 || BODY_TYPES.has(argTypes[0]!))
+}
+
+/** Every overload of every function by `relationKey(schema, function)`, in the catalog's order. */
+export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[]>
+
+/** The descriptor of every overload of every function in `supplementary`. */
+export function buildRoutineDescriptors(
+  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes'>
+): RoutineDescriptors {
+  const { domains, arrays } = catalogTypeFacts([
+    ...supplementary.types,
+    ...supplementary.referencedTypes,
+  ])
+  const dimsContext: TypeContext = {
+    enums: new Set(),
+    composites: new Set(),
+    relations: new Map(),
+    domains,
+    arrays,
+  }
+  const out = new Map<string, RoutineDescriptor[]>()
+  for (const fn of supplementary.functions) {
+    const overload = routineOverload(fn)
+    const { args } = overload
+
+    const required: string[] = []
+    const allowed: string[] = []
+    const seen = new Set<string>()
+    for (const arg of args) {
+      if (seen.has(arg.name)) continue
+      seen.add(arg.name)
+      allowed.push(arg.name)
+      if (!arg.hasDefault && arg.mode !== 'variadic') required.push(arg.name)
+    }
+
+    const body =
+      args.length === 1 && args[0]!.name === '' && BODY_TYPES.has(args[0]!.type)
+        ? (args[0]!.type as BodyType)
+        : null
+    const methods: RpcMethod[] =
+      overload.volatility !== 'volatile' && body === null ? ['GET', 'HEAD', 'POST'] : ['POST']
+
+    const { kind, setof, type } = fn.returns
+    const columns = fn.outColumns ?? []
+    const table = (kind === 'scalar' || type === 'record') && columns.length > 0
+    // the array dimensions of the type: a domain over an array is an array, whatever else it is
+    const dims = table ? 0 : classifyType(type, dimsContext).dims
+    let result: RoutineResult
+    // OUT columns describe the rows of a function that returns `record` or one scalar (`f(INOUT n int)`). One OUT
+    // column of a named row type returns that row, expanded (`f(OUT u users)` answers the columns of `users`, not
+    // a `u` key), which is the composite branch below, as it is for the planner.
+    if (table) {
+      result = {
+        kind: 'table',
+        setof,
+        form: setof ? 'rowset' : 'single-composite',
+        type,
+        columns,
+        nullable: false,
+      }
+    } else if (kind === 'composite' && type === 'record') {
+      // the planner reads an anonymous record as a scalar: it has no columns to select
+      result = {
+        kind: 'anonymous-record',
+        setof,
+        form: setof ? 'setof-scalar' : 'single-scalar',
+        type,
+        nullable: true,
+      }
+    } else if (kind === 'composite') {
+      result = {
+        kind: 'named-composite',
+        setof,
+        form: setof ? 'rowset' : 'single-composite',
+        type,
+        nullable: false,
+      }
+    } else {
+      result = {
+        kind: type === 'void' ? 'void' : dims > 0 ? 'scalar-array' : 'scalar',
+        setof,
+        form: setof ? 'setof-scalar' : 'single-scalar',
+        type,
+        nullable: type !== 'void',
+      }
+    }
+
+    const k = relationKey(fn.schema, fn.name)
+    const list = out.get(k) ?? []
+    list.push({
+      signature: {
+        id: overload.signature,
+        schema: fn.schema,
+        name: fn.name,
+        argTypes: fn.argTypes,
+      },
+      exposed: !trigger(type) && isCallable(fn.argNames, fn.argTypes),
+      args,
+      requiredKeys: required,
+      allowedKeys: allowed,
+      transport: { body },
+      methods,
+      result,
+      // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
+      // with a row per element, while an array is the one value of a function returning it
+      setof:
+        !setof && dims === 0 ? null : { isSetofReturn: setof, elementType: table ? null : type },
+    })
+    out.set(k, list)
+  }
+  return out
+}
+
+/** The overloads PostgREST can call of the function `schema.name`, in the catalog's order. */
+export function exposedRoutines(
+  routines: RoutineDescriptors,
+  schema: string,
+  name: string
+): RoutineDescriptor[] {
+  return (routines.get(relationKey(schema, name)) ?? []).filter((r) => r.exposed)
+}
+
+/**
+ * The overload a plan called, found among the exposed overloads of its function by the parameters the planner reports
+ * (`routine.params`): by names, then by types as `SupabaseDatabase` matches them. `undefined` when the planner did not
+ * say or the overload cannot be told.
+ */
+export function routineOfCall(
+  routines: RoutineDescriptors,
+  call: {
+    rpc: { function: { schema: string; name: string } } | null
+    routine: { params: readonly { name: string; type: string }[] } | null
+  }
+): RoutineDescriptor | undefined {
+  const { rpc, routine } = call
+  if (!rpc || !routine) return undefined
+  const { params } = routine
+  const named = exposedRoutines(routines, rpc.function.schema, rpc.function.name).filter(
+    (r) => r.args.length === params.length && r.args.every((a, i) => a.name === params[i]!.name)
+  )
+  if (named.length === 1) return named[0]
+  const typed = named.filter((r) =>
+    r.args.every((a, i) => canonicalType(a.type) === canonicalType(params[i]!.type))
+  )
+  return typed.length === 1 ? typed[0] : undefined
+}
+
+/**
+ * Whether the planner chose the overload that takes the whole request body: the only overload of the function, a lone
+ * unnamed json or jsonb parameter. The body is that parameter whatever keys it has (an unnamed text parameter takes a
+ * `text/plain` body, not this one), so a POST of any key set gets this answer, which the consumer reads off one call
+ * printed for any key set. That holds only for a function with no other overload: the planner is asked about key sets
+ * one at a time, and does not say which another overload would have taken, a named one, one with no parameters, or an
+ * unnamed one with a default value (which takes the empty key set before the body does). A function with more keeps
+ * every key set planned by itself.
+ */
+export function takesBody(routines: RoutineDescriptors, schema: string, name: string): boolean {
+  const overloads = exposedRoutines(routines, schema, name)
+  const body = overloads.length === 1 ? overloads[0]!.transport.body : null
+  return body === 'json' || body === 'jsonb'
+}
+
+/**
+ * The TypeScript type of the value of a result, or of each element of a set, before its null: `undefined` for void, the
+ * row of a named composite (`Record<string, unknown>` for one the catalog does not describe), the type of a scalar or an
+ * array. A table's columns are the printer's to write, so it has none.
+ */
+export function resultRowType(result: ValueResult, types: TypeContext): string {
+  switch (result.kind) {
+    case 'void':
+      return 'undefined'
+    case 'anonymous-record':
+      return 'Record<string, unknown>'
+    case 'named-composite': {
+      const c = classifyType(result.type, types)
+      return c.kind === 'composite' || c.kind === 'relation'
+        ? tsTypeOf(result.type, types)
+        : 'Record<string, unknown>'
+    }
+    default:
+      return tsTypeOf(result.type, types)
+  }
+}
+
+/** The key sets of one overload as the generator plans them: the names a call must pass, and those it may leave out. */
+export interface RoutineSignature {
+  /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */
+  required: string[]
+  /** Members printed optional (`name?:`): a default value, or variadic */
+  optional: string[]
+}
+
+/**
+ * The exposed overloads of every function by `relationKey(schema, function)`: the same names and optionality
+ * `printDatabase` puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` enumerates.
+ */
+export function routineSignatures(routines: RoutineDescriptors): Map<string, RoutineSignature[]> {
+  const out = new Map<string, RoutineSignature[]>()
+  for (const [k, overloads] of routines) {
+    const signatures = overloads
+      .filter((r) => r.exposed)
+      .map((r) => ({
+        required: [...r.requiredKeys],
+        optional: r.allowedKeys.filter((name) => !r.requiredKeys.includes(name)),
+      }))
+    if (signatures.length > 0) out.set(k, signatures)
+  }
+  return out
+}

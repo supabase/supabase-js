@@ -17,10 +17,9 @@ import type { MapperDiagnostic, OptionDiagnostic } from '../content-mapper/proto
 import { createPlannerHost, isHostFailure, judgeReleases } from '../host'
 import type { PlannerHost, ReleaseClaim, ReleaseVerdict } from '../host'
 import {
-  callReturnsOf,
+  buildRoutineDescriptors,
   callRoutineOf,
   createSelectsContext,
-  isBodyPlan,
   plannerErrorMessage,
   printDatabase,
   printModule,
@@ -29,6 +28,7 @@ import {
   printRpcEntry,
   printSelects,
   routineSignatures,
+  takesBody,
 } from '../printer'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
@@ -72,7 +72,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 13
+export const GENERATOR_REVISION = 14
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -616,10 +616,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
                   k.kind === 'call' && result.action === 'rpc'
                     ? callRoutineOf(result.routine)
                     : null,
-                returns:
-                  k.kind === 'call' && result.action === 'rpc'
-                    ? callReturnsOf(result.routine)
-                    : null,
                 filters: k.kind === 'operand' ? (result.filters ?? []) : [],
                 degraded: result.degraded ?? [],
               },
@@ -788,7 +784,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         )
       }
     }
-    const signatures = routineSignatures(acquired.supplementary, acquired.dump)
+    const routines = buildRoutineDescriptors(acquired.supplementary)
+    const signatures = routineSignatures(routines)
     const selectKeys = planKeysOf(scan)
     const rpcKeys = planRpcOf(scan, signatures)
     const operandKeys = planOperandsOf(scan, signatures)
@@ -861,6 +858,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     const database = printDatabase({
       supplementary: acquired.supplementary,
       dump: acquired.dump,
+      routines,
       schemas: exposedSchemas(acquired.config),
       plans: planned.context.plans,
       traces: planned.context.traces,
@@ -871,6 +869,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       plans: planned.context.plans,
       traces: planned.context.traces,
       functions: planned.context.functions,
+      routines,
       jsonSchemas: planned.context.jsonSchemas,
       ...(importFrom ? { importFrom } : {}),
     })
@@ -913,7 +912,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       return key.method === 'POST' &&
         outcome &&
         'plan' in outcome &&
-        isBodyPlan(outcome.plan, signatures.get(relationKey(key.schema, key.function)) ?? [])
+        takesBody(routines, key.schema, key.function)
         ? { body: true }
         : {}
     }

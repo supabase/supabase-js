@@ -141,29 +141,6 @@ export type One = Expect<Equal<F['one']['Returns'], number | null>>
 `
     )
   })
-
-  test('the call entry of a set of scalars types the rows nullable', () => {
-    const context = createSelectsContext({
-      supplementary: supplementary({}),
-      plans: new Map(),
-      traces: new Map(),
-      jsonSchemas: new Map(),
-    })
-    const plan: CallPlan = {
-      form: 'setof-scalar',
-      shape: null,
-      rpc: null,
-      routine: null,
-      returns: { kind: 'scalar', multiplicity: 'setof', type: { name: 'int4', dims: 0 } },
-      filters: [],
-      degraded: [],
-    }
-    const entry = printRpcEntry(context, 'f|public|ints|*', '*', [
-      { keys: [], method: 'POST', outcome: { plan } },
-    ])
-    expect(entry?.body).toContain("form: 'rows'")
-    expect(entry?.body).toMatch(/row: number \| null\n/)
-  })
 })
 
 describe('F15: names and labels are valid string literals whatever characters they hold', () => {

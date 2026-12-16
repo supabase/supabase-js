@@ -3,6 +3,7 @@ import { relationKey } from '../keys'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
+import { buildRoutineDescriptors, type RoutineDescriptors } from './routines'
 
 /** What the selects printer reads about the database: the same inputs `printDatabase` is fed. */
 export interface SelectsContextInput {
@@ -13,6 +14,8 @@ export interface SelectsContextInput {
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
   /** The traced single-query SQL functions per `relationKey(schema, name)`, one per overload. Default: none */
   functions?: ReadonlyMap<string, readonly TracedFunction[]>
+  /** The routine descriptors of `supplementary` (`buildRoutineDescriptors`), when the caller has them already. Default: built here */
+  routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
   jsonSchemas: ReadonlyMap<string, string>
   /** Where the generated module imports `SupabaseColumnType` from. Default `@supabase/postgrest-js` */
@@ -32,6 +35,8 @@ export interface SelectsContext {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
   functions: ReadonlyMap<string, readonly TracedFunction[]>
+  /** What every overload of every function is: its `Functions` entry and its planned calls print from it */
+  routines: RoutineDescriptors
   /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
   tables: ReadonlySet<string>
   /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
@@ -81,6 +86,7 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
     plans: input.plans,
     traces: input.traces,
     functions: input.functions ?? new Map(),
+    routines: input.routines ?? buildRoutineDescriptors(supplementary),
     tables: new Set(
       supplementary.relations
         .filter((r) => r.kind === 'r' || r.kind === 'p')
