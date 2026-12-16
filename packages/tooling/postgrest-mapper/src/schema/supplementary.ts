@@ -60,6 +60,16 @@ deps(oid) as (
   join pg_depend d on d.objid = r.oid and d.classid = 'pg_rewrite'::regclass
                   and d.refclassid = 'pg_class'::regclass and d.refobjid <> deps.oid
 ),
+-- the same, from each of them: the relations a view selects from, transitively, through its rewrite rule
+reach(root, oid) as (
+  select d.oid, d.oid from deps d
+  union
+  select reach.root, d.refobjid
+  from reach
+  join pg_rewrite r on r.ev_class = reach.oid and r.ev_type = '1'
+  join pg_depend d on d.objid = r.oid and d.classid = 'pg_rewrite'::regclass
+                  and d.refclassid = 'pg_class'::regclass and d.refobjid <> reach.oid
+),
 rel as (
   select c.oid, n.nspname, c.relname, (c.relnamespace in (select oid from exposed)) as is_exposed,
     jsonb_build_object(
@@ -82,7 +92,13 @@ rel as (
       'insteadTriggers', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
                                  and (t.tgtype & 64) <> 0 and (t.tgtype & (4 | 16)) <> 0),
       'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
-                              and w.ev_type in ('2', '3'))
+                              and w.ev_type in ('2', '3')),
+      -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores
+      -- every check option of the query, the one of the view too (an INSTEAD OF trigger does not: it takes the write
+      -- after the options of the views above it)
+      'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
+                                   where x.root = c.oid and x.oid <> c.oid and w.is_instead
+                                     and w.ev_type in ('2', '3'))
     ) as item
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'v', 'm', 'p', 'f')

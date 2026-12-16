@@ -52,6 +52,11 @@ export interface SupplementaryRelation {
   insteadTriggers: boolean
   /** The relation has an INSTEAD rule (other than `_RETURN`) for INSERT or UPDATE, conditional or not */
   insteadRules: boolean
+  /**
+   * A relation the view selects from, transitively, has such a rule: it rewrites a write to the view again, and
+   * PostgreSQL then ignores every check option of the query, the view's own too. An `INSTEAD OF` trigger below does not.
+   */
+  insteadRulesBelow: boolean
 }
 
 export interface SupplementaryFunction {

@@ -1732,6 +1732,54 @@ declare global {
           FactColumns: 'id' | 'note'
           Relationships: []
         }
+        vw_outer_checked_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        vw_outer_checked_rule_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string> | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        vw_outer_checked_trigger_notes: {
+          Row: {
+            id: SupabaseColumnType<'public.vw_notes.id', number>
+            note: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vw_notes.id', number>
+            note?: SupabaseColumnType<'public.vw_notes.note', string>
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
       }
       Functions: {
         amount: {
@@ -4112,6 +4160,18 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    'r|public|vw_outer_checked_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|vw_outer_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'w|public|collections|id, parent:parent_id(id)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number>; parent: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number> }> | null }>
       base: 'inherit'
@@ -4225,6 +4285,24 @@ declare global {
     }
     'w|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|vw_outer_checked_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|vw_outer_checked_rule_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|vw_outer_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vw_notes.id', number>; note: SupabaseColumnType<'public.vw_notes.note', string> }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}

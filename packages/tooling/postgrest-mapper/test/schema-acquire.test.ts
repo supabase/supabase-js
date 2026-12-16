@@ -109,6 +109,14 @@ describe('schema acquisition from the supabase-local stack', () => {
       insteadTriggers: false,
       insteadRules: true,
     })
+    // the rule of the inner view is below the outer one, whose own CHECK OPTION it makes void; a trigger below is no such
+    expect(
+      supplementary.relations.find((r) => r.name === 'vw_outer_checked_rule_notes')
+    ).toMatchObject({ checkOption: true, insteadRules: false, insteadRulesBelow: true })
+    expect(
+      supplementary.relations.find((r) => r.name === 'vw_outer_checked_trigger_notes')
+    ).toMatchObject({ checkOption: true, insteadTriggers: false, insteadRulesBelow: false })
+    expect(view).toMatchObject({ insteadRulesBelow: false })
     const table = supplementary.relations.find((r) => r.schema === 'public' && r.name === 'users')
     expect(table?.columns.find((c) => c.name === 'username')).toMatchObject({
       notNull: true,

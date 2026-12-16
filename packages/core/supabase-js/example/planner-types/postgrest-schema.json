@@ -295,6 +295,7 @@
           }
         ],
         "insteadRules": false,
+        "insteadRulesBelow": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "authors",
@@ -365,6 +366,7 @@
           }
         ],
         "insteadRules": false,
+        "insteadRulesBelow": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "comments",
@@ -444,6 +446,7 @@
           }
         ],
         "insteadRules": false,
+        "insteadRulesBelow": false,
         "insteadTriggers": false,
         "kind": "v",
         "name": "post_summaries",
@@ -568,6 +571,7 @@
           }
         ],
         "insteadRules": false,
+        "insteadRulesBelow": false,
         "insteadTriggers": false,
         "kind": "r",
         "name": "posts",

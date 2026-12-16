@@ -55,3 +55,50 @@ describe('a column of a view with a CHECK OPTION', () => {
     expect(rule.data).toEqual([{ id: 1, note: 'first' }])
   })
 })
+
+// The write through a view over a view is rewritten to the inner one. An INSTEAD rule there rewrites it again, and
+// PostgreSQL then ignores every check option of the query, the one of the outer view too: the outer WHERE proves
+// nothing for the row it returns. An INSTEAD OF trigger takes the write after the outer option is checked (the option
+// of the trigger's own view is the one ignored), so nothing changes for the outer view.
+describe('a column of a view with a CHECK OPTION over a view whose write is taken', () => {
+  test('is nullable in a write that an INSTEAD rule of the inner view takes', async () => {
+    const res = await postgrest
+      .from('vw_outer_checked_rule_notes')
+      .insert({ id: 94 })
+      .select('id, note')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    expect(res.data).toEqual([{ id: 94, note: null }])
+  })
+
+  test('is non-null where an INSTEAD OF trigger of the inner view takes the write: the outer option is enforced', async () => {
+    const read = await postgrest
+      .from('vw_outer_checked_trigger_notes')
+      .select('id, note')
+      .eq('id', 1)
+    expect(read.error).toBeNull()
+    type Read = Exclude<typeof read.data, null>
+    expectType<TypeEqual<Read, { id: number; note: string }[]>>(true)
+    expect(read.data).toEqual([{ id: 1, note: 'first' }])
+
+    const write = await postgrest
+      .from('vw_outer_checked_trigger_notes')
+      .insert({ id: 93 })
+      .select('id, note')
+    expect(write.error).not.toBeNull()
+  })
+
+  test('is non-null where nothing below takes the write: the outer option is enforced', async () => {
+    const read = await postgrest.from('vw_outer_checked_notes').select('id, note').eq('id', 1)
+    expect(read.error).toBeNull()
+    type Read = Exclude<typeof read.data, null>
+    expectType<TypeEqual<Read, { id: number; note: string }[]>>(true)
+
+    const write = await postgrest
+      .from('vw_outer_checked_notes')
+      .insert({ id: 95 })
+      .select('id, note')
+    expect(write.error).not.toBeNull()
+  })
+})

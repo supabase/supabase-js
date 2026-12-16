@@ -48,6 +48,7 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   checkOption: false,
   insteadTriggers: false,
   insteadRules: false,
+  insteadRulesBelow: false,
 })
 
 /** The module printed for a hand-built catalog and plans, like a generation prints it */

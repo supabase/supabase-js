@@ -71,6 +71,16 @@ create view soundness.noted_local_rule as select id, note from soundness.items w
 create rule noted_local_rule_insert as on insert to soundness.noted_local_rule do instead
   insert into soundness.items (id, note, label, other, state) values (new.id, new.note, 'a', 'a', 'happy')
   returning id, note;
+-- a write through a view over a view is rewritten to the inner view: an INSTEAD rule there rewrites it again, and every
+-- check option of the query is ignored, the outer one included (also through a view without one in between). An INSTEAD
+-- OF trigger takes the write after the options of the views above it.
+create view soundness.noted_over_rule as select id, note from soundness.noted_local_rule
+  where note is not null with local check option;
+create view soundness.noted_rule_mid as select id, note from soundness.noted_local_rule;
+create view soundness.noted_over_rule_mid as select id, note from soundness.noted_rule_mid
+  where note is not null with local check option;
+create view soundness.noted_over_trigger as select id, note from soundness.noted_local_trigger
+  where note is not null with local check option;
 create function soundness.noted_rows() returns table (id int, note text) language sql
   as 'select id, note from soundness.items where note is not null';
 
@@ -207,6 +217,37 @@ describe('a predicate of a view that takes writes (F1)', () => {
         note: 'null',
       })
     }
+  })
+
+  it('does not prove a column of a view with a CHECK OPTION over a view whose writes a rule takes', async () => {
+    for (const [view, id] of [
+      ['noted_over_rule', 108],
+      ['noted_over_rule_mid', 109],
+    ] as const) {
+      expect(
+        await attempt(
+          `insert into soundness.${view} (id, note) values (${id}, null) returning note`
+        )
+      ).toEqual([[null]])
+      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
+        id: 'nn',
+        note: 'null',
+      })
+    }
+  })
+
+  it('proves it for a view with a CHECK OPTION over a view whose writes a trigger takes: the option rejects the write', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.noted_over_trigger (id, note) values (110, null) returning note`
+      )
+    ).toBe('rejected')
+    expect(
+      await verdicts(
+        viewInput('noted_over_trigger'),
+        'select id, note from soundness.noted_over_trigger'
+      )
+    ).toEqual({ id: 'nn', note: 'nn' })
   })
 
   it('proves it under WITH LOCAL or CASCADED CHECK OPTION, which rejects the write instead', async () => {

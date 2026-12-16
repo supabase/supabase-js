@@ -30,5 +30,19 @@ CREATE VIEW public.vw_checked_rule_notes AS
 CREATE RULE vw_checked_rule_notes_insert AS ON INSERT TO public.vw_checked_rule_notes DO INSTEAD
   INSERT INTO public.vw_notes (id, note) VALUES (NEW.id, NEW.note) RETURNING id, note;
 
+-- a write through a view over a view is rewritten to the inner view. An INSTEAD rule there rewrites it again, and every
+-- check option of the query is ignored then, the one of the outer view too. An INSTEAD OF trigger takes the write after
+-- the check option of the outer view: only the option of the view the trigger belongs to is ignored
+CREATE VIEW public.vw_outer_checked_trigger_notes AS
+  SELECT id, note FROM public.vw_checked_trigger_notes WHERE note IS NOT NULL WITH LOCAL CHECK OPTION;
+
+CREATE VIEW public.vw_outer_checked_rule_notes AS
+  SELECT id, note FROM public.vw_checked_rule_notes WHERE note IS NOT NULL WITH LOCAL CHECK OPTION;
+
+-- the control: nothing below takes the write, so the outer option is enforced
+CREATE VIEW public.vw_outer_checked_notes AS
+  SELECT id, note FROM public.vw_checked_notes WHERE note IS NOT NULL WITH LOCAL CHECK OPTION;
+
 GRANT ALL ON public.vw_notes, public.vw_checked_notes, public.vw_checked_trigger_notes,
-  public.vw_checked_rule_notes TO anon, authenticated, service_role;
+  public.vw_checked_rule_notes, public.vw_outer_checked_trigger_notes, public.vw_outer_checked_rule_notes,
+  public.vw_outer_checked_notes TO anon, authenticated, service_role;

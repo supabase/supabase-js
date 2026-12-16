@@ -160,6 +160,7 @@ describe('catalog builders', () => {
     checkOption: false,
     insteadTriggers: false,
     insteadRules: false,
+    insteadRulesBelow: false,
   })
   const supplementary: Supplementary = catalog({
     relations: [

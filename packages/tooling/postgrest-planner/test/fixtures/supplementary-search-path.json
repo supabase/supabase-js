@@ -1028,6 +1028,27 @@
         },
         {
             "base": null,
+            "kind": "b",
+            "name": "_vw_outer_checked_notes",
+            "schema": "public",
+            "element": "public.vw_outer_checked_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vw_outer_checked_rule_notes",
+            "schema": "public",
+            "element": "public.vw_outer_checked_rule_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vw_outer_checked_trigger_notes",
+            "schema": "public",
+            "element": "public.vw_outer_checked_trigger_notes"
+        },
+        {
+            "base": null,
             "kind": "c",
             "name": "active_users",
             "schema": "public",
@@ -1534,6 +1555,27 @@
             "base": null,
             "kind": "c",
             "name": "vw_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_outer_checked_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_outer_checked_rule_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vw_outer_checked_trigger_notes",
             "schema": "public",
             "element": null
         },
@@ -4719,6 +4761,51 @@
         {
             "kind": "r",
             "name": "vw_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_outer_checked_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_outer_checked_rule_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vw_outer_checked_trigger_notes",
             "schema": "public",
             "columns": [
                 {
