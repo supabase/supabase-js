@@ -2862,6 +2862,289 @@
         "volatility": "v"
       },
       {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_coalesce_default",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT coalesce(n, 0);\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "search_username"
+        ],
+        "argTypes": [
+          "text"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_count_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT count(*) FROM public.messages WHERE username = search_username;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "flag"
+        ],
+        "argTypes": [
+          "boolean"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_exists_and_flag",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT EXISTS (SELECT 1 FROM public.messages) AND flag;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_grouped_count",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT count(*) FROM public.messages GROUP BY channel_id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_has_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT EXISTS (SELECT 1 FROM public.messages);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_having_count",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT count(*) FROM public.messages HAVING count(*) > 100;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_is_not_three",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT n IS DISTINCT FROM 3;\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_limited_count",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT count(*) FROM public.messages LIMIT 1;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_message_ids",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT id FROM public.messages ORDER BY id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_message_texts",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT message FROM public.messages ORDER BY id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "proof_plpgsql_count",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_size_label",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT CASE WHEN n > 100 THEN 'large' ELSE 'small' END;\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "proof_strict_count",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT count(*) FROM public.messages;\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
         "argModes": [],
         "argNames": null,
         "argTypes": [],
@@ -13028,6 +13311,34 @@
       ],
       [
         {
+          "qiName": "proof_plpgsql_count",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_plpgsql_count",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "function_returning_row",
           "qiSchema": "public"
         },
@@ -13294,6 +13605,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_count_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_count_messages",
+            "pdParams": [
+              {
+                "ppName": "search_username",
+                "ppReq": true,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -14550,6 +14897,34 @@
       ],
       [
         {
+          "qiName": "proof_message_texts",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_message_texts",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "function_with_optional_param",
           "qiSchema": "public"
         },
@@ -15010,6 +15385,34 @@
       ],
       [
         {
+          "qiName": "proof_grouped_count",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_grouped_count",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "describe_status_count",
           "qiSchema": "public"
         },
@@ -15033,6 +15436,42 @@
               "contents": {
                 "contents": {
                   "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_strict_count",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_strict_count",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
                   "qiSchema": "pg_catalog"
                 },
                 "tag": "Scalar"
@@ -15230,6 +15669,70 @@
       ],
       [
         {
+          "qiName": "proof_limited_count",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_limited_count",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_size_label",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_size_label",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "function_using_setof_rows_one",
           "qiSchema": "public"
         },
@@ -15410,6 +15913,42 @@
       ],
       [
         {
+          "qiName": "proof_is_not_three",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_is_not_three",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "bool",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "extract_jsonb_bigint_as_text",
           "qiSchema": "public"
         },
@@ -15477,6 +16016,34 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_message_ids",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_message_ids",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -15675,6 +16242,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_coalesce_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_coalesce_default",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
           }
         ]
       ],
@@ -15884,6 +16487,34 @@
       ],
       [
         {
+          "qiName": "proof_having_count",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_having_count",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_username_and_status",
           "qiSchema": "public"
         },
@@ -16010,6 +16641,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_exists_and_flag",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_exists_and_flag",
+            "pdParams": [
+              {
+                "ppName": "flag",
+                "ppReq": true,
+                "ppType": "boolean",
+                "ppTypeMaxLength": "boolean",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "bool",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -16194,6 +16861,34 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "proof_has_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "proof_has_messages",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "bool",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"

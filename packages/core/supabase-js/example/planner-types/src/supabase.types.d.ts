@@ -155,7 +155,7 @@ declare global {
           Args: {
             author_id: number
           }
-          Returns: number | null
+          Returns: number
         }
         excerpt: {
           Args: {
@@ -229,11 +229,10 @@ declare global {
     'f|public|author_post_count|*': {
       calls: [
         {
-          required: 'author_id'
           allowed: 'author_id'
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
       ]
@@ -273,7 +272,6 @@ declare global {
     'f|public|posts_matching|*': {
       calls: [
         {
-          required: 'criteria'
           allowed: 'criteria'
           method: 'GET'
           form: 'rows'
@@ -281,7 +279,6 @@ declare global {
           source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
         },
         {
-          required: 'criteria'
           allowed: 'criteria'
           method: 'POST'
           form: 'rows'
@@ -293,7 +290,6 @@ declare global {
     'f|public|recent_posts|*': {
       calls: [
         {
-          required: never
           allowed: 'max_rows'
           method: 'POST'
           form: 'rows'
@@ -305,7 +301,6 @@ declare global {
     'f|public|recent_posts|id, title, author:authors!author_id(name)': {
       calls: [
         {
-          required: never
           allowed: 'max_rows'
           method: 'POST'
           form: 'rows'

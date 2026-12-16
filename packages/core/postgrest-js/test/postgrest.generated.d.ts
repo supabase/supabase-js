@@ -1830,7 +1830,7 @@ declare global {
             '': { id: number | null }
             n?: number
           }
-          Returns: string | null
+          Returns: string
         }
         da_partial: {
           Args: {
@@ -1838,21 +1838,21 @@ declare global {
             n: number
             m?: number
           }
-          Returns: string | null
+          Returns: string
         }
         da_required: {
           Args: {
             '': { id: number | null }
             n: number
           }
-          Returns: string | null
+          Returns: string
         }
         da_same_schema: {
           Args: {
             '': { id: number | null }
             n?: number
           }
-          Returns: string | null
+          Returns: string
         }
         describe_remote_user: {
           Args: {
@@ -2145,7 +2145,7 @@ declare global {
         }
         note: {
           Args: Record<string, never>
-          Returns: string | null
+          Returns: string
         }
         offline_user: {
           Args: {
@@ -2257,96 +2257,96 @@ declare global {
           Args: {
             '': string
           }
-          Returns: string | null
+          Returns: string
         }
         polymorphic_function_with_named_and_unnamed_jsonb: 
           | {
             Args: {
               n: number
             }
-            Returns: string | null
+            Returns: string
           }
           | {
             Args: {
               '': JsonIn
             }
-            Returns: number | null
+            Returns: number
           }
         polymorphic_function_with_no_params_or_unnamed: 
           | {
             Args: Record<string, never>
-            Returns: number | null
+            Returns: number
           }
           | {
             Args: {
               '': string
             }
-            Returns: string | null
+            Returns: string
           }
         polymorphic_function_with_unnamed_default: 
           | {
             Args: Record<string, never>
-            Returns: number | null
+            Returns: number
           }
           | {
             Args: {
               ''?: string
             }
-            Returns: string | null
+            Returns: string
           }
         polymorphic_function_with_unnamed_default_overload: 
           | {
             Args: Record<string, never>
-            Returns: number | null
+            Returns: number
           }
           | {
             Args: {
               ''?: string
             }
-            Returns: string | null
+            Returns: string
           }
         polymorphic_function_with_unnamed_json: {
           Args: {
             '': JsonIn
           }
-          Returns: number | null
+          Returns: number
         }
         polymorphic_function_with_unnamed_jsonb: {
           Args: {
             '': JsonIn
           }
-          Returns: number | null
+          Returns: number
         }
         polymorphic_function_with_unnamed_jsonb_and_text_default: 
           | {
             Args: {
               '': JsonIn
             }
-            Returns: number | null
+            Returns: number
           }
           | {
             Args: {
               ''?: string
             }
-            Returns: string | null
+            Returns: string
           }
         polymorphic_function_with_unnamed_jsonb_default: {
           Args: {
             ''?: JsonIn
           }
-          Returns: number | null
+          Returns: number
         }
         polymorphic_function_with_unnamed_text: {
           Args: {
             '': string
           }
-          Returns: number | null
+          Returns: number
         }
         polymorphic_function_with_unnamed_xml: {
           Args: {
             '': unknown
           }
-          Returns: number | null
+          Returns: number
         }
         postgrest_resolvable_with_override_function: 
           | {
@@ -2382,7 +2382,7 @@ declare global {
             Args: {
               b: number
             }
-            Returns: string | null
+            Returns: string
           }
           | {
             Args: {
@@ -2400,7 +2400,7 @@ declare global {
             Args: {
               a: string
             }
-            Returns: number | null
+            Returns: number
           }
         postgrest_unresolvable_function: 
           | {
@@ -2411,17 +2411,93 @@ declare global {
             Args: {
               a: number
             }
-            Returns: string | null
+            Returns: string
           }
           | {
             Args: {
               a: string
             }
-            Returns: number | null
+            Returns: number
           }
+        proof_coalesce_default: {
+          Args: {
+            n: number
+          }
+          Returns: number
+        }
+        proof_count_messages: {
+          Args: {
+            search_username: string
+          }
+          Returns: number
+        }
+        proof_exists_and_flag: {
+          Args: {
+            flag: boolean
+          }
+          Returns: boolean | null
+        }
+        proof_grouped_count: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        proof_has_messages: {
+          Args: Record<string, never>
+          Returns: boolean
+        }
+        proof_having_count: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        proof_is_not_three: {
+          Args: {
+            n: number
+          }
+          Returns: boolean
+        }
+        proof_limited_count: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        proof_message_ids: {
+          Args: Record<string, never>
+          Returns: number[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        proof_message_texts: {
+          Args: Record<string, never>
+          Returns: (string | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        proof_plpgsql_count: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        proof_size_label: {
+          Args: {
+            n: number
+          }
+          Returns: string
+        }
+        proof_strict_count: {
+          Args: {
+            n: number
+          }
+          Returns: number | null
+        }
         result_form_ints: {
           Args: Record<string, never>
-          Returns: (number | null)[]
+          Returns: number[]
           SetofOptions: {
             from: '*'
             to: ''
@@ -2577,7 +2653,6 @@ declare global {
     'f|personal|get_status|*': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
@@ -2589,7 +2664,6 @@ declare global {
     'f|public|echo_bigint_as_text|*': {
       calls: [
         {
-          required: 'bigint_param'
           allowed: 'bigint_param'
           method: 'POST'
           form: 'single-scalar'
@@ -2601,7 +2675,6 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|*': {
       calls: [
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
@@ -2609,7 +2682,6 @@ declare global {
           source: never
         },
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
@@ -2621,7 +2693,6 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|created_at': {
       calls: [
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
@@ -2629,7 +2700,6 @@ declare global {
           source: never
         },
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
@@ -2641,7 +2711,6 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|note': {
       calls: [
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
@@ -2649,7 +2718,6 @@ declare global {
           source: never
         },
         {
-          required: 'payload'
           allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
@@ -2661,7 +2729,6 @@ declare global {
     'f|public|function_returning_row|*': {
       calls: [
         {
-          required: never
           allowed: never
           method: 'POST'
           form: 'single-row'
@@ -2673,7 +2740,6 @@ declare global {
     'f|public|function_returning_set_of_rows|*': {
       calls: [
         {
-          required: never
           allowed: never
           method: 'POST'
           form: 'rows'
@@ -2685,7 +2751,6 @@ declare global {
     'f|public|function_using_setof_rows_one|*': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'rows'
@@ -2697,7 +2762,6 @@ declare global {
     'f|public|function_using_table_returns|*': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
@@ -2709,7 +2773,6 @@ declare global {
     'f|public|function_with_array_param|*': {
       calls: [
         {
-          required: 'param'
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
@@ -2721,7 +2784,6 @@ declare global {
     'f|public|function_with_array_param|created_at': {
       calls: [
         {
-          required: 'param'
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
@@ -2733,7 +2795,6 @@ declare global {
     'f|public|function_with_array_param|note': {
       calls: [
         {
-          required: 'param'
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
@@ -2745,7 +2806,6 @@ declare global {
     'f|public|function_with_optional_param|*': {
       calls: [
         {
-          required: never
           allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
@@ -2757,7 +2817,6 @@ declare global {
     'f|public|get_active_user_messages|*': {
       calls: [
         {
-          required: 'active_user_row'
           allowed: 'active_user_row'
           method: 'POST'
           form: 'rows'
@@ -2769,7 +2828,6 @@ declare global {
     'f|public|get_messages_by_username|*': {
       calls: [
         {
-          required: 'search_username'
           allowed: 'search_username'
           method: 'POST'
           form: 'rows'
@@ -2781,7 +2839,6 @@ declare global {
     'f|public|get_messages_by_username|message, blurb_message': {
       calls: [
         {
-          required: 'search_username'
           allowed: 'search_username'
           method: 'POST'
           form: 'rows'
@@ -2812,7 +2869,6 @@ declare global {
     'f|public|get_recent_messages_by_username|*': {
       calls: [
         {
-          required: 'search_username'
           allowed: 'search_username'
           method: 'POST'
           form: 'rows'
@@ -2824,7 +2880,6 @@ declare global {
     'f|public|get_recent_messages_by_username|channel_id, message, users(username, catchphrase)': {
       calls: [
         {
-          required: 'search_username'
           allowed: 'search_username'
           method: 'POST'
           form: 'rows'
@@ -2840,7 +2895,6 @@ declare global {
     'f|public|get_status|*': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'GET'
           form: 'single-scalar'
@@ -2848,7 +2902,6 @@ declare global {
           source: never
         },
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'HEAD'
           form: 'single-scalar'
@@ -2856,7 +2909,6 @@ declare global {
           source: never
         },
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
@@ -2868,7 +2920,6 @@ declare global {
     'f|public|get_user_messages|*': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'rows'
@@ -2880,7 +2931,6 @@ declare global {
     'f|public|get_user_profile|*': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
@@ -2892,7 +2942,6 @@ declare global {
     'f|public|get_user_profile|id, username, users(username, catchphrase)': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
@@ -2908,7 +2957,6 @@ declare global {
     'f|public|get_user_profile|username, users(username, catchphrase)': {
       calls: [
         {
-          required: 'user_row'
           allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
@@ -2935,7 +2983,6 @@ declare global {
     'f|public|get_username_and_status|*': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -2947,7 +2994,6 @@ declare global {
     'f|public|get_username_and_status|name:username': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -2960,7 +3006,6 @@ declare global {
     'f|public|get_username_and_status|status': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -2973,7 +3018,6 @@ declare global {
     'f|public|get_username_and_status|status::text': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -2985,7 +3029,6 @@ declare global {
     'f|public|get_username_and_status|username': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -2998,7 +3041,6 @@ declare global {
     'f|public|get_username_and_status|username, status': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -3011,7 +3053,6 @@ declare global {
     'f|public|get_username_and_status|username.count(), status': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -3024,7 +3065,6 @@ declare global {
     'f|public|int_array_upto|*': {
       calls: [
         {
-          required: 'n'
           allowed: 'n'
           method: 'POST'
           form: 'single-scalar'
@@ -3036,7 +3076,6 @@ declare global {
     'f|public|offline_user|*': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
@@ -3048,11 +3087,10 @@ declare global {
     'f|public|polymorphic_function_with_different_return|*': {
       calls: [
         {
-          required: ''
           allowed: ''
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: string
           source: never
         },
       ]
@@ -3063,14 +3101,14 @@ declare global {
           keys: ''
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: string
           source: never
         },
         {
           keys: never
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
       ]
@@ -3081,7 +3119,7 @@ declare global {
           keys: ''
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: string
           source: never
         },
         {
@@ -3097,7 +3135,7 @@ declare global {
           keys: ''
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: string
           source: never
         },
         {
@@ -3110,11 +3148,10 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         {
-          required: never
           allowed: string
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
       ]
@@ -3122,11 +3159,10 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_json|*': {
       calls: [
         {
-          required: never
           allowed: string
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
       ]
@@ -3134,11 +3170,10 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_text|*': {
       calls: [
         {
-          required: ''
           allowed: ''
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
       ]
@@ -3156,14 +3191,14 @@ declare global {
           keys: 'a'
           method: 'POST'
           form: 'single-scalar'
-          row: number | null
+          row: number
           source: never
         },
         {
           keys: 'b'
           method: 'POST'
           form: 'single-scalar'
-          row: string | null
+          row: string
           source: never
         },
         {
@@ -3212,10 +3247,152 @@ declare global {
         },
       ]
     }
+    'f|public|proof_coalesce_default|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_count_messages|*': {
+      calls: [
+        {
+          allowed: 'search_username'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_exists_and_flag|*': {
+      calls: [
+        {
+          allowed: 'flag'
+          method: 'POST'
+          form: 'single-scalar'
+          row: boolean | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_grouped_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_has_messages|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: boolean
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_having_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_is_not_three|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: boolean
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_limited_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_message_ids|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_message_texts|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_plpgsql_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_size_label|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string
+          source: never
+        },
+      ]
+    }
+    'f|public|proof_strict_count|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
     'f|public|set_users_offline|*': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -3227,7 +3404,6 @@ declare global {
     'f|public|set_users_offline|username, messages(id)': {
       calls: [
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
@@ -3253,7 +3429,6 @@ declare global {
           error: "PGRST202: Could not find the function public.ten_default_args(d10, id) in the schema cache"
         },
         {
-          required: 'id'
           allowed: 'd0' | 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'd6' | 'd7' | 'd8' | 'd9' | 'id'
           method: 'GET'
           form: 'single-scalar'
@@ -3261,7 +3436,6 @@ declare global {
           source: never
         },
         {
-          required: 'id'
           allowed: 'd0' | 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'd6' | 'd7' | 'd8' | 'd9' | 'id'
           method: 'POST'
           form: 'single-scalar'
@@ -3273,7 +3447,6 @@ declare global {
     'f|public|void_func|*': {
       calls: [
         {
-          required: never
           allowed: never
           method: 'POST'
           form: 'single-scalar'
