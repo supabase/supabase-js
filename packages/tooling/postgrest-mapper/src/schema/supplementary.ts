@@ -86,6 +86,16 @@ select jsonb_build_object(
   'schemas', to_jsonb((select names from covered)),
   'relations', coalesce((select jsonb_agg(item order by nspname, relname) from rel where is_exposed), '[]'),
   'referencedRelations', coalesce((select jsonb_agg(item order by nspname, relname) from rel where not is_exposed), '[]'),
+  -- the foreign keys of the relations outside the exposed schemas that an exposed view selects from (mapper-only): the
+  -- key a view extends (a view's relationship carries the base table's constraint name) is declared there
+  'referencedForeignKeys', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'schema', r.nspname, 'table', r.relname, 'constraint', k.conname, 'validated', k.convalidated
+    ) order by r.nspname, r.relname, k.conname)
+    from pg_constraint k
+    join rel r on r.oid = k.conrelid
+    where k.contype = 'f' and not r.is_exposed
+  ), '[]'),
   'composites', coalesce((
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', c.relname,

@@ -117,7 +117,8 @@ export interface SupplementaryJsonSchemaCheck {
  *
  * Scope: `relations`, `composites`, `foreignKeys`, `functions` and `enums` cover exactly the exposed schemas
  * (`db-schemas`). `referencedRelations` adds the relations OUTSIDE them that an exposed view (transitively) selects
- * from, which is all the view tracer needs to follow a view into a private schema. A relation that only a function
+ * from, which is all the view tracer needs to follow a view into a private schema; `referencedForeignKeys` are the
+ * foreign keys of those relations. A relation that only a function
  * body mentions is not tracked (Postgres records no dependency for a SQL function body), so the tracer treats it as
  * unknown and its columns as nullable. `pg_catalog`, `information_schema` and `pg_toast` are never included.
  */
@@ -125,6 +126,8 @@ export interface Supplementary {
   format: 1
   composites: SupplementaryComposite[]
   foreignKeys: SupplementaryForeignKey[]
+  /** The foreign keys of `referencedRelations`: a view extends the key of a base table that is not exposed */
+  referencedForeignKeys: SupplementaryForeignKey[]
   relations: SupplementaryRelation[]
   functions: SupplementaryFunction[]
   schemas: string[]

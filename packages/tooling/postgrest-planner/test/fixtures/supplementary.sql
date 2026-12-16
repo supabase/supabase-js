@@ -43,7 +43,7 @@ select jsonb_pretty(jsonb_build_object(
   'schemas', to_jsonb((select covered from s)),
   'relations', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', n.nspname, 'name', c.relname,
+      'schema', n.nspname, 'name', c.relname, 'kind', c.relkind,
       'columns', (select coalesce(jsonb_agg(jsonb_build_object('name', a.attname, 'attnum', a.attnum) order by a.attnum), '[]')
                   from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped)
     ) order by n.nspname, c.relname)

@@ -1,6 +1,7 @@
 import type {
   FieldProvenance,
   PlannerError,
+  QualifiedName,
   ResultShape,
   ShapeEmbed,
   ShapeField,
@@ -9,7 +10,7 @@ import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
 import { memberName, quote, quoteDouble } from './literal'
 import { computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
-import type { SelectsContext } from './selects-context'
+import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
 
 /** A planned key: the result shape the planner gave for it. */
@@ -258,7 +259,7 @@ class ShapePrinter {
         join: embed.join,
         cardinality: embed.cardinality,
       }
-      const nullable = this.embedNullable(embed, rows)
+      const nullable = this.embedNullable(embed, shape.relation, rows)
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
       // trace matches by the node's relation is that one only when the node is in the request schema
       const embedRows =
@@ -313,7 +314,12 @@ class ShapePrinter {
    * the key on the relation of the request's schema that has the name of the table the function returns, so a table of
    * another schema is not the one the trace speaks of: the embed stays nullable.
    */
-  private embedNullable(embed: ShapeEmbed, rows: FunctionRows | undefined): boolean {
+  private embedNullable(
+    embed: ShapeEmbed,
+    parent: QualifiedName,
+    rows: FunctionRows | undefined
+  ): boolean {
+    if (embed.reason === 'view-origin-traceable') return !this.viewKeyProven(embed, parent)
     const relationship = embed.relationship
     if (
       !rows?.setof ||
@@ -343,6 +349,46 @@ class ShapePrinter {
       origin.relation === rows.table.name &&
       origin.column === from
     return !proven
+  }
+
+  /**
+   * Whether the key of a to-one embed off a plain view (`view-origin-traceable`: the planner cannot tell a view's
+   * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
+   * (the relationship carries the base constraint's name), so it holds when the trace proves every key column non-null
+   * and a pass-through of columns of one base table, and that table's key is validated. The planner left out the
+   * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
+   * they are already widened. Anything the trace does not say stays nullable.
+   */
+  private viewKeyProven(embed: ShapeEmbed, parent: QualifiedName): boolean {
+    const relationship = embed.relationship
+    if (
+      embed.spread ||
+      embed.join !== 'left' ||
+      embed.cardinality !== 'one' ||
+      embed.target.kind !== 'table' ||
+      relationship === null ||
+      relationship.fkSide !== 'origin' ||
+      relationship.constraint === null ||
+      relationship.columns.length === 0
+    ) {
+      return false
+    }
+    const traces = this.context.traces.get(relationKey(parent.schema, parent.name))
+    if (!traces) return false
+    let base: ColumnRef | undefined
+    for (const { from } of relationship.columns) {
+      const traced = traces.get(from)
+      const source = traced?.source
+      if (traced === undefined || traced.nullable || source === undefined) return false
+      if (base && (base.schema !== source.schema || base.relation !== source.relation)) return false
+      base = source
+    }
+    return (
+      base !== undefined &&
+      this.context.validatedForeignKeys.has(
+        foreignKeyKey(base.schema, base.relation, relationship.constraint)
+      )
+    )
   }
 
   /** The stored column a root field is the value of, so a filter fact on the column applies to it */

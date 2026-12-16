@@ -873,6 +873,62 @@
             "element": "public.users_audit"
         },
         {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_checked_projects",
+            "schema": "public",
+            "element": "public.vo_checked_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_members",
+            "schema": "public",
+            "element": "public.vo_members"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_orgs",
+            "schema": "public",
+            "element": "public.vo_orgs"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_orgs_view",
+            "schema": "public",
+            "element": "public.vo_orgs_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_pair_projects",
+            "schema": "public",
+            "element": "public.vo_pair_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_pairs",
+            "schema": "public",
+            "element": "public.vo_pairs"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_projects",
+            "schema": "public",
+            "element": "public.vo_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_projects_mat",
+            "schema": "public",
+            "element": "public.vo_projects_mat"
+        },
+        {
             "base": "text",
             "kind": "d",
             "name": "_void",
@@ -1240,6 +1296,62 @@
             "base": null,
             "kind": "c",
             "name": "users_audit",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_checked_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_members",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_orgs",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_orgs_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_pair_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_pairs",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_projects_mat",
             "schema": "public",
             "element": null
         },
@@ -3120,6 +3232,7 @@
     ],
     "relations": [
         {
+            "kind": "r",
             "name": "user_notes",
             "schema": "personal",
             "columns": [
@@ -3142,6 +3255,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "users",
             "schema": "personal",
             "columns": [
@@ -3164,6 +3278,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "active_users",
             "schema": "public",
             "columns": [
@@ -3190,6 +3305,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "aggregate_types",
             "schema": "public",
             "columns": [
@@ -3256,6 +3372,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "arity_children",
             "schema": "public",
             "columns": [
@@ -3270,6 +3387,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "arity_parents",
             "schema": "public",
             "columns": [
@@ -3280,6 +3398,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "best_friends",
             "schema": "public",
             "columns": [
@@ -3302,6 +3421,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "booking",
             "schema": "public",
             "columns": [
@@ -3316,6 +3436,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "builtin_named_enum_cases",
             "schema": "public",
             "columns": [
@@ -3330,6 +3451,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "cast_cases",
             "schema": "public",
             "columns": [
@@ -3372,6 +3494,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "categories",
             "schema": "public",
             "columns": [
@@ -3390,6 +3513,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "channel_details",
             "schema": "public",
             "columns": [
@@ -3404,6 +3528,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "channels",
             "schema": "public",
             "columns": [
@@ -3422,6 +3547,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "collections",
             "schema": "public",
             "columns": [
@@ -3440,6 +3566,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "computed_children",
             "schema": "public",
             "columns": [
@@ -3454,6 +3581,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "computed_parents",
             "schema": "public",
             "columns": [
@@ -3464,6 +3592,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "cornercase",
             "schema": "public",
             "columns": [
@@ -3482,6 +3611,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "default_arg_cases",
             "schema": "public",
             "columns": [
@@ -3492,6 +3622,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "domain_items",
             "schema": "public",
             "columns": [
@@ -3506,6 +3637,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "empty_select_cpk",
             "schema": "public",
             "columns": [
@@ -3524,6 +3656,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "empty_select_nopk",
             "schema": "public",
             "columns": [
@@ -3538,6 +3671,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "empty_select_pk",
             "schema": "public",
             "columns": [
@@ -3552,6 +3686,7 @@
             ]
         },
         {
+            "kind": "p",
             "name": "events",
             "schema": "public",
             "columns": [
@@ -3574,6 +3709,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "events_2024",
             "schema": "public",
             "columns": [
@@ -3596,6 +3732,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "events_2025",
             "schema": "public",
             "columns": [
@@ -3618,6 +3755,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "ext_label_cases",
             "schema": "public",
             "columns": [
@@ -3628,6 +3766,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "hotel",
             "schema": "public",
             "columns": [
@@ -3642,6 +3781,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "inference_cases",
             "schema": "public",
             "columns": [
@@ -3696,6 +3836,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "lab",
             "schema": "public",
             "columns": [
@@ -3722,6 +3863,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "messages",
             "schema": "public",
             "columns": [
@@ -3748,6 +3890,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "non_updatable_view",
             "schema": "public",
             "columns": [
@@ -3758,6 +3901,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "orb_invoices",
             "schema": "public",
             "columns": [
@@ -3776,6 +3920,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "orb_invoices_raw",
             "schema": "public",
             "columns": [
@@ -3794,6 +3939,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "out_domain_users",
             "schema": "public",
             "columns": [
@@ -3808,6 +3954,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "product_categories",
             "schema": "public",
             "columns": [
@@ -3822,6 +3969,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "products",
             "schema": "public",
             "columns": [
@@ -3844,6 +3992,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "quoted_amounts",
             "schema": "public",
             "columns": [
@@ -3858,6 +4007,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "recent_messages",
             "schema": "public",
             "columns": [
@@ -3884,6 +4034,7 @@
             ]
         },
         {
+            "kind": "f",
             "name": "remote_users",
             "schema": "public",
             "columns": [
@@ -3898,6 +4049,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -3916,6 +4068,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "trigger_writable_view",
             "schema": "public",
             "columns": [
@@ -3930,6 +4083,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "updatable_view",
             "schema": "public",
             "columns": [
@@ -3944,6 +4098,7 @@
             ]
         },
         {
+            "kind": "v",
             "name": "update_only_trigger_view",
             "schema": "public",
             "columns": [
@@ -3958,6 +4113,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "user_profiles",
             "schema": "public",
             "columns": [
@@ -3972,6 +4128,7 @@
             ]
         },
         {
+            "kind": "m",
             "name": "user_status_counts",
             "schema": "public",
             "columns": [
@@ -3986,6 +4143,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "users",
             "schema": "public",
             "columns": [
@@ -4012,6 +4170,7 @@
             ]
         },
         {
+            "kind": "r",
             "name": "users_audit",
             "schema": "public",
             "columns": [
@@ -4026,6 +4185,138 @@
                 {
                     "name": "previous_value",
                     "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_checked_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_members",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "vo_orgs",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "slug",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_orgs_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "slug",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_pair_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "a",
+                    "attnum": 2
+                },
+                {
+                    "name": "b",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "vo_pairs",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "a",
+                    "attnum": 1
+                },
+                {
+                    "name": "b",
+                    "attnum": 2
+                },
+                {
+                    "name": "label",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "m",
+            "name": "vo_projects_mat",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
                 }
             ]
         }

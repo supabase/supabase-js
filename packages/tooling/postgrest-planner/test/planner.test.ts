@@ -965,7 +965,10 @@ describe('postgrest-planner', () => {
     })
 
     it('does not prove a row from a view origin, and resolves a computed relationship by its table', () => {
-      expect(verdict(only(plan(catalog, '/recent_messages?select=id,users(username)')))).toEqual([
+      // the catalog has no NOT NULL for the columns of a view: the key is never proven here
+      expect(only(plan(catalog, '/recent_messages?select=id,users(username)')).fkProven).toBe(false)
+      // without the catalog the planner cannot tell a view from a materialized view
+      expect(verdict(only(plan(handle, '/recent_messages?select=id,users(username)')))).toEqual([
         'users',
         'one',
         true,
@@ -991,6 +994,83 @@ describe('postgrest-planner', () => {
 
       const toMany = only(plan(catalog, '/channels?select=id,get_messages(id)'))
       expect(verdict(toMany)).toEqual(['get_messages', 'many', false, 'array', false])
+    })
+
+    describe('the embeds of a view origin', () => {
+      const withKind = (kind: string) => {
+        const supp = JSON.parse(supplementaryText())
+        supp.relations.find((r: { name: string }) => r.name === 'recent_messages').kind = kind
+        return loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+      }
+
+      it('names the embed of a plain view to a table as one a printer can trace, and keeps its key', () => {
+        const toOne = only(plan(catalog, '/recent_messages?select=id,users(username)'))
+        expect(verdict(toOne)).toEqual(['users', 'one', true, 'view-origin-traceable', false])
+        expect(toOne.relationship).toMatchObject({
+          kind: 'm2o',
+          fkSide: 'origin',
+          constraint: 'messages_username_fkey',
+          columns: [{ from: 'username', to: 'username' }],
+        })
+        expect(toOne.target).toEqual({ schema: 'public', name: 'users', kind: 'table' })
+        expect(toOne.join).toBe('left')
+      })
+
+      it('lets a filter, an offset, a limit of 0 or a !inner child win over the view', () => {
+        const reason = (url: string) => only(plan(catalog, url)).reason
+        expect(reason('/recent_messages?select=id,users(username)&users.username=eq.x')).toBe(
+          'filtered'
+        )
+        expect(reason('/recent_messages?select=id,users(username)&users.offset=1')).toBe('filtered')
+        expect(reason('/recent_messages?select=id,users(username)&users.limit=0')).toBe('filtered')
+        expect(reason('/recent_messages?select=id,users(username,messages!inner(id))')).toBe(
+          'nested-inner'
+        )
+      })
+
+      it('keeps !inner non-null, as for a table', () => {
+        expect(
+          verdict(only(plan(catalog, '/recent_messages?select=id,users!inner(username)')))
+        ).toEqual(['users', 'one', false, 'inner-join', false])
+      })
+
+      it('keeps view-origin for a materialized view, and for a relation the catalog gives no kind', () => {
+        for (const kind of ['m', '']) {
+          const h = withKind(kind)
+          try {
+            expect(verdict(only(plan(h, '/recent_messages?select=id,users(username)')))).toEqual([
+              'users',
+              'one',
+              true,
+              'view-origin',
+              false,
+            ])
+          } finally {
+            planner.freeCache(h)
+          }
+        }
+      })
+
+      it('keeps view-origin for a view target', () => {
+        const toOne = only(plan(catalog, '/recent_messages?select=id,active_users(username)'))
+        expect(toOne.target.kind).toBe('view')
+        expect(verdict(toOne)).toEqual(['active_users', 'one', true, 'view-origin', false])
+      })
+
+      it('keeps view-origin in a mutation plan, whose view reads what the statement writes', () => {
+        const p = ok(
+          planner.plan(catalog, {
+            method: 'POST',
+            url: '/channels?select=id,recent_messages(id,users(username))',
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ slug: 'general' }),
+          })
+        )
+        const nested = only(p).shape.embeds
+        expect(nested.map(verdict)).toEqual([
+          ['recent_messages.users', 'one', true, 'view-origin', false],
+        ])
+      })
     })
 
     it('makes a computed relationship to a single composite non-null, not a setof one, and every field nullable', () => {

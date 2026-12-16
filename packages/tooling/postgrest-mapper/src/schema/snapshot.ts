@@ -88,6 +88,7 @@ const SUPPLEMENTARY_ARRAYS = [
   'referencedRelations',
   'composites',
   'foreignKeys',
+  'referencedForeignKeys',
   'functions',
   'searchPathFunctions',
   'types',

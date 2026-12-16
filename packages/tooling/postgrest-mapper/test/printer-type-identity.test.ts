@@ -177,6 +177,7 @@ describe('a CHECK constraint calling a function named like a property of Object.
   test('is not read as a json schema check', async () => {
     const supplementary = {
       relations: [table('public', 't', [column('data', 'jsonb', 1)])],
+      referencedForeignKeys: [],
       referencedRelations: [],
       jsonSchemaChecks: [
         {

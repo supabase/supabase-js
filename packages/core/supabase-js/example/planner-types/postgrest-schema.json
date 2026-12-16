@@ -240,6 +240,7 @@
         "validated": true
       }
     ],
+    "referencedForeignKeys": [],
     "referencedRelations": [],
     "relations": [
       {

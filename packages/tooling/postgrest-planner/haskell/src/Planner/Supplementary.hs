@@ -17,6 +17,7 @@ module Planner.Supplementary
   , orderColumns
   , applyColumnOrder
   , foreignKeyValidated
+  , isPlainView
   , Lookup (..)
   , covers
   , findComputedField
@@ -32,6 +33,7 @@ import Data.Aeson.Types (Parser)
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
+import qualified Data.HashSet as HS
 import Data.List (sortOn)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -46,6 +48,9 @@ import Planner.PgType (normalizeType, parseTypeName, sameTypeRef)
 data Supplementary = Supplementary
   { suppRelations :: HM.HashMap QualifiedIdentifier [(Text, Int)]
   -- ^ Every table, view, materialized view, partitioned and foreign table: column name and @attnum@.
+  , suppPlainViews :: HS.HashSet QualifiedIdentifier
+  -- ^ The relations of 'suppRelations' whose @kind@ (@pg_class.relkind@) is @v@: a view, not a materialized view. A
+  -- relation without a @kind@ is in no set: what it is stays unknown.
   , suppComposites :: HM.HashMap QualifiedIdentifier [(Text, Text)]
   -- ^ Composite types: attribute name and @format_type@ spelling, in @attnum@ order.
   , suppForeignKeys :: HM.HashMap (QualifiedIdentifier, Text) Bool
@@ -122,7 +127,8 @@ instance FromJSON Supplementary where
     implicitCasts <- o .:? "implicitCasts" :: Parser (Maybe [ImplicitCastItem])
     pure
       Supplementary
-        { suppRelations = HM.fromList [(QualifiedIdentifier s n, sortOn snd cols) | RelItem s n cols <- rels]
+        { suppRelations = HM.fromList [(QualifiedIdentifier s n, sortOn snd cols) | RelItem s n cols _ <- rels]
+        , suppPlainViews = HS.fromList [QualifiedIdentifier s n | RelItem s n _ (Just "v") <- rels]
         , suppComposites = HM.fromList [(qi, as) | Composite qi as <- comps]
         , suppForeignKeys = HM.fromList [((QualifiedIdentifier s t, c), v) | FkItem s t c v <- fks]
         , suppFunctions = fns <> pathFns
@@ -134,14 +140,15 @@ instance FromJSON Supplementary where
         , suppCasts = fmap (\items -> [(normalizeType src, normalizeType tgt, m) | CastItem src tgt m <- items]) casts
         }
 
-data RelItem = RelItem Text Text [(Text, Int)]
+data RelItem = RelItem Text Text [(Text, Int)] (Maybe Text)
 
 instance FromJSON RelItem where
   parseJSON = withObject "relation" $ \o -> do
     s <- o .: "schema"
     n <- o .: "name"
     cols <- o .: "columns" >>= traverse (withObject "column" (\c -> (,) <$> c .: "name" <*> c .: "attnum"))
-    pure (RelItem s n cols)
+    kind <- o .:? "kind"
+    pure (RelItem s n cols kind)
 
 instance FromJSON Composite where
   parseJSON = withObject "composite" $ \o -> do
@@ -220,6 +227,11 @@ applyColumnOrder supp sc = sc{dbTables = HM.mapWithKey reorder (dbTables sc)}
 -- | @convalidated@ of a foreign key; 'Nothing' when the catalog does not list the constraint.
 foreignKeyValidated :: Supplementary -> QualifiedIdentifier -> Text -> Maybe Bool
 foreignKeyValidated supp table constraint = HM.lookup (table, constraint) (suppForeignKeys supp)
+
+-- | Whether the catalog says a relation is a plain view (not a materialized view, whose stored rows can predate
+-- the constraints of what it selects from).
+isPlainView :: Supplementary -> QualifiedIdentifier -> Bool
+isPlainView supp qi = HS.member qi (suppPlainViews supp)
 
 -- | What a lookup along the search path found.
 data Lookup a

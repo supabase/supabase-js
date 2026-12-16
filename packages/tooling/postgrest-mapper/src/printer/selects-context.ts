@@ -19,6 +19,10 @@ export interface SelectsContextInput {
   importFrom?: string
 }
 
+/** What a foreign key is looked up by: its table and its constraint name */
+export const foreignKeyKey = (schema: string, table: string, constraint: string): string =>
+  JSON.stringify([schema, table, constraint])
+
 /** The database as the selects printer sees it. Built once per generation. */
 export interface SelectsContext {
   /** Type mapping context identical to the one `printDatabase` uses, so a column prints the same type everywhere */
@@ -30,6 +34,8 @@ export interface SelectsContext {
   functions: ReadonlyMap<string, readonly TracedFunction[]>
   /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
   tables: ReadonlySet<string>
+  /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
+  validatedForeignKeys: ReadonlySet<string>
   jsonSchemas: ReadonlyMap<string, string>
   /** The module the helper types (`PgrstJson`, `PgrstJsonText`) are imported from */
   importFrom: string
@@ -71,6 +77,11 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
       supplementary.relations
         .filter((r) => r.kind === 'r' || r.kind === 'p')
         .map((r) => relationKey(r.schema, r.name))
+    ),
+    validatedForeignKeys: new Set(
+      [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]
+        .filter((k) => k.validated)
+        .map((k) => foreignKeyKey(k.schema, k.table, k.constraint))
     ),
     jsonSchemas: input.jsonSchemas,
     importFrom: input.importFrom ?? '@supabase/postgrest-js',

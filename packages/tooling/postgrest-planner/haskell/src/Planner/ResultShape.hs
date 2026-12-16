@@ -63,7 +63,7 @@ import PostgREST.SchemaCache.Routine (FuncVolatility (..), MediaHandler (..), Pg
 import PostgREST.SchemaCache.Table (Column (..), Table (..))
 
 import Planner.PgType (aggregateType, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
-import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, orderColumns)
+import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isPlainView, orderColumns)
 
 -- | @form@, @shape@, @rpc@, @filters@ and @degraded@ for a plan. Plans that return no rows of a relation
 -- (inspection, relation/routine info, mutations without a representation, scalar RPCs) have @shape: null@.
@@ -347,7 +347,11 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
     joinInner = RP.relJoinType rp == Just JTInner
 
     -- Nullability of the embed's value (see v3 §5.2 and v5 §5.2). A to-many embed is an array, never null.
-    (proof, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
+    (proof0, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
+    -- The write rule above stands for a view too: a mutation plan does not hand the view origin over to a printer.
+    proof = case proof0 of
+      Left "view-origin-traceable" | isJust evWrite -> Left "view-origin"
+      _ -> proof0
     -- The embed's own rows can go away: a filter on it, an offset or limit 0. Nested @!inner@: a direct child
     -- joined with INNER JOIN drops the row of this embed when it has no match.
     filtered = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
@@ -362,6 +366,9 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | pFunctionRows par, filtered = (True, "filtered")
       | pFunctionRows par, nestedInner = (True, "nested-inner")
       | pFunctionRows par = (True, "function-rows")
+      -- a view origin whose key only a printer that traces the view can prove: its own row can still go away
+      | Left "view-origin-traceable" <- proof, filtered = (True, "filtered")
+      | Left "view-origin-traceable" <- proof, nestedInner = (True, "nested-inner")
       | Left r <- proof = (True, r)
       | filtered = (True, "filtered")
       | nestedInner = (True, "nested-inner")
@@ -479,6 +486,10 @@ widenField widen f = f{fNullable = fNullable f || widen}
 -- (or the owning side of a one-to-one) whose key columns are all NOT NULL, whose key is validated, between two
 -- tables. The @Left@ says what is missing. A key whose validity the catalog does not give counts as not proven
 -- and is noted, so a missing catalog never silently widens or narrows a type.
+--
+-- A view origin is never proven here: the catalog has no @attnotnull@ for the columns of a view. The key of a plain
+-- view (the catalog says its @kind@ is @v@) to a table is @view-origin-traceable@: a printer that traces the view
+-- down to its base table can prove it. Any other view origin, and a view target, is @view-origin@.
 relProof :: Ctx -> Relationship -> (Either Text (), [Text])
 relProof Ctx{cxTables, cxSupp} = \case
   ComputedRelationship{} -> (Left "computed", [])
@@ -489,13 +500,14 @@ relProof Ctx{cxTables, cxSupp} = \case
     _ -> (Left "to-many", [])
   where
     ownKey origin originIsView targetIsView cons cols
-      | originIsView = (Left "view-origin", [])
+      | originIsView = (Left (if plainView origin && not targetIsView then "view-origin-traceable" else "view-origin"), [])
       | targetIsView = (Left "view-target", [])
       | not (all (notNull origin . fst) cols) = (Left "nullable-fk-column", [])
       | otherwise = case cxSupp >>= \supp -> foreignKeyValidated supp origin cons of
           Just True -> (Right (), [])
           Just False -> (Left "fk-not-validated", [])
           Nothing -> (Left "fk-unknown", ["fk-validation:" <> qualified origin <> "." <> cons])
+    plainView origin = maybe False (`isPlainView` origin) cxSupp
     notNull origin col = case HM.lookup origin cxTables >>= HMI.lookup col . tableColumns of
       Just c -> not (colNullable c)
       Nothing -> False

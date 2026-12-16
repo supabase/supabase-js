@@ -141,6 +141,11 @@ export interface SupplementaryType {
 export interface SupplementaryRelation {
   schema: string
   name: string
+  /**
+   * `pg_class.relkind`. Optional: only `v` (a plain view, not a materialized one) lets the embeds of the view be
+   * `view-origin-traceable`; any other value, or none, keeps them `view-origin`.
+   */
+  kind?: string
   columns: { name: string; attnum: number; [k: string]: unknown }[]
   [k: string]: unknown
 }
@@ -324,7 +329,12 @@ export interface ShapeEmbedRelationship {
  * limit of 0 can drop its row), `nested-inner` (a `!inner` child drops it), `spread-parent` (it is merged
  * by a nullable to-one spread) and what `fkProven: false` stands for: `computed`, `inverse-o2o`,
  * `view-origin`, `view-target`, `nullable-fk-column`, `fk-not-validated`, `fk-unknown` (the catalog does not
- * say whether the key is validated), `unknown-relationship`. `function-rows`: a to-one embed of the rows of an
+ * say whether the key is validated), `unknown-relationship`. `view-origin-traceable`: the embed hangs from a plain
+ * view (the supplementary catalog says its `kind` is `v`) and targets a table, so only the view stops the key from
+ * proving the row (the catalog has no `NOT NULL` for the columns of a view): a printer that traces the view down to
+ * its base table can restore the embed when the key columns are `NOT NULL` there and the base table's key is
+ * validated. A filter or a `!inner` child on the embed give `filtered` or `nested-inner` instead, and a mutation plan
+ * gives `view-origin`. `function-rows`: a to-one embed of the rows of an
  * RPC (first level only, not `!inner`, and not `filtered` or `nested-inner`, which win): the row it hangs from may not satisfy the key, whatever `fkProven` says.
  * A printer that traces a `STABLE` or `IMMUTABLE` function down to the table can restore the embed when
  * `fkProven`.
@@ -342,6 +352,7 @@ export type ShapeEmbedReason =
   | 'computed'
   | 'inverse-o2o'
   | 'view-origin'
+  | 'view-origin-traceable'
   | 'view-target'
   | 'nullable-fk-column'
   | 'fk-not-validated'

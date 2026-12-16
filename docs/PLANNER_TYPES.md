@@ -462,6 +462,26 @@ type Rows = {
 
 A function body it cannot trace keeps every column nullable, which is what Postgres promises.
 
+**To-one embeds off a view.** The planner treats every to-one embed hanging from a view as nullable (reason
+`view-origin`), because the catalog does not say a view's column is `NOT NULL`. When only the view blocks the proof (a
+plain view embedding a table, with no filter on the embed and no `!inner` child), the planner reports
+`view-origin-traceable` instead and the mapper finishes the proof with the trace: the embed is non-null when the
+relationship's key columns are `NOT NULL` pass-throughs of one base table and that table's foreign key (the view
+inherits it by name) is validated.
+
+```sql
+create view project_list as select id, org_id from private.projects; -- org_id NOT NULL, validated FK to orgs
+```
+
+```ts
+// select('id, org:orgs(slug)') on the view: non-null, the same as on private.projects
+type Rows = { id: number; org: { slug: string } }[]
+```
+
+It stays nullable when the key column comes from the nullable side of a `LEFT JOIN`, the foreign key is `NOT VALID` or
+composite with a nullable column, the view is a materialized view (its stored rows are not traced), or the embed targets
+a view. A write that embeds from a view keeps the `write` reason.
+
 **JSON Schema CHECKs.** A validated `CHECK (jsonb_matches_schema('{…}', metadata))` (pg_jsonschema) becomes the column's
 TypeScript type. JSON paths into it are typed too:
 

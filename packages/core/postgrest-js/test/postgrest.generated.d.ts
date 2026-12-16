@@ -1132,6 +1132,41 @@ declare global {
           FactColumns: 'created_at' | 'id' | 'previous_value'
           Relationships: []
         }
+        vo_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug?: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          FactColumns: 'id' | 'slug'
+          Relationships: []
+        }
+        vo_pairs: {
+          Row: {
+            a: SupabaseColumnType<'public.vo_pairs.a', number>
+            b: SupabaseColumnType<'public.vo_pairs.b', number>
+            label: SupabaseColumnType<'public.vo_pairs.label', string>
+          }
+          Insert: {
+            a: SupabaseColumnType<'public.vo_pairs.a', number>
+            b: SupabaseColumnType<'public.vo_pairs.b', number>
+            label: SupabaseColumnType<'public.vo_pairs.label', string>
+          }
+          Update: {
+            a?: SupabaseColumnType<'public.vo_pairs.a', number>
+            b?: SupabaseColumnType<'public.vo_pairs.b', number>
+            label?: SupabaseColumnType<'public.vo_pairs.label', string>
+          }
+          FactColumns: 'a' | 'b' | 'label'
+          Relationships: []
+        }
       }
       Views: {
         active_users: {
@@ -1301,6 +1336,160 @@ declare global {
           }
           FactColumns: 'status' | 'total'
           Relationships: []
+        }
+        vo_checked_projects: {
+          Row: {
+            id: SupabaseColumnType<'view_origin_private.checked_projects.id', number>
+            org_id: SupabaseColumnType<'view_origin_private.checked_projects.org_id', number>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'view_origin_private.checked_projects.id', number>
+            org_id?: SupabaseColumnType<'view_origin_private.checked_projects.org_id', number>
+          }
+          Update: {
+            id?: SupabaseColumnType<'view_origin_private.checked_projects.id', number>
+            org_id?: SupabaseColumnType<'view_origin_private.checked_projects.org_id', number>
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'checked_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'checked_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs_view'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        vo_members: {
+          Row: {
+            id: SupabaseColumnType<'view_origin_private.members.id', number>
+            org_id: SupabaseColumnType<'view_origin_private.projects.org_id', number> | null
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs_view'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        vo_orgs_view: {
+          Row: {
+            id: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug?: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vo_orgs.id', number>
+            slug?: SupabaseColumnType<'public.vo_orgs.slug', string>
+          }
+          FactColumns: 'id' | 'slug'
+          Relationships: []
+        }
+        vo_pair_projects: {
+          Row: {
+            id: SupabaseColumnType<'view_origin_private.pair_projects.id', number>
+            a: SupabaseColumnType<'view_origin_private.pair_projects.a', number>
+            b: SupabaseColumnType<'view_origin_private.pair_projects.b', number> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'view_origin_private.pair_projects.id', number>
+            a?: SupabaseColumnType<'view_origin_private.pair_projects.a', number>
+            b?: SupabaseColumnType<'view_origin_private.pair_projects.b', number> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'view_origin_private.pair_projects.id', number>
+            a?: SupabaseColumnType<'view_origin_private.pair_projects.a', number>
+            b?: SupabaseColumnType<'view_origin_private.pair_projects.b', number> | null
+          }
+          FactColumns: 'a' | 'b' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 'pair_projects_a_b_fkey'
+              columns: ['a', 'b']
+              isOneToOne: false
+              referencedRelation: 'vo_pairs'
+              referencedColumns: ['a', 'b']
+            }
+          ]
+        }
+        vo_projects: {
+          Row: {
+            id: SupabaseColumnType<'view_origin_private.projects.id', number>
+            org_id: SupabaseColumnType<'view_origin_private.projects.org_id', number>
+            name: SupabaseColumnType<'view_origin_private.projects.name', string>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'view_origin_private.projects.id', number>
+            org_id?: SupabaseColumnType<'view_origin_private.projects.org_id', number>
+            name?: SupabaseColumnType<'view_origin_private.projects.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'view_origin_private.projects.id', number>
+            org_id?: SupabaseColumnType<'view_origin_private.projects.org_id', number>
+            name?: SupabaseColumnType<'view_origin_private.projects.name', string>
+          }
+          FactColumns: 'id' | 'name' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs_view'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        vo_projects_mat: {
+          Row: {
+            id: SupabaseColumnType<'public.vo_projects_mat.id', number> | null
+            org_id: SupabaseColumnType<'public.vo_projects_mat.org_id', number> | null
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'vo_orgs_view'
+              referencedColumns: ['id']
+            }
+          ]
         }
       }
       Functions: {
@@ -3556,6 +3745,63 @@ declare global {
       sources: { username: 'username' }
       embeds: {
         user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
+      }
+    }
+    'r|public|vo_checked_projects|id, org:vo_orgs(slug)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.checked_projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_members|id, org:vo_orgs(slug)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.members.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_orgs|id, projects:vo_projects!inner(id, org:vo_orgs(slug))': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vo_orgs.id', number>; projects: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> }>[] }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        projects: { path: ['projects']; outputs: [['projects']]; join: 'inner'; cardinality: 'many' }
+        'projects.org': { path: ['projects', 'org']; outputs: [['projects', 'org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_pair_projects|id, pair:vo_pairs(label)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.pair_projects.id', number>; pair: PgrstObject<{ label: SupabaseColumnType<'public.vo_pairs.label', string> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        pair: { path: ['pair']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_projects_mat|id, org:vo_orgs(slug)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vo_projects_mat.id', number> | null; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_projects|id, org:vo_orgs(slug)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|vo_projects|id, org:vo_orgs_view(slug)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'w|public|collections|id, parent:parent_id(id)': {

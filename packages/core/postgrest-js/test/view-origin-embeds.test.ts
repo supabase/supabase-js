@@ -1,0 +1,80 @@
+import { PostgrestClient } from '../src/index'
+import { expectType, TypeEqual } from './types'
+
+const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
+
+// A view extends the foreign keys of its base table (here a table outside the exposed schemas). The planner cannot
+// tell that a view's column is NOT NULL, so the mapper proves the key from the trace of the view and from the key of the
+// base table: only a pass-through of a NOT NULL, validated key gives a non-null embed.
+describe('a to-one embed of a view', () => {
+  test('is non-null when it passes through a NOT NULL, validated key of its base table', async () => {
+    const res = await postgrest.from('vo_projects').select('id, org:vo_orgs(slug)').order('id')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; org: { slug: string } }[]>>(true)
+    expect(res.data).toEqual([
+      { id: 1, org: { slug: 'acme' } },
+      { id: 2, org: { slug: 'globex' } },
+    ])
+  })
+
+  test('stays non-null in an embed of the view below a table', async () => {
+    const res = await postgrest
+      .from('vo_orgs')
+      .select('id, projects:vo_projects!inner(id, org:vo_orgs(slug))')
+      .eq('id', 1)
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; projects: { id: number; org: { slug: string } }[] }[]>
+    >(true)
+    expect(res.data).toEqual([{ id: 1, projects: [{ id: 1, org: { slug: 'acme' } }] }])
+  })
+
+  test('is nullable when the key column comes from the nullable side of a LEFT JOIN', async () => {
+    const res = await postgrest.from('vo_members').select('id, org:vo_orgs(slug)').order('id')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; org: { slug: string } | null }[]>>(true)
+    expect(res.data).toEqual([
+      { id: 1, org: { slug: 'acme' } },
+      { id: 2, org: null },
+    ])
+  })
+
+  test('is nullable when the key is a composite one with a nullable column', async () => {
+    const res = await postgrest
+      .from('vo_pair_projects')
+      .select('id, pair:vo_pairs(label)')
+      .order('id')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; pair: { label: string } | null }[]>>(true)
+    expect(res.data).toEqual([
+      { id: 1, pair: { label: 'one' } },
+      { id: 2, pair: null },
+    ])
+  })
+
+  test('is nullable when the key of the base table is not validated', async () => {
+    const res = await postgrest.from('vo_checked_projects').select('id, org:vo_orgs(slug)')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; org: { slug: string } | null }[]>>(true)
+  })
+
+  test('is nullable from a materialized view, whose stored rows can predate a constraint', async () => {
+    const res = await postgrest.from('vo_projects_mat').select('id, org:vo_orgs(slug)')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    // the columns of a materialized view are not traced either: `id` is nullable too
+    expectType<TypeEqual<Result, { id: number | null; org: { slug: string } | null }[]>>(true)
+  })
+
+  test('is nullable when it targets a view', async () => {
+    const res = await postgrest.from('vo_projects').select('id, org:vo_orgs_view(slug)')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; org: { slug: string } | null }[]>>(true)
+  })
+})

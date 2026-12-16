@@ -17,6 +17,7 @@ export const supplementary = (over: Partial<Supplementary>): Supplementary => ({
   implicitCasts: [],
   types: [],
   casts: [],
+  referencedForeignKeys: [],
   referencedRelations: [],
   enums: [],
   jsonSchemaChecks: [],
