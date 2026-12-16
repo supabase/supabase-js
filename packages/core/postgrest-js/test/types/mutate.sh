@@ -94,5 +94,12 @@ mut test/postgrest.generated.d.ts "/^        proof_count_messages: {\$/,/Returns
 mut test/postgrest.generated.d.ts "/'f|public|proof_count_messages|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the planned result of a proven count regains its null"
 mut test/postgrest.generated.d.ts "/'f|public|proof_message_ids|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the elements of a proven set regain their null"
 mut test/postgrest.generated.d.ts "/^        proof_strict_count: {\$/,/Returns:/s/Returns: number | null\$/Returns: number/" gen "proof forced on: an unproven STRICT result loses its null"
+mut test/types/common/48-column-overrides.test-d.ts "s/^      t: 'light' | 'dark' | null\$/      t: string | null/" loose "a ->> of a declared string member no longer keeps its literals (expectation flipped)"
+mut test/types/common/48-column-overrides.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of an overridden Insert and Update are no longer expected"
+mut test/types/fixture/overrides.d.ts "/Insert: {/,/}/s/^\( *\)quantity:/\1quantity?:/" loose "an Insert requirement a column override declares is no longer required"
+mut test/types/fixture/overrides.d.ts "/Update: {/,/}/s/^\( *\)priority:/\1priority?:/" strict "an Update requirement a column override declares is no longer required"
+mut test/types/fixture/overrides.d.ts "/Update: {/,/}/s/^\( *\)quantity?:/\1quantity:/" strict "the Update of a column an override makes required on Insert becomes required too"
+mut test/types/fixture/overrides.d.ts "/'r|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\)\$/\1label: \2 | null/" loose "a view column declared non-null keeps its null in the planned row"
+mut $P/json.ts "/^type KeyOf<M, K extends string>/,/^  : undefined/s/^    ? M\[K\]\$/    ? M[K] | undefined/" loose "a required member of a declared JSON shape is read as maybe missing"
 rm -rf .mut
 exit $rc

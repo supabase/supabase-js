@@ -9,6 +9,6 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "files": ["fixture/db.d.ts", "fixture/status-strict.d.ts"],
+  "files": ["fixture/db.d.ts", "fixture/status-strict.d.ts", "fixture/overrides.d.ts"],
   "include": ["common/*.ts", "strict/*.ts", "client.ts", "helpers.ts"]
 }
