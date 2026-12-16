@@ -445,9 +445,9 @@ declare global {
       embeds: {}
     }
     'r|public|posts|title, metadata, seo_title:metadata->seo->>title, tags:metadata->tags': {
-      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; seo_title: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }>, ['seo', 'title']>; tags: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }>, ['tags']> }>
+      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; seo_title: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null, [{ op: '->'; key: 'seo' }, { op: '->>'; key: 'title' }]>; tags: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null, [{ op: '->'; key: 'tags' }]> }>
       base: 'inherit'
-      sources: { title: 'title' }
+      sources: { title: 'title'; seo_title: '\u0000metadata->\'seo\'->>\'title\''; tags: '\u0000metadata->\'tags\'' }
       embeds: {}
     }
     'r|public|posts|title, views::text': {

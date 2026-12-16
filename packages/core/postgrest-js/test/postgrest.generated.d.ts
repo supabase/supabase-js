@@ -3645,9 +3645,9 @@ declare global {
       embeds: {}
     }
     'r|public|users|data->foo->bar, data->foo->>baz': {
-      row: PgrstObject<{ bar: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json>, ['foo', 'bar']>; baz: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json>, ['foo', 'baz']> }>
+      row: PgrstObject<{ bar: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'foo' }, { op: '->'; key: 'bar' }]>; baz: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'foo' }, { op: '->>'; key: 'baz' }]> }>
       base: 'inherit'
-      sources: {}
+      sources: { bar: '\u0000data->\'foo\'->\'bar\''; baz: '\u0000data->\'foo\'->>\'baz\'' }
       embeds: {}
     }
     'r|public|users|first_friend_of:best_friends!best_friends_first_user_fkey(*),\n        second_friend_of:best_friends!best_friends_second_user_fkey(*),\n        third_wheel_of:best_friends!best_friends_third_wheel_fkey(*)': {
@@ -4066,6 +4066,12 @@ declare global {
       sources: { username: 'username'; status: 'status' }
       embeds: {}
     }
+    'r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->"0"->>x': {
+      row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; t: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->>'; key: 'en' }]>; a: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'bar' }, { op: '->'; key: 'baz' }]>; b: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'bar' }, { op: '->>'; key: 'baz' }]>; r: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'record' }, { op: '->>'; key: 'k' }]>; j: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'record' }]>; n: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'foo' }, { op: '->'; key: 'nope' }]>; i: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; index: 0 }, { op: '->>'; key: 'x' }]>; k: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: '0' }, { op: '->>'; key: 'x' }]> }>
+      base: 'inherit'
+      sources: { username: 'username'; t: '\u0000data->>\'en\''; a: '\u0000data->\'bar\'->\'baz\''; b: '\u0000data->\'bar\'->>\'baz\''; r: '\u0000data->\'record\'->>\'k\''; j: '\u0000data->\'record\''; n: '\u0000data->\'foo\'->\'nope\''; i: '\u0000data->0->>\'x\''; k: '\u0000data->\'0\'->>\'x\'' }
+      embeds: {}
+    }
     'r|public|users|username, user_called_profile:get_user_profile(username)': {
       row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; user_called_profile: PgrstObject<{ username: SupabaseColumnType<'public.user_profiles.username', string> | null }> }>
       base: 'inherit'
@@ -4386,6 +4392,8 @@ declare global {
     'r|public|messages|id, channels(id)|channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['channels'] }
     'r|public|users|username, ...messages(channels(channel_details(channels(id))))|messages.channels.channel_details.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels', 'channel_details', 'channels'] }
     'r|public|users|username, ...messages(channels(id))|messages.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels'] }
+    'r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->"0"->>x|data->>en': { type: import('@supabase/postgrest-js').PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->>'; key: 'en' }]>; expr: '\u0000data->>\'en\'' }
+    'r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->"0"->>x|data->record': { type: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'record' }]>; expr: '\u0000data->\'record\''; jnull: import('@supabase/postgrest-js').PgrstJsonNull<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'record' }]> }
     'w|public|messages|id, channels(id), users!inner()|users.username': { type: SupabaseColumnType<'public.users.username', string>; embed: ['users'] }
     'w|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))|parent.org.slug': { type: SupabaseColumnType<'public.vo_orgs.slug', string>; embed: ['parent', 'org'] }
   }
