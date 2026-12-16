@@ -507,8 +507,9 @@ class ShapePrinter {
         if (declared) return `${declared.value}${field.nullable ? ' | null' : ''}`
       }
       if (of.kind === 'jsonPath') {
+        // the path of the aggregated value, walked: the null of an aggregate with no input is not the path's to remove
         const path = this.jsonPath(of, rows)
-        if (path !== undefined) return path
+        if (path !== undefined) return field.nullable ? orNull(path) : path
       }
     }
     // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
