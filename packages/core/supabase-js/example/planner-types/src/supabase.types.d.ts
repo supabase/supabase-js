@@ -229,7 +229,8 @@ declare global {
     'f|public|author_post_count|*': {
       calls: [
         {
-          keys: 'author_id'
+          required: 'author_id'
+          allowed: 'author_id'
           method: 'POST'
           form: 'single-scalar'
           row: number | null
@@ -272,14 +273,16 @@ declare global {
     'f|public|posts_matching|*': {
       calls: [
         {
-          keys: 'criteria'
+          required: 'criteria'
+          allowed: 'criteria'
           method: 'GET'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>
           source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
         },
         {
-          keys: 'criteria'
+          required: 'criteria'
+          allowed: 'criteria'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>
@@ -290,14 +293,8 @@ declare global {
     'f|public|recent_posts|*': {
       calls: [
         {
-          keys: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>
-          source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
-        },
-        {
-          keys: 'max_rows'
+          required: never
+          allowed: 'max_rows'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>
@@ -308,18 +305,8 @@ declare global {
     'f|public|recent_posts|id, title, author:authors!author_id(name)': {
       calls: [
         {
-          keys: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; title: SupabaseColumnType<'public.posts.title', string>; author: PgrstObject<{ name: SupabaseColumnType<'public.authors.name', string> }> }>
-          source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
-          sources: { id: 'id'; title: 'title' }
-          embeds: {
-            author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
-          }
-        },
-        {
-          keys: 'max_rows'
+          required: never
+          allowed: 'max_rows'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; title: SupabaseColumnType<'public.posts.title', string>; author: PgrstObject<{ name: SupabaseColumnType<'public.authors.name', string> }> }>

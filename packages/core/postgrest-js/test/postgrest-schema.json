@@ -3060,6 +3060,61 @@
       },
       {
         "argModes": [
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "id",
+          "d0",
+          "d1",
+          "d2",
+          "d3",
+          "d4",
+          "d5",
+          "d6",
+          "d7",
+          "d8",
+          "d9"
+        ],
+        "argTypes": [
+          "integer",
+          "integer",
+          "text",
+          "boolean",
+          "integer",
+          "text",
+          "boolean",
+          "integer",
+          "text",
+          "boolean",
+          "integer"
+        ],
+        "defaults": 10,
+        "language": "sql",
+        "name": "ten_default_args",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": " SELECT id + d0 + d3 + d6 + d9; ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
           "in"
         ],
         "argNames": [
@@ -13443,6 +13498,112 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "ten_default_args",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "ten_default_args",
+            "pdParams": [
+              {
+                "ppName": "id",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "d0",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "d1",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              },
+              {
+                "ppName": "d2",
+                "ppReq": false,
+                "ppType": "boolean",
+                "ppTypeMaxLength": "boolean",
+                "ppVar": false
+              },
+              {
+                "ppName": "d3",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "d4",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              },
+              {
+                "ppName": "d5",
+                "ppReq": false,
+                "ppType": "boolean",
+                "ppTypeMaxLength": "boolean",
+                "ppVar": false
+              },
+              {
+                "ppName": "d6",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "d7",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              },
+              {
+                "ppName": "d8",
+                "ppReq": false,
+                "ppType": "boolean",
+                "ppTypeMaxLength": "boolean",
+                "ppVar": false
+              },
+              {
+                "ppName": "d9",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],

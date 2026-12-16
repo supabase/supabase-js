@@ -2488,6 +2488,22 @@ declare global {
           }
           Returns: number | null
         }
+        ten_default_args: {
+          Args: {
+            id: number
+            d0?: number
+            d1?: string
+            d2?: boolean
+            d3?: number
+            d4?: string
+            d5?: boolean
+            d6?: number
+            d7?: string
+            d8?: boolean
+            d9?: number
+          }
+          Returns: number | null
+        }
         unnamed_out: {
           Args: {
             a: number
@@ -2561,7 +2577,8 @@ declare global {
     'f|personal|get_status|*': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2572,7 +2589,8 @@ declare global {
     'f|public|echo_bigint_as_text|*': {
       calls: [
         {
-          keys: 'bigint_param'
+          required: 'bigint_param'
+          allowed: 'bigint_param'
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -2583,14 +2601,16 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|*': {
       calls: [
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
           row: string | null
           source: never
         },
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -2601,14 +2621,16 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|created_at': {
       calls: [
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
           row: string | null
           source: never
         },
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -2619,14 +2641,16 @@ declare global {
     'f|public|extract_jsonb_bigint_as_text|note': {
       calls: [
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'GET'
           form: 'single-scalar'
           row: string | null
           source: never
         },
         {
-          keys: 'payload'
+          required: 'payload'
+          allowed: 'payload'
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -2637,7 +2661,8 @@ declare global {
     'f|public|function_returning_row|*': {
       calls: [
         {
-          keys: never
+          required: never
+          allowed: never
           method: 'POST'
           form: 'single-row'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> | null; data: SupabaseColumnType<'public.users.data', Json> | null; age_range: SupabaseColumnType<'public.users.age_range', unknown> | null; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }>
@@ -2648,7 +2673,8 @@ declare global {
     'f|public|function_returning_set_of_rows|*': {
       calls: [
         {
-          keys: never
+          required: never
+          allowed: never
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; data: SupabaseColumnType<'public.users.data', Json> | null; age_range: SupabaseColumnType<'public.users.age_range', unknown> | null; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }>
@@ -2659,7 +2685,8 @@ declare global {
     'f|public|function_using_setof_rows_one|*': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number>; username: SupabaseColumnType<'public.user_profiles.username', string> | null }>
@@ -2670,7 +2697,8 @@ declare global {
     'f|public|function_using_table_returns|*': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
           row: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null }>
@@ -2681,7 +2709,8 @@ declare global {
     'f|public|function_with_array_param|*': {
       calls: [
         {
-          keys: 'param'
+          required: 'param'
+          allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
           row: null
@@ -2692,7 +2721,8 @@ declare global {
     'f|public|function_with_array_param|created_at': {
       calls: [
         {
-          keys: 'param'
+          required: 'param'
+          allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
           row: null
@@ -2703,7 +2733,8 @@ declare global {
     'f|public|function_with_array_param|note': {
       calls: [
         {
-          keys: 'param'
+          required: 'param'
+          allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
           row: null
@@ -2714,14 +2745,8 @@ declare global {
     'f|public|function_with_optional_param|*': {
       calls: [
         {
-          keys: never
-          method: 'GET'
-          form: 'single-scalar'
-          row: string | null
-          source: never
-        },
-        {
-          keys: 'param'
+          required: never
+          allowed: 'param'
           method: 'GET'
           form: 'single-scalar'
           row: string | null
@@ -2732,7 +2757,8 @@ declare global {
     'f|public|get_active_user_messages|*': {
       calls: [
         {
-          keys: 'active_user_row'
+          required: 'active_user_row'
+          allowed: 'active_user_row'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>
@@ -2743,7 +2769,8 @@ declare global {
     'f|public|get_messages_by_username|*': {
       calls: [
         {
-          keys: 'search_username'
+          required: 'search_username'
+          allowed: 'search_username'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>
@@ -2754,7 +2781,8 @@ declare global {
     'f|public|get_messages_by_username|message, blurb_message': {
       calls: [
         {
-          keys: 'search_username'
+          required: 'search_username'
+          allowed: 'search_username'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ message: SupabaseColumnType<'public.messages.message', string> | null; blurb_message: string | null }>
@@ -2784,7 +2812,8 @@ declare global {
     'f|public|get_recent_messages_by_username|*': {
       calls: [
         {
-          keys: 'search_username'
+          required: 'search_username'
+          allowed: 'search_username'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>
@@ -2795,7 +2824,8 @@ declare global {
     'f|public|get_recent_messages_by_username|channel_id, message, users(username, catchphrase)': {
       calls: [
         {
-          keys: 'search_username'
+          required: 'search_username'
+          allowed: 'search_username'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ channel_id: SupabaseColumnType<'public.messages.channel_id', number>; message: SupabaseColumnType<'public.messages.message', string> | null; users: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }> | null }>
@@ -2810,21 +2840,24 @@ declare global {
     'f|public|get_status|*': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'GET'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
           source: never
         },
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'HEAD'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
           source: never
         },
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2835,7 +2868,8 @@ declare global {
     'f|public|get_user_messages|*': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; data: SupabaseColumnType<'public.messages.data', Json> | null; message: SupabaseColumnType<'public.messages.message', string> | null; username: SupabaseColumnType<'public.messages.username', string>; channel_id: SupabaseColumnType<'public.messages.channel_id', number> }>
@@ -2846,7 +2880,8 @@ declare global {
     'f|public|get_user_profile|*': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
           row: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null }>
@@ -2857,7 +2892,8 @@ declare global {
     'f|public|get_user_profile|id, username, users(username, catchphrase)': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
           row: PgrstObject<{ id: SupabaseColumnType<'public.user_profiles.id', number> | null; username: SupabaseColumnType<'public.user_profiles.username', string> | null; users: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }> | null }>
@@ -2872,7 +2908,8 @@ declare global {
     'f|public|get_user_profile|username, users(username, catchphrase)': {
       calls: [
         {
-          keys: 'user_row'
+          required: 'user_row'
+          allowed: 'user_row'
           method: 'POST'
           form: 'single-row'
           row: PgrstObject<{ username: SupabaseColumnType<'public.user_profiles.username', string> | null; users: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }> | null }>
@@ -2898,7 +2935,8 @@ declare global {
     'f|public|get_username_and_status|*': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
@@ -2909,7 +2947,8 @@ declare global {
     'f|public|get_username_and_status|name:username': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ name: SupabaseColumnType<'public.users.username', string> }>
@@ -2921,7 +2960,8 @@ declare global {
     'f|public|get_username_and_status|status': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
@@ -2933,7 +2973,8 @@ declare global {
     'f|public|get_username_and_status|status::text': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ status: string | null }>
@@ -2944,7 +2985,8 @@ declare global {
     'f|public|get_username_and_status|username': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> }>
@@ -2956,7 +2998,8 @@ declare global {
     'f|public|get_username_and_status|username, status': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string>; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
@@ -2968,7 +3011,8 @@ declare global {
     'f|public|get_username_and_status|username.count(), status': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ count: number; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
@@ -2980,7 +3024,8 @@ declare global {
     'f|public|int_array_upto|*': {
       calls: [
         {
-          keys: 'n'
+          required: 'n'
+          allowed: 'n'
           method: 'POST'
           form: 'single-scalar'
           row: number[] | null
@@ -2991,7 +3036,8 @@ declare global {
     'f|public|offline_user|*': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -3002,7 +3048,8 @@ declare global {
     'f|public|polymorphic_function_with_different_return|*': {
       calls: [
         {
-          keys: ''
+          required: ''
+          allowed: ''
           method: 'POST'
           form: 'single-scalar'
           row: string | null
@@ -3063,7 +3110,8 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         {
-          keys: string
+          required: never
+          allowed: string
           method: 'POST'
           form: 'single-scalar'
           row: number | null
@@ -3074,7 +3122,8 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_json|*': {
       calls: [
         {
-          keys: string
+          required: never
+          allowed: string
           method: 'POST'
           form: 'single-scalar'
           row: number | null
@@ -3085,7 +3134,8 @@ declare global {
     'f|public|polymorphic_function_with_unnamed_text|*': {
       calls: [
         {
-          keys: ''
+          required: ''
+          allowed: ''
           method: 'POST'
           form: 'single-scalar'
           row: number | null
@@ -3165,7 +3215,8 @@ declare global {
     'f|public|set_users_offline|*': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> | null; data: SupabaseColumnType<'public.users.data', Json> | null; age_range: SupabaseColumnType<'public.users.age_range', unknown> | null; status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }>
@@ -3176,7 +3227,8 @@ declare global {
     'f|public|set_users_offline|username, messages(id)': {
       calls: [
         {
-          keys: 'name_param'
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{ username: SupabaseColumnType<'public.users.username', string> | null; messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>[] }>
@@ -3188,10 +3240,41 @@ declare global {
         },
       ]
     }
+    'f|public|ten_default_args|*': {
+      calls: [
+        {
+          keys: 'd0'
+          method: 'POST'
+          error: "PGRST202: Could not find the function public.ten_default_args(d0) in the schema cache"
+        },
+        {
+          keys: 'd10' | 'id'
+          method: 'POST'
+          error: "PGRST202: Could not find the function public.ten_default_args(d10, id) in the schema cache"
+        },
+        {
+          required: 'id'
+          allowed: 'd0' | 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'd6' | 'd7' | 'd8' | 'd9' | 'id'
+          method: 'GET'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+        {
+          required: 'id'
+          allowed: 'd0' | 'd1' | 'd2' | 'd3' | 'd4' | 'd5' | 'd6' | 'd7' | 'd8' | 'd9' | 'id'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
     'f|public|void_func|*': {
       calls: [
         {
-          keys: never
+          required: never
+          allowed: never
           method: 'POST'
           form: 'single-scalar'
           row: null
