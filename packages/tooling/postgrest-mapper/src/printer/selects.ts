@@ -20,11 +20,6 @@ export interface PlannedEntry {
   shape: ResultShape
   /** `PlanSuccess.degraded` */
   degraded?: readonly string[]
-  /**
-   * A pairing the scanner guessed (a select it could not connect to a relation, paired with each relation of the
-   * file): nothing looks it up unless it is real, so one the printer cannot type is left out, not printed as an error.
-   */
-  speculative?: true
 }
 
 /** A key the planner rejected, or one the printer could not type: the consumer rejects the builder with `error`. */
@@ -636,7 +631,7 @@ const isRaw = (e: SelectsEntry): e is RawEntry => 'body' in e
  * `{ error }`, a raw one (RPC `calls`, printed by the RPC slice) its own body. Entries are sorted by key; the
  * same key twice keeps the first. Returns the complete `interface SupabaseSelects { ... }`, indented for
  * `declare global { ... }`, or an empty string without entries. A planned entry the printer cannot type is printed as
- * an error entry, except a speculative one, which is left out. Pure.
+ * an error entry. Pure.
  */
 export function printSelects(context: SelectsContext, entries: readonly SelectsEntry[]): string {
   const sorted = [...entries].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
@@ -652,7 +647,6 @@ export function printSelects(context: SelectsContext, entries: readonly SelectsE
     } else {
       const text = printPlanned(context, entry)
       if (text instanceof EntryError) {
-        if (entry.speculative) continue
         const error = `unresolved select item ${text.message}`
         blocks.push(printEntry(entry.key, `      error: ${quoteDouble(error)}`))
       } else {
