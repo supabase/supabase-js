@@ -5,7 +5,7 @@ import { quote, quoteDouble } from './literal'
 import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
 import { columnTypeKey } from '../keys'
 import { rememberDomain, tsTypeOf } from './pg-types'
-import { resultRowType, routineOfCall, type ValueResult } from './routines'
+import { resultRowType, routineOfCall, type CallSignature, type ValueResult } from './routines'
 import type { SelectsContext } from './selects-context'
 import {
   EntryError,
@@ -47,8 +47,11 @@ export interface RpcCall {
   keys: readonly string[]
   method: RpcMethod
   outcome: CallOutcome
-  /** The planner chose the overload that takes the whole POST body (`isBodyPlan`): the call answers for any key set */
-  body?: true
+  /**
+   * The key set is an end of the signature of the function's only overload: when the calls of both ends of a method
+   * agree, one call stands for every key set between them
+   */
+  signature?: CallSignature
   /** The plan of the same call with select `*`, where `source` comes from. Not needed for a `*` entry */
   star?: CallOutcome | undefined
 }
@@ -74,8 +77,8 @@ export function callRoutineOf(routine: unknown): CallRoutine | null {
 /** A call the printer cannot type; the message is the call's `error`. */
 class CallError extends Error {}
 
-const keysType = (call: { keys: readonly string[]; body?: true }): string =>
-  call.body ? 'string' : call.keys.length === 0 ? 'never' : call.keys.map(quote).join(' | ')
+const keysType = (keys: readonly string[]): string =>
+  keys.length === 0 ? 'never' : keys.map(quote).join(' | ')
 
 const byCall = (a: { keys: readonly string[]; method: string }, b: typeof a): number => {
   const x = a.keys.join('\0')
@@ -83,17 +86,64 @@ const byCall = (a: { keys: readonly string[]; method: string }, b: typeof a): nu
   return x < y ? -1 : x > y ? 1 : a.method < b.method ? -1 : a.method > b.method ? 1 : 0
 }
 
+/** A call with the members that follow its key set, printed. */
+interface PrintedCall {
+  keys: readonly string[]
+  method: RpcMethod
+  signature?: CallSignature | undefined
+  tail: string[]
+}
+
 /**
- * The calls in the order the consumer's dispatch reads them (`PickCall`): the named key sets, then the body call, which
- * is printed with `keys: string` and answers for the key sets none of them names. Every body call of an entry is the
- * same answer, so one stands for them.
+ * The calls in the order the consumer's dispatch reads them (`PickCall`, then `PickSig`): the named key sets, then the
+ * calls of a signature, which answer for every key set between their required and allowed keys. Those are the ends of
+ * a function's only overload, planned alone: they stand as one call per method when their answers agree (an unnamed
+ * json or jsonb parameter of a POST takes any key set, so it allows `string`), and stay the key sets they are when not.
+ * Each is the members that tell the call apart (`required`/`allowed`, or `keys`, and `method`), then the answer.
  */
-function dispatchOrder<C extends { keys: readonly string[]; method: string; body?: true }>(
-  calls: readonly C[]
-): C[] {
-  const body = calls.find((call) => call.body)
-  const named = calls.filter((call) => !call.body).sort(byCall)
-  return body ? [...named, body] : named
+function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: string[] }[] {
+  const named: PrintedCall[] = []
+  const bySignature = new Map<RpcMethod, PrintedCall[]>()
+  for (const call of calls) {
+    if (!call.signature) named.push(call)
+    else bySignature.set(call.method, [...(bySignature.get(call.method) ?? []), call])
+  }
+  const signed: { head: string[]; tail: string[]; method: RpcMethod }[] = []
+  for (const [method, group] of bySignature) {
+    const first = group[0]!
+    const signature = first.signature!
+    if (group.every((call) => JSON.stringify(call.tail) === JSON.stringify(first.tail))) {
+      const body = signature.body && method === 'POST'
+      signed.push({
+        method,
+        head: [
+          `required: ${body ? 'never' : keysType(signature.required)}`,
+          `allowed: ${body ? 'string' : keysType(signature.allowed)}`,
+          `method: ${quote(method)}`,
+        ],
+        tail: first.tail,
+      })
+    } else named.push(...group)
+  }
+  // the key sets a body call answers for are not worth a call of their own when the answer is the same
+  const covered = (call: PrintedCall): boolean =>
+    call.method === 'POST' &&
+    signed.some(
+      (s) =>
+        s.method === 'POST' &&
+        s.head[1] === 'allowed: string' &&
+        JSON.stringify(s.tail) === JSON.stringify(call.tail)
+    )
+  return [
+    ...named
+      .filter((call) => !covered(call))
+      .sort(byCall)
+      .map((call) => ({
+        head: [`keys: ${keysType(call.keys)}`, `method: ${quote(call.method)}`],
+        tail: call.tail,
+      })),
+    ...signed.sort((a, b) => (a.method < b.method ? -1 : a.method > b.method ? 1 : 0)),
+  ]
 }
 
 /**
@@ -181,34 +231,28 @@ function callMembers(
   return members
 }
 
-function printBlock(
-  call: { keys: readonly string[]; method: RpcMethod; body?: true },
-  tail: string[]
-): string {
-  const members = [`keys: ${keysType(call)}`, `method: ${quote(call.method)}`, ...tail]
-  return `        {\n${members.map((m) => `${CALL_INDENT}${m}`).join('\n')}\n        },`
-}
-
-function printCall(context: SelectsContext, select: string, call: RpcCall): string {
-  if ('error' in call.outcome) {
-    return printBlock(call, [`error: ${quoteDouble(call.outcome.error)}`])
-  }
+/** The members after the key set of a call: its answer, or why it has none. */
+function tailOf(context: SelectsContext, select: string, call: RpcCall): string[] {
+  if ('error' in call.outcome) return [`error: ${quoteDouble(call.outcome.error)}`]
   try {
-    return printBlock(call, callMembers(context, select, call.outcome.plan, call.star))
+    return callMembers(context, select, call.outcome.plan, call.star)
   } catch (error) {
     if (error instanceof EntryError) {
-      return printBlock(call, [`error: ${quoteDouble(`unresolved select item ${error.message}`)}`])
+      return [`error: ${quoteDouble(`unresolved select item ${error.message}`)}`]
     }
-    if (error instanceof CallError) {
-      return printBlock(call, [`error: ${quoteDouble(error.message)}`])
-    }
+    if (error instanceof CallError) return [`error: ${quoteDouble(error.message)}`]
     throw error
   }
 }
 
+function printBlock(call: { head: string[]; tail: string[] }): string {
+  const members = [...call.head, ...call.tail]
+  return `        {\n${members.map((m) => `${CALL_INDENT}${m}`).join('\n')}\n        },`
+}
+
 /**
  * The `SupabaseSelects` entry of an RPC chain with select `select` (`{ calls }`, design v5 §5.2): one call per
- * (key set, method) the project sends, in a stable order. For a `*` select the call carries `source`; for a projected
+ * (key set, method) the project sends, or per method for a function with one overload, in a stable order. For a `*` select the call carries `source`; for a projected
  * one also its own `sources` and `embeds`. `undefined` without calls.
  */
 export function printRpcEntry(
@@ -218,7 +262,9 @@ export function printRpcEntry(
   calls: readonly RpcCall[]
 ): RawEntry | undefined {
   if (calls.length === 0) return undefined
-  const blocks = dispatchOrder(calls).map((call) => printCall(context, select, call))
+  const blocks = dispatchOrder(
+    calls.map((call) => ({ ...call, tail: tailOf(context, select, call) }))
+  ).map(printBlock)
   return { key, body: `      calls: [\n${blocks.join('\n')}\n      ]` }
 }
 
@@ -239,7 +285,7 @@ export type OperandInput =
         keys: readonly string[]
         method: RpcMethod
         outcome: CallOutcome
-        body?: true
+        signature?: CallSignature
       }[]
       order?: true
     }
@@ -360,16 +406,14 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
     seen.add(entry.key)
     if ('calls' in entry) {
       if (entry.calls.length === 0) continue
-      const lines = dispatchOrder(entry.calls).map((call) => {
-        const members = [
-          `keys: ${keysType(call)}`,
-          `method: ${quote(call.method)}`,
-          ...operandMembers(
+      const lines = dispatchOrder(
+        entry.calls.map((call) => ({
+          ...call,
+          tail: operandMembers(
             operandOutcome(context, entry.operand, call.outcome, entry.order === true)
           ),
-        ]
-        return `        { ${members.join('; ')} },`
-      })
+        }))
+      ).map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
       blocks.push(`    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`)
     } else {
       const members = operandMembers(

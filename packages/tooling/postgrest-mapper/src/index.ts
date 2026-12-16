@@ -243,6 +243,7 @@ export type {
   CallOutcome,
   CallPlan,
   OperandInput,
+  CallSignature,
   RoutineSignature,
   RpcCall,
   SelectsContext,

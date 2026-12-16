@@ -28,7 +28,6 @@ import {
   printRpcEntry,
   printSelects,
   routineSignatures,
-  takesBody,
 } from '../printer'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
@@ -72,7 +71,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 15
+export const GENERATOR_REVISION = 16
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -903,19 +902,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
-    /** The planner chose the overload that takes the POST body (`isBodyPlan`) for the call: it answers for any key set */
-    const bodyOf = (
-      id: string,
-      key: Pick<RpcPlanKey, 'schema' | 'function' | 'method'>
-    ): { body?: true } => {
-      const outcome = outcomeOf(id)
-      return key.method === 'POST' &&
-        outcome &&
-        'plan' in outcome &&
-        takesBody(routines, key.schema, key.function)
-        ? { body: true }
-        : {}
-    }
     const rootFieldsOf = (id: string): ReadonlySet<string> | undefined => {
       const outcome = outcomeOf(id)
       return outcome && 'plan' in outcome && outcome.plan.shape
@@ -933,7 +919,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         keys: k.keys,
         method: k.method,
         outcome,
-        ...bodyOf(k.id, k),
+        ...(k.signature ? { signature: k.signature } : {}),
         ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
       })
     }
@@ -978,7 +964,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         keys: k.keys,
         method: k.method,
         outcome,
-        ...bodyOf(callIdOf(k, k.select), k),
+        ...(k.signature ? { signature: k.signature } : {}),
       })
       if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
         group.plain = false

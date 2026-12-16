@@ -1,6 +1,6 @@
 import type { PlanRequest } from '@supabase/postgrest-planner'
 import { operandKey, orderKey, relationKey, selectKey } from '../keys'
-import type { RoutineSignature } from '../printer'
+import type { CallSignature, RoutineSignature } from '../printer'
 import type { FunctionTarget, RpcMethod, ScanResult } from '../types'
 
 /**
@@ -120,7 +120,7 @@ const byId = (a: { id: string }, b: { id: string }): number =>
 /** The overloads of every function, by `relationKey(schema, function)` (`routineSignatures`). */
 export type Signatures = ReadonlyMap<string, readonly RoutineSignature[]>
 
-/** At most this many optional keys are enumerated: the consumer treats more as dynamic (`KeyMethods`). */
+/** At most this many optional keys of a function with several overloads are enumerated: the consumer treats more as dynamic. */
 const MAX_MAYBE_KEYS = 6
 
 /** The sorted key sets of every subset of `optional` added to `required`. */
@@ -137,13 +137,17 @@ function subsetsOf(required: readonly string[], optional: readonly string[]): st
 export interface CallVariant {
   keys: string[]
   exact: boolean
+  /** The key set is an end of the signature of the function's only overload */
+  signature?: CallSignature
 }
 
 /**
- * The key sets to plan for an rpc target. A literal key set is planned as written, and, because the consumer also
- * looks up the key sets of its optional (or `undefined`-able) keys left out, with every strict subset that drops only
- * keys some overload takes as optional. An unknown key set is planned per overload: its required keys plus every
- * subset of its optional ones.
+ * The key sets to plan for an rpc target. A function with one overload is planned at the two ends of its signature,
+ * its required keys and all of its keys, whatever the call passes; a literal key set outside that range (which no
+ * overload takes) is planned as written, to say why. A function with several overloads is planned per key set, as
+ * PostgREST picks the overload by it: a literal key set as written, and, because the consumer also looks up the key
+ * sets of its optional (or `undefined`-able) keys left out, with every strict subset that drops only keys some overload
+ * takes as optional; an unknown key set per overload, its required keys plus every subset of its optional ones.
  */
 export function variantsOf(
   keys: readonly string[] | null,
@@ -154,9 +158,26 @@ export function variantsOf(
     const id = JSON.stringify(variant.keys)
     const known = seen.get(id)
     if (!known) seen.set(id, variant)
-    else known.exact ||= variant.exact
+    else {
+      known.exact ||= variant.exact
+      if (variant.signature) known.signature = variant.signature
+    }
   }
-  if (keys === null) {
+  const only = signatures.length === 1 ? signatures[0]! : undefined
+  if (only) {
+    const required = [...only.required].sort()
+    const allowed = [...only.required, ...only.optional].sort()
+    const signature = { required, allowed, body: only.body }
+    add({ keys: required, exact: true, signature })
+    add({ keys: allowed, exact: true, signature })
+    if (keys !== null) {
+      const literal = [...keys].sort()
+      if (
+        !(required.every((k) => literal.includes(k)) && literal.every((k) => allowed.includes(k)))
+      )
+        add({ keys: literal, exact: true })
+    }
+  } else if (keys === null) {
     for (const signature of signatures) {
       if (signature.optional.length > MAX_MAYBE_KEYS) continue
       for (const set of subsetsOf(signature.required, signature.optional)) {
@@ -191,6 +212,8 @@ export interface RpcPlanKey {
   keys: string[]
   method: RpcMethod
   exact: boolean
+  /** The key set is an end of the signature of the function's only overload (`CallVariant`) */
+  signature?: CallSignature
   /** How many schemas the chain could be in */
   schemaCount: number
 }
@@ -241,6 +264,7 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
         keys: variant.keys,
         method: target.method,
         exact,
+        ...(variant.signature ? { signature: variant.signature } : {}),
         schemaCount: target.schemas.length,
       })
     }
@@ -294,7 +318,14 @@ export type OperandPlanKey = {
   schemaCount: number
 } & (
   | { kind: 'r' | 'w'; relation: string }
-  | { kind: 'f'; function: string; keys: string[]; method: RpcMethod; exact: boolean }
+  | {
+      kind: 'f'
+      function: string
+      keys: string[]
+      method: RpcMethod
+      exact: boolean
+      signature?: CallSignature
+    }
 )
 
 /**
@@ -336,7 +367,10 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
         const id = `rpcop|${entry}|${JSON.stringify(variant.keys)}|${target.method}`
         const known = out.get(id)
         if (known) {
-          if (known.kind === 'f') known.exact ||= variant.exact
+          if (known.kind === 'f') {
+            known.exact ||= variant.exact
+            if (variant.signature) known.signature = variant.signature
+          }
           continue
         }
         out.set(id, {
@@ -347,6 +381,7 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
           keys: variant.keys,
           method: target.method,
           exact: variant.exact,
+          ...(variant.signature ? { signature: variant.signature } : {}),
         })
       }
     }

@@ -1,9 +1,10 @@
 export { printDatabase } from './database'
-export { buildRoutineDescriptors, routineSignatures, takesBody } from './routines'
+export { buildRoutineDescriptors, routineSignatures } from './routines'
 export type {
   RoutineDescriptor,
   RoutineDescriptors,
   RoutineResult,
+  CallSignature,
   RoutineSignature,
 } from './routines'
 export { callRoutineOf, printOperands, printRpcEntry } from './rpc'

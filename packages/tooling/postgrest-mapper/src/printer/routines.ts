@@ -246,21 +246,6 @@ export function routineOfCall(
 }
 
 /**
- * Whether the planner chose the overload that takes the whole request body: the only overload of the function, a lone
- * unnamed json or jsonb parameter. The body is that parameter whatever keys it has (an unnamed text parameter takes a
- * `text/plain` body, not this one), so a POST of any key set gets this answer, which the consumer reads off one call
- * printed for any key set. That holds only for a function with no other overload: the planner is asked about key sets
- * one at a time, and does not say which another overload would have taken, a named one, one with no parameters, or an
- * unnamed one with a default value (which takes the empty key set before the body does). A function with more keeps
- * every key set planned by itself.
- */
-export function takesBody(routines: RoutineDescriptors, schema: string, name: string): boolean {
-  const overloads = exposedRoutines(routines, schema, name)
-  const body = overloads.length === 1 ? overloads[0]!.transport.body : null
-  return body === 'json' || body === 'jsonb'
-}
-
-/**
  * The TypeScript type of the value of a result, or of each element of a set, before its null: `undefined` for void, the
  * row of a named composite (`Record<string, unknown>` for one the catalog does not describe), the type of a scalar or an
  * array. A table's columns are the printer's to write, so it has none.
@@ -288,11 +273,25 @@ export interface RoutineSignature {
   required: string[]
   /** Members printed optional (`name?:`): a default value, or variadic */
   optional: string[]
+  /** A lone unnamed json or jsonb parameter: a POST hands it the whole body, whatever keys the body has */
+  body: boolean
+}
+
+/**
+ * What every call of the only overload of a function is: any key set `K` with `required <= K <= allowed` selects that
+ * overload, so the planner's answer for the smallest and the largest stands for all of them (`printRpcEntry` prints the
+ * one call that says so when they agree).
+ */
+export interface CallSignature {
+  required: readonly string[]
+  allowed: readonly string[]
+  /** A lone unnamed json or jsonb parameter: a POST hands it the whole body, whatever keys the body has */
+  body: boolean
 }
 
 /**
  * The exposed overloads of every function by `relationKey(schema, function)`: the same names and optionality
- * `printDatabase` puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` enumerates.
+ * `printDatabase` puts in `Args`, so the key sets the generator plans are the ones the consumer's `KeyMethods` looks up.
  */
 export function routineSignatures(routines: RoutineDescriptors): Map<string, RoutineSignature[]> {
   const out = new Map<string, RoutineSignature[]>()
@@ -302,6 +301,7 @@ export function routineSignatures(routines: RoutineDescriptors): Map<string, Rou
       .map((r) => ({
         required: [...r.requiredKeys],
         optional: r.allowedKeys.filter((name) => !r.requiredKeys.includes(name)),
+        body: r.transport.body === 'json' || r.transport.body === 'jsonb',
       }))
     if (signatures.length > 0) out.set(k, signatures)
   }

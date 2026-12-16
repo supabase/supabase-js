@@ -470,3 +470,61 @@ describe('printOperands on a set-returning computed field', () => {
     )
   })
 })
+
+describe('printRpcEntry on the calls of a signature', () => {
+  const signature = { required: ['id'], allowed: ['a', 'b', 'id'], body: false }
+  const body = { required: [''], allowed: [''], body: true }
+  // the two ends of the signature, planned alone, then the answers they got
+  const ends = (method: 'GET' | 'POST', low: string, high = low) => [
+    { keys: ['id'], method, outcome: { error: low }, signature },
+    { keys: ['a', 'b', 'id'], method, outcome: { error: high }, signature },
+  ]
+  const printed = (calls: Parameters<typeof printRpcEntry>[3]) =>
+    printRpcEntry(context, 'f|public|f|*', '*', calls)!.body
+
+  it('prints the ends that agree as one call, whatever the keys between them', () => {
+    expect(printed(ends('POST', 'same'))).toBe(
+      [
+        '      calls: [',
+        '        {',
+        "          required: 'id'",
+        "          allowed: 'a' | 'b' | 'id'",
+        "          method: 'POST'",
+        '          error: "same"',
+        '        },',
+        '      ]',
+      ].join('\n')
+    )
+  })
+
+  it('keeps the ends as the key sets they are when their answers differ', () => {
+    const text = printed(ends('POST', 'low', 'high'))
+    expect(text).not.toContain('required:')
+    expect(text).toContain("keys: 'a' | 'b' | 'id'")
+    expect(text).toContain("keys: 'id'")
+  })
+
+  it('collapses each method on its own, after the calls that name their keys', () => {
+    const text = printed([
+      ...ends('POST', 'post'),
+      ...ends('GET', 'get'),
+      { keys: ['nope'], method: 'POST', outcome: { error: 'named' } },
+    ])
+    expect(text.match(/required: 'id'/g)).toHaveLength(2)
+    expect(text.indexOf("keys: 'nope'")).toBeLessThan(text.indexOf('required:'))
+    expect(text.indexOf("method: 'GET'")).toBeLessThan(text.lastIndexOf("method: 'POST'"))
+  })
+
+  it('prints a POST body overload as taking any keys, and drops the named POST calls it answers the same', () => {
+    const text = printed([
+      { keys: [''], method: 'POST', outcome: { error: 'x' }, signature: body },
+      { keys: ['a'], method: 'POST', outcome: { error: 'x' } },
+      { keys: ['a'], method: 'GET', outcome: { error: 'get' } },
+    ])
+    expect(text).toContain('required: never')
+    expect(text).toContain('allowed: string')
+    expect(text.match(/method: 'POST'/g)).toHaveLength(1)
+    expect(text).toContain("keys: 'a'")
+    expect(text).toContain("method: 'GET'")
+  })
+})

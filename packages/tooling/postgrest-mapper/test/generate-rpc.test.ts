@@ -185,7 +185,13 @@ describe('rpc entries and operands of a project', () => {
     expect(text).toContain(`'f|public|get_status|*': {
       calls: [
         {
-          keys: 'name_param'
+          keys: 'nope'
+          method: 'POST'
+          error: "PGRST202: Could not find the function public.get_status(nope) in the schema cache Hint: Perhaps you meant to call the function public.get_status(name_param)"
+        },
+        {
+          required: 'name_param'
+          allowed: 'name_param'
           method: 'GET'
           form: 'single-scalar'
           row: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -195,7 +201,7 @@ describe('rpc entries and operands of a project', () => {
       /keys: 'nope'\n\s+method: 'POST'\n\s+error: "PGRST202: Could not find the function public\.get_status\(nope\)/
     )
     // HEAD is a call of its own
-    expect(text).toMatch(/keys: 'name_param'\n\s+method: 'HEAD'/)
+    expect(text).toMatch(/required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'HEAD'/)
     // the ambiguous overload is an error call, the resolvable ones carry their own return type
     expect(text).toMatch(
       /keys: 'a'\n\s+method: 'POST'\n\s+error: "PGRST203: Could not choose the best candidate function/
@@ -230,7 +236,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).not.toMatch(/\|get_username_and_status\|\*\|username/)
     // an operand of a function is planned per call
     expect(text).toMatch(
-      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ keys: never; method: 'POST'; type: SupabaseColumnType<'public\.messages\.message', string>; embed: \['messages'\] \},/
+      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ required: never; allowed: never; method: 'POST'; type: SupabaseColumnType<'public\.messages\.message', string>; embed: \['messages'\] \},/
     )
     // a referencedTable option is read from the call, not looked up
     expect(text).not.toContain('|@channels')
@@ -252,8 +258,12 @@ describe('rpc entries and operands of a project', () => {
     expect(result.diagnostics).toEqual([])
     const { text } = result
     const entry = text.slice(text.indexOf("'f|public|get_status|*'"))
-    expect(entry).toMatch(/keys: 'name_param'\n\s+method: 'GET'\n\s+form: 'single-scalar'/)
-    expect(entry).toMatch(/keys: 'name_param'\n\s+method: 'POST'\n\s+form: 'single-scalar'/)
+    expect(entry).toMatch(
+      /required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'GET'\n\s+form: 'single-scalar'/
+    )
+    expect(entry).toMatch(
+      /required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'POST'\n\s+form: 'single-scalar'/
+    )
 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_MUTABLE_OPTIONS },
@@ -291,16 +301,16 @@ describe('rpc entries and operands of a project', () => {
       text.indexOf("'f|public|polymorphic_function_with_different_return|*'"),
       text.indexOf("'f|public|polymorphic_function_with_no_params_or_unnamed|*'")
     )
-    expect(entry.match(/keys: ''/g)).toHaveLength(1)
+    expect(entry.match(/required: ''/g)).toHaveLength(1)
     expect(entry).not.toContain('error:')
     // the body overload answers for any key set: one POST call, printed after the calls that name their keys
     const body = text.slice(
       text.indexOf("'f|public|polymorphic_function_with_unnamed_jsonb|*'"),
       text.indexOf("'f|public|polymorphic_function_with_unnamed_json|*'")
     )
-    expect(body.match(/keys: string\n\s+method: 'POST'/g)).toHaveLength(1)
+    expect(body.match(/required: never\n\s+allowed: string\n\s+method: 'POST'/g)).toHaveLength(1)
     expect(body).toMatch(/keys: 'a'\n\s+method: 'GET'\n\s+error: "PGRST202/)
-    expect(body.indexOf('keys: string')).toBeGreaterThan(body.indexOf("keys: 'a'"))
+    expect(body.indexOf('allowed: string')).toBeGreaterThan(body.indexOf("keys: 'a'"))
     expect(body.match(/method: 'POST'/g)).toHaveLength(1)
 
     const checked = typecheckConsumer({
@@ -327,7 +337,7 @@ describe('rpc entries and operands of a project', () => {
 
     // a named overload competes for the key sets: the jsonb call is the one the project sent, by its keys
     const named = entryOf('polymorphic_function_with_named_and_unnamed_jsonb')
-    expect(named).not.toContain('keys: string')
+    expect(named).not.toContain('allowed: string')
     expect(named).toMatch(
       /keys: 'extra' \| 'n'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
     )
@@ -336,17 +346,17 @@ describe('rpc entries and operands of a project', () => {
       /polymorphic_function_with_unnamed_jsonb_default: \{\n\s+Args: \{\n\s+''\?: JsonIn\n/
     )
     expect(entryOf('polymorphic_function_with_unnamed_jsonb_default')).toMatch(
-      /keys: string\n\s+method: 'POST'/
+      /required: never\n\s+allowed: string\n\s+method: 'POST'/
     )
     // a second overload, even an unnamed one, may take a key set before the body does: the sent key sets are planned
     const competed = entryOf('polymorphic_function_with_unnamed_jsonb_and_text_default')
-    expect(competed).not.toContain('keys: string')
+    expect(competed).not.toContain('allowed: string')
     expect(competed).toMatch(
       /keys: 'query'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
     )
     // an unnamed xml parameter is not: its Args hold `unknown`, and no call answers for any key set
     expect(text).toMatch(/polymorphic_function_with_unnamed_xml: \{\n\s+Args: \{\n\s+'': unknown\n/)
-    expect(entryOf('polymorphic_function_with_unnamed_xml')).not.toContain('keys: string')
+    expect(entryOf('polymorphic_function_with_unnamed_xml')).not.toContain('allowed: string')
 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_BODY },

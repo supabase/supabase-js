@@ -2,7 +2,7 @@ import fs = require('node:fs')
 import path = require('node:path')
 import ts = require('typescript')
 import { normalizeSelect, planKeysOf, planRequestOf, scanSource } from '../src'
-import { operandRequestOf, planOperandsOf, planRpcOf } from '../src/generate/requests'
+import { operandRequestOf, planOperandsOf, planRpcOf, variantsOf } from '../src/generate/requests'
 
 const keysOf = (source: string, exposedSchemas?: string[]) =>
   planKeysOf(scanSource('a.ts', source, exposedSchemas ? { exposedSchemas } : {})).map((k) => k.key)
@@ -120,7 +120,7 @@ describe('plan requests', () => {
 })
 
 describe('rpc plan keys of a select that no chain reaches', () => {
-  const SIGNATURES = new Map([['public.f', [{ required: ['a'], optional: ['b'] }]]])
+  const SIGNATURES = new Map([['public.f', [{ required: ['a'], optional: ['b'], body: false }]]])
   const HELPER = `
     function projected(builder) { return builder.select('x') }
     projected(supabase.rpc('f', { a: 1 }, { get: true }))
@@ -133,15 +133,71 @@ describe('rpc plan keys of a select that no chain reaches', () => {
       .map((k) => [k.entry, k.keys, k.method])
   }
 
-  it('plans the select for the key sets and methods the file calls the function with', () => {
-    expect(entriesOf(HELPER)).toEqual([['f|public|f|x', ['a'], 'GET']])
+  it('plans the select for the methods the file calls the function with, at both ends of its one signature', () => {
+    expect(entriesOf(HELPER)).toEqual([
+      ['f|public|f|x', ['a', 'b'], 'GET'],
+      ['f|public|f|x', ['a'], 'GET'],
+    ])
   })
 
-  it('plans it for every overload of the function when the file calls it with no key set it can see', () => {
+  it('plans it the same when the file calls it with no key set it can see', () => {
     expect(entriesOf(HELPER, false)).toEqual([
       ['f|public|f|x', ['a', 'b'], 'POST'],
       ['f|public|f|x', ['a'], 'POST'],
     ])
+  })
+})
+
+describe('the key sets planned for an rpc target', () => {
+  const sig = (required: string[], optional: string[], body = false) => ({
+    required,
+    optional,
+    body,
+  })
+  const keysOf = (keys: string[] | null, signatures: ReturnType<typeof sig>[]) =>
+    variantsOf(keys, signatures).map((v) => [v.keys, v.signature !== undefined] as const)
+
+  it('plans the only overload at the ends of its signature, however many optional keys it has', () => {
+    const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+    expect(keysOf(null, [sig(['id'], optional)])).toEqual([
+      [['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'id', 'j'], true],
+      [['id'], true],
+    ])
+    // whatever the call names: a literal inside the signature is no new key set
+    expect(keysOf(['id', 'c'], [sig(['id'], optional)])).toEqual(
+      keysOf(null, [sig(['id'], optional)])
+    )
+  })
+
+  it('plans a literal key set the only overload does not take as written, to say why', () => {
+    expect(keysOf(['id', 'nope'], [sig(['id'], ['a'])])).toEqual([
+      [['a', 'id'], true],
+      [['id', 'nope'], false],
+      [['id'], true],
+    ])
+    expect(keysOf([], [sig(['id'], [])])).toEqual([
+      [['id'], true],
+      [[], false],
+    ])
+  })
+
+  it('plans an overloaded function per key set, as PostgREST picks the overload by it', () => {
+    const overloads = [sig(['a'], ['b']), sig(['c'], [])]
+    expect(keysOf(null, overloads)).toEqual([
+      [['a', 'b'], false],
+      [['a'], false],
+      [['c'], false],
+    ])
+    // a literal as written, and the subsets that drop only optional keys
+    expect(keysOf(['a', 'b'], overloads)).toEqual([
+      [['a', 'b'], false],
+      [['a'], false],
+    ])
+  })
+
+  it('stops enumerating the optional keys of an overloaded function past six', () => {
+    const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    expect(keysOf(null, [sig(['id'], optional), sig(['x'], [])])).toEqual([[['x'], false]])
   })
 })
 
@@ -243,7 +299,7 @@ describe('order requests', () => {
         `supabase.rpc('f', { a: 1 }).select('id, channels(id)').order('id', { referencedTable: 'channels' })`,
         { exposedSchemas: ['public'] }
       ),
-      new Map([['public.f', [{ required: ['a'], optional: [] }]]])
+      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => [k.entry, operandRequestOf(k).url])).toEqual([
       [
@@ -278,7 +334,7 @@ describe('order requests', () => {
       scanSource('a.ts', `supabase.rpc('f', { a: 1 }).select('id').order('offset').order('x')`, {
         exposedSchemas: ['public'],
       }),
-      new Map([['public.f', [{ required: ['a'], optional: [] }]]])
+      new Map([['public.f', [{ required: ['a'], optional: [], body: false }]]])
     )
     expect(keys.map((k) => operandRequestOf(k).url)).toEqual([
       '/rpc/f?select=id&order=offset.asc',
