@@ -349,20 +349,26 @@ function operandTypeOf(
   }
   if (prov.kind === 'plain') {
     const k = columnKeyOf(context, prov.source)
-    const own = derivedType(
-      context,
-      k.column,
-      filter.pgType ?? 'jsonb',
-      filter.reason === 'function-rows'
-    )
+    // the rows of a function are not the table's: a declaration about the table's column does not reach them
+    const functionRows = filter.reason === 'function-rows'
+    const own = derivedType(context, k.column, filter.pgType ?? 'jsonb', functionRows)
     const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${own}>`
-    if (filter.jsonPath.length === 0) return { type: column, ...embed }
+    // a filter compares against what a select returns for the column: the value the overrides file declares for it
+    if (filter.jsonPath.length === 0) {
+      const type = functionRows
+        ? column
+        : context.overrides.type(prov.source, 'read', column, false, true)
+      return { type, ...embed }
+    }
     const nullable = k.nullable ?? filter.nullable
-    const ofType = nullable ? `${column} | null` : column
+    const ofType = functionRows
+      ? nullable
+        ? `${column} | null`
+        : column
+      : context.overrides.type(prov.source, 'read', column, nullable)
     const value = jsonValueType(context.importFrom, ofType, filter.jsonPath)
     // what a fact on the filter reaches: a root path only, on the stored column (a function's rows are not one)
-    if (filter.embed.length > 0 || filter.reason === 'function-rows')
-      return { type: value, ...embed }
+    if (filter.embed.length > 0 || functionRows) return { type: value, ...embed }
     const expr = { expr: jsonExpr(prov.source.column, filter.jsonPath) }
     // an `IS NOT NULL` on a `->` path keeps a JSON `null` (it only removes a missing member): the type says whether there is one
     return readsText(filter.jsonPath)
@@ -411,24 +417,29 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
   for (const entry of sorted) {
     if (seen.has(entry.key)) continue
     seen.add(entry.key)
-    if ('calls' in entry) {
-      if (entry.calls.length === 0) continue
-      const lines = dispatchOrder(
-        entry.calls.map((call) => ({
-          ...call,
-          tail: operandMembers(
-            operandOutcome(context, entry.operand, call.outcome, entry.order === true)
-          ),
-        }))
-      ).map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
-      blocks.push(`    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`)
-    } else {
-      const members = operandMembers(
-        operandOutcome(context, entry.operand, entry.outcome, entry.order === true)
-      )
-      blocks.push(`    ${quote(entry.key)}: { ${members.join('; ')} }`)
-    }
+    if ('calls' in entry && entry.calls.length === 0) continue
+    blocks.push(
+      context.overrides.within(`operand ${entry.key}`, () => printOperand(context, entry))
+    )
   }
   if (blocks.length === 0) return ''
   return `  interface SupabaseOperands {\n${blocks.join('\n')}\n  }`
+}
+
+function printOperand(context: SelectsContext, entry: OperandInput): string {
+  if ('calls' in entry) {
+    const lines = dispatchOrder(
+      entry.calls.map((call) => ({
+        ...call,
+        tail: operandMembers(
+          operandOutcome(context, entry.operand, call.outcome, entry.order === true)
+        ),
+      }))
+    ).map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
+    return `    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`
+  }
+  const members = operandMembers(
+    operandOutcome(context, entry.operand, entry.outcome, entry.order === true)
+  )
+  return `    ${quote(entry.key)}: { ${members.join('; ')} }`
 }

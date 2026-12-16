@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { AcquiredSchema } from '../src'
 import { runCli } from '../src/cli'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
-import { typecheckConsumer } from './support/consumer'
+import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { createTempProject, type TempProject } from './support/project'
 
 let acquired: AcquiredSchema
@@ -463,4 +463,76 @@ export type Overrides = {
     },
     180_000
   )
+})
+
+describe('the operand of a filter is the declared read value', () => {
+  const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+declare const supabase: PostgrestClient
+`
+  // what a select returns for a column is what a filter compares it with, wherever the filter reaches the column:
+  // the root of a select (a path into JSON), an embedded resource (a dotted path), a path into an embedded JSON column
+  const DECLARED =
+    declare(`    'public.users.data': { read: { value: { theme: 'light' | 'dark' } }, reason: 'two themes' },
+    'public.channels.slug': { read: { value: 'general' | 'random' }, reason: 'two channels' },
+    'public.channels.data': { read: { value: { color: 'red' | 'blue' } }, reason: 'two colors' },`)
+  // a declaration of a column no filter below touches: the operands stay those of the database
+  const UNRELATED = NOTE(`'a' | 'b'`)
+
+  const ACCEPTED = `${PRELUDE}
+export const root = supabase.from('users').select('username, data').eq('data->theme', 'dark')
+export const dotted = supabase.from('messages').select('id, channel:channels(id, slug)').eq('channel.slug', 'general')
+export const embedded = supabase.from('messages').select('id, channel:channels(id, data)').eq('channel.data->color', 'red')
+export const several = supabase.from('messages').select('id, channel:channels(id, slug)').in('channel.slug', ['general', 'random'])
+`
+  const REJECTED = `${PRELUDE}
+// @ts-expect-error not one of the two themes
+export const root = supabase.from('users').select('username, data').eq('data->theme', 'sepia')
+// @ts-expect-error not one of the two channels
+export const dotted = supabase.from('messages').select('id, channel:channels(id, slug)').eq('channel.slug', 'nowhere')
+// @ts-expect-error not one of the two colors
+export const embedded = supabase.from('messages').select('id, channel:channels(id, data)').eq('channel.data->color', 'green')
+// @ts-expect-error one of the values is not allowed
+export const several = supabase.from('messages').select('id, channel:channels(id, slug)').in('channel.slug', ['general', 'nowhere'])
+`
+
+  /** The tsc errors of the consumer that calls `app` against what `generate` wrote for `overrides` */
+  async function errorsOf(overrides: string, app: string): Promise<string[]> {
+    await setup(overrides, app)
+    expect(await generate()).toMatchObject({ code: 0, stderr: '' })
+    const checked = typecheckConsumer({
+      files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('accepts the values a declaration allows', async () => {
+    expect(await errorsOf(DECLARED, ACCEPTED)).toEqual([])
+  }, 180_000)
+
+  it('rejects any other value', async () => {
+    expect(await errorsOf(DECLARED, REJECTED)).toEqual([])
+  }, 180_000)
+
+  it('takes any value of the database type for a column nothing declares', async () => {
+    // the same calls: the rejections are unused directives, one per filter
+    const errors = await errorsOf(UNRELATED, REJECTED)
+    expect(errors).toHaveLength(4)
+    expect(errors.every((e) => /TS2578/.test(e))).toBe(true)
+  }, 180_000)
+
+  it('names the declared value in the operands and lists where it applied', async () => {
+    await errorsOf(DECLARED, ACCEPTED)
+    const operands = read(OUT).slice(read(OUT).indexOf('interface SupabaseOperands'))
+    for (const column of ['users.data', 'channels.slug', 'channels.data']) {
+      expect(operands).toContain(
+        `import('../src/supabase.overrides.js').Overrides['columns']['public.${column}']['read']['value']`
+      )
+    }
+    const applied = (JSON.parse(read(MANIFEST)).claims as { column: string; applied: string[] }[])
+      .flatMap((c) => c.applied)
+      .filter((site) => site.startsWith('operand '))
+    expect(applied.length).toBeGreaterThanOrEqual(3)
+  }, 180_000)
 })
