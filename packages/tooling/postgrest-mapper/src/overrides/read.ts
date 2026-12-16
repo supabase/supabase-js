@@ -63,6 +63,8 @@ export interface DeclaredMember {
   at: number
   value?: number
   nullable?: { at: number }
+  /** The reader rejected a field of it, which is reported: that it then declares nothing is not */
+  rejected?: true
 }
 
 /** What a function declaration says of the result: the whole of it, or the columns of its rows. */
@@ -332,6 +334,7 @@ export function readOverrides(
     for (const [field, entry] of membersOf(typeOf(member), `'${name}'`, member.start)) {
       if (!allowed.includes(field)) {
         invalid(`'${field}' is not a field of ${what} (${allowed.join(', ')})`, entry.start)
+        out.rejected = true
         continue
       }
       if (seen.has(field)) duplicate(`'${field}' of '${name}'`, entry.start)

@@ -449,6 +449,31 @@ describe('function overrides: a declaration that does not hold', () => {
     180_000
   )
 
+  it.each([
+    [
+      'an argument',
+      fn(
+        'public.fc_settings(text)',
+        "args: { fields: { owner_name: { nullable: false } } }, reason: 'r'"
+      ),
+    ],
+    [
+      'an output column',
+      fn(
+        'public.get_username_and_status(text)',
+        "returns: { fields: { status: { nope: 1 } } }, reason: 'r'"
+      ),
+    ],
+  ])(
+    'says once that a field of %s is not one, without also saying it declares nothing',
+    async (_name, overrides) => {
+      const r = await run(overrides, SOURCE)
+      expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalid])
+      expect(r.warnings).toEqual([])
+    },
+    180_000
+  )
+
   it('points at the declaration in the overrides file', async () => {
     const r = await run(fn('public.nope()', "returns: { nullable: false }, reason: 'r'"), SOURCE)
     expect(r.diagnostics[0]).toMatchObject({ code: DiagnosticCode.OverridesUnknownRoutine })

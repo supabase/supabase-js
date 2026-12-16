@@ -291,7 +291,7 @@ function validateField(
       )
     }
   }
-  if (member.value === undefined && member.nullable === undefined) {
+  if (member.value === undefined && member.nullable === undefined && !member.rejected) {
     warn('returns', `'${member.name}' declares nothing`, member.at)
   }
   return field.value || field.nonNull ? field : undefined
@@ -325,7 +325,7 @@ function validateArgs(
       continue
     }
     if (member.value === undefined) {
-      warn('args', `'${member.name}' declares nothing`, member.at)
+      if (!member.rejected) warn('args', `'${member.name}' declares nothing`, member.at)
       continue
     }
     values.add(member.name)
