@@ -236,3 +236,32 @@ const dor = supabase
   .select('username, messages(id, channels(id))')
   .or('id.eq.1', { referencedTable: 'messages.channels' })
 type _17ah = Expect<Equal<Data<typeof dor>, UsersWide>>
+
+// ---- a template pattern can name any embed, by its alias or by its relation: the embeds of every level widen
+declare const child: string
+// the template names the relation of an aliased embed: the alias of its path is no match for the pattern
+type AliasedWide = {
+  username: string
+  msgs: { id: number; chan: { id: number } | null }[]
+}[]
+const tp = `messages.${child}` as const
+const ptn = supabase
+  .from('users')
+  .select('username, msgs:messages(id, chan:channels(id))')
+  .or('id.eq.1', { referencedTable: tp })
+type _17ai = Expect<Equal<Data<typeof ptn>, AliasedWide>>
+const ptl = supabase
+  .from('users')
+  .select('username, msgs:messages(id, chan:channels(id))')
+  .limit(1, { referencedTable: tp })
+type _17aj = Expect<Equal<Data<typeof ptl>, AliasedWide>>
+const ptr = supabase
+  .from('users')
+  .select('username, msgs:messages(id, chan:channels(id))')
+  .range(0, 1, { referencedTable: tp })
+type _17ak = Expect<Equal<Data<typeof ptr>, AliasedWide>>
+const ptf = supabase
+  .from('users')
+  .select('username, msgs:messages(id, chan:channels(id))')
+  .filter('id', 'eq', 1, { referencedTable: tp })
+type _17al = Expect<Equal<Data<typeof ptf>, AliasedWide>>

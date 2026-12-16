@@ -35,7 +35,7 @@ mut $P/distribute.ts "s/^export type Selected<Q> = Q extends undefined ? Q0 : Q/
 mut $P/rpc.ts "s/Calls extends { method: 'HEAD' }/Calls extends { method: 'NONE' }/" loose "head rows leak into the other branch of a non-literal head flag"
 mut $P/rpc.ts "s/? KeyRefusal<A, SureKeys<A> | MaybeKeys<A>>/? KeyRefusal<A, SureKeys<A>>/" loose "maybe-keys no longer checked under GET and HEAD"
 mut $P/lookup.ts "s/{ \[K in keyof R \& F\]: K }/{ [K in keyof R \& string]: K }/" loose "star sources not limited to FactColumns"
-mut $P/facts.ts "/string extends T\$/{n;s/{ wide: true }/{}/;}" loose "non-literal referencedTable doesn't widen"
+mut $P/facts.ts "/true extends IsDynamic<T>\$/{n;s/{ wide: true }/{}/;}" loose "non-literal referencedTable doesn't widen"
 mut $P/lookup.ts "s/        ? RefOrderArg<B, C, T>/        ? C/" loose "the column of an order through a literal referencedTable is not checked"
 mut $P/lookup.ts "s/> = \`order\${T extends '' ? '' : \`@\${T}\`}|/> = \`order|/" strict "the order key of an embed's column is the root's"
 mut $P/lookup.ts "s/^    : Q extends '\*'\$/    : [B['q']] extends ['*']/" strict "the star exception of an order through a referencedTable is read over the whole projection, not per branch"

@@ -185,3 +185,23 @@ describe('a filter on an embed below the embed of a view', () => {
     expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
   })
 })
+
+// PostgREST finds the embed a `referencedTable` names by its alias or by the relation it embeds. A name that is a
+// template pattern can be either, so the embed below the `!inner` parent widens.
+describe('a referencedTable that is a template literal', () => {
+  test('widens the embed it names by the relation of an aliased embed', async () => {
+    // `child` is a plain string: the type of the name is `vo_projects.${string}`, not a literal
+    const target = (child: string) => `vo_projects.${child}` as const
+    const res = await postgrest
+      .from('vo_branches')
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .eq('id', 1)
+      .or('slug.eq.globex', { referencedTable: target('vo_orgs') })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
+    >(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+})

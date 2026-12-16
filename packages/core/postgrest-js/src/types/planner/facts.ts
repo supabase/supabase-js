@@ -138,7 +138,7 @@ export type RefFacts<O> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : string extends T
+      : true extends IsDynamic<T>
         ? { wide: true }
         : { embeds: { [P in T]: { widen: true } } }
     : {}
