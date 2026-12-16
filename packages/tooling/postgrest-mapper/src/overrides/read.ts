@@ -1,7 +1,7 @@
 import { parseSync } from 'oxc-parser'
 import type { Node } from '../ast'
 import { DiagnosticCode } from '../content-mapper/options'
-import type { Dimension } from '../printer/column-overrides'
+import type { Dimension } from '../printer/overrides'
 
 /** A problem with the overrides file, at an offset of its text. */
 export interface OverrideFinding {

@@ -35,7 +35,7 @@ export const declarationOf = (specifier: string, key: string, dimension: Dimensi
  * through `type` and every key placement through `optional`, so what a declaration changes is decided here and
  * nowhere else: `Row`, `Insert`, `Update` and the rows of the planned selects print from the same answers.
  */
-export class ColumnOverrides {
+export class PrintedOverrides {
   private readonly claims = new Map<string, ColumnClaim>()
   private readonly applied = new Map<string, { claim: ColumnClaim; sites: Set<string> }>()
   private pending: ColumnClaim[] | undefined

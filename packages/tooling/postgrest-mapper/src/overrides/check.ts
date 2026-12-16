@@ -1,4 +1,4 @@
-import { declarationOf } from '../printer/column-overrides'
+import { declarationOf } from '../printer/overrides'
 import { quote } from '../printer/literal'
 import type { ValidClaim } from './validate'
 

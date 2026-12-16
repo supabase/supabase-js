@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { dirname, isAbsolute, relative, sep } from 'node:path'
 import { LineIndex } from '../scanner'
-import { ColumnOverrides } from '../printer/column-overrides'
+import { PrintedOverrides } from '../printer/overrides'
 import type { PrintedRelation } from '../printer/column-facts'
 import { printCheckFile, printChecks } from './check'
 import { buildManifest, printManifest, type ManifestInput } from './manifest'
@@ -44,7 +44,7 @@ export const manifestFileOf = (file: string): string =>
 
 export interface PreparedOverrides {
   /** What the printer applies */
-  overrides: ColumnOverrides
+  overrides: PrintedOverrides
   claims: ValidClaim[]
   /** `<file>:<line>:<column> <message>`: a declaration that does not hold; the output is not to be written */
   errors: { code: number; message: string }[]
@@ -70,7 +70,7 @@ export function prepareOverrides(
   }
   const all = [...findings, ...validated.findings]
   return {
-    overrides: new ColumnOverrides(
+    overrides: new PrintedOverrides(
       specifierOf(moduleFile, source.file),
       validated.claims.map((c) => c.claim)
     ),

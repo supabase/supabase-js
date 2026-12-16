@@ -9,7 +9,7 @@ import {
   type Placement,
   type PrintedRelation,
 } from './column-facts'
-import { ColumnOverrides, type Dimension } from './column-overrides'
+import { PrintedOverrides, type Dimension } from './overrides'
 import { memberName as key, quote } from './literal'
 import { classifyType, tsTypeOf, type TypeContext } from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
@@ -137,7 +137,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
 
   // The relations that are printed: exposed, and in the schema cache (they have a plan)
   const printed = printedRelations(input)
-  const overrides = input.overrides ?? new ColumnOverrides('', [])
+  const overrides = input.overrides ?? new PrintedOverrides('', [])
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
   const { types: ctx, routines } = createSelectsContext(input)

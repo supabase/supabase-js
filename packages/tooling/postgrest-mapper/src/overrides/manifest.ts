@@ -2,7 +2,7 @@ import { columnTypeKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
 import type { ProofResult } from '../tracer'
 import type { CoverageEntry, CoverageKind } from '../types'
-import type { ClaimApplication, Dimension } from '../printer/column-overrides'
+import type { ClaimApplication, Dimension } from '../printer/overrides'
 import type { DeclaredField, ValidClaim } from './validate'
 
 /** What the generation proved: the nullability of a view column no constraint says anything about. */

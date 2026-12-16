@@ -1,8 +1,8 @@
 export { printDatabase } from './database'
 export { printedRelations, readFact, writableOf, writeFacts } from './column-facts'
 export type { Placement, PrintedRelation, ReadFact, WriteFact } from './column-facts'
-export { ColumnOverrides } from './column-overrides'
-export type { ClaimApplication, ColumnClaim, Dimension } from './column-overrides'
+export { PrintedOverrides } from './overrides'
+export type { ClaimApplication, ColumnClaim, Dimension } from './overrides'
 export { buildRoutineDescriptors, routineSignatures } from './routines'
 export type {
   RoutineDescriptor,

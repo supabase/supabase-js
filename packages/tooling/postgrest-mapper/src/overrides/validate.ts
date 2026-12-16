@@ -7,7 +7,7 @@ import {
   writeFacts,
   type PrintedRelation,
 } from '../printer/column-facts'
-import type { ColumnClaim, Dimension } from '../printer/column-overrides'
+import type { ColumnClaim, Dimension } from '../printer/overrides'
 import { classifyType, isJsonType, type TypeContext } from '../printer/pg-types'
 import type { DeclaredColumn, DeclaredDimension, DeclaredOverrides, OverrideFinding } from './read'
 

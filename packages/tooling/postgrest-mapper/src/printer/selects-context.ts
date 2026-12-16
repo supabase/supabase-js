@@ -2,7 +2,7 @@ import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import { ColumnOverrides } from './column-overrides'
+import { PrintedOverrides } from './overrides'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
 import { buildRoutineDescriptors, type RoutineDescriptors } from './routines'
 
@@ -22,7 +22,7 @@ export interface SelectsContextInput {
   /** Where the generated module imports `SupabaseColumnType` from. Default `@supabase/postgrest-js` */
   importFrom?: string
   /** What the overrides file declares about columns. Default: nothing */
-  overrides?: ColumnOverrides
+  overrides?: PrintedOverrides
 }
 
 /** What a foreign key is looked up by: its table and its constraint name */
@@ -50,7 +50,7 @@ export interface SelectsContext {
   /** The module the helper types (`PgrstJson`, `PgrstJsonText`) are imported from */
   importFrom: string
   /** The declarations the rows of the planned selects print from, the same ones `SupabaseDatabase` prints from */
-  overrides: ColumnOverrides
+  overrides: PrintedOverrides
 }
 
 /**
@@ -109,6 +109,6 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
     ),
     jsonSchemas: input.jsonSchemas,
     importFrom: input.importFrom ?? '@supabase/postgrest-js',
-    overrides: input.overrides ?? new ColumnOverrides('', []),
+    overrides: input.overrides ?? new PrintedOverrides('', []),
   }
 }
