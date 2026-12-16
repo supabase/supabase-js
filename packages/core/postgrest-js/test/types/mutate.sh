@@ -123,5 +123,16 @@ mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: stri
 mut test/types/fixture/function-overrides.d.ts "s/search?: never/search?: string/g" loose "a variant no longer leaves out the other one of the arguments that go together"
 mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/max_rows?: number/max_rows?: never/g" loose "the argument no variant lists is no longer free in a variant"
 mut test/types/fixture/function-overrides.d.ts "/^        find_accounts:/,/^        find_accounts_plain/s/search_name: string;/search_name?: string;/g" loose "a variant makes the required argument it does not list optional"
+# column lists (`.select([...])`, src/types/planner/columns.ts): the tuple, the union, the partial array and the empty
+# list each have a rule, and a column reads as the select string reads it
+mut $P/columns.ts "s/^    : EmptyListMessage\$/    : unknown/" loose "an empty tuple is no longer rejected"
+mut $P/columns.ts "s/^      number extends Cols\['length'\]\$/      \[1\] extends \[0\]/" loose "an array that is not a tuple selects every column of its element type"
+mut $P/columns.ts "s/^        ? keyof R \& string\$/        ? string/" loose "a column list may name any string"
+mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of a column list are no longer expected"
+mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error is not assignable to type 'Pick<UserRow, C> | null'#// ok#" loose "a generic repository returning the whole Pick of a loose array is accepted"
+mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awaited<typeof g3>, { username?: string } | null>>/type _51zo = Expect<Equal<Awaited<typeof g3>, { username: string } | null>>/" loose "the row of a non-tuple array expectation flipped"
+mut test/types/common/51-column-lists.test-d.ts "s/^  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | 'fly' | null }\[\]>\$/  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | null }[]>/" loose "the widened enum of a list expectation flipped"
+mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: SupabaseColumnType<'ovr.cases.lane', Kind> | null/" loose "a list reads the column of the database, not its declaration"
+mut test/types/strict/column-lists.test-d.ts "s#// @ts-expect-error#// ok#" strict "the strict policy of what follows a column list is no longer expected"
 rm -rf .mut
 exit $rc

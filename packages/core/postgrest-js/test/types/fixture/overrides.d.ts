@@ -12,6 +12,7 @@ type Note = Declared['ovr.cases.note']['read']['value']
 type Config = Declared['ovr.cases.config']['read']['value']
 type Settings = Declared['ovr.cases.settings']['read']['value']
 type Kind = SupabaseDatabase['ovr']['Enums']['case_kind']
+type Lane = Declared['ovr.cases.lane']['read']['value']
 
 declare global {
   interface SupabaseDatabase {
@@ -22,6 +23,8 @@ declare global {
             id: SupabaseColumnType<'ovr.cases.id', number>
             // a database enum, untouched: every label
             kind: SupabaseColumnType<'ovr.cases.kind', Kind> | null
+            // a database enum the declaration widens: the application stores a label the enum does not have
+            lane: Lane | null
             note: Note | null
             config: Config | null
             settings: Settings
@@ -31,6 +34,7 @@ declare global {
           Insert: {
             id?: SupabaseColumnType<'ovr.cases.id', number>
             kind?: SupabaseColumnType<'ovr.cases.kind', Kind> | null
+            lane?: SupabaseColumnType<'ovr.cases.lane', Kind> | null
             // a read declaration does not constrain a write
             note?: SupabaseColumnType<'ovr.cases.note', string> | null
             config?: SupabaseColumnType<'ovr.cases.config', Json> | null
@@ -41,13 +45,14 @@ declare global {
           Update: {
             id?: SupabaseColumnType<'ovr.cases.id', number>
             kind?: SupabaseColumnType<'ovr.cases.kind', Kind> | null
+            lane?: SupabaseColumnType<'ovr.cases.lane', Kind> | null
             note?: SupabaseColumnType<'ovr.cases.note', string> | null
             config?: SupabaseColumnType<'ovr.cases.config', Json> | null
             settings?: SupabaseColumnType<'ovr.cases.settings', Json>
             quantity?: SupabaseColumnType<'ovr.cases.quantity', number>
             priority: SupabaseColumnType<'ovr.cases.priority', number>
           }
-          FactColumns: 'id' | 'kind' | 'note' | 'priority' | 'quantity' | 'settings'
+          FactColumns: 'id' | 'kind' | 'lane' | 'note' | 'priority' | 'quantity' | 'settings'
           Relationships: []
         }
         // the same column as `cases.priority`, with nothing declared: an update does not need it
@@ -87,6 +92,24 @@ declare global {
   }
 
   interface SupabaseSelects {
+    'r|ovr|cases|id, lane': {
+      row: PgrstObject<{
+        id: SupabaseColumnType<'ovr.cases.id', number>
+        lane: Lane | null
+      }>
+      base: 'inherit'
+      sources: { id: 'id'; lane: 'lane' }
+      embeds: {}
+    }
+    'r|ovr|cases|settings, quantity': {
+      row: PgrstObject<{
+        settings: Settings
+        quantity: SupabaseColumnType<'ovr.cases.quantity', number>
+      }>
+      base: 'inherit'
+      sources: { settings: 'settings'; quantity: 'quantity' }
+      embeds: {}
+    }
     'r|ovr|cases|id, kind, note, config': {
       row: PgrstObject<{
         id: SupabaseColumnType<'ovr.cases.id', number>
