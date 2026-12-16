@@ -604,13 +604,17 @@ describe('the check file, for the declarations of a function', () => {
   // rows of the function have the type the check gives it, whose own value is what the declaration is asserted against
   it('accepts a value that fits the JSON Schema of a stored column a function passes through, and rejects one that does not', async () => {
     const accepted = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(accepted.output).toBe('')
     project.remove()
     const rejected = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(rejected.errors).toHaveLength(1)
