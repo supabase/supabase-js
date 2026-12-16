@@ -18,7 +18,7 @@ mut test/types/common/1-union.test-d.ts "s#// @ts-expect-error#// ok#" loose "re
 mut test/types/common/7-response.test-d.ts "s/{ username: string; status?: Status }\[\]/{ username: string; status: Status | null }[]/" loose "stripNulls expectation flipped"
 mut test/types/strict/strict.test-d.ts "s#// @ts-expect-error#// ok#" strict "strict rejection no longer expected"
 mut src/PostgrestFilterBuilder.ts "s/F \& Gate<B, OpFacts<B, C> \& EqFact<B, C, V>>, M>\$/F, M>/" loose "eq stops adding facts"
-mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? {} : X/export type Gate<B extends BState, X> = X/" loose "facts applied on mutations"
+mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? Widening<X> : X/export type Gate<B extends BState, X> = X/" loose "facts applied on mutations"
 mut $P/lookup.ts "s/? \[HM\] extends \[Mth\]/? [HM] extends [string]/" loose "rpc dispatch ignores the method"
 mut $P/rpc.ts "s/^export type KeyMethods<A, O> = A extends unknown\$/export type KeyMethods<A, O> = [A] extends [unknown]/" loose "rpc key sets stop distributing over argument unions"
 mut $P/rpc.ts "s/? \[SureKeys<A> | X\]/? [SureKeys<A>]/" loose "rpc maybe-keys dropped from the key set"
