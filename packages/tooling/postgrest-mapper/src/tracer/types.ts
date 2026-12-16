@@ -70,6 +70,13 @@ export interface CatalogRelation {
   columns: CatalogColumn[]
   /** `pg_get_viewdef` text of a view. Traced on demand (once per `trace` call). */
   definition?: string
+  /**
+   * A view whose writes can produce rows its WHERE or JOIN ... ON rejects: it takes INSERT or UPDATE (automatically,
+   * through a rule or through an INSTEAD OF trigger) and has no `WITH CHECK OPTION`. A write through it, read back
+   * with RETURNING, returns the written row as it is, so what its predicates leave non-null proves nothing about
+   * its columns: they are not read for the view's own output.
+   */
+  predicatesUnenforced?: boolean
   /** A view's already traced result, one entry per column. Takes precedence over `definition`. */
   traced?: TracedColumn[] | TraceResult
 }
@@ -92,6 +99,21 @@ export interface AggregateOverloads {
   domains: { schema: string; name: string; base: string }[]
 }
 
+/**
+ * What an unqualified operator or aggregate of a function body may resolve to besides the builtin one along the search
+ * path the body runs with. The names are those the tracer proves things about (`OPERATOR_NAMES`,
+ * `TRUSTED_AGGREGATES`): a user operator whose arguments fit the operands exactly is preferred to the `pg_catalog` one,
+ * and a user aggregate is preferred to a polymorphic builtin one, so either may return NULL for non-null operands.
+ */
+export interface UserDefinitions {
+  /** The path cannot be named (or reaches a schema the catalog does not list): any operator or aggregate may be one */
+  unknownSchema: boolean
+  /** The names of the operators outside `pg_catalog` in the schemas of the path */
+  operators: string[]
+  /** The names of the functions and aggregates outside `pg_catalog` in the schemas of the path */
+  functions: string[]
+}
+
 /** Plain, JSON-serialisable facts about the database. */
 export interface TraceCatalog {
   relations: CatalogRelation[]
@@ -103,6 +125,12 @@ export interface TraceCatalog {
    * overload.
    */
   aggregateOverloads?: AggregateOverloads
+  /**
+   * What an unqualified operator or aggregate of a raw function body may be besides the builtin one. Absent: nothing
+   * else is known to exist, which holds for a view (`pg_get_viewdef` qualifies every name outside `pg_catalog`) and
+   * for a catalog written by hand. Views traced from within the body are not affected.
+   */
+  userDefinitions?: UserDefinitions
 }
 
 export interface TraceInput {
@@ -126,6 +154,8 @@ export interface TraceInput {
   parameters?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
+  /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
+  predicatesUnenforced?: boolean
 }
 
 export interface TracerOptions {

@@ -2725,6 +2725,7 @@
     ],
     "referencedRelations": [
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2745,6 +2746,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "checked_projects",
         "schema": "view_origin_private",
@@ -2756,6 +2758,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2776,6 +2779,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "members",
         "schema": "view_origin_private",
@@ -2787,6 +2791,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2816,6 +2821,7 @@
             "type": "integer"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "pair_projects",
         "schema": "view_origin_private",
@@ -2827,6 +2833,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2856,6 +2863,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "projects",
         "schema": "view_origin_private",
@@ -2869,6 +2877,7 @@
     ],
     "relations": [
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2907,6 +2916,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "user_notes",
         "schema": "personal",
@@ -2918,6 +2928,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -2956,6 +2967,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "users",
         "schema": "personal",
@@ -2967,6 +2979,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3014,6 +3027,7 @@
             "type": "tsvector"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "active_users",
         "schema": "public",
@@ -3025,6 +3039,7 @@
         "viewDefinition": " SELECT username,\n    data,\n    age_range,\n    status,\n    catchphrase\n   FROM public.users\n  WHERE (status = 'ONLINE'::public.user_status);"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3162,6 +3177,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "aggregate_types",
         "schema": "public",
@@ -3173,6 +3189,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3193,6 +3210,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "arity_children",
         "schema": "public",
@@ -3204,6 +3222,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3215,6 +3234,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "arity_parents",
         "schema": "public",
@@ -3226,6 +3246,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3264,6 +3285,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "best_friends",
         "schema": "public",
@@ -3275,6 +3297,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3295,6 +3318,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "booking",
         "schema": "public",
@@ -3306,6 +3330,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3326,6 +3351,7 @@
             "type": "extensions.int4"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "builtin_named_enum_cases",
         "schema": "public",
@@ -3337,6 +3363,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3420,6 +3447,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "cast_cases",
         "schema": "public",
@@ -3431,6 +3459,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3460,6 +3489,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "categories",
         "schema": "public",
@@ -3471,6 +3501,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3491,6 +3522,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "channel_details",
         "schema": "public",
@@ -3502,6 +3534,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3531,6 +3564,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "channels",
         "schema": "public",
@@ -3542,6 +3576,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3571,6 +3606,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "collections",
         "schema": "public",
@@ -3582,6 +3618,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3602,6 +3639,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "computed_children",
         "schema": "public",
@@ -3613,6 +3651,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3624,6 +3663,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "computed_parents",
         "schema": "public",
@@ -3635,6 +3675,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3664,6 +3705,7 @@
             "type": "text[]"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "cornercase",
         "schema": "public",
@@ -3675,6 +3717,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3686,6 +3729,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "default_arg_cases",
         "schema": "public",
@@ -3697,6 +3741,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3717,6 +3762,7 @@
             "type": "public.item_amount"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "domain_items",
         "schema": "public",
@@ -3728,6 +3774,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3757,6 +3804,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_cpk",
         "schema": "public",
@@ -3768,6 +3816,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3788,6 +3837,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_nopk",
         "schema": "public",
@@ -3799,6 +3849,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3819,6 +3870,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "empty_select_pk",
         "schema": "public",
@@ -3830,6 +3882,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3868,6 +3921,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "p",
         "name": "events",
         "schema": "public",
@@ -3879,6 +3933,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3917,6 +3972,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "events_2024",
         "schema": "public",
@@ -3928,6 +3984,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3966,6 +4023,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "events_2025",
         "schema": "public",
@@ -3977,6 +4035,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -3988,6 +4047,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "ext_label_cases",
         "schema": "public",
@@ -3999,6 +4059,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4019,6 +4080,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "hotel",
         "schema": "public",
@@ -4030,6 +4092,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4140,6 +4203,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "inference_cases",
         "schema": "public",
@@ -4151,6 +4215,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4198,6 +4263,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "lab",
         "schema": "public",
@@ -4209,6 +4275,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4256,6 +4323,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "messages",
         "schema": "public",
@@ -4267,6 +4335,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4278,6 +4347,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "non_updatable_view",
         "schema": "public",
@@ -4289,6 +4359,7 @@
         "viewDefinition": " SELECT username\n   FROM public.users\n LIMIT 1;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4318,6 +4389,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "orb_invoices",
         "schema": "public",
@@ -4329,6 +4401,7 @@
         "viewDefinition": " SELECT id,\n    line_items,\n    metadata\n   FROM public.orb_invoices_raw;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4358,6 +4431,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "orb_invoices_raw",
         "schema": "public",
@@ -4369,6 +4443,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4389,6 +4464,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "out_domain_users",
         "schema": "public",
@@ -4400,6 +4476,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4420,6 +4497,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "product_categories",
         "schema": "public",
@@ -4431,6 +4509,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4469,6 +4548,7 @@
             "type": "numeric(10,2)"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "products",
         "schema": "public",
@@ -4480,6 +4560,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4500,6 +4581,7 @@
             "type": "public.\"Amount\""
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "quoted_amounts",
         "schema": "public",
@@ -4511,6 +4593,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4558,6 +4641,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "recent_messages",
         "schema": "public",
@@ -4569,6 +4653,7 @@
         "viewDefinition": " SELECT id,\n    data,\n    message,\n    username,\n    channel_id\n   FROM public.messages\n  ORDER BY id DESC\n LIMIT 100;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4589,6 +4674,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": false,
         "kind": "f",
         "name": "remote_users",
         "schema": "public",
@@ -4600,6 +4686,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4629,6 +4716,7 @@
             "type": "extensions.geometry(Point,4326)"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "shops",
         "schema": "public",
@@ -4640,6 +4728,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4660,6 +4749,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": true,
         "kind": "v",
         "name": "trigger_writable_view",
         "schema": "public",
@@ -4671,6 +4761,7 @@
         "viewDefinition": " SELECT DISTINCT username,\n    status\n   FROM public.users;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4691,6 +4782,7 @@
             "type": "integer"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "updatable_view",
         "schema": "public",
@@ -4702,6 +4794,7 @@
         "viewDefinition": " SELECT username,\n    1 AS non_updatable_column\n   FROM public.users;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4722,6 +4815,7 @@
             "type": "public.user_status"
           }
         ],
+        "insteadTriggers": true,
         "kind": "v",
         "name": "update_only_trigger_view",
         "schema": "public",
@@ -4733,6 +4827,7 @@
         "viewDefinition": " SELECT DISTINCT username,\n    status\n   FROM public.users;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4753,6 +4848,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "user_profiles",
         "schema": "public",
@@ -4764,6 +4860,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4784,6 +4881,7 @@
             "type": "integer"
           }
         ],
+        "insteadTriggers": false,
         "kind": "m",
         "name": "user_status_counts",
         "schema": "public",
@@ -4795,6 +4893,7 @@
         "viewDefinition": " SELECT status,\n    (count(*))::integer AS total\n   FROM public.users\n  GROUP BY status;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4842,6 +4941,7 @@
             "type": "tsvector"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "users",
         "schema": "public",
@@ -4853,6 +4953,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4882,6 +4983,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "users_audit",
         "schema": "public",
@@ -4893,6 +4995,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4913,6 +5016,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "vo_checked_projects",
         "schema": "public",
@@ -4924,6 +5028,7 @@
         "viewDefinition": " SELECT id,\n    org_id\n   FROM view_origin_private.checked_projects;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4944,6 +5049,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "vo_members",
         "schema": "public",
@@ -4955,6 +5061,7 @@
         "viewDefinition": " SELECT m.id,\n    p.org_id\n   FROM (view_origin_private.members m\n     LEFT JOIN view_origin_private.projects p ON ((p.id = m.project_id)));"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -4975,6 +5082,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "vo_orgs",
         "schema": "public",
@@ -4986,6 +5094,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -5006,6 +5115,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "vo_orgs_view",
         "schema": "public",
@@ -5017,6 +5127,7 @@
         "viewDefinition": " SELECT id,\n    slug\n   FROM public.vo_orgs;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -5046,6 +5157,7 @@
             "type": "integer"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "vo_pair_projects",
         "schema": "public",
@@ -5057,6 +5169,7 @@
         "viewDefinition": " SELECT id,\n    a,\n    b\n   FROM view_origin_private.pair_projects;"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -5086,6 +5199,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "vo_pairs",
         "schema": "public",
@@ -5097,6 +5211,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -5126,6 +5241,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "vo_projects",
         "schema": "public",
@@ -5137,6 +5253,7 @@
         "viewDefinition": " SELECT id,\n    org_id,\n    name\n   FROM view_origin_private.projects\n  WHERE (name <> ''::text);"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -5157,6 +5274,7 @@
             "type": "bigint"
           }
         ],
+        "insteadTriggers": false,
         "kind": "m",
         "name": "vo_projects_mat",
         "schema": "public",
@@ -6854,6 +6972,29 @@
         "kind": "c",
         "name": "vo_projects_mat",
         "schema": "public"
+      }
+    ],
+    "userFunctions": [],
+    "userOperators": [
+      {
+        "name": "<",
+        "schema": "extensions"
+      },
+      {
+        "name": "<=",
+        "schema": "extensions"
+      },
+      {
+        "name": "=",
+        "schema": "extensions"
+      },
+      {
+        "name": ">",
+        "schema": "extensions"
+      },
+      {
+        "name": ">=",
+        "schema": "extensions"
       }
     ]
   },

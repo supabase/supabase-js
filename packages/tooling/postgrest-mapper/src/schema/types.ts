@@ -46,6 +46,10 @@ export interface SupplementaryRelation {
   viewDefinition: string | null
   /** `pg_relation_is_updatable`: which statements the relation accepts (views: automatically updatable) */
   updatable: { insert: boolean; update: boolean; delete: boolean }
+  /** The view was created `WITH [LOCAL | CASCADED] CHECK OPTION` (`reloptions`): a write that its WHERE rejects fails */
+  checkOption: boolean
+  /** The relation has an INSTEAD OF trigger for INSERT or UPDATE: `updatable` does not count triggers */
+  insteadTriggers: boolean
 }
 
 export interface SupplementaryFunction {
@@ -69,6 +73,12 @@ export interface SupplementaryFunction {
    * commas, quoted where needed. null when the function sets none and runs along the search path of the request.
    */
   searchPath: string | null
+}
+
+/** A schema-qualified operator or function name, for the definitions outside `pg_catalog` that may shadow a builtin one */
+export interface SupplementaryName {
+  schema: string
+  name: string
 }
 
 /** The planner's view of a function (a computed-field candidate): the mapper-only keys are not read for these. */
@@ -137,6 +147,13 @@ export interface Supplementary {
   aggregates: SupplementaryAggregate[]
   implicitCasts: SupplementaryImplicitCast[]
   referencedRelations: SupplementaryRelation[]
+  /**
+   * The operators outside `pg_catalog` named like one the tracer proves something about (mapper-only): an unqualified
+   * operator of a function body may resolve to one of them rather than the builtin operator.
+   */
+  userOperators: SupplementaryName[]
+  /** The functions and aggregates outside `pg_catalog` named like an aggregate the tracer proves something about (mapper-only) */
+  userFunctions: SupplementaryName[]
   enums: SupplementaryEnum[]
   jsonSchemaChecks: SupplementaryJsonSchemaCheck[]
 }

@@ -157,6 +157,8 @@ describe('catalog builders', () => {
     columns: columns.map((c) => column(c, c === 'id')),
     viewDefinition,
     updatable: { insert: false, update: false, delete: false },
+    checkOption: false,
+    insteadTriggers: false,
   })
   const supplementary: Supplementary = catalog({
     relations: [

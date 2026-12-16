@@ -462,6 +462,24 @@ type Rows = {
 
 A function body it cannot trace keeps every column nullable, which is what Postgres promises.
 
+The tracer proves a column non-null only where the database promises it, so some queries lose a proof on purpose:
+
+- **Writable views.** A `WHERE` or inner-join `ON` that rejects NULLs makes a view column non-null for the rows the view
+  returns, but not for the row an `insert` or `update` through the view writes back with `.select()`: nothing checks that
+  row against the view's `WHERE`. A view that takes `INSERT` or `UPDATE` (automatically, or through an `INSTEAD OF`
+  trigger) and has no `WITH CHECK OPTION` keeps those columns nullable. With a `CHECK OPTION`, for a view that takes no
+  write, and for a function body, the proof stays.
+- **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
+  in the rows of a set that leaves it out, so `CASE`, casts, operators, `COALESCE` and `EXISTS` prove nothing there.
+  `count` still does.
+- **Shadowed names in function bodies.** A function body is resolved along the function's search path, where an operator
+  such as `public.=(varchar, varchar)` or an aggregate such as `public.array_agg(int)` wins over the builtin one and may
+  return NULL. A schema of the path that holds an operator or aggregate named like one the tracer proves (the name decides,
+  not the argument types) takes those proofs away in that body. Views are not affected: their text qualifies every name
+  outside `pg_catalog`.
+- **Boolean operators.** `AND`, `OR` and `NOT` prove non-null only over operands that are built-in booleans: another type
+  reaches them through a cast that may return NULL.
+
 **To-one embeds off a view.** The planner treats every to-one embed hanging from a view as nullable (reason
 `view-origin`), because the catalog does not say a view's column is `NOT NULL`. When only the view blocks the proof (a
 plain view embedding a table, with no filter on the embed and no `!inner` child), the planner reports

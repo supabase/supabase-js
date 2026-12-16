@@ -1,12 +1,37 @@
 import { PgParser } from '@supabase/pg-parser'
 import { relationKey } from '../keys'
 import { normalizeType } from '../printer/pg-types'
-import type { AggregateOverloads, CatalogRelation, TraceCatalog, TraceInput } from '../tracer/types'
-import type { Supplementary, SupplementaryFunction, SupplementaryRelation } from './types'
+import type {
+  AggregateOverloads,
+  CatalogRelation,
+  TraceCatalog,
+  TraceInput,
+  UserDefinitions,
+} from '../tracer/types'
+import type {
+  Supplementary,
+  SupplementaryFunction,
+  SupplementaryName,
+  SupplementaryRelation,
+} from './types'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Tracer input
 // ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Whether a write through the view can produce a row its predicates reject, and the RETURNING of that write gives it
+ * back: the view takes INSERT or UPDATE (automatically, through a rule or through an INSTEAD OF trigger) and has no
+ * CHECK OPTION to refuse such a row. A view that takes no write, or one with a CHECK OPTION, returns only rows its
+ * predicates keep.
+ */
+function predicatesUnenforced(r: SupplementaryRelation): boolean {
+  return (
+    r.kind === 'v' &&
+    !r.checkOption &&
+    (r.updatable.insert || r.updatable.update || r.insteadTriggers)
+  )
+}
 
 function toCatalogRelation(r: SupplementaryRelation): CatalogRelation {
   // A materialized view's stored rows can predate a NOT NULL or CHECK its base tables gained since the last refresh,
@@ -19,7 +44,22 @@ function toCatalogRelation(r: SupplementaryRelation): CatalogRelation {
     columns: r.columns.map((c) => ({ name: c.name, notNull: c.notNull, type: c.type })),
   }
   if (kind === 'view' && r.viewDefinition) relation.definition = r.viewDefinition
+  if (predicatesUnenforced(r)) relation.predicatesUnenforced = true
   return relation
+}
+
+/** The tracer input of a view's own definition: its columns in attribute order, and what its writes can bypass */
+export function buildViewTraceInput(
+  relation: SupplementaryRelation & { viewDefinition: string },
+  catalog: TraceCatalog
+): TraceInput {
+  const columns = [...relation.columns].sort((a, b) => a.attnum - b.attnum).map((c) => c.name)
+  return {
+    sql: relation.viewDefinition,
+    columns,
+    catalog,
+    ...(predicatesUnenforced(relation) ? { predicatesUnenforced: true } : {}),
+  }
 }
 
 export interface BuildTraceCatalogOptions {
@@ -78,6 +118,26 @@ function aggregateOverloadsOf(
 }
 
 /**
+ * The operators and functions of the schemas of `path` that an unqualified operator or trusted aggregate of a body may
+ * resolve to instead of the builtin one. `path === null`: the path cannot be named, so any may.
+ */
+function userDefinitionsOf(
+  supplementary: Supplementary,
+  path: readonly string[] | null
+): UserDefinitions {
+  if (path === null) return { unknownSchema: true, operators: [], functions: [] }
+  const reached = new Set(path)
+  const named = (list: SupplementaryName[]): string[] => [
+    ...new Set(list.filter((d) => reached.has(d.schema)).map((d) => d.name)),
+  ]
+  return {
+    unknownSchema: false,
+    operators: named(supplementary.userOperators),
+    functions: named(supplementary.userFunctions),
+  }
+}
+
+/**
  * The tracer's catalog: every exposed relation plus the relations outside the exposed schemas that exposed views
  * select from (`Supplementary.referencedRelations`). Views carry their `pg_get_viewdef` text, which the tracer
  * parses on demand. Pure.
@@ -99,9 +159,17 @@ export function buildTraceCatalog(
     options.functionPath === undefined ? searchPath : options.functionPath,
     covered
   )
-  return options.searchPath
-    ? { relations, searchPath: options.searchPath, aggregateOverloads }
-    : { relations, aggregateOverloads }
+  // only a function body is resolved along a search path: a view's text names every definition outside `pg_catalog`
+  const userDefinitions =
+    options.functionPath === undefined
+      ? undefined
+      : userDefinitionsOf(supplementary, options.functionPath)
+  return {
+    relations,
+    ...(options.searchPath ? { searchPath: options.searchPath } : {}),
+    aggregateOverloads,
+    ...(userDefinitions ? { userDefinitions } : {}),
+  }
 }
 
 /** The schemas of the relations the catalog lists, the exposed schemas when nothing says better. */

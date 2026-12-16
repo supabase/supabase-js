@@ -19,6 +19,8 @@ export const supplementary = (over: Partial<Supplementary>): Supplementary => ({
   casts: [],
   referencedForeignKeys: [],
   referencedRelations: [],
+  userOperators: [],
+  userFunctions: [],
   enums: [],
   jsonSchemaChecks: [],
   ...over,
@@ -41,6 +43,8 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   columns,
   viewDefinition: null,
   updatable: { insert: true, update: true, delete: true },
+  checkOption: false,
+  insteadTriggers: false,
 })
 
 /** The module printed for a hand-built catalog and plans, like a generation prints it */

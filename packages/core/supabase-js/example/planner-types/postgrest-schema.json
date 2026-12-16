@@ -244,6 +244,7 @@
     "referencedRelations": [],
     "relations": [
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -291,6 +292,7 @@
             "type": "jsonb"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "authors",
         "schema": "public",
@@ -302,6 +304,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -358,6 +361,7 @@
             "type": "timestamp with time zone"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "comments",
         "schema": "public",
@@ -369,6 +373,7 @@
         "viewDefinition": null
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -434,6 +439,7 @@
             "type": "text"
           }
         ],
+        "insteadTriggers": false,
         "kind": "v",
         "name": "post_summaries",
         "schema": "public",
@@ -445,6 +451,7 @@
         "viewDefinition": " SELECT p.id,\n    p.title,\n    p.slug,\n    p.status,\n    p.views,\n    a.name AS author_name,\n    e.name AS editor_name\n   FROM ((public.posts p\n     JOIN public.authors a ON ((a.id = p.author_id)))\n     LEFT JOIN public.authors e ON ((e.id = p.editor_id)));"
       },
       {
+        "checkOption": false,
         "columns": [
           {
             "attnum": 1,
@@ -555,6 +562,7 @@
             "type": "timestamp with time zone"
           }
         ],
+        "insteadTriggers": false,
         "kind": "r",
         "name": "posts",
         "schema": "public",
@@ -655,7 +663,9 @@
         "name": "slug",
         "schema": "public"
       }
-    ]
+    ],
+    "userFunctions": [],
+    "userOperators": []
   },
   "dump": {
     "dbMediaHandlers": [

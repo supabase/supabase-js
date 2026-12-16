@@ -1,0 +1,262 @@
+import { Client } from 'pg'
+import {
+  buildFunctionTraceInputs,
+  buildTraceCatalog,
+  buildViewTraceInput,
+  createTracer,
+  querySupplementary,
+  type Supplementary,
+  type TraceCatalog,
+  type TraceInput,
+  type Tracer,
+} from '../src'
+import { stackDbUrl } from './support/acquired'
+
+/**
+ * Where the tracer's proofs meet what the catalog and the writes of a database can change, each run twice like
+ * `tracer-non-null-rules.test.ts` does: the tracer reads a view or a function body, and the same query runs on the
+ * test stack's Postgres, which holds the objects in a transaction that is rolled back at the end.
+ *
+ * - `nn`: the tracer proves the column non-null, and no row the query returns holds a NULL there.
+ * - `null!`: the tracer leaves it nullable, and a returned row really holds a NULL.
+ * - `null`: the tracer leaves it nullable though no returned row has a NULL here.
+ */
+type Expected = 'nn' | 'null!' | 'null'
+
+const SETUP = `
+create schema soundness;
+create type soundness.mood as enum ('happy', 'sad');
+create table soundness.items (
+  id int primary key,
+  note text,
+  label varchar not null default 'a',
+  other varchar not null default 'a',
+  state soundness.mood not null default 'happy'
+);
+insert into soundness.items values
+  (1, 'n1', 'a', 'a', 'happy'),
+  (2, null, 'a', 'b', 'sad'),
+  (3, 'n3', 'b', 'b', 'happy');
+
+-- F1: a view that takes writes, with and without a CHECK OPTION, and one whose writes a trigger takes
+create view soundness.noted as select id, note from soundness.items where note is not null;
+create view soundness.noted_local as select id, note from soundness.items where note is not null
+  with local check option;
+create view soundness.noted_cascaded as select id, note from soundness.items where note is not null
+  with cascaded check option;
+create view soundness.noted_over_local as select id, note from soundness.noted_local;
+create view soundness.noted_join as
+  select i.id, i.note from soundness.items i join soundness.items j on j.id = i.id where i.note is not null;
+create view soundness.noted_trigger as
+  select i.id, i.note from soundness.items i join soundness.items j on j.id = i.id where i.note is not null;
+create function soundness.noted_trigger_insert() returns trigger language plpgsql as $$
+begin
+  insert into soundness.items (id, note, label, other, state) values (new.id, new.note, 'a', 'a', 'happy');
+  return new;
+end $$;
+create trigger noted_trigger_insert instead of insert on soundness.noted_trigger
+  for each row execute function soundness.noted_trigger_insert();
+create function soundness.noted_rows() returns table (id int, note text) language sql
+  as 'select id, note from soundness.items where note is not null';
+
+-- F7: an operator of the schema that wins over the builtin one for two varchar operands
+create function soundness.varchar_equal(varchar, varchar) returns boolean language sql immutable
+  as 'select null::boolean';
+create operator soundness.= (leftarg = varchar, rightarg = varchar, function = soundness.varchar_equal);
+create function soundness.matching_codes() returns table (same boolean) language sql
+  set search_path = soundness as 'select label = other as same from soundness.items';
+
+-- F8: a user cast to boolean may return NULL for a value that is not
+create function soundness.mood_to_bool(soundness.mood) returns boolean language sql immutable
+  as 'select null::boolean';
+create cast (soundness.mood as boolean) with function soundness.mood_to_bool(soundness.mood) as assignment;
+create function soundness.decisions() returns table (conjunction boolean, negation boolean) language sql
+  as 'select state and true as conjunction, not state as negation from soundness.items';
+
+-- F9: an aggregate of the schema that wins over the builtin array_agg for an int operand
+create function soundness.ids_step(int[], int) returns int[] language sql immutable as 'select null::int[]';
+create aggregate soundness.array_agg(int) (sfunc = soundness.ids_step, stype = int[]);
+create function soundness.grouped_ids() returns table (label varchar, ids int[]) language sql
+  set search_path = soundness as 'select label, array_agg(id) as ids from soundness.items group by label';
+`
+
+let client: Client
+let tracer: Tracer
+let supplementary: Supplementary
+let catalog: TraceCatalog
+
+beforeAll(async () => {
+  tracer = await createTracer()
+  client = new Client({ connectionString: await stackDbUrl() })
+  await client.connect()
+  await client.query('begin')
+  await client.query(SETUP)
+  // the catalog is read the way an acquisition reads it: with an empty search_path
+  await client.query(`set local search_path = ''`)
+  supplementary = await querySupplementary(
+    { query: async (sql, params) => (await client.query(sql, params)).rows },
+    ['soundness'],
+    []
+  )
+  await client.query(`set local search_path = soundness, public`)
+  catalog = buildTraceCatalog(supplementary, { searchPath: ['soundness'] })
+}, 60_000)
+afterAll(async () => {
+  await client?.query('rollback')
+  await client?.end()
+})
+
+function viewInput(name: string): TraceInput {
+  const relation = supplementary.relations.find((r) => r.name === name)!
+  return buildViewTraceInput({ ...relation, viewDefinition: relation.viewDefinition! }, catalog)
+}
+
+function functionInput(name: string): TraceInput {
+  const found = buildFunctionTraceInputs(supplementary, {
+    searchPath: [],
+    exposedSchemas: ['soundness'],
+  }).find((f) => f.name === name)
+  return found!.input
+}
+
+/** What the tracer says about each column of `input`, and what a query that returns its rows holds there */
+async function verdicts(input: TraceInput, run: string): Promise<Record<string, Expected>> {
+  const traced = await tracer.trace(input)
+  expect(traced.error).toBeUndefined()
+  const executed = await client.query({ text: run, rowMode: 'array' })
+  return Object.fromEntries(
+    input.columns.map((name, i): [string, Expected] => {
+      const column = traced.columns[i]!
+      expect(column.reason !== undefined).toBe(column.nullable)
+      if (!column.nullable) {
+        expect(executed.rows.map((row) => row[i])).not.toContain(null)
+        return [name, 'nn']
+      }
+      return [name, executed.rows.some((row) => row[i] === null) ? 'null!' : 'null']
+    })
+  )
+}
+
+/** The rows a statement returns, or `'rejected'` when the database refuses it (undone, the transaction goes on) */
+async function attempt(statement: string): Promise<unknown[][] | 'rejected'> {
+  await client.query('savepoint attempt')
+  try {
+    const result = await client.query({ text: statement, rowMode: 'array' })
+    await client.query('release savepoint attempt')
+    return result.rows
+  } catch {
+    await client.query('rollback to savepoint attempt')
+    return 'rejected'
+  }
+}
+
+describe('a predicate of a view that takes writes (F1)', () => {
+  it('does not prove a column of a view without a CHECK OPTION: a write returns rows the predicate rejects', async () => {
+    expect(
+      await attempt(`insert into soundness.noted (id, note) values (101, null) returning note`)
+    ).toEqual([[null]])
+    expect(
+      await attempt(`update soundness.noted set note = null where id = 1 returning note`)
+    ).toEqual([[null]])
+    expect(await verdicts(viewInput('noted'), 'select id, note from soundness.noted')).toEqual({
+      id: 'nn',
+      note: 'null',
+    })
+  })
+
+  it('does not prove a column of a view whose writes a trigger takes', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.noted_trigger (id, note) values (102, null) returning note`
+      )
+    ).toEqual([[null]])
+    expect(
+      await verdicts(viewInput('noted_trigger'), 'select id, note from soundness.noted_trigger')
+    ).toEqual({ id: 'nn', note: 'null' })
+  })
+
+  it('proves it under WITH LOCAL or CASCADED CHECK OPTION, which rejects the write instead', async () => {
+    for (const view of ['noted_local', 'noted_cascaded']) {
+      expect(
+        await attempt(`insert into soundness.${view} (id, note) values (103, null) returning note`)
+      ).toBe('rejected')
+      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
+        id: 'nn',
+        note: 'nn',
+      })
+    }
+  })
+
+  it('keeps the proof of a view with a CHECK OPTION where a view over it takes the write', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.noted_over_local (id, note) values (104, null) returning note`
+      )
+    ).toBe('rejected')
+    expect(
+      await verdicts(
+        viewInput('noted_over_local'),
+        'select id, note from soundness.noted_over_local'
+      )
+    ).toEqual({ id: 'nn', note: 'nn' })
+  })
+
+  it('keeps the proof of a view that takes no write, and of a function body', async () => {
+    expect(await attempt(`insert into soundness.noted_join (id, note) values (105, null)`)).toBe(
+      'rejected'
+    )
+    expect(
+      await verdicts(viewInput('noted_join'), 'select id, note from soundness.noted_join')
+    ).toEqual({
+      id: 'nn',
+      note: 'nn',
+    })
+    expect(
+      await verdicts(functionInput('noted_rows'), 'select * from soundness.noted_rows()')
+    ).toEqual({
+      id: 'nn',
+      note: 'nn',
+    })
+  })
+})
+
+describe('a grouping column replaced by NULL under GROUPING SETS (F5)', () => {
+  const from = 'from soundness.items'
+  const proven = async (select: string, rollup: string): Promise<Record<string, Expected>> => {
+    const sql = `select ${select} as c ${from} group by rollup (${rollup})`
+    return verdicts({ sql, columns: ['c'], catalog }, sql)
+  }
+
+  it('leaves a CASE, an operator, a cast and a COALESCE that is a grouping expression nullable', async () => {
+    const kase = `case when id > 1 then 'x' else 'y' end`
+    expect(await proven(kase, kase)).toEqual({ c: 'null!' })
+    expect(await proven('id + 1', 'id + 1')).toEqual({ c: 'null!' })
+    expect(await proven('id::bigint', 'id::bigint')).toEqual({ c: 'null!' })
+    expect(await proven(`coalesce(note, '-')`, `coalesce(note, '-')`)).toEqual({ c: 'null!' })
+  })
+
+  it('still proves count', async () => {
+    const sql = `select count(*) as a, count(note) as b ${from} group by rollup (id)`
+    expect(await verdicts({ sql, columns: ['a', 'b'], catalog }, sql)).toEqual({ a: 'nn', b: 'nn' })
+  })
+})
+
+describe('a user definition that wins over a builtin in a function body (F7, F8, F9)', () => {
+  it('declines an operator of the schema that takes the operands the builtin one would (F7)', async () => {
+    expect(
+      await verdicts(functionInput('matching_codes'), 'select * from soundness.matching_codes()')
+    ).toEqual({ same: 'null!' })
+  })
+
+  it('declines an aggregate of the schema that takes the operand the builtin one would (F9)', async () => {
+    expect(
+      await verdicts(functionInput('grouped_ids'), 'select * from soundness.grouped_ids()')
+    ).toEqual({ label: 'nn', ids: 'null!' })
+  })
+
+  it('does not prove AND, OR and NOT over an operand that is not a boolean (F8)', async () => {
+    expect(
+      await verdicts(functionInput('decisions'), 'select * from soundness.decisions()')
+    ).toEqual({ conjunction: 'null!', negation: 'null!' })
+  })
+})

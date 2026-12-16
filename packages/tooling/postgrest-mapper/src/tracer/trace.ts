@@ -9,6 +9,7 @@ import type {
   TraceInput,
   TraceResult,
   TracedColumn,
+  UserDefinitions,
 } from './types'
 
 /** A libpg_query node. Only the fields read here are relied upon, so the parser's PG major version is free. */
@@ -69,6 +70,10 @@ interface Ctx {
   params: string[]
   functionName?: string
   viewStack: string[]
+  /** The query is the definition of a view whose writes can bypass its predicates (`CatalogRelation.predicatesUnenforced`) */
+  predicatesUnenforced: boolean
+  /** Set for a raw function body only: a view it selects from is read from `pg_get_viewdef` text, which qualifies every name */
+  userDefinitions?: UserDefinitions
 }
 
 /** What the GROUP BY of the SELECT an expression belongs to says about it */
@@ -165,6 +170,8 @@ const ORDERED = [
 ]
 const ARITHMETIC = ['+', '-', '*', '/']
 const COMPARISONS = ['=', '<>', '<', '<=', '>', '>=']
+/** Every operator `operatorType` proves something about: the names a user operator of a function's search path can shadow */
+export const OPERATOR_NAMES = [...ARITHMETIC, ...COMPARISONS, '||']
 
 /**
  * The operators the tracer proves non-null over non-null operands. Strictness alone is no proof (a strict function
@@ -214,6 +221,24 @@ function comparable(left: string, right: string): boolean {
   return l !== undefined && (right === UNKNOWN || left === UNKNOWN || comparisonFamily(right) === l)
 }
 
+/**
+ * Whether the unqualified `name` of an operator or a function (`names`: the parts of the name as written) may be a
+ * definition of the function's search path rather than the builtin one. A `pg_catalog`-qualified name cannot.
+ */
+function mayBeShadowed(
+  ctx: Ctx,
+  kind: 'operators' | 'functions',
+  names: readonly string[],
+  name: string
+): boolean {
+  const defined = ctx.userDefinitions
+  return (
+    names.length === 1 &&
+    defined !== undefined &&
+    (defined.unknownSchema || defined[kind].includes(name))
+  )
+}
+
 /** The name of a `pg_catalog` operator as an A_Expr writes it (`+`, or `OPERATOR(pg_catalog.+)`), `undefined` for another */
 function operatorName(expr: Node): string | undefined {
   if (expr?.kind !== 'AEXPR_OP') return undefined
@@ -230,6 +255,8 @@ function operatorName(expr: Node): string | undefined {
  */
 const KEEPS_NULL_INPUT = ['array_agg', 'json_agg', 'jsonb_agg']
 const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
+/** The aggregates `groupedAggregate` proves something about (`count` has its own facts, `AggregateOverloads`) */
+export const TRUSTED_AGGREGATES = [...KEEPS_NULL_INPUT, ...SKIPS_NULL_INPUT]
 
 /** The type of such an aggregate over an argument of type `arg`, when it is a built-in one */
 function groupedAggregateType(name: string, arg: string | undefined): string | undefined {
@@ -533,7 +560,7 @@ class Run {
       scope = concat(scope, await this.fromItem(item, ctx, scope))
 
     // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain
-    if (stmt.whereClause)
+    if (stmt.whereClause && !ctx.predicatesUnenforced)
       scope = narrow(scope, await this.rejectedNulls(stmt.whereClause, scope, ctx))
 
     // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
@@ -709,6 +736,7 @@ class Run {
         outer: [],
         params: [],
         viewStack: [...ctx.viewStack, key],
+        predicatesUnenforced: rel.predicatesUnenforced === true,
       })
       if (cols.length !== rel.columns.length) {
         throw new Unsupported(
@@ -810,7 +838,7 @@ class Run {
       open: left.open || right.open,
     }
     // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side
-    if (type === 'JOIN_INNER' && join.quals) {
+    if (type === 'JOIN_INNER' && join.quals && !ctx.predicatesUnenforced) {
       result = narrow(result, await this.rejectedNulls(join.quals, result, ctx))
     }
     if (join.alias?.aliasname) {
@@ -825,6 +853,9 @@ class Run {
   private async expr(node: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
     const kind = Object.keys(node ?? {})[0]
     const n = node?.[kind]
+    // Under grouping sets an expression that is itself a grouping expression is replaced by NULL in the rows of a set
+    // that leaves it out (a CASE, a cast or an operator over the grouped columns, a COALESCE of one), whatever it proves.
+    if (grouping.sets && GROUPING_SETS_WITHHELD.includes(kind)) return nullable(GROUPING_REASON)
     switch (kind) {
       case 'ColumnRef': {
         const verdict = this.columnRef(n, scope, ctx)
@@ -886,7 +917,7 @@ class Run {
           // Only the unqualified name looks further than the builtin: PostgreSQL prefers a function or aggregate of
           // the search path whose argument fits the operand better than `count("any")`, and that one may return NULL.
           const overloads = names.length === 1 ? this.catalog.aggregateOverloads : undefined
-          if (overloads && (await this.countOverloaded(n, overloads, scope, ctx, grouping))) {
+          if (overloads && (await this.countOverloaded(n, overloads, scope, ctx))) {
             return nullable(
               'a function named count of the search path may be called instead of the builtin aggregate'
             )
@@ -894,6 +925,12 @@ class Run {
           return { nullable: false, type: 'int8' }
         }
         if (n.over) return nullable(`window function ${name}()`)
+        // a function of the search path may be called instead of the aggregate the name says
+        if (mayBeShadowed(ctx, 'functions', names, name)) {
+          return nullable(
+            `a function named ${name} of the search path may be called instead of the builtin aggregate`
+          )
+        }
         if (names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')) {
           const grouped = await this.groupedAggregate(n, name, scope, ctx, grouping)
           if (grouped) return grouped
@@ -934,6 +971,10 @@ class Run {
         for (const arg of n.args ?? []) {
           const v = await this.expr(arg, scope, ctx, grouping)
           if (v.nullable) bad ??= v
+          // an operand of another type is coerced to boolean by a cast, which may return NULL for a value that is not
+          else if (v.type !== 'bool') {
+            bad ??= nullable('operand of a boolean operator is not known to be a built-in boolean')
+          }
         }
         return bad
           ? nullable(bad.reason ?? 'operand of a boolean operator is nullable')
@@ -950,6 +991,11 @@ class Run {
   private async operator(expr: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
     const op = operatorName(expr)
     if (op === undefined) return nullable('operator that is not a plain pg_catalog operator')
+    if (mayBeShadowed(ctx, 'operators', strings(expr.name), op)) {
+      return nullable(
+        `an operator ${op} of the search path may be called instead of the builtin one`
+      )
+    }
     const verdicts: Verdict[] = []
     for (const operand of [expr.lexpr, expr.rexpr]) {
       if (operand) verdicts.push(await this.expr(operand, scope, ctx, grouping))
@@ -1010,6 +1056,7 @@ class Run {
       const op = operatorName(comparison)
       if (op === undefined || !COMPARISONS.includes(op) || !comparison.lexpr || !comparison.rexpr)
         continue
+      if (mayBeShadowed(ctx, 'operators', strings(comparison.name), op)) continue
       const left = await this.expr(comparison.lexpr, scope, ctx, NO_GROUPING)
       const right = await this.expr(comparison.rexpr, scope, ctx, NO_GROUPING)
       if (
@@ -1029,8 +1076,7 @@ class Run {
     call: Node,
     overloads: AggregateOverloads,
     scope: Scope,
-    ctx: Ctx,
-    grouping: Grouping
+    ctx: Ctx
   ): Promise<boolean> {
     // count(*) reads no argument, and no function of any schema takes none
     if (call.agg_star) return false
@@ -1038,7 +1084,8 @@ class Run {
     if (overloads.candidates.length === 0) return false
     const args: Node[] = call.args ?? []
     if (args.length !== 1) return true
-    const operand = await this.expr(args[0], scope, ctx, grouping)
+    // only its type is read, which grouping sets do not change
+    const operand = await this.expr(args[0], scope, ctx, NO_GROUPING)
     // an operand of unknown type (a bare NULL, an expression the tracer does not type) may be anything
     const type =
       operand.source || operand.type !== UNKNOWN ? valueType(operand, this.catalog) : undefined
@@ -1098,6 +1145,15 @@ class Run {
 }
 
 const GROUPING_REASON = 'grouping column under GROUPING SETS, ROLLUP or CUBE'
+/** The expressions whose proofs a grouping expression of GROUPING SETS, ROLLUP or CUBE can lose (`count` is not among them) */
+const GROUPING_SETS_WITHHELD = [
+  'TypeCast',
+  'CoalesceExpr',
+  'CaseExpr',
+  'BoolExpr',
+  'A_Expr',
+  'SubLink',
+]
 
 function fallback(input: TraceInput, error: string): TraceResult {
   return { columns: input.columns.map(() => ({ nullable: true, reason: error })), error }
@@ -1113,6 +1169,8 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       params: (input.parameters ?? []).filter((p) => p !== ''),
       functionName: input.functionName,
       viewStack: [],
+      predicatesUnenforced: input.predicatesUnenforced === true,
+      userDefinitions: input.catalog.userDefinitions,
     })
     if (cols.length !== input.columns.length) {
       return fallback(

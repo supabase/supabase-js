@@ -1,3 +1,4 @@
+import { OPERATOR_NAMES, TRUSTED_AGGREGATES } from '../tracer/trace'
 import { SchemaAcquisitionError } from './errors'
 import { withReadOnlyTransaction } from './db'
 import { SUPPLEMENTARY_FORMAT } from './types'
@@ -74,7 +75,12 @@ rel as (
                   from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),
       'viewDefinition', case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end,
       'updatable', (select jsonb_build_object('insert', (u.ev & 8) <> 0, 'update', (u.ev & 4) <> 0, 'delete', (u.ev & 16) <> 0)
-                    from (select pg_relation_is_updatable(c.oid, false) as ev) u)
+                    from (select pg_relation_is_updatable(c.oid, false) as ev) u),
+      -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
+      -- not for the rows a write produces)
+      'checkOption', exists (select 1 from unnest(c.reloptions) o where o like 'check_option=%'),
+      'insteadTriggers', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
+                                 and (t.tgtype & 64) <> 0 and (t.tgtype & (4 | 16)) <> 0)
     ) as item
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'v', 'm', 'p', 'f')
@@ -95,6 +101,22 @@ select jsonb_build_object(
     from pg_constraint k
     join rel r on r.oid = k.conrelid
     where k.contype = 'f' and not r.is_exposed
+  ), '[]'),
+  -- the operators and aggregates outside pg_catalog that an unqualified use in a function body may resolve to instead of
+  -- the builtin one (mapper-only): the names the tracer proves something about, in any schema, since the path of a body
+  -- is only known per function
+  'userOperators', coalesce((
+    select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', o.oprname) order by n.nspname, o.oprname)
+    from (select distinct oprnamespace, oprname from pg_operator
+          where oprname in (${OPERATOR_NAMES.map((n) => `'${n}'`).join(', ')}) and oprnamespace <> 'pg_catalog'::regnamespace) o
+    join pg_namespace n on n.oid = o.oprnamespace
+  ), '[]'),
+  'userFunctions', coalesce((
+    select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', f.proname) order by n.nspname, f.proname)
+    from (select distinct pronamespace, proname from pg_proc
+          where proname in (${TRUSTED_AGGREGATES.map((n) => `'${n}'`).join(', ')}) and prokind in ('f', 'a')
+            and pronamespace <> 'pg_catalog'::regnamespace) f
+    join pg_namespace n on n.oid = f.pronamespace
   ), '[]'),
   'composites', coalesce((
     select jsonb_agg(jsonb_build_object(

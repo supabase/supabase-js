@@ -8,6 +8,7 @@ import {
   buildFunctionTraceInputs,
   buildJsonSchemaInput,
   buildTraceCatalog,
+  buildViewTraceInput,
   exposedSchemas,
   extraSearchPath,
 } from '../schema'
@@ -119,12 +120,8 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     // nullable and keep their own key, so no base-table JSON Schema applies)
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
-    const columns = [...r.columns].sort((a, b) => a.attnum - b.attnum)
-    const traced = await tracer.trace({
-      sql: r.viewDefinition,
-      columns: columns.map((c) => c.name),
-      catalog,
-    })
+    const input = buildViewTraceInput({ ...r, viewDefinition: r.viewDefinition }, catalog)
+    const traced = await tracer.trace(input)
     if (traced.error)
       note(
         'info',
@@ -132,7 +129,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
       )
     traces.set(
       key,
-      new Map(columns.map((c, i) => [c.name, traced.columns[i] ?? { nullable: true }]))
+      new Map(input.columns.map((name, i) => [name, traced.columns[i] ?? { nullable: true }]))
     )
   }
 

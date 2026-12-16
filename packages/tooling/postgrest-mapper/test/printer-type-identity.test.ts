@@ -179,6 +179,8 @@ describe('a CHECK constraint calling a function named like a property of Object.
       relations: [table('public', 't', [column('data', 'jsonb', 1)])],
       referencedForeignKeys: [],
       referencedRelations: [],
+      userOperators: [],
+      userFunctions: [],
       jsonSchemaChecks: [
         {
           schema: 'public',

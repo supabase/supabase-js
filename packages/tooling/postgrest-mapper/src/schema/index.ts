@@ -32,7 +32,12 @@ export {
   querySupplementary,
   readPgVersionNum,
 } from './supplementary'
-export { buildFunctionTraceInputs, buildJsonSchemaInput, buildTraceCatalog } from './build'
+export {
+  buildFunctionTraceInputs,
+  buildJsonSchemaInput,
+  buildTraceCatalog,
+  buildViewTraceInput,
+} from './build'
 export type {
   BuildJsonSchemaOptions,
   BuildTraceCatalogOptions,
@@ -57,6 +62,7 @@ export type {
   Supplementary,
   SupplementaryColumn,
   SupplementaryEnum,
+  SupplementaryName,
   SupplementarySearchPathFunction,
   SupplementaryCast,
   SupplementaryType,

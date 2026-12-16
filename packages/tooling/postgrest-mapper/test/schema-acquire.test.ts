@@ -89,9 +89,12 @@ describe('schema acquisition from the supabase-local stack', () => {
     expect(view?.viewDefinition).toMatch(/FROM public\.users/i)
     expect(view?.updatable).toEqual({ insert: true, update: true, delete: true })
     // DISTINCT: only its triggers make it writable, which `pg_relation_is_updatable(oid, false)` does not count
-    expect(
-      supplementary.relations.find((r) => r.name === 'trigger_writable_view')?.updatable
-    ).toEqual({ insert: false, update: false, delete: false })
+    expect(supplementary.relations.find((r) => r.name === 'trigger_writable_view')).toMatchObject({
+      updatable: { insert: false, update: false, delete: false },
+      insteadTriggers: true,
+      checkOption: false,
+    })
+    expect(view).toMatchObject({ insteadTriggers: false, checkOption: false })
     const table = supplementary.relations.find((r) => r.schema === 'public' && r.name === 'users')
     expect(table?.columns.find((c) => c.name === 'username')).toMatchObject({
       notNull: true,
