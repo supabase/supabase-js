@@ -109,7 +109,8 @@ rel as (
                     'type', format_type(a.atttypid, a.atttypmod),
                     'notNull', a.attnotnull, 'hasDefault', a.atthasdef,
                     'identity', case a.attidentity when 'a' then 'always' when 'd' then 'by default' end,
-                    'generated', case a.attgenerated when 's' then 'stored' when 'v' then 'virtual' end
+                    'generated', case a.attgenerated when 's' then 'stored' when 'v' then 'virtual' end,
+                    'updatable', pg_column_is_updatable(c.oid, a.attnum, false)
                   ) order by a.attnum), '[]')
                   from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),
       'viewDefinition', case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end,

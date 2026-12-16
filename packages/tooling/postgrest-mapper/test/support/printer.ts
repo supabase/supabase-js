@@ -38,6 +38,7 @@ export const column = (name: string, type: string, attnum: number, notNull = tru
   hasDefault: false,
   identity: null,
   generated: null,
+  updatable: true,
 })
 
 export const table = (schema: string, name: string, columns: ReturnType<typeof column>[]) => ({

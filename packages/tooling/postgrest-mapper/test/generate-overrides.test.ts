@@ -243,6 +243,18 @@ describe('column overrides: what a declaration may not do', () => {
       /identity ALWAYS/,
     ],
     [
+      'an insert into a view column the view does not pass through',
+      `    'public.updatable_view.non_updatable_column': { insert: { nullable: true }, reason: 'r' },`,
+      DiagnosticCode.OverridesNotWritable,
+      /'non_updatable_column' is a column of a view that is not a plain reference to a column of an updatable table/,
+    ],
+    [
+      'an update of a view column the view does not pass through',
+      `    'public.updatable_view.non_updatable_column': { update: { nullable: true }, reason: 'r' },`,
+      DiagnosticCode.OverridesNotWritable,
+      /is a column of a view that is not a plain reference/,
+    ],
+    [
       'an insert into a view that takes none',
       `    'public.non_updatable_view.username': { insert: { nullable: true }, reason: 'r' },`,
       DiagnosticCode.OverridesNotWritable,

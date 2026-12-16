@@ -35,6 +35,11 @@ export interface SupplementaryColumn {
   hasDefault: boolean
   identity: 'always' | 'by default' | null
   generated: 'stored' | 'virtual' | null
+  /**
+   * `pg_column_is_updatable` (triggers not counted, as for the relation's `updatable`): a column of a table, or one a
+   * view passes through from a column of an updatable table. A view's computed column is not
+   */
+  updatable: boolean
 }
 
 export interface SupplementaryRelation {

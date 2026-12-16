@@ -97,7 +97,10 @@ export function validateOverrides(
     seen.add(column.key)
     const target = resolve(column, index, facts, report)
     if (!target) continue
-    if (!column.reasonRejected && (column.reason === undefined || column.reason.value.trim() === '')) {
+    if (
+      !column.reasonRejected &&
+      (column.reason === undefined || column.reason.value.trim() === '')
+    ) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `'${column.key}' needs a reason: say why the database cannot prove what it declares`,
@@ -210,7 +213,13 @@ function validateDimension(
       report(
         catalog ? DiagnosticCode.OverridesNotWritable : DiagnosticCode.OverridesUnknownTarget,
         catalog
-          ? `${where}: '${name}' is ${catalog.generated !== null ? 'a generated column' : 'an identity ALWAYS column'}: the database does not let a statement write it`
+          ? `${where}: '${name}' is ${
+              catalog.generated !== null
+                ? 'a generated column'
+                : catalog.identity === 'always'
+                  ? 'an identity ALWAYS column'
+                  : 'a column of a view that is not a plain reference to a column of an updatable table'
+            }: the database does not let a statement write it`
           : `${where}: ${relation} has no column '${name}'`,
         declaration.at
       )
@@ -234,7 +243,12 @@ function validateDimension(
     } else {
       claim.value = true
       declares.push('value')
-      if (restates(declaration.valueText, derivedColumnType(base, pgType, facts.types, facts.jsonSchemas))) {
+      if (
+        restates(
+          declaration.valueText,
+          derivedColumnType(base, pgType, facts.types, facts.jsonSchemas)
+        )
+      ) {
         report(
           DiagnosticCode.OverridesRedundant,
           `${where}: value: ${declaration.valueText} says what the database already says`,
@@ -299,7 +313,12 @@ function validateDimension(
   }
 
   if (declares.length === 0) {
-    if (!declaration.rejected && !declaration.value && !declaration.nullable && !declaration.required) {
+    if (
+      !declaration.rejected &&
+      !declaration.value &&
+      !declaration.nullable &&
+      !declaration.required
+    ) {
       report(
         DiagnosticCode.OverridesRedundant,
         `${where} declares nothing`,

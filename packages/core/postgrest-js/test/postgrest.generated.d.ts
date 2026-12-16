@@ -1687,12 +1687,10 @@ declare global {
           Insert: {
             id?: SupabaseColumnType<'public.s14_things.id', number>
             parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
-            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
           }
           Update: {
             id?: SupabaseColumnType<'public.s14_things.id', number>
             parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
-            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
           }
           FactColumns: 'id' | 'parent_id' | 'tier'
           Relationships: []
@@ -1712,11 +1710,9 @@ declare global {
           }
           Insert: {
             username?: SupabaseColumnType<'public.users.username', string>
-            non_updatable_column?: SupabaseColumnType<'public.updatable_view.non_updatable_column', number>
           }
           Update: {
             username?: SupabaseColumnType<'public.users.username', string>
-            non_updatable_column?: SupabaseColumnType<'public.updatable_view.non_updatable_column', number>
           }
           FactColumns: 'non_updatable_column' | 'username'
           Relationships: []
