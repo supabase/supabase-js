@@ -1,9 +1,9 @@
 {
-  "generator": 20,
+  "generator": 21,
   "schemaInputFingerprint": "cd261797a72472bc81c5be88d91ec88c6eaef4ae9f2f461ef0fac7de5f2d88cb",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "a2d1782f981303b70a4feda479caa3d8cf1244e5088d41ec8a136451e86d8de1"
+    "fingerprint": "eba86cb81fccd9aea6cf1596fb5fb16566464f9b5893f57bd9652856bfdb8fa7"
   },
   "proofs": {
     "columns": [
@@ -111,14 +111,27 @@
       "applied": [
         "select r|public|posts|title, editor:authors!editor_id(name, email) @ editor"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.posts_matching(jsonb)",
+      "dimension": "args",
+      "declares": [
+        "fields.criteria.value"
+      ],
+      "reason": "a criteria is a part of the metadata of a post, whose shape the column declares",
+      "redundant": false,
+      "applied": [
+        "database public.posts_matching(jsonb) Args"
+      ]
     }
   ],
   "coverage": {
     "relations": 4,
     "proofs": 8,
-    "claims": 4,
+    "claims": 5,
     "redundant": 0,
-    "applications": 9,
+    "applications": 10,
     "calls": {
       "unresolved-select": 1
     },

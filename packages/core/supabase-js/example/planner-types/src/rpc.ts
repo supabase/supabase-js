@@ -31,6 +31,11 @@ export async function rpcs() {
   // `posts_matching(criteria jsonb)` is called with a POST (the default): an object argument is fine.
   const { data: matching } = await supabase.rpc('posts_matching', { criteria: { featured: true } })
 
+  // The catalog takes any jsonb; src/supabase.overrides.ts declares the criteria is a part of the metadata of a post, so
+  // the argument is the shape of that column and not any json.
+  // @ts-expect-error `featured` is a boolean
+  supabase.rpc('posts_matching', { criteria: { featured: 'yes' } })
+
   // `{ get: true }` sends the arguments in the query string instead: the object goes as JSON text.
   const { data: matchingRead } = await supabase.rpc(
     'posts_matching',

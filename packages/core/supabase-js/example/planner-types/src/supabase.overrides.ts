@@ -34,4 +34,22 @@ export type Overrides = {
       queries: ['r|public|posts|title, editor:authors!editor_id(name, email)']
     },
   ]
+  // What a function takes or returns that its signature cannot say. A function is named by its signature as the catalog
+  // prints it (`schema.name(argument types)`, no space after a comma: an overload of the same name is another function).
+  // `returns` removes the null of a result the tracer could not prove, or states a shape for a scalar or json result
+  // (`value`) or for the columns of a table result (`fields`); `args` narrows what a call may send (`fields`) or lists
+  // the key sets it may carry (`variants`).
+  functions: {
+    // `criteria` is matched with `@>` against `posts.metadata`: it can only carry what that column does.
+    'public.posts_matching(jsonb)': {
+      args: {
+        fields: {
+          criteria: {
+            value: { tags?: string[]; featured?: boolean; theme?: 'light' | 'dark' }
+          }
+        }
+      }
+      reason: 'a criteria is a part of the metadata of a post, whose shape the column declares'
+    }
+  }
 }
