@@ -484,8 +484,8 @@ The tracer proves a column non-null only where the database promises it, so some
 `view-origin`), because the catalog does not say a view's column is `NOT NULL`. When only the view blocks the proof (a
 plain view embedding a table, with no filter on the embed and no `!inner` child), the planner reports
 `view-origin-traceable` instead and the mapper finishes the proof with the trace: the embed is non-null when the
-relationship's key columns are `NOT NULL` pass-throughs of one base table and that table's foreign key (the view
-inherits it by name) is validated.
+relationship has a single key column that is a `NOT NULL` pass-through of a base table column and that table's foreign
+key (the view inherits it by name) is validated.
 
 ```sql
 create view project_list as select id, org_id from private.projects; -- org_id NOT NULL, validated FK to orgs
@@ -499,6 +499,17 @@ type Rows = { id: number; org: { slug: string } }[]
 It stays nullable when the key column comes from the nullable side of a `LEFT JOIN`, the foreign key is `NOT VALID` or
 composite with a nullable column, the view is a materialized view (its stored rows are not traced), or the embed targets
 a view. A write that embeds from a view keeps the `write` reason.
+
+Two limits of that proof hold on purpose:
+
+- **Composite keys.** A view can combine the columns of one key from different rows of its base table (a self join that
+  pairs `l.a` with `r.b`), so a composite foreign key never proves the embed off a view, even when every column is
+  `NOT NULL` and the table's key is validated. A single-column key cannot be combined that way.
+- **Inheritance.** A foreign key is not inherited by the children of an ordinary (`INHERITS`) parent, and a scan of the
+  parent returns the children's rows too. The embed is nullable (planner reason `inherited-source`) when the table that
+  owns the key has such children, and likewise when the traced base table of a view has some. Declarative partitions are
+  not affected: the parent's key is enforced on them. The mapper reads the set from the catalog (`inheritanceParents`
+  and `referencedInheritanceParents` in the supplementary data).
 
 **JSON Schema CHECKs.** A validated `CHECK (jsonb_matches_schema('{…}', metadata))` (pg_jsonschema) becomes the column's
 TypeScript type. JSON paths into it are typed too:
@@ -602,8 +613,10 @@ A to-one embed in that response is proven like a read's: a `NOT NULL` column wit
 PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, so the one case
 it can miss is an embed of the written relation itself (a self-referential key, or a row the same statement inserts): that
 embed stays nullable (planner reason `write`). The same holds when the embed target or the written relation is a view,
-since the schema cache does not say which tables a view reads. A filter or a `referencedTable` option on the embed widens
-it, as on a read.
+since the schema cache does not say which tables a view reads. A view that sits below an embed of the write is read like
+on a read, and its embeds are traced the same way. A filter or a `referencedTable` option on the embed widens it, as on a
+read. `limit` and `range` widen conservatively: PostgREST v16.8 applies no range to a mutation (`addRanges` skips them),
+but the type does not rely on that.
 
 ```ts
 // with the `NOT NULL`, validated `posts.author_id` of the example above, and a self-referential `posts.parent_id`
@@ -617,6 +630,11 @@ const { data } = await supabase
 The proof assumes the referenced row exists before the statement. A row created by a trigger of the same statement, or a
 `DEFERRABLE` foreign key that is not yet satisfied, is not covered: the embed can be `null` at runtime although it is typed
 non-null (the same family of assumptions as a read that ignores row level security).
+
+Concurrent upserts are outside the proof too. Under `READ COMMITTED`, `INSERT ... ON CONFLICT DO UPDATE` can update a row
+that another transaction has just committed, together with the row its foreign key points to. The statement's snapshot
+predates that commit, so the embed read from the physical tables does not see the referenced row and is `null` although
+it is typed non-null. The type does not model transactions that commit while the statement runs.
 
 `.single()`, `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()` and `.throwOnError()` reshape the response
 around the planned row as before. v2's explicit type argument on `insert`, `upsert` and `update`
