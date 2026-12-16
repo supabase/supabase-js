@@ -186,22 +186,48 @@ describe('a filter on an embed below the embed of a view', () => {
   })
 })
 
-// PostgREST finds the embed a `referencedTable` names by its alias or by the relation it embeds. A name that is a
-// template pattern can be either, so the embed below the `!inner` parent widens.
-describe('a referencedTable that is a template literal', () => {
-  test('widens the embed it names by the relation of an aliased embed', async () => {
-    // `child` is a plain string: the type of the name is `vo_projects.${string}`, not a literal
-    const target = (child: string) => `vo_projects.${child}` as const
-    const res = await postgrest
+// The embed a `referencedTable` names is found by PostgREST from the text after the quotes and the padding of each
+// segment are removed, and by the relation it embeds as well as by its alias. A name the planner cannot read that way
+// (a template literal, a quote, a padded segment) can name any embed, so the embed below the `!inner` parent widens.
+describe('a referencedTable that cannot be read as an embed path', () => {
+  const read = () =>
+    postgrest
       .from('vo_branches')
       .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
       .eq('id', 1)
-      .or('slug.eq.globex', { referencedTable: target('vo_orgs') })
+  type Widened = { id: number; parent: { id: number; org: { slug: string } | null } }[]
+
+  test('widens the embed when it is a template literal that names the relation of an aliased embed', async () => {
+    // `child` is a plain string: the type of the name is `vo_projects.${string}`, not a literal
+    const target = (child: string) => `vo_projects.${child}` as const
+    const res = await read().or('slug.eq.globex', { referencedTable: target('vo_orgs') })
     expect(res.error).toBeNull()
     type Result = Exclude<typeof res.data, null>
-    expectType<
-      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
-    >(true)
+    expectType<TypeEqual<Result, Widened>>(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
+  test('widens the embed when it is quoted: the embed path below a quoted name', async () => {
+    const res = await read().filter('slug', 'eq', 'globex', { referencedTable: '"parent".org' })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, Widened>>(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
+  test('widens the embed when it is quoted: the column names the embed below it', async () => {
+    const res = await read().filter('org.slug', 'eq', 'globex', { referencedTable: '"parent"' })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, Widened>>(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
+  test('widens the embed when a segment is padded', async () => {
+    const res = await read().filter('org.slug', 'eq', 'globex', { referencedTable: ' parent ' })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, Widened>>(true)
     expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
   })
 })

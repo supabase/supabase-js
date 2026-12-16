@@ -133,12 +133,27 @@ export type HasRef<O> = [RefTables<O>] extends [never] ? false : true
 export type HitsRoot<O> =
   undefined extends RefValues<O> ? true : '' extends RefValues<O> ? true : false
 
+// PostgREST removes the quotes and the padding of each segment of a name before it reads the path, and the planner
+// does neither: a name with a quote or a padded segment can name any embed, like one that is not a literal
+type IsUnreadable<T extends string> = T extends unknown
+  ?
+      | IsDynamic<T>
+      | (T extends
+          | `${string}"${string}`
+          | ` ${string}`
+          | `${string} `
+          | `${string} .${string}`
+          | `${string}. ${string}`
+          ? true
+          : false)
+  : never
+
 // a literal widens that embed, a non-literal one (or a possibly-present one) can be any: widen them all
 export type RefFacts<O> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : true extends IsDynamic<T>
+      : true extends IsUnreadable<T>
         ? { wide: true }
         : { embeds: { [P in T]: { widen: true } } }
     : {}
@@ -166,7 +181,7 @@ export type RefFilterFacts<O, C extends string> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : true extends IsDynamic<T> | IsDynamic<C> | IsQuoted<C>
+      : true extends IsUnreadable<T> | IsDynamic<C> | IsQuoted<C>
         ? { wide: true }
         : { embeds: { [P in FilteredEmbed<T, C>]: { widen: true } } }
     : {}
