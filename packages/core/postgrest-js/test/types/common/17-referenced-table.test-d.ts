@@ -180,3 +180,59 @@ type _17z = Expect<
     { username: string; msgs: { id: number; chan: { id: number } | null }[] }[]
   >
 >
+
+// ---- a `filter` column written under a referencedTable names an embed below it: `messages` + `channels.id` is the
+// filter `messages.channels.id`, which filters `channels`, not `messages`
+type Users = { username: string; messages: { id: number; channels: { id: number } }[] }[]
+type UsersWide = {
+  username: string
+  messages: { id: number; channels: { id: number } | null }[]
+}[]
+const dp = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter('channels.id', 'eq', 1, { referencedTable: 'messages' })
+type _17aa = Expect<Equal<Data<typeof dp>, UsersWide>>
+// ... a column of the table itself filters that table: the to-one embed below it stays
+const dq = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter('id', 'eq', 1, { referencedTable: 'messages' })
+type _17ab = Expect<Equal<Data<typeof dq>, Users>>
+// ... the path of the referencedTable and the one of the column add up
+const dr = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter('id', 'eq', 1, { referencedTable: 'messages.channels' })
+type _17ac = Expect<Equal<Data<typeof dr>, UsersWide>>
+// ... a JSON path comes after the field: its dots are not embeds
+const dj = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter('data->a.b', 'eq', 1, { referencedTable: 'messages' })
+type _17ad = Expect<Equal<Data<typeof dj>, Users>>
+// ... a column that may be any, or a quoted one (its dots are not told), can name any embed
+declare const column: string
+const dd = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter(column, 'eq', 1, { referencedTable: 'messages' })
+type _17ae = Expect<Equal<Data<typeof dd>, UsersWide>>
+const dqt = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter('"a.b".id', 'eq', 1, { referencedTable: 'messages' })
+type _17af = Expect<Equal<Data<typeof dqt>, UsersWide>>
+// ... a union of columns widens what any of them does
+declare const maybeColumn: 'id' | 'channels.id'
+const du = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .filter(maybeColumn, 'eq', 1, { referencedTable: 'messages' })
+type _17ag = Expect<Equal<Data<typeof du>, UsersWide>>
+// ... `or` takes no embed path in its tree: its referencedTable is the embed the whole group filters
+const dor = supabase
+  .from('users')
+  .select('username, messages(id, channels(id))')
+  .or('id.eq.1', { referencedTable: 'messages.channels' })
+type _17ah = Expect<Equal<Data<typeof dor>, UsersWide>>

@@ -119,3 +119,69 @@ describe('a to-one embed below the embed of a view', () => {
     expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: { slug: 'acme' } } }])
   })
 })
+
+// A filter written under `referencedTable` names the embed it filters through that table AND the dotted prefix of its
+// column: `parent.org.slug` is a filter of `org`, which is left joined below the `!inner` parent. The parent stays, the
+// organization turns null.
+describe('a filter on an embed below the embed of a view', () => {
+  test('makes the embed nullable in the response of a write: referencedTable and a dotted column', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .update({ note: 'a' })
+      .eq('id', 1)
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .filter('org.slug', 'eq', 'globex', { referencedTable: 'parent' })
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
+    >(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
+  test('makes the embed nullable in a read: the planner sees the filter', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .filter('org.slug', 'eq', 'globex', { referencedTable: 'parent' })
+      .order('id')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
+    >(true)
+    expect(res.data).toEqual([
+      { id: 1, parent: { id: 1, org: null } },
+      { id: 2, parent: { id: 2, org: { slug: 'globex' } } },
+    ])
+  })
+
+  test('makes the embed nullable in the response of a write: a dotted column and no referencedTable', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .update({ note: 'a' })
+      .eq('id', 1)
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .filter('parent.org.slug', 'eq', 'globex')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
+    >(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+
+  test('makes the embed nullable in a read: an or() group written under the referencedTable of the embed itself', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .or('slug.eq.globex', { referencedTable: 'parent.org' })
+      .eq('id', 1)
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<
+      TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } | null } }[]>
+    >(true)
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: null } }])
+  })
+})

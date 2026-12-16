@@ -143,6 +143,34 @@ export type RefFacts<O> =
         : { embeds: { [P in T]: { widen: true } } }
     : {}
 
+// A `filter` written under `referencedTable` T filters the embed its column names below T: PostgREST reads the key
+// `T.org.slug` as the field `slug` of the embed path `T.org`, so the embed is T plus the dotted prefix of the column (a
+// JSON path comes after the field, and can hold dots). A quoted name can hold a dot too, which the pattern can't tell:
+// no embed is known then.
+type DottedPrefix<N extends string> = N extends `${infer H}.${infer R}`
+  ? R extends `${string}.${string}`
+    ? `${H}.${DottedPrefix<R>}`
+    : H
+  : never
+type ColumnPrefix<C extends string> = C extends `${infer N}->${string}`
+  ? DottedPrefix<N>
+  : DottedPrefix<C>
+type FilteredEmbed<T extends string, C extends string> = C extends unknown
+  ? [ColumnPrefix<C>] extends [never]
+    ? T
+    : `${T}.${ColumnPrefix<C>}`
+  : never
+type IsQuoted<C extends string> = C extends `${string}"${string}` ? true : false
+
+export type RefFilterFacts<O, C extends string> =
+  RefTables<O> extends infer T extends string
+    ? [T] extends [never]
+      ? {}
+      : true extends IsDynamic<T> | IsDynamic<C> | IsQuoted<C>
+        ? { wide: true }
+        : { embeds: { [P in FilteredEmbed<T, C>]: { widen: true } } }
+    : {}
+
 export type Cols<F> = F extends { cols: infer C } ? C : {}
 export type EmbedFactsOf<F, K> = F extends { embeds: infer Em }
   ? K extends keyof Em

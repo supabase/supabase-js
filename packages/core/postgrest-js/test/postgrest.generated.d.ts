@@ -4107,6 +4107,7 @@ declare global {
     'r|public|messages|id, channels(id)|channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['channels'] }
     'r|public|users|username, ...messages(channels(channel_details(channels(id))))|messages.channels.channel_details.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels', 'channel_details', 'channels'] }
     'r|public|users|username, ...messages(channels(id))|messages.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels'] }
+    'w|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))|parent.org.slug': { type: SupabaseColumnType<'public.vo_orgs.slug', string>; embed: ['parent', 'org'] }
   }
 
   interface SupabasePgrstStatus {

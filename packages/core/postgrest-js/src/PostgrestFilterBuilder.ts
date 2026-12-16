@@ -53,6 +53,7 @@ import type {
   ColFact,
   EqFact,
   RefFacts,
+  RefFilterFacts,
   HasRef,
   HitsRoot,
 } from './types/planner/facts'
@@ -2171,7 +2172,7 @@ export default class PostgrestFilterBuilder<
   ): PostgrestFilterBuilder<
     B,
     E,
-    F & Gate<B, (HitsRoot<O> extends true ? OpFacts<B, C> : {}) & RefFacts<O>>,
+    F & Gate<B, (HitsRoot<O> extends true ? OpFacts<B, C> : {}) & RefFilterFacts<O, C>>,
     M
   >
   filter(
