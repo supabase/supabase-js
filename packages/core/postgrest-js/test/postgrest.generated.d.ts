@@ -4134,6 +4134,12 @@ declare global {
         inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'w|public|messages|id': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'w|public|messages|id, ...channels(copy:id), chan:channels(id)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; copy: SupabaseColumnType<'public.channels.id', number>; chan: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
       base: 'inherit'
@@ -4226,14 +4232,36 @@ declare global {
   }
 
   interface SupabaseOperands {
+    'order@categories|r|public|products|*, categories(*)|id': { ok: true }
+    'order@collections|r|public|collections|*, collections!parent_id(*)|id': { ok: true }
+    'order@collections|r|public|collections|*, collections(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends!best_friends_first_user_fkey(*),\n        second_friend_of:best_friends!best_friends_second_user_fkey(*),\n        third_wheel_of:best_friends!best_friends_third_wheel_fkey(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends!first_user(*), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends_first_user_fkey(*),\n        second_friend_of:best_friends_second_user_fkey(*),\n        third_wheel_of:best_friends_third_wheel_fkey(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends_first_user_fkey(*),\n      second_friend_of:best_friends_second_user_fkey(*),\n      third_wheel_of:best_friends_third_wheel_fkey(*)|id': { ok: true }
+    'order@first_friend_of|r|public|users|first_friend_of:best_friends_first_user_fkey(id),\n        second_friend_of:best_friends_second_user_fkey(*),\n        third_wheel_of:best_friends_third_wheel_fkey(*)|id': { ok: true }
     'order@messages.channels|r|public|users|username, messages(id, channels(id, slug))|slug': { ok: true }
+    'order@messages|r|public|channels|channel_id:id, ...messages(id, message)|id': { ok: true }
+    'order@messages|r|public|channels|id, messages!channel_id!inner(id, username)|id': { ok: true }
+    'order@messages|r|public|users|messages!left(*)|id': { ok: true }
+    'order@messages|r|public|users|messages(*)|id': { ok: true }
     'order@messages|r|public|users|messages(*)|username': { ok: true }
+    'order@messages|r|public|users|messages(*, blurb_message)|id': { ok: true }
+    'order@messages|r|public|users|messages(data)|id': { ok: true }
+    'order@messages|r|public|users|username, messages(channels(count(), ...channel_details(*)))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(channels(count(), ...channel_details(details)))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(channels(id.sum()))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(channels(id.sum(), ...channel_details(details)))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(channels(id.sum(), ...channel_details(details_sum:id.sum(), details)))|id': { ok: true }
+    'order@messages|r|public|users|username, messages(id), user_profiles(id)|id': { ok: true }
     'order@messages|r|public|users|username, messages(id)|blurb_message': { ok: true }
     'order@messages|r|public|users|username, messages(id)|ctid': { ok: true }
     'order@messages|r|public|users|username, messages(id)|id': { ok: true }
     'order@messages|r|public|users|username, messages(id)|status': { error: "unresolved order column `status`: no column or computed field status on public.messages" }
     'order@messages|r|public|users|username, messages(id, channels(id, slug))|id': { ok: true }
     'order@messages|r|public|users|username, messages(id, message)|id': { ok: true }
+    'order@messages|r|public|users|username, messages(id, message, channels(id, slug))|id': { ok: true }
     'order@messages|r|public|users|username|id': { error: "PGRST108: 'messages' is not an embedded resource in this request Hint: Verify that 'messages' is included in the 'select' query parameter." }
     'order|r|public|messages|id, channels(id)|channels(id)': { ok: true }
     'order|r|public|messages|id, message|blurb_message': { ok: true }

@@ -1045,7 +1045,7 @@
         },
         "schema": "public",
         "searchPath": null,
-        "source": "\n  select * from public.users limit 1;\n",
+        "source": "\n  select * from public.users order by username desc limit 1;\n",
         "volatility": "s"
       },
       {
@@ -1083,7 +1083,7 @@
         },
         "schema": "public",
         "searchPath": null,
-        "source": "\n  select * from public.users limit 1;\n",
+        "source": "\n  select * from public.users order by username desc limit 1;\n",
         "volatility": "s"
       },
       {
