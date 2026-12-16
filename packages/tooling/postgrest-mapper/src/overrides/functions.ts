@@ -427,11 +427,24 @@ function validateArgs(
       at
     )
 
+  // the unnamed parameter that takes the request body has no name to declare under: the body is not a key of the call
+  const bodyKey = (name: string): boolean => name === '' && routine.transport.body !== null
+  const refuseBody = (at: number, code: number): void =>
+    refuse(
+      code,
+      `'${routine.signature.id}' takes the request body as its one unnamed argument: '' is that body, not an argument a declaration can name`,
+      at
+    )
+
   const values = new Set<string>()
   const seen = new Set<string>()
   for (const member of declared.fields) {
     if (seen.has(member.name)) continue // the reader reported the second one
     seen.add(member.name)
+    if (bodyKey(member.name)) {
+      refuseBody(member.at, DiagnosticCode.OverridesUnknownMember)
+      continue
+    }
     const arg = routine.args.find((a) => a.name === member.name)
     if (!arg) {
       unknown(member.name, member.at)
@@ -475,14 +488,18 @@ function validateArgs(
     const affected = unique(
       declared.variants.sets
         .flatMap((s) => s.keys.map((k) => k.value))
-        .filter((k) => allowedKeys.includes(k))
+        .filter((k) => allowedKeys.includes(k) && !bodyKey(k))
     )
     for (const set of declared.variants.sets) {
       const keys = set.keys.map((k) => k.value)
       let valid = true
       let unknownKey = false
       for (const key of set.keys) {
-        if (!allowedKeys.includes(key.value)) {
+        if (bodyKey(key.value)) {
+          refuseBody(key.at, DiagnosticCode.OverridesInvalidVariant)
+          valid = false
+          unknownKey = true
+        } else if (!allowedKeys.includes(key.value)) {
           refuse(
             DiagnosticCode.OverridesInvalidVariant,
             `a variant names '${key.value}', which is not an argument of '${routine.signature.id}' (${allowedKeys.map((k) => `'${k}'`).join(', ')})`,

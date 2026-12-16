@@ -227,9 +227,7 @@ supabase.from('users').select('username, get_messages(id, message)')
     )
     const entry = entryOf(generated.text, 'r|public|users|username, get_messages(id, message)')
     // the declared value, and no null: the claim removes the one `messages.message` is not declared with
-    expect(entry).toContain(
-      `get_messages: PgrstObject<{ id: number; message: ${message} }>[]`
-    )
+    expect(entry).toContain(`get_messages: PgrstObject<{ id: number; message: ${message} }>[]`)
   })
 
   it('lists each dimension of a declaration as a claim, with where it applied', () => {
@@ -281,8 +279,7 @@ supabase.from('fc_orgs').select('id, fc_billing_subscriptions(id, price_interval
 `
   const ROW =
     'r|public|fc_orgs|id, fc_billing_subscriptions(id, price_intervals), fc_computed_subscriptions(id, price_intervals)'
-  const PRIVATE =
-    "Json"
+  const PRIVATE = 'Json'
   const CLAIMED =
     "OV.Overrides['columns']['public.fc_billing_subscriptions.price_intervals']['read']['value']"
 
@@ -412,6 +409,24 @@ describe('function overrides: a declaration that does not hold', () => {
       /the key set \['search_username'\] is listed twice/,
     ],
     [
+      'a value for the unnamed argument that takes the request body',
+      fn(
+        'public.polymorphic_function_with_unnamed_jsonb(jsonb)',
+        "args: { fields: { '': { value: { a: number } } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesUnknownMember,
+      /takes the request body as its one unnamed argument: '' is that body, not an argument a declaration can name/,
+    ],
+    [
+      'a variant that names the request body',
+      fn(
+        'public.polymorphic_function_with_unnamed_jsonb(jsonb)',
+        "args: { variants: [['']] }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesInvalidVariant,
+      /takes the request body as its one unnamed argument: '' is that body/,
+    ],
+    [
       'a list of variants that is empty',
       fn('public.fc_find_messages(text,text,bigint)', "args: { variants: [] }, reason: 'r'"),
       DiagnosticCode.OverridesInvalidVariant,
@@ -479,6 +494,20 @@ describe('function overrides: a declaration that does not hold', () => {
       const r = await run(overrides, SOURCE)
       expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalid])
       expect(r.warnings).toEqual([])
+    },
+    180_000
+  )
+
+  it.each([
+    ['a value', "args: { fields: { '': { value: { a: number } } } }, reason: 'r'"],
+    ['a variant', "args: { variants: [['']] }, reason: 'r'"],
+  ])(
+    'refuses %s for the request body with one diagnostic, and the call stays what the database says',
+    async (_name, body) => {
+      const r = await run(fn('public.polymorphic_function_with_unnamed_jsonb(jsonb)', body), SOURCE)
+      expect(r.diagnostics).toHaveLength(1)
+      expect(r.warnings).toEqual([])
+      expect(r.text).not.toContain("Overrides['functions']")
     },
     180_000
   )
