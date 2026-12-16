@@ -81,6 +81,38 @@ declare global {
           Returns: { id: number; name: string; plan: string | null }[]
           SetofOptions: { from: '*'; to: 'accounts'; isOneToOne: false; isSetofReturn: true }
         }
+        // seven free optional keys: the consumer cannot list the key sets a call serializes to, and the variants hold anyway
+        many_options:
+          | {
+              Args: {
+                id: number
+                o0: number
+                o1: number
+                o2?: number
+                o3?: number
+                o4?: number
+                o5?: number
+                o6?: number
+                o7?: number
+                o8?: number
+              }
+              Returns: number | null
+            }
+          | {
+              Args: {
+                id: number
+                o0?: never
+                o1?: never
+                o2?: number
+                o3?: number
+                o4?: number
+                o5?: number
+                o6?: number
+                o7?: number
+                o8?: number
+              }
+              Returns: number | null
+            }
         account_record: { Args: Record<string, never>; Returns: Record_ | null }
       }
       Enums: {}
@@ -173,6 +205,17 @@ declare global {
           form: 'rows'
           row: AccountRow
           source: { row: AccountRow; sources: AccountSources }
+        },
+      ]
+    }
+    'f|fno|many_options|*': {
+      calls: [
+        {
+          allowed: 'id' | 'o0' | 'o1' | 'o2' | 'o3' | 'o4' | 'o5' | 'o6' | 'o7' | 'o8'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
         },
       ]
     }

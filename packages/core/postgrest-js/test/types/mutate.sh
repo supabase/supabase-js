@@ -146,5 +146,8 @@ mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awa
 mut test/types/common/51-column-lists.test-d.ts "s/^  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | 'fly' | null }\[\]>\$/  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | null }[]>/" loose "the widened enum of a list expectation flipped"
 mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: Kind | null/" loose "a list reads the column of the database, not its declaration"
 mut test/types/strict/column-lists.test-d.ts "s#// @ts-expect-error#// ok#" strict "the strict policy of what follows a column list is no longer expected"
+# argument variants on a call whose key sets the consumer cannot list (more than 6 maybe-keys)
+mut $P/rpc.ts "s/^type SentFor<A, K extends string> = string extends K ? Sent<A> : SentUnder<A, K>\$/type SentFor<A, K extends string> = SentUnder<A, K>/" loose "a call with too many optional keys is held to every key being sent, so a variant is satisfied by the all-present one"
+mut test/types/common/50-function-overrides.test-d.ts "s#// @ts-expect-error Argument of type '\[{ id: number; o0?: number | undefined; o1?: number | undefined; } \& Free\]'#// ok#" loose "the variable that may send one key of a pair is no longer expected to be refused"
 rm -rf .mut
 exit $rc
