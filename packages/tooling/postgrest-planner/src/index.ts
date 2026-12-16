@@ -52,6 +52,12 @@ export interface Supplementary {
   /** Composite types, attributes in `attnum` order. */
   composites?: SupplementaryComposite[]
   foreignKeys?: SupplementaryForeignKey[]
+  /**
+   * The tables with children by ordinary inheritance (`INHERITS`; the partitions of a partitioned table are no such
+   * children). A foreign key is not inherited, so a row of a child that a scan of the table returns can reference a
+   * row that does not exist: the key of such a table proves nothing (`inherited-source`). Absent: none.
+   */
+  inheritanceParents?: { schema: string; name: string; [k: string]: unknown }[]
   /** Functions of the exposed schemas (`db-schemas`). */
   functions?: SupplementaryFunction[]
   /**
@@ -328,7 +334,8 @@ export interface ShapeEmbedRelationship {
  * fields are all `nullable` with reason `function-rows`). `nullable: true`: `write` (a to-one of a mutation plan), `filtered` (a filter, an offset or a
  * limit of 0 can drop its row), `nested-inner` (a `!inner` child drops it), `spread-parent` (it is merged
  * by a nullable to-one spread) and what `fkProven: false` stands for: `computed`, `inverse-o2o`,
- * `view-origin`, `view-target`, `nullable-fk-column`, `fk-not-validated`, `fk-unknown` (the catalog does not
+ * `view-origin`, `view-target`, `nullable-fk-column`, `inherited-source` (the owning table has children by ordinary
+ * inheritance, whose rows its key never checked), `fk-not-validated`, `fk-unknown` (the catalog does not
  * say whether the key is validated), `unknown-relationship`. `view-origin-traceable`: the embed hangs from a plain
  * view (the supplementary catalog says its `kind` is `v`) and targets a table, so only the view stops the key from
  * proving the row (the catalog has no `NOT NULL` for the columns of a view): a printer that traces the view down to
@@ -356,6 +363,7 @@ export type ShapeEmbedReason =
   | 'view-origin-traceable'
   | 'view-target'
   | 'nullable-fk-column'
+  | 'inherited-source'
   | 'fk-not-validated'
   | 'fk-unknown'
   | 'unknown-relationship'

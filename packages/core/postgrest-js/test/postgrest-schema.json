@@ -281,6 +281,24 @@
         "validated": true
       },
       {
+        "constraint": "inh_part_projects_org_id_fkey",
+        "schema": "public",
+        "table": "inh_part_projects",
+        "validated": true
+      },
+      {
+        "constraint": "inh_part_projects_org_id_fkey",
+        "schema": "public",
+        "table": "inh_part_projects_low",
+        "validated": true
+      },
+      {
+        "constraint": "inh_projects_org_id_fkey",
+        "schema": "public",
+        "table": "inh_projects",
+        "validated": true
+      },
+      {
         "constraint": "lab_main_fkey",
         "schema": "public",
         "table": "lab",
@@ -2708,8 +2726,20 @@
       }
     ],
     "implicitCasts": [],
+    "inheritanceParents": [
+      {
+        "name": "inh_projects",
+        "schema": "public"
+      }
+    ],
     "jsonSchemaChecks": [],
     "referencedForeignKeys": [
+      {
+        "constraint": "projects_org_id_fkey",
+        "schema": "inh_private",
+        "table": "projects",
+        "validated": true
+      },
       {
         "constraint": "checked_projects_org_id_fkey",
         "schema": "view_origin_private",
@@ -2735,7 +2765,46 @@
         "validated": true
       }
     ],
+    "referencedInheritanceParents": [
+      {
+        "name": "projects",
+        "schema": "inh_private"
+      }
+    ],
     "referencedRelations": [
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "integer"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "projects",
+        "schema": "inh_private",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
       {
         "checkOption": false,
         "columns": [
@@ -4260,6 +4329,273 @@
         "insteadTriggers": false,
         "kind": "r",
         "name": "inference_cases",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": false,
+            "type": "integer"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "inh_all_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    org_id\n   FROM public.inh_projects;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "inh_archived_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "slug",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "inh_orgs",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "p",
+        "name": "inh_part_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "inh_part_projects_low",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": false,
+            "type": "integer"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "v",
+        "name": "inh_private_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    org_id\n   FROM inh_private.projects;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "integer"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "inh_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6452,6 +6788,55 @@
         "schema": "public"
       },
       {
+        "base": null,
+        "element": "public.inh_all_projects",
+        "kind": "b",
+        "name": "_inh_all_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_archived_projects",
+        "kind": "b",
+        "name": "_inh_archived_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_orgs",
+        "kind": "b",
+        "name": "_inh_orgs",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_part_projects",
+        "kind": "b",
+        "name": "_inh_part_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_part_projects_low",
+        "kind": "b",
+        "name": "_inh_part_projects_low",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_private_projects",
+        "kind": "b",
+        "name": "_inh_private_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.inh_projects",
+        "kind": "b",
+        "name": "_inh_projects",
+        "schema": "public"
+      },
+      {
         "base": "text",
         "element": null,
         "kind": "d",
@@ -6897,6 +7282,55 @@
         "element": null,
         "kind": "c",
         "name": "inference_cases",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_all_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_archived_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_orgs",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_part_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_part_projects_low",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_private_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "inh_projects",
         "schema": "public"
       },
       {
@@ -7690,6 +8124,41 @@
               "qiSchema": "public"
             },
             "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "inh_all_projects",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "inh_projects_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_all_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
             "tag": "Relationship"
           }
         ]
@@ -8749,6 +9218,41 @@
       [
         [
           {
+            "qiName": "inh_part_projects",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "inh_part_projects_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_part_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "messages",
             "qiSchema": "public"
           },
@@ -9188,6 +9692,113 @@
       [
         [
           {
+            "qiName": "inh_orgs",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "inh_projects_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "inh_all_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "inh_part_projects_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_part_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "projects_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "inh_private_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "inh_projects_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "vo_projects_mat",
             "qiSchema": "public"
           },
@@ -9267,6 +9878,16 @@
             "tag": "Relationship"
           }
         ]
+      ],
+      [
+        [
+          {
+            "qiName": "inh_orgs",
+            "qiSchema": "public"
+          },
+          "inh_private"
+        ],
+        []
       ],
       [
         [
@@ -9490,6 +10111,41 @@
               "qiSchema": "public"
             },
             "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "inh_projects",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "inh_projects_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
             "tag": "Relationship"
           }
         ]
@@ -9848,6 +10504,41 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "vo_members",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "inh_private_projects",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "projects_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "inh_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "inh_private_projects",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -14605,6 +15296,46 @@
       ],
       [
         {
+          "qiName": "inh_private_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "inh_private_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "ext_label_cases",
           "qiSchema": "public"
         },
@@ -15724,6 +16455,46 @@
       ],
       [
         {
+          "qiName": "inh_all_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "inh_all_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "lab",
           "qiSchema": "public"
         },
@@ -16083,6 +16854,56 @@
       ],
       [
         {
+          "qiName": "inh_part_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "name": {
+              "colDefault": "''::text",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "inh_part_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vo_orgs",
           "qiSchema": "public"
         },
@@ -16114,6 +16935,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "vo_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "inh_orgs",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "slug": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "slug",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "inh_orgs",
           "tablePKCols": [
             "id"
           ],
@@ -16714,6 +17575,54 @@
       ],
       [
         {
+          "qiName": "inh_archived_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "name": {
+              "colDefault": "''::text",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "inh_archived_projects",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "user_status_counts",
           "qiSchema": "public"
         },
@@ -17262,6 +18171,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "computed_parents",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "inh_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            },
+            "name": {
+              "colDefault": "''::text",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "integer",
+              "colNullable": false,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "inh_projects",
           "tablePKCols": [
             "id"
           ],

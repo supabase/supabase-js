@@ -89,6 +89,8 @@ const SUPPLEMENTARY_ARRAYS = [
   'composites',
   'foreignKeys',
   'referencedForeignKeys',
+  'inheritanceParents',
+  'referencedInheritanceParents',
   'userOperators',
   'userFunctions',
   'functions',

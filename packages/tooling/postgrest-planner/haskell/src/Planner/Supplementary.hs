@@ -18,6 +18,7 @@ module Planner.Supplementary
   , applyColumnOrder
   , foreignKeyValidated
   , isPlainView
+  , isInheritanceParent
   , Lookup (..)
   , covers
   , findComputedField
@@ -55,6 +56,10 @@ data Supplementary = Supplementary
   -- ^ Composite types: attribute name and @format_type@ spelling, in @attnum@ order.
   , suppForeignKeys :: HM.HashMap (QualifiedIdentifier, Text) Bool
   -- ^ (owning table, constraint name) to @convalidated@.
+  , suppInheritanceParents :: HS.HashSet QualifiedIdentifier
+  -- ^ The tables with children by ordinary inheritance (@INHERITS@; the partitions of a partitioned table are no such
+  -- children): a foreign key is not inherited, yet a scan of the parent returns the rows of its children. A document
+  -- without the section lists none.
   , suppFunctions :: [SuppFunction]
   -- ^ The functions of the exposed schemas, then those of the other schemas of the search path.
   , suppSchemas :: [Text]
@@ -118,6 +123,7 @@ instance FromJSON Supplementary where
     rels <- o .:? "relations" .!= []
     comps <- o .:? "composites" .!= []
     fks <- o .:? "foreignKeys" .!= []
+    parents <- o .:? "inheritanceParents" .!= []
     fns <- o .:? "functions" .!= []
     pathFns <- o .:? "searchPathFunctions" .!= []
     schemas <- o .:? "schemas" .!= []
@@ -131,6 +137,7 @@ instance FromJSON Supplementary where
         , suppPlainViews = HS.fromList [QualifiedIdentifier s n | RelItem s n _ (Just "v") <- rels]
         , suppComposites = HM.fromList [(qi, as) | Composite qi as <- comps]
         , suppForeignKeys = HM.fromList [((QualifiedIdentifier s t, c), v) | FkItem s t c v <- fks]
+        , suppInheritanceParents = HS.fromList [QualifiedIdentifier s n | NameItem s n <- parents]
         , suppFunctions = fns <> pathFns
         , suppSchemas = schemas
         , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- types]
@@ -176,6 +183,11 @@ data AggregateItem = AggregateItem Text Text [Text] Int
 
 instance FromJSON AggregateItem where
   parseJSON = withObject "aggregate" $ \o -> AggregateItem <$> o .: "schema" <*> o .: "name" <*> o .:? "argTypes" .!= [] <*> o .:? "defaults" .!= 0
+
+data NameItem = NameItem Text Text
+
+instance FromJSON NameItem where
+  parseJSON = withObject "name" $ \o -> NameItem <$> o .: "schema" <*> o .: "name"
 
 data FkItem = FkItem Text Text Text Bool
 
@@ -232,6 +244,11 @@ foreignKeyValidated supp table constraint = HM.lookup (table, constraint) (suppF
 -- the constraints of what it selects from).
 isPlainView :: Supplementary -> QualifiedIdentifier -> Bool
 isPlainView supp qi = HS.member qi (suppPlainViews supp)
+
+-- | Whether the table has children by ordinary inheritance, so that a scan of it returns rows its foreign keys never
+-- checked.
+isInheritanceParent :: Supplementary -> QualifiedIdentifier -> Bool
+isInheritanceParent supp qi = HS.member qi (suppInheritanceParents supp)
 
 -- | What a lookup along the search path found.
 data Lookup a

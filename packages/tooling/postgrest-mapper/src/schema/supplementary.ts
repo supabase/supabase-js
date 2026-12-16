@@ -102,6 +102,24 @@ select jsonb_build_object(
     join rel r on r.oid = k.conrelid
     where k.contype = 'f' and not r.is_exposed
   ), '[]'),
+  -- the tables of the exposed schemas that have children by ordinary inheritance (INHERITS; a partitioned table's
+  -- partitions are no such children): a foreign key is not inherited, yet a scan of the parent returns the rows of its
+  -- children, so the key of the parent does not hold for them
+  'inheritanceParents', coalesce((
+    select jsonb_agg(jsonb_build_object('schema', c.nspname, 'name', c.relname) order by c.nspname, c.relname)
+    from rel c
+    where c.is_exposed
+      and exists (select 1 from pg_class p where p.oid = c.oid and p.relkind in ('r', 'f'))
+      and exists (select 1 from pg_inherits i where i.inhparent = c.oid)
+  ), '[]'),
+  -- the same for the relations outside the exposed schemas that an exposed view selects from (mapper-only)
+  'referencedInheritanceParents', coalesce((
+    select jsonb_agg(jsonb_build_object('schema', c.nspname, 'name', c.relname) order by c.nspname, c.relname)
+    from rel c
+    where not c.is_exposed
+      and exists (select 1 from pg_class p where p.oid = c.oid and p.relkind in ('r', 'f'))
+      and exists (select 1 from pg_inherits i where i.inhparent = c.oid)
+  ), '[]'),
   -- the operators and aggregates outside pg_catalog that an unqualified use in a function body may resolve to instead of
   -- the builtin one (mapper-only): the names the tracer proves something about, in any schema, since the path of a body
   -- is only known per function

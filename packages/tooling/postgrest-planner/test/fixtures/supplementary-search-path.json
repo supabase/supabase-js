@@ -705,6 +705,55 @@
             "element": "public.inference_cases"
         },
         {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_all_projects",
+            "schema": "public",
+            "element": "public.inh_all_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_archived_projects",
+            "schema": "public",
+            "element": "public.inh_archived_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_orgs",
+            "schema": "public",
+            "element": "public.inh_orgs"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_part_projects",
+            "schema": "public",
+            "element": "public.inh_part_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_part_projects_low",
+            "schema": "public",
+            "element": "public.inh_part_projects_low"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_private_projects",
+            "schema": "public",
+            "element": "public.inh_private_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_inh_projects",
+            "schema": "public",
+            "element": "public.inh_projects"
+        },
+        {
             "base": "text",
             "kind": "d",
             "name": "_integer",
@@ -875,6 +924,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_vo_branches",
+            "schema": "public",
+            "element": "public.vo_branches"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_vo_checked_projects",
             "schema": "public",
             "element": "public.vo_checked_projects"
@@ -906,6 +962,13 @@
             "name": "_vo_pair_projects",
             "schema": "public",
             "element": "public.vo_pair_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_vo_pair_transitions",
+            "schema": "public",
+            "element": "public.vo_pair_transitions"
         },
         {
             "base": null,
@@ -1139,6 +1202,55 @@
             "element": null
         },
         {
+            "base": null,
+            "kind": "c",
+            "name": "inh_all_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_archived_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_orgs",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_part_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_part_projects_low",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_private_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "inh_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
             "base": "integer",
             "kind": "d",
             "name": "item_amount",
@@ -1302,6 +1414,13 @@
         {
             "base": null,
             "kind": "c",
+            "name": "vo_branches",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
             "name": "vo_checked_projects",
             "schema": "public",
             "element": null
@@ -1331,6 +1450,13 @@
             "base": null,
             "kind": "c",
             "name": "vo_pair_projects",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "vo_pair_transitions",
             "schema": "public",
             "element": null
         },
@@ -3836,6 +3962,127 @@
             ]
         },
         {
+            "kind": "v",
+            "name": "inh_all_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "inh_archived_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "inh_orgs",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "slug",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "p",
+            "name": "inh_part_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "inh_part_projects_low",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "inh_private_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "inh_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
             "kind": "r",
             "name": "lab",
             "schema": "public",
@@ -4189,6 +4436,25 @@
             ]
         },
         {
+            "kind": "r",
+            "name": "vo_branches",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "project_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "note",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
             "kind": "v",
             "name": "vo_checked_projects",
             "schema": "public",
@@ -4264,6 +4530,21 @@
                 {
                     "name": "b",
                     "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "vo_pair_transitions",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "a",
+                    "attnum": 1
+                },
+                {
+                    "name": "b",
+                    "attnum": 2
                 }
             ]
         },
@@ -4407,6 +4688,24 @@
             "constraint": "collections_parent_id_fkey"
         },
         {
+            "table": "inh_part_projects",
+            "schema": "public",
+            "validated": true,
+            "constraint": "inh_part_projects_org_id_fkey"
+        },
+        {
+            "table": "inh_part_projects_low",
+            "schema": "public",
+            "validated": true,
+            "constraint": "inh_part_projects_org_id_fkey"
+        },
+        {
+            "table": "inh_projects",
+            "schema": "public",
+            "validated": true,
+            "constraint": "inh_projects_org_id_fkey"
+        },
+        {
             "table": "lab",
             "schema": "public",
             "validated": true,
@@ -4447,6 +4746,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "user_profiles_username_fkey"
+        },
+        {
+            "table": "vo_branches",
+            "schema": "public",
+            "validated": true,
+            "constraint": "vo_branches_project_id_fkey"
         }
     ],
     "implicitCasts": [
@@ -4457,6 +4762,12 @@
         {
             "source": "smallint",
             "target": "bigint"
+        }
+    ],
+    "inheritanceParents": [
+        {
+            "name": "inh_projects",
+            "schema": "public"
         }
     ],
     "searchPathFunctions": [

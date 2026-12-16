@@ -111,6 +111,11 @@ describe('schema acquisition from the supabase-local stack', () => {
       'OFFLINE',
     ])
     expect(supplementary.referencedRelations).toEqual(expect.any(Array))
+    // ordinary inheritance only: the partitioned table of the stack, whose partitions enforce its key, is not listed
+    expect(supplementary.inheritanceParents).toEqual([{ schema: 'public', name: 'inh_projects' }])
+    expect(supplementary.referencedInheritanceParents).toEqual([
+      { schema: 'inh_private', name: 'projects' },
+    ])
   })
 
   test('the planner part equals the planner fixture', () => {

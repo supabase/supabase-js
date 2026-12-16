@@ -63,7 +63,7 @@ import PostgREST.SchemaCache.Routine (FuncVolatility (..), MediaHandler (..), Pg
 import PostgREST.SchemaCache.Table (Column (..), Table (..))
 
 import Planner.PgType (aggregateType, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
-import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isPlainView, orderColumns)
+import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
 
 -- | @form@, @shape@, @rpc@, @filters@ and @degraded@ for a plan. Plans that return no rows of a relation
 -- (inspection, relation/routine info, mutations without a representation, scalar RPCs) have @shape: null@.
@@ -486,6 +486,9 @@ widenField widen f = f{fNullable = fNullable f || widen}
 -- tables. The @Left@ says what is missing. A key whose validity the catalog does not give counts as not proven
 -- and is noted, so a missing catalog never silently widens or narrows a type.
 --
+-- A table with children by ordinary inheritance (@inherited-source@) proves nothing either: a foreign key is not
+-- inherited, so a row of a child that a scan of the table returns can reference a row that does not exist.
+--
 -- A view origin is never proven here: the catalog has no @attnotnull@ for the columns of a view. The key of a plain
 -- view (the catalog says its @kind@ is @v@) to a table is @view-origin-traceable@: a printer that traces the view
 -- down to its base table can prove it. Any other view origin, and a view target, is @view-origin@.
@@ -502,11 +505,13 @@ relProof Ctx{cxTables, cxSupp} = \case
       | originIsView = (Left (if plainView origin && not targetIsView then "view-origin-traceable" else "view-origin"), [])
       | targetIsView = (Left "view-target", [])
       | not (all (notNull origin . fst) cols) = (Left "nullable-fk-column", [])
+      | inheritedSource origin = (Left "inherited-source", [])
       | otherwise = case cxSupp >>= \supp -> foreignKeyValidated supp origin cons of
           Just True -> (Right (), [])
           Just False -> (Left "fk-not-validated", [])
           Nothing -> (Left "fk-unknown", ["fk-validation:" <> qualified origin <> "." <> cons])
     plainView origin = maybe False (`isPlainView` origin) cxSupp
+    inheritedSource origin = maybe False (`isInheritanceParent` origin) cxSupp
     notNull origin col = case HM.lookup origin cxTables >>= HMI.lookup col . tableColumns of
       Just c -> not (colNullable c)
       Nothing -> False

@@ -228,6 +228,7 @@
       }
     ],
     "implicitCasts": [],
+    "inheritanceParents": [],
     "jsonSchemaChecks": [
       {
         "columns": [
@@ -241,6 +242,7 @@
       }
     ],
     "referencedForeignKeys": [],
+    "referencedInheritanceParents": [],
     "referencedRelations": [],
     "relations": [
       {

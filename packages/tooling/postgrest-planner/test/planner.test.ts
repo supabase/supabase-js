@@ -944,6 +944,35 @@ describe('postgrest-planner', () => {
       expect(p.degraded).toContain('fk-validation:public.messages.messages_username_fkey')
     })
 
+    it('does not prove a key of a table with children by ordinary inheritance, in a read or a write', () => {
+      const supp = JSON.parse(supplementaryText())
+      supp.inheritanceParents = [{ schema: 'public', name: 'messages' }]
+      const inherited = loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+      try {
+        // a foreign key is not inherited: a child row that a scan of messages returns can reference no user
+        const read = plan(inherited, '/messages?select=id,users(username),channels(id)')
+        expect(embedsOf(read).map(verdict)).toEqual([
+          ['users', 'one', true, 'inherited-source', false],
+          ['channels', 'one', true, 'inherited-source', false],
+        ])
+        const write = ok(
+          planner.plan(inherited, {
+            method: 'POST',
+            url: '/messages?select=id,users(username)',
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ message: 'a' }),
+          })
+        )
+        expect(verdict(only(write))).toEqual(['users', 'one', true, 'inherited-source', false])
+        // the key of another table is untouched
+        expect(verdict(only(plan(inherited, '/channel_details?select=id,channels(slug)')))).toEqual(
+          ['channels', 'one', false, 'fk-proven', true]
+        )
+      } finally {
+        planner.freeCache(inherited)
+      }
+    })
+
     it('makes the inverse side of a one-to-one nullable and the owning side non-null', () => {
       const inverse = only(plan(catalog, '/channels?select=id,channel_details(details)'))
       expect(verdict(inverse)).toEqual(['channel_details', 'one', true, 'inverse-o2o', false])

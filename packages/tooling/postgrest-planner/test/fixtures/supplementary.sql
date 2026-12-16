@@ -69,6 +69,15 @@ select jsonb_pretty(jsonb_build_object(
     join pg_namespace n on n.oid = c.relnamespace
     where k.contype = 'f' and n.nspname = any ((select exposed from s)::text[])
   ), '[]'),
+  -- the tables that have children by ordinary inheritance (INHERITS; a partitioned table's partitions are no such
+  -- children): a foreign key is not inherited, yet a scan of the parent returns the rows of its children
+  'inheritanceParents', coalesce((
+    select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', c.relname) order by n.nspname, c.relname)
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind in ('r', 'f') and n.nspname = any ((select exposed from s)::text[])
+      and exists (select 1 from pg_inherits i where i.inhparent = c.oid)
+  ), '[]'),
   'functions', coalesce((
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', p.proname,

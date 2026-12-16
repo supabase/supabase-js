@@ -18,6 +18,8 @@ export const supplementary = (over: Partial<Supplementary>): Supplementary => ({
   types: [],
   casts: [],
   referencedForeignKeys: [],
+  inheritanceParents: [],
+  referencedInheritanceParents: [],
   referencedRelations: [],
   userOperators: [],
   userFunctions: [],

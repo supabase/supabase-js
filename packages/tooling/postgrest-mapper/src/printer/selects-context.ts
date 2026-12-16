@@ -36,6 +36,8 @@ export interface SelectsContext {
   tables: ReadonlySet<string>
   /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
   validatedForeignKeys: ReadonlySet<string>
+  /** `relationKey(schema, name)` of the tables with children by ordinary inheritance, whose foreign keys the children lack */
+  inheritanceParents: ReadonlySet<string>
   jsonSchemas: ReadonlyMap<string, string>
   /** The module the helper types (`PgrstJson`, `PgrstJsonText`) are imported from */
   importFrom: string
@@ -82,6 +84,11 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
       [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]
         .filter((k) => k.validated)
         .map((k) => foreignKeyKey(k.schema, k.table, k.constraint))
+    ),
+    inheritanceParents: new Set(
+      [...supplementary.inheritanceParents, ...supplementary.referencedInheritanceParents].map(
+        (t) => relationKey(t.schema, t.name)
+      )
     ),
     jsonSchemas: input.jsonSchemas,
     importFrom: input.importFrom ?? '@supabase/postgrest-js',

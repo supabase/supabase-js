@@ -355,7 +355,8 @@ class ShapePrinter {
    * Whether the key of a to-one embed off a plain view (`view-origin-traceable`: the planner cannot tell a view's
    * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
    * (the relationship carries the base constraint's name), so it holds when the trace proves the key column non-null
-   * and a pass-through of a column of a base table, and that table's key is validated. The planner left out the
+   * and a pass-through of a column of a base table, and that table's key is validated and held by every row a scan of
+   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner left out the
    * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
    * they are already widened. Anything the trace does not say stays nullable.
    */
@@ -383,6 +384,7 @@ class ShapePrinter {
       traced !== undefined &&
       !traced.nullable &&
       base !== undefined &&
+      !this.context.inheritanceParents.has(relationKey(base.schema, base.relation)) &&
       this.context.validatedForeignKeys.has(
         foreignKeyKey(base.schema, base.relation, relationship.constraint)
       )

@@ -781,6 +781,95 @@ declare global {
           FactColumns: 'id' | 'note' | 'price' | 'quantity' | 'scores' | 'sequence_id' | 'status' | 'tags' | 'total'
           Relationships: []
         }
+        inh_archived_projects: {
+          Row: {
+            id: SupabaseColumnType<'public.inh_archived_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_archived_projects.org_id', number>
+            name: SupabaseColumnType<'public.inh_archived_projects.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.inh_archived_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_archived_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_archived_projects.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.inh_archived_projects.id', number>
+            org_id?: SupabaseColumnType<'public.inh_archived_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_archived_projects.name', string>
+          }
+          FactColumns: 'id' | 'name' | 'org_id'
+          Relationships: []
+        }
+        inh_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.inh_orgs.id', number>
+            slug: SupabaseColumnType<'public.inh_orgs.slug', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.inh_orgs.id', number>
+            slug: SupabaseColumnType<'public.inh_orgs.slug', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.inh_orgs.id', number>
+            slug?: SupabaseColumnType<'public.inh_orgs.slug', string>
+          }
+          FactColumns: 'id' | 'slug'
+          Relationships: []
+        }
+        inh_part_projects: {
+          Row: {
+            id: SupabaseColumnType<'public.inh_part_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_part_projects.org_id', number>
+            name: SupabaseColumnType<'public.inh_part_projects.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.inh_part_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_part_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_part_projects.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.inh_part_projects.id', number>
+            org_id?: SupabaseColumnType<'public.inh_part_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_part_projects.name', string>
+          }
+          FactColumns: 'id' | 'name' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'inh_part_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'inh_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        inh_projects: {
+          Row: {
+            id: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_projects.org_id', number>
+            name: SupabaseColumnType<'public.inh_projects.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_projects.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id?: SupabaseColumnType<'public.inh_projects.org_id', number>
+            name?: SupabaseColumnType<'public.inh_projects.name', string>
+          }
+          FactColumns: 'id' | 'name' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'inh_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'inh_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         lab: {
           Row: {
             id: SupabaseColumnType<'public.lab.id', number>
@@ -1217,6 +1306,54 @@ declare global {
           }
           FactColumns: 'age_range' | 'catchphrase' | 'status' | 'username'
           Relationships: []
+        }
+        inh_all_projects: {
+          Row: {
+            id: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id: SupabaseColumnType<'public.inh_projects.org_id', number>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id?: SupabaseColumnType<'public.inh_projects.org_id', number>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.inh_projects.id', number>
+            org_id?: SupabaseColumnType<'public.inh_projects.org_id', number>
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'inh_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'inh_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        inh_private_projects: {
+          Row: {
+            id: SupabaseColumnType<'inh_private.projects.id', number>
+            org_id: SupabaseColumnType<'inh_private.projects.org_id', number>
+          }
+          Insert: {
+            id?: SupabaseColumnType<'inh_private.projects.id', number>
+            org_id?: SupabaseColumnType<'inh_private.projects.org_id', number>
+          }
+          Update: {
+            id?: SupabaseColumnType<'inh_private.projects.id', number>
+            org_id?: SupabaseColumnType<'inh_private.projects.org_id', number>
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'inh_orgs'
+              referencedColumns: ['id']
+            }
+          ]
         }
         non_updatable_view: {
           Row: {
@@ -3122,6 +3259,38 @@ declare global {
       sources: { note: 'note' }
       embeds: {}
     }
+    'r|public|inh_all_projects|id, inh_orgs(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.inh_projects.id', number>; inh_orgs: PgrstObject<{ id: SupabaseColumnType<'public.inh_orgs.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|inh_part_projects|id, inh_orgs(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.inh_part_projects.id', number>; inh_orgs: PgrstObject<{ id: SupabaseColumnType<'public.inh_orgs.id', number> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|inh_private_projects|id, inh_orgs(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'inh_private.projects.id', number>; inh_orgs: PgrstObject<{ id: SupabaseColumnType<'public.inh_orgs.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|inh_projects|id, inh_orgs(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.inh_projects.id', number>; inh_orgs: PgrstObject<{ id: SupabaseColumnType<'public.inh_orgs.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'r|public|lab|*, parents:parent(*)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.lab.id', number>; name: SupabaseColumnType<'public.lab.name', string> | null; type: SupabaseColumnType<'public.lab.type', string> | null; parent: SupabaseColumnType<'public.lab.parent', number> | null; main: SupabaseColumnType<'public.lab.main', number> | null; parents: PgrstObject<{ id: SupabaseColumnType<'public.lab.id', number>; name: SupabaseColumnType<'public.lab.name', string> | null; type: SupabaseColumnType<'public.lab.type', string> | null; parent: SupabaseColumnType<'public.lab.parent', number> | null; main: SupabaseColumnType<'public.lab.main', number> | null }> | null }>
       base: 'inherit'
@@ -3874,6 +4043,14 @@ declare global {
       base: 'inherit'
       sources: { 'column whitespace': 'column whitespace'; id: 'id' }
       embeds: {}
+    }
+    'w|public|inh_projects|id, inh_orgs(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.inh_projects.id', number>; inh_orgs: PgrstObject<{ id: SupabaseColumnType<'public.inh_orgs.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
     }
     'w|public|messages|id, channels(id)': {
       row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
