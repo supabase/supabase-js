@@ -1,21 +1,17 @@
 import PostgrestFilterBuilder from './PostgrestFilterBuilder'
-import { GetResult } from './select-query-parser/result'
-import {
-  ClientServerOptions,
-  Fetch,
-  GenericSchema,
-  GenericTable,
-  GenericView,
-} from './types/common/common'
-import { RejectExcessProperties } from './types/types'
+import type { Fetch } from './types/common/common'
+import { normalizeSelect } from './normalizeSelect'
+import type { ColumnsArg, Selected } from './types/planner/distribute'
+import type { Descs, InsertOf, MS, Q0, RB, UpdateOf, WB } from './types/planner/lookup'
+import type { MutM, MutOptions, ReadMethod, SelCount, SelectOptions } from './types/planner/options'
+import type { RejectExcessProperties } from './types/types'
 
-export default class PostgrestQueryBuilder<
-  ClientOptions extends ClientServerOptions,
-  Schema extends GenericSchema,
-  Relation extends GenericTable | GenericView,
-  RelationName = unknown,
-  Relationships = Relation extends { Relationships: infer R } ? R : unknown,
-> {
+/** Options of `insert()`. */
+export type InsertOptions = MutOptions & { defaultToNull?: boolean }
+/** Options of `upsert()`. */
+export type UpsertOptions = InsertOptions & { onConflict?: string; ignoreDuplicates?: boolean }
+
+export default class PostgrestQueryBuilder<DB, S extends string, R extends string> {
   url: URL
   headers: Headers
   schema?: string
@@ -902,48 +898,24 @@ export default class PostgrestQueryBuilder<
      * }
      * ```
        */
-  select<
-    Query extends string = '*',
-    ResultOne = GetResult<
-      Schema,
-      Relation['Row'],
-      RelationName,
-      Relationships,
-      Query,
-      ClientOptions
-    >,
-  >(
-    columns?: Query,
-    options?: {
-      head?: boolean
-      count?: 'exact' | 'planned' | 'estimated' | (string & {})
-    }
+  select<const Q extends string | undefined = '*', const O extends SelectOptions | undefined = {}>(
+    // rest tuples: an optional parameter would drop `undefined` from the inferred `Q` and `O`, and a select string or
+    // an option bag that may be absent is one more possible request
+    ...args:
+      | []
+      | [columns: ColumnsArg<RB<DB, S, R, Q0>, Q>]
+      | [columns: ColumnsArg<RB<DB, S, R, Q0>, Q>, options: O]
   ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Relation['Row'],
-    ResultOne[],
-    RelationName,
-    Relationships,
-    'GET'
-  > {
+    RB<DB, S, R, Selected<Q>>,
+    Descs<RB<DB, S, R, Q0>, Selected<Q>>,
+    {},
+    MS<ReadMethod<O>, true, 'many', 'default', 'json', false, SelCount<O>>
+  >
+  select(columns?: string, options?: SelectOptions): any {
     const { head = false, count } = options ?? {}
 
     const method = head ? 'HEAD' : 'GET'
-    // Remove whitespaces except when quoted
-    let quoted = false
-    const cleanedColumns = (columns ?? '*')
-      .split('')
-      .map((c) => {
-        if (/\s/.test(c) && !quoted) {
-          return ''
-        }
-        if (c === '"') {
-          quoted = !quoted
-        }
-        return c
-      })
-      .join('')
+    const cleanedColumns = normalizeSelect(columns ?? '*')
 
     const { url, headers } = this.cloneRequestState()
     url.searchParams.set('select', cleanedColumns)
@@ -952,7 +924,7 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
+    return new PostgrestFilterBuilder<any, any, any, any>({
       method,
       url,
       headers,
@@ -1083,32 +1055,143 @@ export default class PostgrestQueryBuilder<
    * }
    * ```
    */
-  insert<Row extends Relation extends { Insert: unknown } ? Relation['Insert'] : never>(
+  insert<Row extends InsertOf<DB, S, R> = never>(
     values:
-      | RejectExcessProperties<
-          Relation extends { Insert: unknown } ? Relation['Insert'] : never,
-          Row
-        >
-      | RejectExcessProperties<
-          Relation extends { Insert: unknown } ? Relation['Insert'] : never,
-          Row
-        >[],
-    {
-      count,
-      defaultToNull = true,
-    }: {
-      count?: 'exact' | 'planned' | 'estimated' | (string & {})
-      defaultToNull?: boolean
-    } = {}
-  ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Relation['Row'],
-    null,
-    RelationName,
-    Relationships,
-    'POST'
-  > {
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  /**
+   * Perform an INSERT into the table or view.
+   *
+   * By default, inserted rows are not returned. To return it, chain the call
+   * with `.select()`.
+   *
+   * @param values - The values to insert. Pass an object to insert a single row
+   * or an array to insert multiple rows.
+   *
+   * @param options - Named parameters
+   *
+   * @param options.count - Count algorithm to use to count inserted rows.
+   *
+   * `"exact"`: Exact but slow count algorithm. Performs a `COUNT(*)` under the
+   * hood.
+   *
+   * `"planned"`: Approximated but fast count algorithm. Uses the Postgres
+   * statistics under the hood.
+   *
+   * `"estimated"`: Uses exact count for low numbers and planned count for high
+   * numbers.
+   *
+   * @param options.defaultToNull - Make missing fields default to `null`.
+   * Otherwise, use the default value for the column. Only applies for bulk
+   * inserts.
+   *
+   * @category Database
+   *
+   * @example Create a record
+   * ```ts
+   * const { error } = await supabase
+   *   .from('countries')
+   *   .insert({ id: 1, name: 'Mordor' })
+   * ```
+   *
+   * @exampleSql Create a record
+   * ```sql
+   * create table
+   *   countries (id int8 primary key, name text);
+   * ```
+   *
+   * @exampleResponse Create a record
+   * ```json
+   * {
+   *   "status": 201,
+   *   "statusText": ""
+   * }
+   * ```
+   *
+   * @exampleDescription Handling errors
+   * `error.hint` from Postgres often contains the actionable fix (e.g. `"Grant the required privileges to the current role with: GRANT INSERT ON public.countries TO anon;"` for a `42501` permission-denied error). Log the full `error` object so it isn't hidden behind `error.message`.
+   *
+   * @example Handling errors
+   * ```js
+   * const { error } = await supabase.from('countries').insert({ id: 1, name: 'Mordor' })
+   * if (error) console.error(error)
+   * ```
+   *
+   * @example Create a record and return it
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('countries')
+   *   .insert({ id: 1, name: 'Mordor' })
+   *   .select()
+   * ```
+   *
+   * @exampleSql Create a record and return it
+   * ```sql
+   * create table
+   *   countries (id int8 primary key, name text);
+   * ```
+   *
+   * @exampleResponse Create a record and return it
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "id": 1,
+   *       "name": "Mordor"
+   *     }
+   *   ],
+   *   "status": 201,
+   *   "statusText": ""
+   * }
+   * ```
+   *
+   * @exampleDescription Bulk create
+   * A bulk create operation is handled in a single transaction.
+   * If any of the inserts fail, none of the rows are inserted.
+   *
+   * @example Bulk create
+   * ```ts
+   * const { error } = await supabase
+   *   .from('countries')
+   *   .insert([
+   *     { id: 1, name: 'Mordor' },
+   *     { id: 1, name: 'The Shire' },
+   *   ])
+   * ```
+   *
+   * @exampleSql Bulk create
+   * ```sql
+   * create table
+   *   countries (id int8 primary key, name text);
+   * ```
+   *
+   * @exampleResponse Bulk create
+   * ```json
+   * {
+   *   "error": {
+   *     "code": "23505",
+   *     "details": "Key (id)=(1) already exists.",
+   *     "hint": null,
+   *     "message": "duplicate key value violates unique constraint \"countries_pkey\""
+   *   },
+   *   "status": 409,
+   *   "statusText": ""
+   * }
+   * ```
+   */
+  insert<
+    Row extends InsertOf<DB, S, R> = never,
+    const O extends InsertOptions | undefined = InsertOptions,
+  >(
+    values:
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
+    options: O
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
+  insert(values: unknown, options?: InsertOptions): any {
+    const { count, defaultToNull = true } = (options ?? {}) as InsertOptions
     const method = 'POST'
     const { url, headers } = this.cloneRequestState()
 
@@ -1127,7 +1210,7 @@ export default class PostgrestQueryBuilder<
       }
     }
 
-    return new PostgrestFilterBuilder({
+    return new PostgrestFilterBuilder<any, any, any, any>({
       method,
       url,
       headers,
@@ -1357,36 +1440,245 @@ export default class PostgrestQueryBuilder<
    * ```
    */
 
-  upsert<Row extends Relation extends { Insert: unknown } ? Relation['Insert'] : never>(
+  upsert<Row extends InsertOf<DB, S, R> = never>(
     values:
-      | RejectExcessProperties<
-          Relation extends { Insert: unknown } ? Relation['Insert'] : never,
-          Row
-        >
-      | RejectExcessProperties<
-          Relation extends { Insert: unknown } ? Relation['Insert'] : never,
-          Row
-        >[],
-    {
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  /**
+   * Perform an UPSERT on the table or view. Depending on the column(s) passed
+   * to `onConflict`, `.upsert()` allows you to perform the equivalent of
+   * `.insert()` if a row with the corresponding `onConflict` columns doesn't
+   * exist, or if it does exist, perform an alternative action depending on
+   * `ignoreDuplicates`.
+   *
+   * By default, upserted rows are not returned. To return it, chain the call
+   * with `.select()`.
+   *
+   * @param values - The values to upsert with. Pass an object to upsert a
+   * single row or an array to upsert multiple rows.
+   *
+   * @param options - Named parameters
+   *
+   * @param options.onConflict - Comma-separated UNIQUE column(s) to specify how
+   * duplicate rows are determined. Two rows are duplicates if all the
+   * `onConflict` columns are equal.
+   *
+   * @param options.ignoreDuplicates - If `true`, duplicate rows are ignored. If
+   * `false`, duplicate rows are merged with existing rows.
+   *
+   * @param options.count - Count algorithm to use to count upserted rows.
+   *
+   * `"exact"`: Exact but slow count algorithm. Performs a `COUNT(*)` under the
+   * hood.
+   *
+   * `"planned"`: Approximated but fast count algorithm. Uses the Postgres
+   * statistics under the hood.
+   *
+   * `"estimated"`: Uses exact count for low numbers and planned count for high
+   * numbers.
+   *
+   * @param options.defaultToNull - Make missing fields default to `null`.
+   * Otherwise, use the default value for the column. This only applies when
+   * inserting new rows, not when merging with existing rows under
+   * `ignoreDuplicates: false`. This also only applies when doing bulk upserts.
+   *
+   * @example Upsert a single row using a unique key
+   * ```ts
+   * // Upserting a single row, overwriting based on the 'username' unique column
+   * const { data, error } = await supabase
+   *   .from('users')
+   *   .upsert({ username: 'supabot' }, { onConflict: 'username' })
+   *
+   * // Example response:
+   * // {
+   * //   data: [
+   * //     { id: 4, message: 'bar', username: 'supabot' }
+   * //   ],
+   * //   error: null
+   * // }
+   * ```
+   *
+   * @example Upsert with conflict resolution and exact row counting
+   * ```ts
+   * // Upserting and returning exact count
+   * const { data, error, count } = await supabase
+   *   .from('users')
+   *   .upsert(
+   *     {
+   *       id: 3,
+   *       message: 'foo',
+   *       username: 'supabot'
+   *     },
+   *     {
+   *       onConflict: 'username',
+   *       count: 'exact'
+   *     }
+   *   )
+   *
+   * // Example response:
+   * // {
+   * //   data: [
+   * //     {
+   * //       id: 42,
+   * //       handle: "saoirse",
+   * //       display_name: "Saoirse"
+   * //     }
+   * //   ],
+   * //   count: 1,
+   * //   error: null
+   * // }
+   * ```
+   *
+   * @category Database
+   *
+   * @remarks
+   * - Primary keys must be included in `values` to use upsert.
+   *
+   * @example Upsert your data
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('instruments')
+   *   .upsert({ id: 1, name: 'piano' })
+   *   .select()
+   * ```
+   *
+   * @exampleSql Upsert your data
+   * ```sql
+   * create table
+   *   instruments (id int8 primary key, name text);
+   *
+   * insert into
+   *   instruments (id, name)
+   * values
+   *   (1, 'harpsichord');
+   * ```
+   *
+   * @exampleResponse Upsert your data
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "id": 1,
+   *       "name": "piano"
+   *     }
+   *   ],
+   *   "status": 201,
+   *   "statusText": ""
+   * }
+   * ```
+   *
+   * @exampleDescription Handling errors
+   * `error.hint` from Postgres often contains the actionable fix (e.g. `"Grant the required privileges to the current role with: GRANT INSERT, UPDATE ON public.instruments TO anon;"` for a `42501` permission-denied error). Log the full `error` object so it isn't hidden behind `error.message`.
+   *
+   * @example Handling errors
+   * ```js
+   * const { data, error } = await supabase.from('instruments').upsert({ id: 1, name: 'piano' }).select()
+   * if (error) console.error(error)
+   * ```
+   *
+   * @example Bulk Upsert your data
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('instruments')
+   *   .upsert([
+   *     { id: 1, name: 'piano' },
+   *     { id: 2, name: 'harp' },
+   *   ])
+   *   .select()
+   * ```
+   *
+   * @exampleSql Bulk Upsert your data
+   * ```sql
+   * create table
+   *   instruments (id int8 primary key, name text);
+   *
+   * insert into
+   *   instruments (id, name)
+   * values
+   *   (1, 'harpsichord');
+   * ```
+   *
+   * @exampleResponse Bulk Upsert your data
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "id": 1,
+   *       "name": "piano"
+   *     },
+   *     {
+   *       "id": 2,
+   *       "name": "harp"
+   *     }
+   *   ],
+   *   "status": 201,
+   *   "statusText": ""
+   * }
+   * ```
+   *
+   * @exampleDescription Upserting into tables with constraints
+   * In the following query, `upsert()` implicitly uses the `id`
+   * (primary key) column to determine conflicts. If there is no existing
+   * row with the same `id`, `upsert()` inserts a new row, which
+   * will fail in this case as there is already a row with `handle` `"saoirse"`.
+   * Using the `onConflict` option, you can instruct `upsert()` to use
+   * another column with a unique constraint to determine conflicts.
+   *
+   * @example Upserting into tables with constraints
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('users')
+   *   .upsert({ id: 42, handle: 'saoirse', display_name: 'Saoirse' })
+   *   .select()
+   * ```
+   *
+   * @exampleSql Upserting into tables with constraints
+   * ```sql
+   * create table
+   *   users (
+   *     id int8 generated by default as identity primary key,
+   *     handle text not null unique,
+   *     display_name text
+   *   );
+   *
+   * insert into
+   *   users (id, handle, display_name)
+   * values
+   *   (1, 'saoirse', null);
+   * ```
+   *
+   * @exampleResponse Upserting into tables with constraints
+   * ```json
+   * {
+   *   "error": {
+   *     "code": "23505",
+   *     "details": "Key (handle)=(saoirse) already exists.",
+   *     "hint": null,
+   *     "message": "duplicate key value violates unique constraint \"users_handle_key\""
+   *   },
+   *   "status": 409,
+   *   "statusText": ""
+   * }
+   * ```
+   */
+  upsert<
+    Row extends InsertOf<DB, S, R> = never,
+    const O extends UpsertOptions | undefined = UpsertOptions,
+  >(
+    values:
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>
+      | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
+    options: O
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
+  upsert(values: unknown, options?: UpsertOptions): any {
+    const {
       onConflict,
       ignoreDuplicates = false,
       count,
       defaultToNull = true,
-    }: {
-      onConflict?: string
-      ignoreDuplicates?: boolean
-      count?: 'exact' | 'planned' | 'estimated' | (string & {})
-      defaultToNull?: boolean
-    } = {}
-  ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Relation['Row'],
-    null,
-    RelationName,
-    Relationships,
-    'POST'
-  > {
+    } = (options ?? {}) as UpsertOptions
     const method = 'POST'
     const { url, headers } = this.cloneRequestState()
 
@@ -1408,7 +1700,7 @@ export default class PostgrestQueryBuilder<
       }
     }
 
-    return new PostgrestFilterBuilder({
+    return new PostgrestFilterBuilder<any, any, any, any>({
       method,
       url,
       headers,
@@ -1568,25 +1860,167 @@ export default class PostgrestQueryBuilder<
    * }
    * ```
    */
-  update<Row extends Relation extends { Update: unknown } ? Relation['Update'] : never>(
-    values: RejectExcessProperties<
-      Relation extends { Update: unknown } ? Relation['Update'] : never,
-      Row
-    >,
-    {
-      count,
-    }: {
-      count?: 'exact' | 'planned' | 'estimated' | (string & {})
-    } = {}
-  ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Relation['Row'],
-    null,
-    RelationName,
-    Relationships,
-    'PATCH'
-  > {
+  update<Row extends UpdateOf<DB, S, R> = never>(
+    values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, true>>
+  // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
+  /**
+   * Perform an UPDATE on the table or view.
+   *
+   * By default, updated rows are not returned. To return it, chain the call
+   * with `.select()` after filters.
+   *
+   * @param values - The values to update with
+   *
+   * @param options - Named parameters
+   *
+   * @param options.count - Count algorithm to use to count updated rows.
+   *
+   * `"exact"`: Exact but slow count algorithm. Performs a `COUNT(*)` under the
+   * hood.
+   *
+   * `"planned"`: Approximated but fast count algorithm. Uses the Postgres
+   * statistics under the hood.
+   *
+   * `"estimated"`: Uses exact count for low numbers and planned count for high
+   * numbers.
+   *
+   * @category Database
+   *
+   * @remarks
+   * - `update()` should always be combined with [Filters](/docs/reference/javascript/using-filters) to target the item(s) you wish to update.
+   *
+   * @example Updating your data
+   * ```ts
+   * const { error } = await supabase
+   *   .from('instruments')
+   *   .update({ name: 'piano' })
+   *   .eq('id', 1)
+   * ```
+   *
+   * @exampleSql Updating your data
+   * ```sql
+   * create table
+   *   instruments (id int8 primary key, name text);
+   *
+   * insert into
+   *   instruments (id, name)
+   * values
+   *   (1, 'harpsichord');
+   * ```
+   *
+   * @exampleResponse Updating your data
+   * ```json
+   * {
+   *   "status": 204,
+   *   "statusText": ""
+   * }
+   * ```
+   *
+   * @exampleDescription Handling errors
+   * `error.hint` from Postgres often contains the actionable fix (e.g. `"Grant the required privileges to the current role with: GRANT UPDATE ON public.instruments TO anon;"` for a `42501` permission-denied error). Log the full `error` object so it isn't hidden behind `error.message`.
+   *
+   * @example Handling errors
+   * ```js
+   * const { error } = await supabase.from('instruments').update({ name: 'piano' }).eq('id', 1)
+   * if (error) console.error(error)
+   * ```
+   *
+   * @example Update a record and return it
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('instruments')
+   *   .update({ name: 'piano' })
+   *   .eq('id', 1)
+   *   .select()
+   * ```
+   *
+   * @exampleSql Update a record and return it
+   * ```sql
+   * create table
+   *   instruments (id int8 primary key, name text);
+   *
+   * insert into
+   *   instruments (id, name)
+   * values
+   *   (1, 'harpsichord');
+   * ```
+   *
+   * @exampleResponse Update a record and return it
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "id": 1,
+   *       "name": "piano"
+   *     }
+   *   ],
+   *   "status": 200,
+   *   "statusText": "OK"
+   * }
+   * ```
+   *
+   * @exampleDescription Updating JSON data
+   * Postgres offers some
+   * [operators](/docs/guides/database/json#query-the-jsonb-data) for
+   * working with JSON data. Currently, it is only possible to update the entire JSON document.
+   *
+   * @example Updating JSON data
+   * ```ts
+   * const { data, error } = await supabase
+   *   .from('users')
+   *   .update({
+   *     address: {
+   *       street: 'Melrose Place',
+   *       postcode: 90210
+   *     }
+   *   })
+   *   .eq('address->postcode', 90210)
+   *   .select()
+   * ```
+   *
+   * @exampleSql Updating JSON data
+   * ```sql
+   * create table
+   *   users (
+   *     id int8 primary key,
+   *     name text,
+   *     address jsonb
+   *   );
+   *
+   * insert into
+   *   users (id, name, address)
+   * values
+   *   (1, 'Michael', '{ "postcode": 90210 }');
+   * ```
+   *
+   * @exampleResponse Updating JSON data
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "id": 1,
+   *       "name": "Michael",
+   *       "address": {
+   *         "street": "Melrose Place",
+   *         "postcode": 90210
+   *       }
+   *     }
+   *   ],
+   *   "status": 200,
+   *   "statusText": "OK"
+   * }
+   * ```
+   */
+  update<
+    Row extends UpdateOf<DB, S, R> = never,
+    const O extends MutOptions | undefined = MutOptions,
+  >(
+    values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>,
+    options: O
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, true>>
+  update(values: unknown, options?: MutOptions): any {
+    const { count } = (options ?? {}) as MutOptions
     const method = 'PATCH'
     const { url, headers } = this.cloneRequestState()
 
@@ -1594,7 +2028,7 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
+    return new PostgrestFilterBuilder<any, any, any, any>({
       method,
       url,
       headers,
@@ -1733,19 +2167,11 @@ export default class PostgrestQueryBuilder<
    * }
    * ```
    */
-  delete({
-    count,
-  }: {
-    count?: 'exact' | 'planned' | 'estimated' | (string & {})
-  } = {}): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Relation['Row'],
-    null,
-    RelationName,
-    Relationships,
-    'DELETE'
-  > {
+  delete<const O extends MutOptions | undefined = {}>(
+    ...rest: [] | [options: O]
+  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, true>>
+  delete(options?: MutOptions): any {
+    const { count } = (options ?? {}) as MutOptions
     const method = 'DELETE'
     const { url, headers } = this.cloneRequestState()
 
@@ -1753,7 +2179,7 @@ export default class PostgrestQueryBuilder<
       headers.append('Prefer', `count=${count}`)
     }
 
-    return new PostgrestFilterBuilder({
+    return new PostgrestFilterBuilder<any, any, any, any>({
       method,
       url,
       headers,

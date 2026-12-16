@@ -1,8 +1,75 @@
 import PostgrestTransformBuilder from './PostgrestTransformBuilder'
-import { JsonPathToAccessor, JsonPathToType } from './select-query-parser/utils'
-import { ClientServerOptions, GenericSchema } from './types/common/common'
+import { encodeListValue, encodeValue } from './encodeValue'
 
-type FilterOperator =
+// The comma-separated list inside `in.(...)`. Upstream turns the list `[""]` into `= ANY('{}')` (empty membership,
+// SqlFragment.hs: `[""] -> "= ANY('{}') "`), so a lone empty string is sent twice, which it formats as
+// `= ANY('{"",""}')` and matches an empty-string value.
+const encodeInList = (values: readonly unknown[]): string => {
+  const encoded = Array.from(new Set(values)).map(encodeListValue)
+  if (encoded.length === 1 && encoded[0] === '""') encoded.push('""')
+  return encoded.join(',')
+}
+
+// The fulltext operators take an optional text search configuration: `fts(english).value`.
+const SEARCH_OPERATORS: ReadonlySet<string> = new Set(['fts', 'plfts', 'phfts', 'wfts'])
+
+// One filter of an `or()` tree: `column.[not.]operator.value`. Upstream's `pLogicTree` reads a value up to `,` or `)`
+// (or a quoted one), so every value but a boolean goes through the list encoder.
+const encodeCondition = (condition: FilterCondition, negated: boolean): string => {
+  const { column, operator, value, config } = condition
+  const sign = negated ? 'not.' : ''
+  if (operator === 'in') {
+    if (!Array.isArray(value)) throw new TypeError(`or(): \`in\` on \`${column}\` takes an array`)
+    return `${column}.${sign}in.(${encodeInList(value)})`
+  }
+  if (operator === 'is') {
+    if (value !== true && value !== false && value !== null) {
+      throw new TypeError(`or(): \`is\` on \`${column}\` takes true, false or null`)
+    }
+    return `${column}.${sign}is.${value}`
+  }
+  const name =
+    SEARCH_OPERATORS.has(operator) && config !== undefined ? `${operator}(${config})` : operator
+  return `${column}.${sign}${name}.${encodeListValue(value)}`
+}
+
+const encodeNodes = (nodes: readonly FilterTree[]): string => {
+  if (nodes.length === 0) throw new TypeError('or(): a group needs at least one condition')
+  return nodes.map((node) => encodeNode(node, false)).join(',')
+}
+
+const encodeNode = (node: FilterTree, negated: boolean): string => {
+  if ('not' in node) return encodeNode(node.not, true)
+  const sign = negated ? 'not.' : ''
+  if ('and' in node) return `${sign}and(${encodeNodes(node.and)})`
+  if ('or' in node) return `${sign}or(${encodeNodes(node.or)})`
+  return encodeCondition(node, negated)
+}
+import type {
+  Gate,
+  MultiOpFacts,
+  NotNullFact,
+  OpFacts,
+  ColFact,
+  EqFact,
+  RefFacts,
+  RefFilterFacts,
+  HasRef,
+  HitsRoot,
+} from './types/planner/facts'
+import type {
+  BState,
+  ColArg,
+  IsNullTest,
+  MatchArg,
+  MState,
+  NullTestColArg,
+  ValueOf,
+} from './types/planner/lookup'
+import type { RefOpts } from './types/planner/options'
+import type { OrArg, OrColumns } from './types/planner/or'
+
+export type FilterOperator =
   | 'eq'
   | 'neq'
   | 'gt'
@@ -29,112 +96,49 @@ type FilterOperator =
   | 'match'
   | 'imatch'
 
-export type IsStringOperator<Path extends string> = Path extends `${string}->>${string}`
-  ? true
-  : false
+/**
+ * One filter of an `or()` tree: a column, one of the operators `filter()` takes, and a value of the type that operator
+ * takes: `in` a list, `is` a boolean or `null`, any other operator a value of its own.
+ */
+export type FilterCondition =
+  | {
+      column: string
+      operator: 'in'
+      value: readonly unknown[]
+      /** The text search configuration (`english`): only for `fts`, `plfts`, `phfts` and `wfts`. */
+      config?: string
+    }
+  | { column: string; operator: 'is'; value: boolean | null; config?: string }
+  | {
+      column: string
+      operator: Exclude<FilterOperator, 'in' | 'is'>
+      value: unknown
+      config?: string
+    }
 
-const PostgrestReservedCharsRegexp = new RegExp('[,()]')
-
-// Match relationship filters with `table.column` syntax and resolve underlying
-// column value. If not matched, fallback to generic type.
-// TODO: Validate the relationship itself ala select-query-parser. Currently we
-// assume that all tables have valid relationships to each other, despite
-// nonexistent foreign keys.
-type ResolveFilterValue<
-  Schema extends GenericSchema,
-  Row extends Record<string, unknown>,
-  ColumnName extends string,
-> = ColumnName extends `${infer RelationshipTable}.${infer Remainder}`
-  ? Remainder extends `${infer _}.${infer _}`
-    ? ResolveFilterValue<Schema, Row, Remainder>
-    : ResolveFilterRelationshipValue<Schema, RelationshipTable, Remainder>
-  : ColumnName extends keyof Row
-    ? Row[ColumnName]
-    : // If the column selection is a jsonpath like `data->value` or `data->>value` we attempt to match
-      // the expected type with the parsed custom json type
-      IsStringOperator<ColumnName> extends true
-      ? string
-      : JsonPathToType<Row, JsonPathToAccessor<ColumnName>> extends infer JsonPathValue
-        ? JsonPathValue extends never
-          ? never
-          : JsonPathValue
-        : never
-
-type ResolveFilterRelationshipValue<
-  Schema extends GenericSchema,
-  RelationshipTable extends string,
-  RelationshipColumn extends string,
-> = Schema['Tables'] & Schema['Views'] extends infer TablesAndViews
-  ? RelationshipTable extends keyof TablesAndViews
-    ? 'Row' extends keyof TablesAndViews[RelationshipTable]
-      ? RelationshipColumn extends keyof TablesAndViews[RelationshipTable]['Row']
-        ? TablesAndViews[RelationshipTable]['Row'][RelationshipColumn]
-        : unknown
-      : unknown
-    : unknown
-  : never
+/** A tree of filters for `or()`: a condition, an `and` or `or` group of trees, or the negation of one of those. */
+export type FilterTree =
+  | FilterCondition
+  | { and: readonly FilterTree[] }
+  | { or: readonly FilterTree[] }
+  | { not: FilterCondition | { and: readonly FilterTree[] } | { or: readonly FilterTree[] } }
 
 export type InvalidMethodError<S extends string> = { Error: S }
 
-type NonNullableColumn<T extends Record<string, unknown>, Col extends string> = Col extends keyof T
-  ? { [K in keyof T]: K extends Col ? NonNullable<T[K]> : T[K] }
-  : T
-
-type NarrowResultColumn<T, Col extends string> = T extends (infer Item)[]
-  ? Item extends Record<string, unknown>
-    ? Col extends keyof Item
-      ? { [K in keyof Item]: K extends Col ? NonNullable<Item[K]> : Item[K] }[]
-      : T
-    : T
-  : T extends Record<string, unknown>
-    ? Col extends keyof T
-      ? { [K in keyof T]: K extends Col ? NonNullable<T[K]> : T[K] }
-      : T
-    : T
+export type TextSearchOptions = { config?: string; type?: 'plain' | 'phrase' | 'websearch' }
 
 export default class PostgrestFilterBuilder<
-  ClientOptions extends ClientServerOptions,
-  Schema extends GenericSchema,
-  Row extends Record<string, unknown>,
-  Result,
-  RelationName = unknown,
-  Relationships = unknown,
-  Method = unknown,
-  ThrowOnError extends boolean = false,
-> extends PostgrestTransformBuilder<
-  ClientOptions,
-  Schema,
-  Row,
-  Result,
-  RelationName,
-  Relationships,
-  Method,
-  ThrowOnError
-> {
-  throwOnError(): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    Row,
-    Result,
-    RelationName,
-    Relationships,
-    Method,
-    true
-  > {
-    return super.throwOnError() as PostgrestFilterBuilder<
-      ClientOptions,
-      Schema,
-      Row,
-      Result,
-      RelationName,
-      Relationships,
-      Method,
-      true
-    >
-  }
-
+  B extends BState,
+  E,
+  F,
+  M extends MState,
+> extends PostgrestTransformBuilder<B, E, F, M> {
   /**
    * Match only rows where `column` is equal to `value`.
+   *
+   * A JS array is always sent as a Postgres array literal. To compare a `json` or `jsonb` column with a JSON array,
+   * pass `JSON.stringify(value)`: the array literal is not valid JSON (the empty array is sent as `{{}}`, which a
+   * `jsonb` column rejects rather than reading it as an empty JSON object).
    *
    * To check if the value of `column` is NULL, you should use `.is()` instead.
    *
@@ -179,21 +183,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  eq<ColumnName extends string>(
-    column: ColumnName extends keyof Row
-      ? ColumnName
-      : ColumnName extends `${string}.${string}` | `${string}->${string}`
-        ? ColumnName
-        : string extends ColumnName
-          ? string
-          : keyof Row,
-    value: ResolveFilterValue<Schema, Row, ColumnName> extends never
-      ? NonNullable<unknown>
-      : ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-        ? NonNullable<ResolvedFilterValue>
-        : never
-  ): this {
-    this.url.searchParams.append(column as string, `eq.${value}`)
+  eq<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
+    column: ColArg<B, C>,
+    value: V
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
+  eq(column: string, value: unknown): any {
+    this.url.searchParams.append(column as string, `eq.${encodeValue(value)}`)
     return this
   }
 
@@ -248,21 +243,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  neq<ColumnName extends string>(
-    column: ColumnName extends keyof Row
-      ? ColumnName
-      : ColumnName extends `${string}.${string}` | `${string}->${string}`
-        ? ColumnName
-        : string extends ColumnName
-          ? string
-          : keyof Row,
-    value: ResolveFilterValue<Schema, Row, ColumnName> extends never
-      ? unknown
-      : ResolveFilterValue<Schema, Row, ColumnName> extends infer Resolved
-        ? Resolved
-        : never
-  ): this {
-    this.url.searchParams.append(column as string, `neq.${value}`)
+  neq<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
+    column: ColArg<B, C>,
+    value: V
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  neq(column: string, value: unknown): any {
+    this.url.searchParams.append(column as string, `neq.${encodeValue(value)}`)
     return this
   }
 
@@ -314,10 +300,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  gt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
-  gt(column: string, value: unknown): this
-  gt(column: string, value: unknown): this {
-    this.url.searchParams.append(column, `gt.${value}`)
+  gt<const C extends string>(
+    column: ColArg<B, C>,
+    value: NonNullable<ValueOf<B, C>>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  gt(column: string, value: unknown): any {
+    this.url.searchParams.append(column, `gt.${encodeValue(value)}`)
     return this
   }
 
@@ -369,10 +357,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  gte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
-  gte(column: string, value: unknown): this
-  gte(column: string, value: unknown): this {
-    this.url.searchParams.append(column, `gte.${value}`)
+  gte<const C extends string>(
+    column: ColArg<B, C>,
+    value: NonNullable<ValueOf<B, C>>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  gte(column: string, value: unknown): any {
+    this.url.searchParams.append(column, `gte.${encodeValue(value)}`)
     return this
   }
 
@@ -420,10 +410,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  lt<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
-  lt(column: string, value: unknown): this
-  lt(column: string, value: unknown): this {
-    this.url.searchParams.append(column, `lt.${value}`)
+  lt<const C extends string>(
+    column: ColArg<B, C>,
+    value: NonNullable<ValueOf<B, C>>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  lt(column: string, value: unknown): any {
+    this.url.searchParams.append(column, `lt.${encodeValue(value)}`)
     return this
   }
 
@@ -475,10 +467,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  lte<ColumnName extends string & keyof Row>(column: ColumnName, value: Row[ColumnName]): this
-  lte(column: string, value: unknown): this
-  lte(column: string, value: unknown): this {
-    this.url.searchParams.append(column, `lte.${value}`)
+  lte<const C extends string>(
+    column: ColArg<B, C>,
+    value: NonNullable<ValueOf<B, C>>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  lte(column: string, value: unknown): any {
+    this.url.searchParams.append(column, `lte.${encodeValue(value)}`)
     return this
   }
 
@@ -526,9 +520,11 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  like<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
-  like(column: string, pattern: string): this
-  like(column: string, pattern: string): this {
+  like<const C extends string>(
+    column: ColArg<B, C>,
+    pattern: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  like(column: string, pattern: string): any {
     this.url.searchParams.append(column, `like.${pattern}`)
     return this
   }
@@ -542,13 +538,12 @@ export default class PostgrestFilterBuilder<
    * @category Database
    * @subcategory Using filters
    */
-  likeAllOf<ColumnName extends string & keyof Row>(
-    column: ColumnName,
+  likeAllOf<const C extends string>(
+    column: ColArg<B, C>,
     patterns: readonly string[]
-  ): this
-  likeAllOf(column: string, patterns: readonly string[]): this
-  likeAllOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(column, `like(all).{${patterns.join(',')}}`)
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  likeAllOf(column: string, patterns: readonly string[]): any {
+    this.url.searchParams.append(column, `like(all).${encodeValue(patterns)}`)
     return this
   }
 
@@ -561,13 +556,12 @@ export default class PostgrestFilterBuilder<
    * @category Database
    * @subcategory Using filters
    */
-  likeAnyOf<ColumnName extends string & keyof Row>(
-    column: ColumnName,
+  likeAnyOf<const C extends string>(
+    column: ColArg<B, C>,
     patterns: readonly string[]
-  ): this
-  likeAnyOf(column: string, patterns: readonly string[]): this
-  likeAnyOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(column, `like(any).{${patterns.join(',')}}`)
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  likeAnyOf(column: string, patterns: readonly string[]): any {
+    this.url.searchParams.append(column, `like(any).${encodeValue(patterns)}`)
     return this
   }
 
@@ -615,9 +609,11 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  ilike<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
-  ilike(column: string, pattern: string): this
-  ilike(column: string, pattern: string): this {
+  ilike<const C extends string>(
+    column: ColArg<B, C>,
+    pattern: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ilike(column: string, pattern: string): any {
     this.url.searchParams.append(column, `ilike.${pattern}`)
     return this
   }
@@ -631,13 +627,12 @@ export default class PostgrestFilterBuilder<
    * @category Database
    * @subcategory Using filters
    */
-  ilikeAllOf<ColumnName extends string & keyof Row>(
-    column: ColumnName,
+  ilikeAllOf<const C extends string>(
+    column: ColArg<B, C>,
     patterns: readonly string[]
-  ): this
-  ilikeAllOf(column: string, patterns: readonly string[]): this
-  ilikeAllOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(column, `ilike(all).{${patterns.join(',')}}`)
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ilikeAllOf(column: string, patterns: readonly string[]): any {
+    this.url.searchParams.append(column, `ilike(all).${encodeValue(patterns)}`)
     return this
   }
 
@@ -650,13 +645,12 @@ export default class PostgrestFilterBuilder<
    * @category Database
    * @subcategory Using filters
    */
-  ilikeAnyOf<ColumnName extends string & keyof Row>(
-    column: ColumnName,
+  ilikeAnyOf<const C extends string>(
+    column: ColArg<B, C>,
     patterns: readonly string[]
-  ): this
-  ilikeAnyOf(column: string, patterns: readonly string[]): this
-  ilikeAnyOf(column: string, patterns: readonly string[]): this {
-    this.url.searchParams.append(column, `ilike(any).{${patterns.join(',')}}`)
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  ilikeAnyOf(column: string, patterns: readonly string[]): any {
+    this.url.searchParams.append(column, `ilike(any).${encodeValue(patterns)}`)
     return this
   }
 
@@ -667,9 +661,11 @@ export default class PostgrestFilterBuilder<
    * @param column - The column to filter on
    * @param pattern - The PostgreSQL regular expression pattern to match with
    */
-  regexMatch<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
-  regexMatch(column: string, pattern: string): this
-  regexMatch(column: string, pattern: string): this {
+  regexMatch<const C extends string>(
+    column: ColArg<B, C>,
+    pattern: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  regexMatch(column: string, pattern: string): any {
     this.url.searchParams.append(column, `match.${pattern}`)
     return this
   }
@@ -681,9 +677,11 @@ export default class PostgrestFilterBuilder<
    * @param column - The column to filter on
    * @param pattern - The PostgreSQL regular expression pattern to match with
    */
-  regexIMatch<ColumnName extends string & keyof Row>(column: ColumnName, pattern: string): this
-  regexIMatch(column: string, pattern: string): this
-  regexIMatch(column: string, pattern: string): this {
+  regexIMatch<const C extends string>(
+    column: ColArg<B, C>,
+    pattern: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  regexIMatch(column: string, pattern: string): any {
     this.url.searchParams.append(column, `imatch.${pattern}`)
     return this
   }
@@ -742,12 +740,16 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  is<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    value: Row[ColumnName] & (boolean | null)
-  ): this
-  is(column: string, value: boolean | null): this
-  is(column: string, value: boolean | null): this {
+  is<const C extends string, const V extends boolean | null>(
+    column: NullTestColArg<B, C, IsNullTest<'is', V>>,
+    value: V
+  ): PostgrestFilterBuilder<
+    B,
+    E,
+    F & Gate<B, OpFacts<B, C> & (V extends null ? ColFact<B, C, null> : {})>,
+    M
+  >
+  is(column: string, value: boolean | null): any {
     this.url.searchParams.append(column, `is.${value}`)
     return this
   }
@@ -755,22 +757,22 @@ export default class PostgrestFilterBuilder<
   /**
    * Match only rows where `column` IS DISTINCT FROM `value`.
    *
-   * Unlike `.neq()`, this treats `NULL` as a comparable value. Two `NULL` values
-   * are considered equal (not distinct), and comparing `NULL` with any non-NULL
-   * value returns true (distinct).
+   * Unlike `.neq()`, rows where `column` is `NULL` match: a `NULL` column is
+   * distinct from any non-NULL `value`.
+   *
+   * `value` can't be `null`: PostgREST would compare against the text `'null'`,
+   * not SQL `NULL`. To filter on nullness use `.not(column, 'is', null)` or
+   * `.is(column, null)`.
    *
    * @param column - The column to filter on
    * @param value - The value to filter with
    */
-  isDistinct<ColumnName extends string>(
-    column: ColumnName,
-    value: ResolveFilterValue<Schema, Row, ColumnName> extends never
-      ? unknown
-      : ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-        ? ResolvedFilterValue
-        : never
-  ): this {
-    this.url.searchParams.append(column, `isdistinct.${value}`)
+  isDistinct<const C extends string>(
+    column: ColArg<B, C>,
+    value: NonNullable<ValueOf<B, C>>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  isDistinct(column: string, value: unknown): any {
+    this.url.searchParams.append(column, `isdistinct.${encodeValue(value)}`)
     return this
   }
 
@@ -822,28 +824,12 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  in<ColumnName extends string>(
-    column: ColumnName,
-    values: ReadonlyArray<
-      ResolveFilterValue<Schema, Row, ColumnName> extends never
-        ? unknown
-        : // We want to infer the type before wrapping it into a `NonNullable` to avoid too deep
-          // type resolution error
-          ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-          ? ResolvedFilterValue
-          : // We should never enter this case as all the branches are covered above
-            never
-    >
-  ): this {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
-    this.url.searchParams.append(column, `in.(${cleanedValues})`)
+  in<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
+    column: ColArg<B, C>,
+    values: readonly V[]
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C> & EqFact<B, C, V>>, M>
+  in(column: string, values: readonly unknown[]): any {
+    this.url.searchParams.append(column, `in.(${encodeInList(values)})`)
     return this
   }
 
@@ -853,25 +839,12 @@ export default class PostgrestFilterBuilder<
    * @param column - The column to filter on
    * @param values - The values array to filter with
    */
-  notIn<ColumnName extends string>(
-    column: ColumnName,
-    values: ReadonlyArray<
-      ResolveFilterValue<Schema, Row, ColumnName> extends never
-        ? unknown
-        : ResolveFilterValue<Schema, Row, ColumnName> extends infer ResolvedFilterValue
-          ? ResolvedFilterValue
-          : never
-    >
-  ): this {
-    const cleanedValues = Array.from(new Set(values))
-      .map((s) => {
-        // handle postgrest reserved characters
-        // https://postgrest.org/en/v7.0.0/api.html#reserved-characters
-        if (typeof s === 'string' && PostgrestReservedCharsRegexp.test(s)) return `"${s}"`
-        else return `${s}`
-      })
-      .join(',')
-    this.url.searchParams.append(column, `not.in.(${cleanedValues})`)
+  notIn<const C extends string, const V extends NonNullable<ValueOf<B, C>>>(
+    column: ColArg<B, C>,
+    values: readonly V[]
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  notIn(column: string, values: readonly unknown[]): any {
+    this.url.searchParams.append(column, `not.in.(${encodeInList(values)})`)
     return this
   }
 
@@ -1004,23 +977,13 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  contains<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    value: string | ReadonlyArray<Row[ColumnName]> | Record<string, unknown>
-  ): this
-  contains(column: string, value: string | readonly unknown[] | Record<string, unknown>): this
-  contains(column: string, value: string | readonly unknown[] | Record<string, unknown>): this {
-    if (typeof value === 'string') {
-      // range types can be inclusive '[', ']' or exclusive '(', ')' so just
-      // keep it simple and accept a string
-      this.url.searchParams.append(column, `cs.${value}`)
-    } else if (Array.isArray(value)) {
-      // array
-      this.url.searchParams.append(column, `cs.{${value.join(',')}}`)
-    } else {
-      // json
-      this.url.searchParams.append(column, `cs.${JSON.stringify(value)}`)
-    }
+  contains<const C extends string>(
+    column: ColArg<B, C>,
+    value: string | readonly unknown[] | Record<string, unknown>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  contains(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
+    // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
+    this.url.searchParams.append(column, `cs.${encodeValue(value)}`)
     return this
   }
 
@@ -1154,22 +1117,13 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  containedBy<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    value: string | ReadonlyArray<Row[ColumnName]> | Record<string, unknown>
-  ): this
-  containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): this
-  containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): this {
-    if (typeof value === 'string') {
-      // range
-      this.url.searchParams.append(column, `cd.${value}`)
-    } else if (Array.isArray(value)) {
-      // array
-      this.url.searchParams.append(column, `cd.{${value.join(',')}}`)
-    } else {
-      // json
-      this.url.searchParams.append(column, `cd.${JSON.stringify(value)}`)
-    }
+  containedBy<const C extends string>(
+    column: ColArg<B, C>,
+    value: string | readonly unknown[] | Record<string, unknown>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  containedBy(column: string, value: string | readonly unknown[] | Record<string, unknown>): any {
+    // a string is a range literal and goes as is, an array becomes an array literal, an object JSON
+    this.url.searchParams.append(column, `cd.${encodeValue(value)}`)
     return this
   }
 
@@ -1229,9 +1183,11 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  rangeGt<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
-  rangeGt(column: string, range: string): this
-  rangeGt(column: string, range: string): this {
+  rangeGt<const C extends string>(
+    column: ColArg<B, C>,
+    range: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  rangeGt(column: string, range: string): any {
     this.url.searchParams.append(column, `sr.${range}`)
     return this
   }
@@ -1293,9 +1249,11 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  rangeGte<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
-  rangeGte(column: string, range: string): this
-  rangeGte(column: string, range: string): this {
+  rangeGte<const C extends string>(
+    column: ColArg<B, C>,
+    range: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  rangeGte(column: string, range: string): any {
     this.url.searchParams.append(column, `nxl.${range}`)
     return this
   }
@@ -1355,9 +1313,11 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  rangeLt<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
-  rangeLt(column: string, range: string): this
-  rangeLt(column: string, range: string): this {
+  rangeLt<const C extends string>(
+    column: ColArg<B, C>,
+    range: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  rangeLt(column: string, range: string): any {
     this.url.searchParams.append(column, `sl.${range}`)
     return this
   }
@@ -1419,9 +1379,11 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  rangeLte<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
-  rangeLte(column: string, range: string): this
-  rangeLte(column: string, range: string): this {
+  rangeLte<const C extends string>(
+    column: ColArg<B, C>,
+    range: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  rangeLte(column: string, range: string): any {
     this.url.searchParams.append(column, `nxr.${range}`)
     return this
   }
@@ -1482,9 +1444,11 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  rangeAdjacent<ColumnName extends string & keyof Row>(column: ColumnName, range: string): this
-  rangeAdjacent(column: string, range: string): this
-  rangeAdjacent(column: string, range: string): this {
+  rangeAdjacent<const C extends string>(
+    column: ColArg<B, C>,
+    range: string
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  rangeAdjacent(column: string, range: string): any {
     this.url.searchParams.append(column, `adj.${range}`)
     return this
   }
@@ -1581,19 +1545,13 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  overlaps<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    value: string | ReadonlyArray<Row[ColumnName]>
-  ): this
-  overlaps(column: string, value: string | readonly unknown[]): this
-  overlaps(column: string, value: string | readonly unknown[]): this {
-    if (typeof value === 'string') {
-      // range
-      this.url.searchParams.append(column, `ov.${value}`)
-    } else {
-      // array
-      this.url.searchParams.append(column, `ov.{${value.join(',')}}`)
-    }
+  overlaps<const C extends string>(
+    column: ColArg<B, C>,
+    value: string | readonly unknown[]
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  overlaps(column: string, value: string | readonly unknown[]): any {
+    // a string is a range literal and goes as is, an array becomes an array literal
+    this.url.searchParams.append(column, `ov.${encodeValue(value)}`)
     return this
   }
 
@@ -1701,21 +1659,12 @@ export default class PostgrestFilterBuilder<
    *   })
    * ```
    */
-  textSearch<ColumnName extends string & keyof Row>(
-    column: ColumnName,
+  textSearch<const C extends string>(
+    column: ColArg<B, C>,
     query: string,
-    options?: { config?: string; type?: 'plain' | 'phrase' | 'websearch' }
-  ): this
-  textSearch(
-    column: string,
-    query: string,
-    options?: { config?: string; type?: 'plain' | 'phrase' | 'websearch' }
-  ): this
-  textSearch(
-    column: string,
-    query: string,
-    { config, type }: { config?: string; type?: 'plain' | 'phrase' | 'websearch' } = {}
-  ): this {
+    options?: TextSearchOptions
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OpFacts<B, C>>, M>
+  textSearch(column: string, query: string, { config, type }: TextSearchOptions = {}): any {
     let typePart = ''
     if (type === 'plain') {
       typePart = 'pl'
@@ -1773,56 +1722,20 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  match<ColumnName extends string & keyof Row>(query: Record<ColumnName, Row[ColumnName]>): this
-  match(query: Record<string, unknown>): this
-  match(query: Record<string, unknown>): this {
-    Object.entries(query)
+  match<const Q extends Record<string, unknown>>(
+    query: MatchArg<B, Q>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, MultiOpFacts<B, keyof Q & string>>, M>
+  match(query: Record<string, unknown>): any {
+    // every value is encoded before any is appended, so a value that throws leaves the builder unchanged
+    const filters = Object.entries(query)
       // columns with `undefined` value needs to be filtered out, otherwise it'll
       // show up as `?column=eq.undefined`
       .filter(([_, value]) => value !== undefined)
-      .forEach(([column, value]) => {
-        this.url.searchParams.append(column, `eq.${value}`)
-      })
+      .map(([column, value]) => [column, `eq.${encodeValue(value)}`] as const)
+    for (const [column, filter] of filters) this.url.searchParams.append(column, filter)
     return this
   }
 
-  /**
-   * Match only rows which doesn't satisfy the filter.
-   *
-   * Unlike most filters, `opearator` and `value` are used as-is and need to
-   * follow [PostgREST
-   * syntax](https://postgrest.org/en/stable/api.html#operators). You also need
-   * to make sure they are properly sanitized.
-   *
-   * @param column - The column to filter on
-   * @param operator - The operator to be negated to filter with, following
-   * PostgREST syntax
-   * @param value - The value to filter with, following PostgREST syntax
-   *
-   * @category Database
-   * @subcategory Using filters
-   */
-  not<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    operator: 'is',
-    value: null
-  ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    NonNullableColumn<Row, ColumnName>,
-    NarrowResultColumn<Result, ColumnName>,
-    RelationName,
-    Relationships,
-    Method,
-    ThrowOnError
-  > &
-    this
-  not<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    operator: FilterOperator,
-    value: Row[ColumnName]
-  ): this
-  not(column: string, operator: string, value: unknown): this
   /**
    * Match only rows which doesn't satisfy the filter.
    *
@@ -1882,21 +1795,17 @@ export default class PostgrestFilterBuilder<
    *
    * ```
    */
-  not(
-    column: string,
-    operator: string,
-    value: unknown
+  not<const C extends string, const Op extends FilterOperator | (string & {}), const V>(
+    column: NullTestColArg<B, C, IsNullTest<Op, V>>,
+    operator: Op,
+    value: V
   ): PostgrestFilterBuilder<
-    ClientOptions,
-    Schema,
-    any,
-    any,
-    RelationName,
-    Relationships,
-    Method,
-    ThrowOnError
-  > &
-    this {
+    B,
+    E,
+    F & Gate<B, OpFacts<B, C> & (Op extends 'is' ? (V extends null ? NotNullFact<B, C> : {}) : {})>,
+    M
+  >
+  not(column: string, operator: string, value: unknown): any {
     this.url.searchParams.append(column, `not.${operator}.${value}`)
     return this as any
   }
@@ -1904,13 +1813,36 @@ export default class PostgrestFilterBuilder<
   /**
    * Match only rows which satisfy at least one of the filters.
    *
-   * Unlike most filters, `filters` is used as-is and needs to follow [PostgREST
-   * syntax](https://postgrest.org/en/stable/api.html#operators). You also need
-   * to make sure it's properly sanitized.
+   * Pass a list of conditions (`{ column, operator, value }`), or a string in
+   * the raw [PostgREST
+   * syntax](https://postgrest.org/en/stable/api.html#operators).
+   *
+   * With a list, every column is checked like the column of `.eq()` and every
+   * value like the value of the matching filter method (`.in()` takes a list,
+   * `.is()` a boolean or `null`, `.contains()` an array or an object, ...). The
+   * values are encoded for you: a value such as `'Smith, John'` can't change
+   * the filter. Nest conditions with `{ and: [...] }` and `{ or: [...] }`
+   * and negate one with `{ not: ... }` (it takes a condition, `and` or `or`,
+   * not another `not`). `config` sets the text search configuration of `fts`,
+   * `plfts`, `phfts` and `wfts`. A list or group needs at least one condition.
+   *
+   * A list built by code, such as `terms.map(...)`, needs its operators kept as
+   * literals: annotate the callback (`(t): FilterCondition => ...`) or write
+   * `operator: 'ilike' as const`. Its column and value are then checked only as
+   * far as their types say.
+   *
+   * The columns of a list can't be embed paths (`author.name`): PostgREST
+   * doesn't read them inside a group. Use `referencedTable` to filter an
+   * embedded table instead.
+   *
+   * With a string, `filters` is used as-is and needs to follow PostgREST
+   * syntax. You also need to make sure it's properly sanitized
+   * (`encodeFilterValue()` encodes a value for it).
    *
    * It's currently not possible to do an `.or()` filter across multiple tables.
    *
-   * @param filters - The filters to use, following PostgREST syntax
+   * @param filters - The conditions to use, or the filters following PostgREST
+   * syntax
    * @param options - Named parameters
    * @param options.referencedTable - Set this to filter on referenced tables
    * instead of the parent table
@@ -1957,6 +1889,47 @@ export default class PostgrestFilterBuilder<
    *     },
    *     {
    *       "name": "Han"
+   *     }
+   *   ],
+   *   "status": 200,
+   *   "statusText": "OK"
+   * }
+   * ```
+   *
+   * @example Use `or` with a list of conditions
+   * ```ts
+   * const input = 'Han, Solo'
+   * const { data, error } = await supabase
+   *   .from('characters')
+   *   .select('name')
+   *   .or([
+   *     { column: 'name', operator: 'eq', value: input },
+   *     { and: [{ column: 'id', operator: 'gte', value: 2 }, { column: 'id', operator: 'lt', value: 3 }] },
+   *   ])
+   * ```
+   *
+   * @exampleSql Use `or` with a list of conditions
+   * ```sql
+   * create table
+   *   characters (id int8 primary key, name text);
+   *
+   * insert into
+   *   characters (id, name)
+   * values
+   *   (1, 'Luke'),
+   *   (2, 'Leia'),
+   *   (3, 'Han, Solo');
+   * ```
+   *
+   * @exampleResponse Use `or` with a list of conditions
+   * ```json
+   * {
+   *   "data": [
+   *     {
+   *       "name": "Leia"
+   *     },
+   *     {
+   *       "name": "Han, Solo"
    *     }
    *   ],
    *   "status": 200,
@@ -2052,15 +2025,23 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
+  or<const N extends string | readonly FilterTree[], const O extends RefOpts = {}>(
+    filters: OrArg<B, N, O>,
+    options?: O
+  ): PostgrestFilterBuilder<
+    B,
+    E,
+    F & Gate<B, (HitsRoot<O> extends true ? MultiOpFacts<B, OrColumns<N>> : {}) & RefFacts<O>>,
+    M
+  >
   or(
-    filters: string,
-    {
-      foreignTable,
-      referencedTable = foreignTable,
-    }: { foreignTable?: string; referencedTable?: string } = {}
-  ): this {
+    filters: string | readonly FilterTree[],
+    { foreignTable, referencedTable = foreignTable }: RefOpts = {}
+  ): any {
     const key = referencedTable ? `${referencedTable}.or` : 'or'
-    this.url.searchParams.append(key, `(${filters})`)
+    // the whole tree is encoded before it is appended, so a group that throws leaves the builder unchanged
+    const body = typeof filters === 'string' ? filters : encodeNodes(filters)
+    this.url.searchParams.append(key, `(${body})`)
     return this
   }
 
@@ -2177,14 +2158,33 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  filter<ColumnName extends string & keyof Row>(
-    column: ColumnName,
-    operator: `${'' | 'not.'}${FilterOperator}`,
-    value: unknown
-  ): this
-  filter(column: string, operator: string, value: unknown): this
-  filter(column: string, operator: string, value: unknown): this {
-    this.url.searchParams.append(column, `${operator}.${value}`)
+  filter<
+    const C extends string,
+    const Op extends `${'' | 'not.'}${FilterOperator}` | (string & {}),
+    const V,
+    const O extends RefOpts = {},
+  >(
+    // a referencedTable filter column belongs to the embed: not checked against the root
+    column: HasRef<O> extends true ? C : NullTestColArg<B, C, IsNullTest<Op, V, 'is' | 'not.is'>>,
+    operator: Op,
+    value: V,
+    options?: O
+  ): PostgrestFilterBuilder<
+    B,
+    E,
+    F & Gate<B, (HitsRoot<O> extends true ? OpFacts<B, C> : {}) & RefFilterFacts<O, C>>,
+    M
+  >
+  filter(
+    column: string,
+    operator: string,
+    value: unknown,
+    { foreignTable, referencedTable = foreignTable }: RefOpts = {}
+  ): any {
+    this.url.searchParams.append(
+      referencedTable ? `${referencedTable}.${column}` : column,
+      `${operator}.${value}`
+    )
     return this
   }
 }

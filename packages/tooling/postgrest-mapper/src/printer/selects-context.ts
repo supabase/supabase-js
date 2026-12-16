@@ -1,0 +1,96 @@
+import type { ShapeField } from '@supabase/postgrest-planner'
+import { relationKey } from '../keys'
+import type { Supplementary } from '../schema'
+import type { TracedColumn, TracedFunction } from '../tracer'
+import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
+
+/** What the selects printer reads about the database: the same inputs `printDatabase` is fed. */
+export interface SelectsContextInput {
+  supplementary: Supplementary
+  /** The output columns of `select=*` per `relationKey(schema, relation)` (a relation without one is not in the schema cache) */
+  plans: ReadonlyMap<string, readonly ShapeField[]>
+  /** Tracer verdicts per `relationKey(schema, view)`, then per column name */
+  traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
+  /** The traced single-query SQL functions per `relationKey(schema, name)`, one per overload. Default: none */
+  functions?: ReadonlyMap<string, readonly TracedFunction[]>
+  /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
+  jsonSchemas: ReadonlyMap<string, string>
+  /** Where the generated module imports `SupabaseColumnType` from. Default `@supabase/postgrest-js` */
+  importFrom?: string
+}
+
+/** What a foreign key is looked up by: its table and its constraint name */
+export const foreignKeyKey = (schema: string, table: string, constraint: string): string =>
+  JSON.stringify([schema, table, constraint])
+
+/** The database as the selects printer sees it. Built once per generation. */
+export interface SelectsContext {
+  /** Type mapping context identical to the one `printDatabase` uses, so a column prints the same type everywhere */
+  types: TypeContext
+  /** The map behind `types.domains`, which entries extend while they print */
+  domains: Map<string, string>
+  plans: ReadonlyMap<string, readonly ShapeField[]>
+  traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
+  functions: ReadonlyMap<string, readonly TracedFunction[]>
+  /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
+  tables: ReadonlySet<string>
+  /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
+  validatedForeignKeys: ReadonlySet<string>
+  /** `relationKey(schema, name)` of the tables with children by ordinary inheritance, whose foreign keys the children lack */
+  inheritanceParents: ReadonlySet<string>
+  jsonSchemas: ReadonlyMap<string, string>
+  /** The module the helper types (`PgrstJson`, `PgrstJsonText`) are imported from */
+  importFrom: string
+}
+
+/**
+ * Mirrors the context `printDatabase` builds (`enums`, `composites`, `relations`, `domains`, `arrays`): a column's type must be
+ * spelled the same in `SupabaseDatabase` and in a select entry. `domains` also grows while entries print, for a
+ * domain that only a select item (a cast) mentions.
+ */
+export function createSelectsContext(input: SelectsContextInput): SelectsContext {
+  const { supplementary } = input
+  const relations = new Map<string, ReturnType<typeof rowTypeOf>>()
+  for (const r of supplementary.relations) {
+    const key = relationKey(r.schema, r.name)
+    if (!input.plans.has(key)) continue
+    relations.set(key, rowTypeOf(r.columns))
+  }
+  const { domains, arrays } = catalogTypeFacts(supplementary.types)
+  for (const fields of input.plans.values()) {
+    for (const f of fields) {
+      if (f.pgType && f.baseType && f.baseType !== f.pgType)
+        rememberDomain(domains, f.pgType, f.baseType)
+    }
+  }
+  return {
+    types: {
+      enums: new Set(supplementary.enums.map((e) => relationKey(e.schema, e.name))),
+      composites: new Set(supplementary.composites.map((c) => relationKey(c.schema, c.name))),
+      relations,
+      domains,
+      arrays,
+    },
+    domains,
+    plans: input.plans,
+    traces: input.traces,
+    functions: input.functions ?? new Map(),
+    tables: new Set(
+      supplementary.relations
+        .filter((r) => r.kind === 'r' || r.kind === 'p')
+        .map((r) => relationKey(r.schema, r.name))
+    ),
+    validatedForeignKeys: new Set(
+      [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]
+        .filter((k) => k.validated)
+        .map((k) => foreignKeyKey(k.schema, k.table, k.constraint))
+    ),
+    inheritanceParents: new Set(
+      [...supplementary.inheritanceParents, ...supplementary.referencedInheritanceParents].map(
+        (t) => relationKey(t.schema, t.name)
+      )
+    ),
+    jsonSchemas: input.jsonSchemas,
+    importFrom: input.importFrom ?? '@supabase/postgrest-js',
+  }
+}

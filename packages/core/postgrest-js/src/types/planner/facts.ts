@@ -1,0 +1,365 @@
+import type { BState, Dynamic, IsDynamic, OperandEntry, Unbranded } from './lookup'
+
+// ---------------------------------------------------------------- §6.3 facts
+// F is an intersection of { cols?, embeds?, wide? }
+export type Join<T extends readonly string[]> = T extends readonly [
+  infer H extends string,
+  ...infer R extends string[],
+]
+  ? R extends []
+    ? H
+    : `${H}.${Join<R>}`
+  : never
+
+export type EmbedPathOf<B extends BState, C extends string> =
+  OperandEntry<B, C> extends infer En
+    ? En extends { embed: infer P extends readonly string[] }
+      ? Join<P>
+      : never
+    : never
+
+// the path without its last segment: the embed a nested embed lives in (`never` at the root)
+export type Init<T extends readonly string[]> = T extends readonly [
+  ...infer H extends string[],
+  string,
+]
+  ? Join<H>
+  : never
+
+// An embed filter (`.not('channels.channel_details', 'is', null)`) names the tested embed itself as the entry's
+// `embed`. Its predicate runs inside the embed it is written under, so that enclosing embed is the one a failing
+// row takes down with it.
+export type EnclosingOf<B extends BState, C extends string> =
+  OperandEntry<B, C> extends infer En
+    ? En extends { embed: infer P extends readonly string[] }
+      ? [Join<P>] extends [C]
+        ? Init<P>
+        : never
+      : never
+    : never
+
+// facts on reads (GET / HEAD) and rpc (the filters constrain the returned rows); mutation filters constrain the old row,
+// so a mutation drops what they narrow. What they widen it keeps: a filter on an embed of the response (or on a column
+// the planner can't place) still applies to the embedded rows, whatever the write proves about the row's key. (Request
+// ranges don't apply to mutations, PostgREST skips them: a `limit` or `range` on an embed is kept as a conservative
+// widening, not a requirement.)
+// The fact of a filter on a union of columns is a union (one member per column). Widening is what any member may do:
+// `wide` when one member is wide, an embed widened when one member widens it. One distributive pass per key set.
+export type Gate<B extends BState, X> = B['k'] extends 'w' ? Widening<X> : X
+type WideOf<X> = X extends { wide: true } ? true : never
+type WidenedEmbeds<X> = X extends { embeds: infer Em }
+  ? { [P in keyof Em]: Em[P] extends { widen: true } ? P : never }[keyof Em]
+  : never
+type Widening<X> = ([WideOf<X>] extends [never] ? {} : { wide: true }) &
+  ([WidenedEmbeds<X>] extends [never]
+    ? {}
+    : { embeds: { [P in WidenedEmbeds<X>]: { widen: true } } })
+
+// enum / boolean-like: a finite set of literals (text, numbers, json are not narrowed)
+export type IsFinite<T> = T extends string
+  ? string extends T
+    ? false
+    : true
+  : T extends number
+    ? number extends T
+      ? false
+      : true
+    : T extends boolean
+      ? true
+      : false
+export type Narrowable<T> =
+  false extends IsFinite<NonNullable<T>> ? false : [NonNullable<T>] extends [never] ? false : true
+
+export type ColFact<B extends BState, C extends string, T> = C extends keyof B['row']
+  ? { cols: { [P in C]: T } }
+  : {}
+export type EqFact<B extends BState, C extends string, V> = C extends keyof B['row']
+  ? Narrowable<B['row'][C]> extends true
+    ? { cols: { [P in C]: V } }
+    : {}
+  : {}
+
+// widening from embedded operands, or from a column the planner can't place (dynamic, no operand entry, or a dynamic
+// select that leaves the row unknown: a later known select keeps the fact, so the filter can't be dropped as plain)
+export type OpFacts<B extends BState, C extends string> =
+  true extends IsDynamic<C>
+    ? { wide: true }
+    : C extends keyof B['row']
+      ? {}
+      : true extends IsDynamic<B['q']>
+        ? { wide: true }
+        : Unbranded extends OperandEntry<B, C> // an unplanned entry, or that of an unbranded Database
+          ? { wide: true }
+          : Dynamic extends OperandEntry<B, C>
+            ? { wide: true }
+            : {
+                embeds: { [P in EmbedPathOf<B, C> | EnclosingOf<B, C>]: { widen: true } }
+              }
+
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
+  x: infer I
+) => void
+  ? I
+  : never
+// the facts of filters on several columns at once (`match`)
+export type MultiOpFacts<B extends BState, K extends string> = [K] extends [never]
+  ? {}
+  : UnionToIntersection<K extends unknown ? OpFacts<B, K> : never>
+
+export type NotNullFact<B extends BState, C extends string> =
+  true extends IsDynamic<C>
+    ? {}
+    : C extends keyof B['row']
+      ? { cols: { [P in C]: {} } }
+      : { embeds: { [P in EmbedPathOf<B, C> & C]: { nn: true } } }
+
+// the table an option bag member names: `referencedTable`, and `foreignTable` (its deprecated alias) when that is
+// `undefined`, like the runtime's default
+type RefValue<T, U> = Exclude<T, undefined> | (undefined extends T ? U : never)
+// the effective table of every member of the option bag (`undefined` when it names none)
+type RefValues<O> = O extends unknown
+  ? RefValue<
+      'referencedTable' extends keyof O ? O['referencedTable'] : undefined,
+      'foreignTable' extends keyof O ? O['foreignTable'] : undefined
+    >
+  : never
+// the tables an option may name, over every member of the bag: `never` when none ever has one (or only `undefined` or
+// an empty string), like the runtime's truthiness check. A member without it still contributes the others' tables.
+export type RefTables<O> =
+  Exclude<RefValues<O>, undefined | ''> extends infer S extends string ? S : never
+// the option may name an embed: its column belongs to that embed, not to the root
+export type HasRef<O> = [RefTables<O>] extends [never] ? false : true
+// some member of the bag filters the root: no table, or one that is `undefined` or empty (sent unprefixed)
+export type HitsRoot<O> =
+  undefined extends RefValues<O> ? true : '' extends RefValues<O> ? true : false
+
+// PostgREST removes the quotes and the padding of each segment of a name before it reads the path, and the planner
+// does neither: a name with a quote or a padded segment can name any embed, like one that is not a literal
+type IsUnreadable<T extends string> = T extends unknown
+  ?
+      | IsDynamic<T>
+      | (T extends
+          | `${string}"${string}`
+          | ` ${string}`
+          | `${string} `
+          | `${string} .${string}`
+          | `${string}. ${string}`
+          ? true
+          : false)
+  : never
+
+// a literal widens that embed, a non-literal one (or a possibly-present one) can be any: widen them all
+export type RefFacts<O> =
+  RefTables<O> extends infer T extends string
+    ? [T] extends [never]
+      ? {}
+      : true extends IsUnreadable<T>
+        ? { wide: true }
+        : { embeds: { [P in T]: { widen: true } } }
+    : {}
+
+// A `filter` written under `referencedTable` T filters the embed its column names below T: PostgREST reads the key
+// `T.org.slug` as the field `slug` of the embed path `T.org`, so the embed is T plus the dotted prefix of the column (a
+// JSON path comes after the field, and can hold dots). A quoted name can hold a dot too, which the pattern can't tell:
+// no embed is known then.
+type DottedPrefix<N extends string> = N extends `${infer H}.${infer R}`
+  ? R extends `${string}.${string}`
+    ? `${H}.${DottedPrefix<R>}`
+    : H
+  : never
+type ColumnPrefix<C extends string> = C extends `${infer N}->${string}`
+  ? DottedPrefix<N>
+  : DottedPrefix<C>
+type FilteredEmbed<T extends string, C extends string> = C extends unknown
+  ? [ColumnPrefix<C>] extends [never]
+    ? T
+    : `${T}.${ColumnPrefix<C>}`
+  : never
+
+export type RefFilterFacts<O, C extends string> =
+  RefTables<O> extends infer T extends string
+    ? [T] extends [never]
+      ? {}
+      : true extends IsUnreadable<T> | IsUnreadable<C>
+        ? { wide: true }
+        : { embeds: { [P in FilteredEmbed<T, C>]: { widen: true } } }
+    : {}
+
+export type Cols<F> = F extends { cols: infer C } ? C : {}
+export type EmbedFactsOf<F, K> = F extends { embeds: infer Em }
+  ? K extends keyof Em
+    ? Em[K]
+    : {}
+  : {}
+
+// Facts land on an embed's `outputs`: the result paths its join nullability reaches (the embed's own key, or the
+// flattened fields of a spread). `OutMap` inverts them (output path -> embed key) from pre-split metadata, so a
+// result path is looked up, never parsed. A spread's output differs from its embed key.
+export type Outs<I> = I extends { outputs: infer O extends readonly (readonly string[])[] }
+  ? Join<O[number]>
+  : never
+export type OutMap<E> = { [K in keyof E & string as Outs<E[K]>]: K }
+
+// nn on an ordinary embed: the embed value is non-null. On a spread it only cancels the widening: the planned
+// field type stays, because a spread field can be null on its own.
+export type EmbedFact<V, Info, Em, F, Spread> = Em extends { nn: true }
+  ? Spread extends true
+    ? V
+    : NonNullable<V>
+  : (Em extends { widen: true } ? true : F extends { wide: true } ? true : false) extends true
+    ? Info extends { join: 'left'; cardinality: 'one' }
+      ? V | null
+      : V
+    : V
+
+// Root-level fields go through `sources` (column facts) or `outputs` (embed facts). Embedded rows are
+// walked only when some embed fact exists; their fields are keyed by the mapper's pre-joined result path
+// (`messages.channels`), so applying a fact is a lookup, not a parse. Embedded columns aren't narrowed.
+export type NeedsWalk<F> = F extends { embeds: unknown }
+  ? true
+  : F extends { wide: true }
+    ? true
+    : false
+
+// How many arrays the value at output path `O` sits in beyond the ones the walk has already descended into. A to-many
+// *spread* ancestor flattens its children into the parent as arrays, so its array sits at the very output path its
+// children claim (an ordinary to-many ancestor keeps them in its own elements, at a shorter path the walk has entered).
+// That is read per output occurrence: one embed can be both an ordinary and a spread occurrence, and an ancestor that
+// lists `O` among its outputs introduces one layer there.
+export type SpreadLift<E, P extends readonly string[], O, D extends unknown[] = []> = [
+  Init<P>,
+] extends [never]
+  ? D
+  : Init<P> extends infer Q extends string
+    ? Q extends keyof E
+      ? E[Q] extends { path: infer Pa extends readonly string[]; cardinality: infer C }
+        ? SpreadLift<
+            E,
+            Pa,
+            O,
+            C extends 'many' ? ([O] extends [Outs<E[Q]>] ? [...D, unknown] : D) : D
+          >
+        : D
+      : D
+    : D
+
+// the embed fact lands on the elements of the arrays a spread ancestor introduces
+export type AtDepth<V, D extends unknown[], Info, Em, F, Spread> = D extends [unknown, ...infer R]
+  ? V extends readonly (infer U)[]
+    ? AtDepth<U, R, Info, Em, F, Spread>[]
+    : V
+  : EmbedFact<V, Info, Em, F, Spread>
+
+// One output path can be claimed by several embeds (a spread and the embeds it flattens). A to-many embed never turns
+// null, so when another claimant exists the to-many one is left out rather than unioned in as the unchanged value.
+type NonMany<E, EK> = EK extends keyof E
+  ? E[EK] extends { cardinality: 'many' }
+    ? never
+    : EK
+  : never
+type Claim<V, E, F, Path, EK> = EK extends keyof E
+  ? AtDepth<
+      V,
+      E[EK] extends { path: infer Pa extends readonly string[] } ? SpreadLift<E, Pa, Path> : [],
+      E[EK],
+      EmbedFactsOf<F, EK>,
+      F,
+      Path extends EK ? false : true
+    >
+  : never
+type Claims<V, E, F, Path, EK> = [NonMany<E, EK>] extends [never]
+  ? Claim<V, E, F, Path, EK>
+  : Claim<V, E, F, Path, NonMany<E, EK>>
+
+export type EmbedField<V, E, OM, F, Path, W> = W extends true
+  ? Path extends keyof OM
+    ? Claims<Walk<V, E, OM, F, Path & string>, E, F, Path, OM[Path]>
+    : V
+  : V
+
+export type Walk<V, E, OM, F, P extends string> = V extends readonly (infer U)[]
+  ? Walk<U, E, OM, F, P>[]
+  : V extends object
+    ? { [K in keyof V]: EmbedField<V[K], E, OM, F, `${P}.${K & string}`, true> }
+    : V
+
+export type FieldFact<V, K, S, E, OM, F, W> = K extends keyof S
+  ? S[K] extends keyof Cols<F>
+    ? V & Cols<F>[S[K]]
+    : V
+  : EmbedField<V, E, OM, F, K, W>
+
+// A `widen` fact is recorded on the embed path a filter names. The embed that actually turns null is the nearest
+// left-joined to-one at or above it: the walk goes up through `!inner` joins (removing an inner-joined row removes its
+// parent) and stops at a to-many (which loses elements, not its parent) or at the root.
+export type Land<E, P> = P extends keyof E
+  ? E[P] extends { cardinality: 'many' }
+    ? never
+    : E[P] extends { join: 'inner'; path: infer Pa extends readonly string[] }
+      ? Land<E, Init<Pa>>
+      : P
+  : never
+// A `referencedTable` names an embed by its alias, or (`url-use-legacy-target-names`, on by default in PostgREST) by the
+// relation it embeds even when it has an alias, and PostgREST takes the first node of a level that answers to the name
+// either way. Which one that is depends on the order of the select, so every embed whose path answers to the name at
+// every segment may be the one: the embed keyed by the name, and the embeds whose `rels` (the relation of each
+// segment, printed only where it differs from the key) hold it. A name that no embed answers to widens none: PostgREST
+// refuses the request.
+type Segments<N extends string> = N extends `${infer H}.${infer R}` ? [H, ...Segments<R>] : [N]
+type Answers<
+  N extends readonly string[],
+  Pa extends readonly string[],
+  Rl extends readonly string[],
+> = N extends readonly [infer H extends string, ...infer NR extends string[]]
+  ? Pa extends readonly [infer P extends string, ...infer PR extends string[]]
+    ? Rl extends readonly [infer L extends string, ...infer LR extends string[]]
+      ? [H] extends [P | L]
+        ? Answers<NR, PR, LR>
+        : false
+      : false
+    : false
+  : Pa extends readonly []
+    ? true
+    : false
+type ViaRels<E, N extends string> = {
+  [K in keyof E]: E[K] extends {
+    path: infer Pa extends readonly string[]
+    rels: infer Rl extends readonly string[]
+  }
+    ? Answers<Segments<N>, Pa, Rl> extends true
+      ? K
+      : never
+    : never
+}[keyof E]
+type Candidates<E, N> = N extends string ? (N & keyof E) | ViaRels<E, N> : never
+
+type KeysWith<Em, T> = { [K in keyof Em]: Em[K] extends T ? K : never }[keyof Em]
+
+// the facts as the response applies them: `widen` on the embeds the walk lands on, `nn` where it was recorded
+export type ResolveFacts<E, F> = F extends { embeds: infer Em }
+  ? (F extends { cols: infer C } ? { cols: C } : {}) &
+      (F extends { wide: true } ? { wide: true } : {}) & {
+        embeds: {
+          [K in Land<E, Candidates<E, KeysWith<Em, { widen: true }>>>]: { widen: true }
+        } & {
+          [K in KeysWith<Em, { nn: true }>]: { nn: true }
+        }
+      }
+  : F
+
+// no fact at all: a union of fact sets (a filter on a union of columns) is empty only when every member is
+type NoFacts<F> = [F extends unknown ? ([keyof F] extends [never] ? true : false) : never] extends [
+  true,
+]
+  ? true
+  : false
+
+export type ApplyFacts<D, F> = D extends { row: infer R; sources: infer S; embeds: infer E }
+  ? NoFacts<F> extends true
+    ? R
+    : R extends object
+      ? ResolveFacts<E, F> extends infer Fx
+        ? { [K in keyof R]: FieldFact<R[K], K, S, E, OutMap<E>, Fx, NeedsWalk<Fx>> }
+        : never
+      : R
+  : never

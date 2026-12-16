@@ -1,0 +1,684 @@
+import type {
+  FieldProvenance,
+  PlannerError,
+  QualifiedName,
+  ResultShape,
+  ShapeEmbed,
+  ShapeField,
+} from '@supabase/postgrest-planner'
+import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { memberName, quote, quoteDouble } from './literal'
+import { computedRowsOf, type FunctionRows } from './function-rows'
+import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
+import { foreignKeyKey, type SelectsContext } from './selects-context'
+import type { TracedColumn } from '../tracer'
+
+/** A planned key: the result shape the planner gave for it. */
+export interface PlannedEntry {
+  key: string
+  /** `PlanSuccess.shape` */
+  shape: ResultShape
+  /** `PlanSuccess.degraded` */
+  degraded?: readonly string[]
+}
+
+/** A key the planner rejected, or one the printer could not type: the consumer rejects the builder with `error`. */
+export interface ErrorEntry {
+  key: string
+  error: string
+}
+
+/**
+ * An entry printed elsewhere: the extension point of the RPC slice (`calls` entries). `body` is the text between the
+ * braces of the entry, indented for a member of `interface SupabaseSelects` (6 spaces).
+ */
+export interface RawEntry {
+  key: string
+  body: string
+}
+
+export type SelectsEntry = PlannedEntry | ErrorEntry | RawEntry
+
+/** `PGRST200: Could not find ...`, plus the planner's hint: what the consumer shows for a rejected select. */
+export function plannerErrorMessage(failure: PlannerError): string {
+  const { code, message, hint } = failure.error
+  const text =
+    typeof message === 'string' && message !== '' ? message : 'the planner rejected the request'
+  const head = typeof code === 'string' && code !== '' ? `${code}: ${text}` : text
+  const tip = typeof hint === 'string' && hint !== '' ? ` Hint: ${hint}` : ''
+  return `${head}${tip}`
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Type text helpers
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Whether `ty` has a `|` or `&` outside brackets and strings, so a suffix like `[]` needs parentheses. */
+function isCompound(ty: string): boolean {
+  let depth = 0
+  let inString: string | null = null
+  for (let i = 0; i < ty.length; i++) {
+    const c = ty[i]!
+    if (inString) {
+      if (c === '\\') i++
+      else if (c === inString) inString = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') inString = c
+    else if (c === '<' || c === '(' || c === '[' || c === '{') depth++
+    else if (c === '>' || c === ')' || c === ']' || c === '}') depth--
+    else if (depth === 0 && (c === '|' || c === '&')) return true
+  }
+  return false
+}
+
+const array = (ty: string): string => `${isCompound(ty) ? `(${ty})` : ty}[]`
+export const orNull = (ty: string): string =>
+  /(^|\s)null$/.test(ty) && isCompound(ty) ? ty : `${ty} | null`
+
+/** What a spread does to the values it merges into its parent. */
+type SpreadOp = 'array' | 'null'
+
+function applyOps(ty: string, ops: readonly SpreadOp[]): string {
+  let out = ty
+  for (let i = ops.length - 1; i >= 0; i--) out = ops[i] === 'array' ? array(out) : orNull(out)
+  return out
+}
+
+interface Member {
+  name: string
+  type: string
+  /** The stored column the member's value is, for a root field that is one */
+  column?: string
+  /** The embeds the member's value comes from, with the ones nested in them: they stand or fall with the member */
+  embeds: EmbedInfo[]
+}
+
+/**
+ * A row, or an object an embed nests, as `PgrstObject<{ ... }>` (declared once per module, `printModule`): the
+ * consumer reads a planned row as it is instead of re-mapping it.
+ */
+const inlineObject = (members: Member[]): string =>
+  `PgrstObject<${
+    members.length === 0
+      ? '{}'
+      : `{ ${members.map((m) => `${memberName(m.name)}: ${m.type}`).join('; ')} }`
+  }>`
+
+/**
+ * The same name twice keeps the later value in the earlier position, as a JSON object would. `depth` is the number
+ * of embeds the object is nested in: the outputs of an embed are paths from the root row, so `o[depth]` of an output
+ * is the key of the member of this object it belongs to. An embed lists no output of a member the row replaced.
+ */
+function uniqueMembers(members: Member[], depth: number): Member[] {
+  const byName = new Map<string, Member>()
+  for (const m of members) byName.set(m.name, m)
+  const survivors = [...byName.values()]
+  const holders = new Map<EmbedInfo, Set<string>>()
+  for (const m of survivors) {
+    for (const info of m.embeds) {
+      const names = holders.get(info) ?? new Set<string>()
+      holders.set(info, names.add(m.name))
+    }
+  }
+  const kept = new Map<EmbedInfo, EmbedInfo>()
+  for (const [info, names] of holders) {
+    const outputs = info.outputs.filter((o) => o[depth] === undefined || names.has(o[depth]!))
+    kept.set(info, outputs.length === info.outputs.length ? info : { ...info, outputs })
+  }
+  return survivors.map((m) => ({ ...m, embeds: m.embeds.map((info) => kept.get(info)!) }))
+}
+
+/** The key an embed is printed under in `embeds`. */
+const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
+
+/**
+ * One entry per printed key: embeds that share one (the same relation spread twice, a spread and an embed of the
+ * relation) merge into an entry that lists the outputs of both. The merged join and cardinality are the widest of the
+ * two (`left`, `one`): a fact the consumer applies to a `left` / `one` entry only widens the type. The key joins the
+ * segments of a path with dots, so a quoted alias that holds one (`"messages.channels"`) prints the key of a nested
+ * embed: embeds that split one key differently are not the same embed, and the entry is refused.
+ */
+function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
+  const byKey = new Map<string, EmbedInfo>()
+  for (const embed of embeds) {
+    const earlier = byKey.get(embedKey(embed))
+    if (!earlier) {
+      byKey.set(embedKey(embed), embed)
+      continue
+    }
+    if (
+      earlier.path.length !== embed.path.length ||
+      earlier.path.some((s, i) => s !== embed.path[i])
+    )
+      throw new EntryError(`\`${embedKey(embed)}\`: its path is split differently by another embed`)
+    const seen = new Set(earlier.outputs.map((o) => JSON.stringify(o)))
+    byKey.set(embedKey(embed), {
+      path: embed.path,
+      rels: embed.path.map((_, i) => [...new Set([...earlier.rels[i]!, ...embed.rels[i]!])]),
+      outputs: [...earlier.outputs, ...embed.outputs.filter((o) => !seen.has(JSON.stringify(o)))],
+      join: earlier.join === 'inner' && embed.join === 'inner' ? 'inner' : 'left',
+      cardinality: earlier.cardinality === 'many' && embed.cardinality === 'many' ? 'many' : 'one',
+    })
+  }
+  return [...byKey.values()]
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// One entry
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Raised while typing a shape: becomes an `{ error }` entry. */
+export class EntryError extends Error {}
+
+export interface EmbedInfo {
+  path: string[]
+  /**
+   * The relation each path segment embeds, as the request wrote it: the segment is an alias or the relation itself.
+   * A reference to an embed (`referencedTable`) may use either name, so the consumer needs both. A merged entry lists
+   * every relation its embeds use at a segment.
+   */
+  rels: string[][]
+  outputs: string[][]
+  join: 'inner' | 'left'
+  cardinality: 'one' | 'many'
+}
+
+export interface PrintedShape {
+  row: string
+  sources: { name: string; type: string }[]
+  embeds: EmbedInfo[]
+}
+
+export const tuple = (items: readonly string[]): string => `[${items.map(quote).join(', ')}]`
+
+/** The base column a (view) column passes through from, and its traced nullability */
+export function columnKeyOf(
+  context: SelectsContext,
+  source: ColumnRef
+): { column: ColumnRef; nullable?: boolean } {
+  const traced = context.traces.get(relationKey(source.schema, source.relation))?.get(source.column)
+  if (!traced) return { column: source }
+  return { column: traced.source ?? source, nullable: traced.nullable }
+}
+
+/**
+ * The type of a column: its JSON Schema derived type when it has one, else the type mapping of its Postgres type.
+ * `bypassSchema` is for the rows of a function, which can hold values the table's CHECK constraints would refuse.
+ */
+export function derivedType(
+  context: SelectsContext,
+  column: ColumnRef,
+  pgType: string | null,
+  bypassSchema = false
+): string {
+  return (
+    (bypassSchema ? undefined : context.jsonSchemas.get(columnKey(column))) ??
+    (pgType === null ? 'unknown' : tsTypeOf(pgType, context.types))
+  )
+}
+
+class ShapePrinter {
+  constructor(
+    private readonly context: SelectsContext,
+    private readonly degraded: readonly string[],
+    /** The trace of the function the root rows come from (an RPC) */
+    private readonly rootRows?: FunctionRows,
+    /**
+     * The schema of the request. Upstream resolves the embeds of a node by (this schema, the node's relation name),
+     * whatever schema the relation is in, so a node of another schema is one the trace does not speak for.
+     */
+    private readonly requestSchema?: string
+  ) {}
+
+  print(shape: ResultShape): PrintedShape {
+    // collisions first: provenance belongs to the member that wins the name, not to one it replaced
+    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows, []), 0)
+    const sources = members.flatMap((m) =>
+      m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
+    )
+    // the embed of a member a later one replaced is not in the row, so it is not in the metadata either
+    const embeds = mergeEmbeds([...new Set(members.flatMap((m) => m.embeds))])
+    return { row: inlineObject(members), sources, embeds }
+  }
+
+  /**
+   * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
+   * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
+   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it.
+   */
+  private members(
+    shape: ResultShape,
+    ops: readonly SpreadOp[],
+    root: boolean,
+    depth: number,
+    rows: FunctionRows | undefined,
+    parents: readonly string[][]
+  ): Member[] {
+    const members: Member[] = []
+    for (const field of shape.fields) {
+      const member: Member = {
+        name: field.name,
+        type: applyOps(this.leaf(field, rows), ops),
+        embeds: [],
+      }
+      const column = root ? this.sourceColumn(field) : undefined
+      if (column !== undefined) member.column = column
+      members.push(member)
+    }
+    for (const embed of shape.embeds) {
+      if (embed.empty) continue
+      const info: EmbedInfo = {
+        path: embed.path,
+        rels: [...parents, [embed.name]],
+        outputs: embed.outputs,
+        join: embed.join,
+        cardinality: embed.cardinality,
+      }
+      const nullable = this.embedNullable(embed, shape.relation, rows)
+      // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
+      // trace matches by the node's relation is that one only when the node is in the request schema
+      const embedRows =
+        shape.relation.schema === this.requestSchema
+          ? computedRowsOf(this.context, embed, shape.relation)
+          : undefined
+      if (embed.spread) {
+        const op: SpreadOp | undefined =
+          embed.cardinality === 'many' ? 'array' : nullable ? 'null' : undefined
+        for (const member of this.members(
+          embed.shape,
+          op ? [...ops, op] : ops,
+          false,
+          depth,
+          embedRows,
+          info.rels
+        )) {
+          members.push({ ...member, embeds: [info, ...member.embeds] })
+        }
+        continue
+      }
+      const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
+      members.push({
+        name: embed.key ?? embed.alias ?? embed.name,
+        type: applyOps(value.type, ops),
+        embeds: [info, ...value.embeds],
+      })
+    }
+    return members
+  }
+
+  /** The value of a plain embed: an object, an array of them, nullable per the planner; and the embeds inside it. */
+  private embed(
+    embed: ShapeEmbed,
+    nullable: boolean,
+    depth: number,
+    rows: FunctionRows | undefined,
+    parents: readonly string[][]
+  ): { type: string; embeds: EmbedInfo[] } {
+    const members = uniqueMembers(this.members(embed.shape, [], false, depth, rows, parents), depth)
+    const object = inlineObject(members)
+    const embeds = members.flatMap((m) => m.embeds)
+    if (embed.cardinality === 'many')
+      return { type: nullable ? orNull(array(object)) : array(object), embeds }
+    return { type: nullable ? orNull(object) : object, embeds }
+  }
+
+  /**
+   * Whether a to-one embed of the rows of a function (the root of an RPC, a computed relationship; `rows`) can be null.
+   * The planner makes it so for the rows of a function, whatever the
+   * key proves (`function-rows`): the function can return a row the key does not hold for. A set returned by a
+   * `STABLE` or `IMMUTABLE` function runs on the snapshot of the statement, so when the trace proves every key column
+   * is a stored one of the table that declares the key (design v5 section 4.3), the parent row exists. Upstream proves
+   * the key on the relation of the request's schema that has the name of the table the function returns, so a table of
+   * another schema is not the one the trace speaks of: the embed stays nullable.
+   */
+  private embedNullable(
+    embed: ShapeEmbed,
+    parent: QualifiedName,
+    rows: FunctionRows | undefined
+  ): boolean {
+    if (embed.reason === 'view-origin-traceable') return !this.viewKeyProven(embed, parent)
+    const relationship = embed.relationship
+    if (
+      !rows?.setof ||
+      !rows.snapshot ||
+      !rows.table ||
+      rows.table.schema !== this.requestSchema ||
+      !embed.nullable ||
+      embed.reason !== 'function-rows' ||
+      !embed.fkProven ||
+      embed.cardinality !== 'one' ||
+      embed.join !== 'left' ||
+      relationship?.fkSide !== 'origin' ||
+      // the columns of a composite key must come from one stored row, which the trace does not say
+      relationship.columns.length !== 1 ||
+      hasInner(embed.shape)
+    ) {
+      return embed.nullable
+    }
+    const { from } = relationship.columns[0]!
+    const traced = rows.columns.get(from)
+    const origin = traced?.source
+    const proven =
+      traced !== undefined &&
+      !traced.nullable &&
+      origin !== undefined &&
+      origin.schema === rows.table.schema &&
+      origin.relation === rows.table.name &&
+      origin.column === from
+    return !proven
+  }
+
+  /**
+   * Whether the key of a to-one embed off a plain view (`view-origin-traceable`: the planner cannot tell a view's
+   * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
+   * (the relationship carries the base constraint's name), so it holds when the trace proves the key column non-null
+   * and a pass-through of a column of a base table, and that table's key is validated and held by every row a scan of
+   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner left out the
+   * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
+   * they are already widened. Anything the trace does not say stays nullable.
+   */
+  private viewKeyProven(embed: ShapeEmbed, parent: QualifiedName): boolean {
+    const relationship = embed.relationship
+    if (
+      embed.spread ||
+      embed.join !== 'left' ||
+      embed.cardinality !== 'one' ||
+      embed.target.kind !== 'table' ||
+      relationship === null ||
+      relationship.fkSide !== 'origin' ||
+      relationship.constraint === null ||
+      // the columns of a composite key can come from different rows of the base table (a self join), which the
+      // trace does not say: the key proves the row only when it is one column
+      relationship.columns.length !== 1
+    ) {
+      return false
+    }
+    const traced = this.context.traces
+      .get(relationKey(parent.schema, parent.name))
+      ?.get(relationship.columns[0]!.from)
+    const base = traced?.source
+    return (
+      traced !== undefined &&
+      !traced.nullable &&
+      base !== undefined &&
+      !this.context.inheritanceParents.has(relationKey(base.schema, base.relation)) &&
+      this.context.validatedForeignKeys.has(
+        foreignKeyKey(base.schema, base.relation, relationship.constraint)
+      )
+    )
+  }
+
+  /** The stored column a root field is the value of, so a filter fact on the column applies to it */
+  private sourceColumn(field: ShapeField): string | undefined {
+    const prov = field.provenance
+    const column =
+      prov.kind === 'plain'
+        ? prov.source.column
+        : prov.kind === 'outColumn'
+          ? prov.column
+          : prov.kind === 'compositeAttribute'
+            ? prov.attribute
+            : undefined
+    if (column === undefined || field.pgType === null) return undefined
+    const c = classifyType(field.pgType, this.context.types)
+    if (c.kind === 'composite' || c.kind === 'relation') return undefined
+    if (c.kind === 'builtin' && (c.name === 'json' || c.name === 'jsonb')) return undefined
+    return column
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Leaves
+  // -------------------------------------------------------------------------------------------------------------
+
+  private leaf(field: ShapeField, rows: FunctionRows | undefined): string {
+    const prov = field.provenance
+    if (prov.kind === 'unresolved') {
+      // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
+      if (this.degraded.some((d) => d.startsWith('computed-field:'))) return 'unknown'
+      throw new EntryError(`\`${field.name}\`: ${prov.reason}`)
+    }
+    this.learnDomain(field)
+    if (prov.kind === 'plain') {
+      // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
+      // unless the trace of its body proves the column
+      const functionRows = prov.functionRows === true
+      const traced = functionRows ? this.traced(prov.source.column, rows) : undefined
+      const k = this.columnOf(prov.source, traced?.source)
+      const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
+      const derived = this.derived(k.column, field.pgType, bypass)
+      const nullable = traced
+        ? this.rowNullable(traced, rows)
+        : functionRows || (k.nullable ?? field.nullable)
+      return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${nullable ? ' | null' : ''}`
+    }
+    if (prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
+      // the rows of a function the trace of its body covers: a traced stored column keeps its identity
+      const traced = this.tracedOf(prov, rows)
+      if (traced) {
+        const nullable = this.rowNullable(traced, rows)
+        const origin = traced.source
+        if (origin) {
+          const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
+          return `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>${nullable ? ' | null' : ''}`
+        }
+        const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
+        return nullable ? orNull(ty) : ty
+      }
+    }
+    if (prov.kind === 'jsonPath') {
+      const path = this.jsonPath(prov, rows)
+      if (path !== undefined) return path
+    }
+    if (
+      prov.kind === 'aggregate' &&
+      (prov.function === 'min' || prov.function === 'max') &&
+      prov.of
+    ) {
+      // the aggregated value itself (design v5 §5.3): what is known about the column and its path applies to it, the
+      // planner's nullability stays outside
+      if (prov.of.kind === 'plain') {
+        const functionRows = prov.of.functionRows === true
+        const traced = functionRows ? this.traced(prov.of.source.column, rows) : undefined
+        const k = this.columnOf(prov.of.source, traced?.source)
+        const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
+        const derived = this.derived(k.column, field.pgType, bypass)
+        return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${field.nullable ? ' | null' : ''}`
+      }
+      const origin = this.tracedOf(prov.of, rows)?.source
+      if (origin) {
+        const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
+        return `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>${field.nullable ? ' | null' : ''}`
+      }
+      if (prov.of.kind === 'jsonPath') {
+        const path = this.jsonPath(prov.of, rows)
+        if (path !== undefined) return path
+      }
+    }
+    // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
+    const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
+    return field.nullable ? orNull(ty) : ty
+  }
+
+  /** What the trace of the function body says about its output column, when the rows of the field's node have a trace. */
+  private traced(column: string, rows: FunctionRows | undefined): TracedColumn | undefined {
+    return rows ? (rows.columns.get(column) ?? { nullable: true }) : undefined
+  }
+
+  /** The verdict of the trace for an `OUT` column or composite attribute of the rows of a function, when there is one */
+  private tracedOf(
+    prov: FieldProvenance,
+    rows: FunctionRows | undefined
+  ): TracedColumn | undefined {
+    return prov.kind === 'outColumn'
+      ? this.traced(prov.column, rows)
+      : prov.kind === 'compositeAttribute'
+        ? this.traced(prov.attribute, rows)
+        : undefined
+  }
+
+  /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
+  private rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
+    return !rows?.setof || traced.nullable
+  }
+
+  private isJson(pgType: string | null): boolean {
+    return pgType !== null && isJsonType(pgType, this.context.types)
+  }
+
+  private learnDomain(field: ShapeField): void {
+    if (field.pgType && field.baseType && field.baseType !== field.pgType) {
+      rememberDomain(this.context.domains, field.pgType, field.baseType)
+    }
+  }
+
+  /** The key of a column: the stored column the trace of a function body found, else what the view traces say. */
+  private columnOf(
+    source: ColumnRef,
+    stored?: ColumnRef
+  ): {
+    column: ColumnRef
+    nullable?: boolean
+  } {
+    if (stored) return { column: stored }
+    return columnKeyOf(this.context, source)
+  }
+
+  private derived(column: ColumnRef, pgType: string | null, bypassSchema = false): string {
+    return derivedType(this.context, column, pgType, bypassSchema)
+  }
+
+  /** `data->a->>b`: the indexed value, typed against the column's own (possibly JSON Schema derived) type */
+  private jsonPath(
+    prov: Extract<FieldProvenance, { kind: 'jsonPath' }>,
+    rows: FunctionRows | undefined
+  ): string | undefined {
+    if (prov.path.length === 0) return undefined
+    const base = prov.of
+    let source: { schema: string; relation: string; column: string }
+    let stored: typeof source | undefined
+    let bypass = false
+    if (base.kind === 'plain') {
+      source = base.source
+      const functionRows = base.functionRows === true
+      stored = functionRows ? this.traced(source.column, rows)?.source : undefined
+      bypass = functionRows && stored === undefined
+    } else {
+      // an `OUT` column or composite attribute of the rows of a function: only the column the trace found is known
+      stored = this.tracedOf(base, rows)?.source
+      if (!stored) return undefined
+      source = stored
+    }
+    const star = this.context.plans.get(relationKey(source.schema, source.relation))
+    const column = star?.find((f) => f.name === source.column)
+    const k = this.columnOf(source, stored)
+    const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb', bypass)}>`
+    const steps = prov.path.map((s) => ('key' in s ? s.key : String(s.index)))
+    const last = prov.path[prov.path.length - 1]!
+    const helper = last.op === '->>' ? 'PgrstJsonText' : 'PgrstJson'
+    return `import(${quote(this.context.importFrom)}).${helper}<${columnType}, ${tuple(steps)}>`
+  }
+}
+
+/** The row, sources and embeds of a shape. Throws `EntryError` for a shape that cannot be typed. */
+export function printResultShape(
+  context: SelectsContext,
+  shape: ResultShape,
+  degraded: readonly string[] = [],
+  rows?: FunctionRows,
+  /** The schema of the request: that of the root relation, except for an RPC, whose function is in it */
+  requestSchema: string = shape.relation.schema
+): PrintedShape {
+  return new ShapePrinter(context, degraded, rows, requestSchema).print(shape)
+}
+
+/** Whether a `!inner` embed is anywhere under the shape: it can drop the row the embed hangs from. */
+function hasInner(shape: ResultShape): boolean {
+  return shape.embeds.some((e) => e.join === 'inner' || hasInner(e.shape))
+}
+
+/** `{ id: 'id'; ... }`: the `sources` of an entry, `{}` for none. */
+export function printSources(sources: readonly { name: string; type: string }[]): string {
+  return sources.length === 0
+    ? '{}'
+    : `{ ${sources.map((s) => `${memberName(s.name)}: ${s.type}`).join('; ')} }`
+}
+
+/** `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. */
+function printRels(embed: EmbedInfo): string {
+  const differs = embed.rels.some((names, i) => names.length !== 1 || names[0] !== embed.path[i])
+  if (!differs) return ''
+  return `rels: [${embed.rels.map((names) => names.map(quote).join(' | ')).join(', ')}]; `
+}
+
+/** The `embeds` of an entry, `{}` for none; `indent` is the indentation of the line the object opens on plus 2. */
+export function printEmbeds(embeds: readonly EmbedInfo[], indent: string): string {
+  if (embeds.length === 0) return '{}'
+  const lines = embeds.map(
+    (e) =>
+      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
+  )
+  return `{\n${lines.join('\n')}\n${indent}}`
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The interface
+// ---------------------------------------------------------------------------------------------------------------
+
+function printEntry(key: string, body: string): string {
+  return `    ${quote(key)}: {\n${body}\n    }`
+}
+
+function printPlanned(context: SelectsContext, entry: PlannedEntry): string | EntryError {
+  let printed: PrintedShape
+  try {
+    printed = printResultShape(context, entry.shape, entry.degraded ?? [])
+  } catch (error) {
+    if (error instanceof EntryError) return error
+    throw error
+  }
+  return printEntry(
+    entry.key,
+    [
+      `      row: ${printed.row}`,
+      `      base: 'inherit'`,
+      `      sources: ${printSources(printed.sources)}`,
+      `      embeds: ${printEmbeds(printed.embeds, '      ')}`,
+    ].join('\n')
+  )
+}
+
+const isError = (e: SelectsEntry): e is ErrorEntry => 'error' in e
+const isRaw = (e: SelectsEntry): e is RawEntry => 'body' in e
+
+/**
+ * Prints `interface SupabaseSelects` (design v5 §5.2): a planned entry is `{ row, base, sources, embeds }`, a rejected one
+ * `{ error }`, a raw one (RPC `calls`, printed by the RPC slice) its own body. Entries are sorted by key; the
+ * same key twice keeps the first. Returns the complete `interface SupabaseSelects { ... }`, indented for
+ * `declare global { ... }`, or an empty string without entries. A planned entry the printer cannot type is printed as
+ * an error entry. Pure.
+ */
+export function printSelects(context: SelectsContext, entries: readonly SelectsEntry[]): string {
+  const sorted = [...entries].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  const seen = new Set<string>()
+  const blocks: string[] = []
+  for (const entry of sorted) {
+    if (seen.has(entry.key)) continue
+    seen.add(entry.key)
+    if (isError(entry)) {
+      blocks.push(printEntry(entry.key, `      error: ${quoteDouble(entry.error)}`))
+    } else if (isRaw(entry)) {
+      blocks.push(printEntry(entry.key, entry.body))
+    } else {
+      const text = printPlanned(context, entry)
+      if (text instanceof EntryError) {
+        const error = `unresolved select item ${text.message}`
+        blocks.push(printEntry(entry.key, `      error: ${quoteDouble(error)}`))
+      } else {
+        blocks.push(text)
+      }
+    }
+  }
+  if (blocks.length === 0) return ''
+  return `  interface SupabaseSelects {\n${blocks.join('\n')}\n  }`
+}
