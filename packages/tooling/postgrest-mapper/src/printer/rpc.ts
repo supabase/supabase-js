@@ -99,7 +99,7 @@ interface PrintedCall {
  * calls of a signature, which answer for every key set between their required and allowed keys. Those are the ends of
  * a function's only overload, planned alone: they stand as one call per method when their answers agree (an unnamed
  * json or jsonb parameter of a POST takes any key set, so it allows `string`), and stay the key sets they are when not.
- * Each is the members that tell the call apart (`required`/`allowed`, or `keys`, and `method`), then the answer.
+ * Each is the members that tell the call apart (`allowed`, or `keys`, and `method`), then the answer.
  */
 function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: string[] }[] {
   const named: PrintedCall[] = []
@@ -117,7 +117,6 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
       signed.push({
         method,
         head: [
-          `required: ${body ? 'never' : keysType(signature.required)}`,
           `allowed: ${body ? 'string' : keysType(signature.allowed)}`,
           `method: ${quote(method)}`,
         ],
@@ -131,7 +130,7 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
     signed.some(
       (s) =>
         s.method === 'POST' &&
-        s.head[1] === 'allowed: string' &&
+        s.head[0] === 'allowed: string' &&
         JSON.stringify(s.tail) === JSON.stringify(call.tail)
     )
   return [
@@ -147,11 +146,14 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
 }
 
 /**
- * The row of a scalar form: `T | null`, for one value and for each element of a set (nothing proves it is not null).
- * `void` is sent as `null`.
+ * The row of a scalar form, for one value and for each element of a set: `T | null`, unless the tracer proved the
+ * routine never returns NULL (`RoutineResult.nullable`, the field `Returns` of the database type reads too). `void` is
+ * sent as `null`.
  */
 function scalarRow(context: SelectsContext, result: ValueResult): string {
-  return result.kind === 'void' ? 'null' : orNull(resultRowType(result, context.types))
+  if (result.kind === 'void') return 'null'
+  const row = resultRowType(result, context.types)
+  return result.nullable ? orNull(row) : row
 }
 
 const CALL_INDENT = '          '

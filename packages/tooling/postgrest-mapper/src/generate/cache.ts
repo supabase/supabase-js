@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { ResultShape, ShapeField } from '@supabase/postgrest-planner'
 import type { SchemaFs } from '../schema'
-import type { TracedColumn, TracedFunction } from '../tracer'
+import type { ProofResult, TracedColumn, TracedFunction } from '../tracer'
 import type { CallPlan } from '../printer'
 import type { DatabasePlanContext } from './database'
 
@@ -25,6 +25,7 @@ export interface StoredContext {
   plans: [string, ShapeField[]][]
   traces: [string, [string, TracedColumn][]][]
   functions: [string, TracedFunction[]][]
+  routineProofs: [string, ProofResult][]
   jsonSchemas: [string, string][]
   diagnostics: { severity: 'info' | 'warning' | 'error'; message: string }[]
 }
@@ -52,6 +53,7 @@ export function serializeContext(context: DatabasePlanContext): StoredContext {
     plans: [...context.plans].map(([k, v]) => [k, [...v]]),
     traces: [...context.traces].map(([k, v]) => [k, [...v]]),
     functions: [...context.functions],
+    routineProofs: [...context.routineProofs],
     jsonSchemas: [...context.jsonSchemas],
     diagnostics: context.diagnostics,
   }
@@ -62,6 +64,7 @@ export function deserializeContext(stored: StoredContext): DatabasePlanContext {
     plans: new Map(stored.plans),
     traces: new Map(stored.traces.map(([k, v]) => [k, new Map(v)])),
     functions: new Map(stored.functions),
+    routineProofs: new Map(stored.routineProofs),
     jsonSchemas: new Map(stored.jsonSchemas),
     diagnostics: stored.diagnostics,
   }

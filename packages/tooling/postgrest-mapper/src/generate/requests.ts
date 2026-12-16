@@ -167,7 +167,7 @@ export function variantsOf(
   if (only) {
     const required = [...only.required].sort()
     const allowed = [...only.required, ...only.optional].sort()
-    const signature = { required, allowed, body: only.body }
+    const signature = { allowed, body: only.body }
     add({ keys: required, exact: true, signature })
     add({ keys: allowed, exact: true, signature })
     if (keys !== null) {

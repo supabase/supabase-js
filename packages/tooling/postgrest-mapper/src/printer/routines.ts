@@ -1,6 +1,7 @@
 import type { PlanForm } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
 import { routineOverload, type RoutineArg, type Supplementary } from '../schema'
+import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
   canonicalType,
@@ -37,6 +38,12 @@ export interface RoutineDescriptor {
   /** The methods PostgREST accepts for the overload. A non-volatile function takes `GET` and `HEAD`, which name their arguments */
   methods: readonly RpcMethod[]
   result: RoutineResult
+  /**
+   * What the tracer proved about the scalar result (`result.nullable` is false exactly when `proof.nonNull`): set for
+   * a `LANGUAGE sql` function that returns a scalar, absent for any other. `basis` is the rule that proved it, or why
+   * nothing was
+   */
+  proof?: ProofResult
   /** `SetofOptions`: null when the function returns neither a set nor an array. `elementType` is the returned type, null for a table's columns */
   setof: { isSetofReturn: boolean; elementType: string | null } | null
 }
@@ -68,8 +75,9 @@ interface ResultFacts {
   /** The returned type, as the catalog writes it (`record` for an anonymous record and the OUT columns of a record) */
   type: string
   /**
-   * Whether the value (each element of a set) can be NULL: nothing proves a scalar, an array or a record is not. A
-   * composite is expanded to its columns, so a null one is a row of nulls, and a table row is an object.
+   * Whether the value (each element of a set) can be NULL: nothing proves a record is not, and a scalar or an array is
+   * unless the tracer proved it (`RoutineDescriptor.proof`). A composite is expanded to its columns, so a null one is
+   * a row of nulls, and a table row is an object.
    */
   nullable: boolean
 }
@@ -103,9 +111,13 @@ function isCallable(argNames: readonly string[] | null, argTypes: readonly strin
 /** Every overload of every function by `relationKey(schema, function)`, in the catalog's order. */
 export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[]>
 
-/** The descriptor of every overload of every function in `supplementary`. */
+/**
+ * The descriptor of every overload of every function in `supplementary`. `proofs` are the tracer's verdicts on scalar
+ * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result.
+ */
 export function buildRoutineDescriptors(
-  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes'>
+  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes'>,
+  proofs: ReadonlyMap<string, ProofResult> = new Map()
 ): RoutineDescriptors {
   const { domains, arrays } = catalogTypeFacts([
     ...supplementary.types,
@@ -141,6 +153,7 @@ export function buildRoutineDescriptors(
       overload.volatility !== 'volatile' && body === null ? ['GET', 'HEAD', 'POST'] : ['POST']
 
     const { kind, setof, type } = fn.returns
+    const proof = proofs.get(overload.signature)
     const columns = fn.outColumns ?? []
     const table = (kind === 'scalar' || type === 'record') && columns.length > 0
     // the array dimensions of the type: a domain over an array is an array, whatever else it is
@@ -181,7 +194,7 @@ export function buildRoutineDescriptors(
         setof,
         form: setof ? 'setof-scalar' : 'single-scalar',
         type,
-        nullable: type !== 'void',
+        nullable: type !== 'void' && !proof?.nonNull,
       }
     }
 
@@ -201,6 +214,7 @@ export function buildRoutineDescriptors(
       transport: { body },
       methods,
       result,
+      ...(proof ? { proof } : {}),
       // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
       // with a row per element, while an array is the one value of a function returning it
       setof:
@@ -280,10 +294,9 @@ export interface RoutineSignature {
 /**
  * What every call of the only overload of a function is: any key set `K` with `required <= K <= allowed` selects that
  * overload, so the planner's answer for the smallest and the largest stands for all of them (`printRpcEntry` prints the
- * one call that says so when they agree).
+ * one call, keyed by `allowed`, that says so when they agree).
  */
 export interface CallSignature {
-  required: readonly string[]
   allowed: readonly string[]
   /** A lone unnamed json or jsonb parameter: a POST hands it the whole body, whatever keys the body has */
   body: boolean

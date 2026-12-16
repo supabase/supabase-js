@@ -11,9 +11,10 @@ import {
   buildViewTraceInput,
   exposedSchemas,
   extraSearchPath,
+  routineOverload,
 } from '../schema'
 import type { AcquiredSchema, SchemaLogger } from '../schema'
-import type { TracedColumn, TracedFunction, Tracer } from '../tracer'
+import type { ProofResult, TracedColumn, TracedFunction, Tracer } from '../tracer'
 
 export interface PlanDatabaseOptions {
   acquired: AcquiredSchema
@@ -38,6 +39,12 @@ export interface DatabasePlanContext {
    * (design v5 §4.3). A function whose body could not be traced is not here: its rows keep the conservative reading
    */
   functions: Map<string, TracedFunction[]>
+  /**
+   * What the tracer proved about the scalar result of each `LANGUAGE sql` function that returns one, by the signature
+   * of the overload (`RoutineOverload.signature`): a result proven never NULL, or why it is not. An overload that is
+   * not here was not tried (another language, or no body to read)
+   */
+  routineProofs: Map<string, ProofResult>
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
   jsonSchemas: Map<string, string>
   /** What was noticed while computing it */
@@ -135,13 +142,23 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
 
   // ---- function rows (design v5 §4.3): the body of a single-query SQL function, traced like a view
   const functions = new Map<string, TracedFunction[]>()
+  const routineProofs = new Map<string, ProofResult>()
   for (const f of buildFunctionTraceInputs(supplementary, {
     searchPath: extraSearchPath(acquired.config),
     exposedSchemas: exposedSchemas(acquired.config),
   })) {
     const fn = f.function
-    // a scalar has no rows to read
-    if (fn.returns.kind === 'scalar' && !fn.outColumns) continue
+    // a scalar has no rows to read: its value is proven instead
+    if (fn.returns.kind === 'scalar' && !fn.outColumns) {
+      if (fn.returns.type !== 'void') {
+        const overload = routineOverload(fn)
+        routineProofs.set(
+          overload.signature,
+          await tracer.proveRoutineResultNonNull(overload, f.input.catalog)
+        )
+      }
+      continue
+    }
     const traced = await tracer.trace(f.input)
     if (traced.error) {
       // most functions are not a single query (plpgsql, DML): no diagnostic, their rows simply stay nullable
@@ -177,5 +194,5 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     note('info', `${i.schema}.${i.table}: constraint ${i.constraint} ignored: ${i.reason}`)
   }
 
-  return { plans, traces, functions, jsonSchemas, diagnostics, failures }
+  return { plans, traces, functions, routineProofs, jsonSchemas, diagnostics, failures }
 }
