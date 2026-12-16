@@ -1203,3 +1203,9 @@ supporting_symbols:
   - PgrstJson
   - PgrstJsonText
   - InvalidMethodError
+  - Json
+  - JsonIn
+  # The type-only member that carries a builder's planner state; it is never called.
+  - PostgrestBuilder.~state
+  - PostgrestFilterBuilder.~state
+  - PostgrestTransformBuilder.~state
