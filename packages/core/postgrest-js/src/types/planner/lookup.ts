@@ -155,24 +155,19 @@ export type PickCall<
   : Unplanned
 
 // The call of a signature (`required`, `allowed`: the keys of the function's only overload) that every request the
-// member can send fits: the keys it always sends include the required ones and the keys it may send are all allowed,
-// so the planner answered the same for each of them. A call that allows `string` takes the whole POST body.
+// member can send fits: the keys it may send are all allowed, so the planner answered the same for each of them. A call
+// that allows `string` takes the whole POST body. A request that lacks a required key is refused by the value check
+// (`ArgsMismatch`), whatever call this picks.
 export type PickSig<
   Cs extends readonly unknown[],
   S extends string,
   P extends string,
   Mth extends string,
 > = Cs extends readonly [infer H, ...infer T]
-  ? H extends {
-      required: infer R extends string
-      allowed: infer L extends string
-      method: infer HM
-    }
-    ? [R] extends [S]
-      ? [S | P] extends [L]
-        ? [HM] extends [Mth]
-          ? H
-          : PickSig<T, S, P, Mth>
+  ? H extends { allowed: infer L extends string; method: infer HM }
+    ? [S | P] extends [L]
+      ? [HM] extends [Mth]
+        ? H
         : PickSig<T, S, P, Mth>
       : PickSig<T, S, P, Mth>
     : PickSig<T, S, P, Mth>

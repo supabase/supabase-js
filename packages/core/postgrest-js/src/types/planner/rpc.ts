@@ -253,12 +253,10 @@ type TakesBody<Defs, O> = [RequestedOf<O>] extends ['POST']
   : false
 // The overloads PostgREST can pick for a member of the argument union, by the names of its keys. `S` are the keys it
 // certainly serializes, `P` those it may: a request has `S` and some of `P`. An overload FITS a request that has every
-// required name and no name it doesn't have; it is POSSIBLE when some request fits it, and CERTAIN when every request does.
+// required name and no name it doesn't have; it is POSSIBLE when the keys it certainly sends are all names it has, and CERTAIN when every request fits it.
 type PossibleArgs<Defs, S extends string, P extends string> = Defs extends { Args: infer X }
-  ? [RequiredNames<X>] extends [S | P]
-    ? [S] extends [ParamNames<X>]
-      ? X
-      : never
+  ? [S] extends [ParamNames<X>]
+    ? X
     : never
   : never
 type CertainArgs<Defs, S extends string, P extends string> = Defs extends { Args: infer X }
