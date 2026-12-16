@@ -46,6 +46,38 @@ The planned types assume the caller can see the rows an embed, a spread or a tra
 
 The string form is unchanged.
 
+`.select()` also takes a list of columns. Each name is a column of the table or view, with the type the select string gives it (the declared read type when there is one), and the list needs no entry in the generated declarations, so it also type-checks under `unplanned: 'error'`:
+
+```ts
+const { data } = await client.from('users').select(['username', 'status'] as const)
+// data: { username: string; status: Status | null }[]
+```
+
+A tuple selects exactly its columns. A union of tuples gives a union of rows. An array that is not a tuple (`readonly ('username' | 'status')[]`) may leave columns out, so its row is `Partial<Pick<Row, C>>`. An empty list, an unknown column and a list on an rpc are type errors. The same list works after `.insert()`, `.update()`, `.upsert()` and `.delete()`.
+
+The list is not a select string: `*`, aliases (`x:name`), JSON paths (`data->theme`), casts, embeds and computed fields are not columns and stay with the string form. Every name is sent quoted when it needs it (`"column whitespace"`, `"a,b"`, `"q\"r"`), so a column whose name contains a comma, a parenthesis, a colon, `->`, `::`, a quote or a backslash is read as that one column, where the same name in a string would be parsed as something else. A filter after a list is checked against the columns of the table; under `unplanned: 'error'` a filter on a JSON path needs the select string, because the path is planned with it. Whitespace in a name is part of the name: a list is not whitespace-normalised as a string is.
+
+A function that takes the columns from its caller names the row it returns with two helpers:
+
+```ts
+import type { ColumnOf, ColumnsRow } from '@supabase/postgrest-js'
+
+type Col = ColumnOf<Database, 'users'>
+async function getUser<const Cols extends readonly [Col, ...Col[]]>(
+  username: string,
+  columns: Cols
+): Promise<ColumnsRow<Database, 'users', Cols> | null> {
+  const { data } = await client.from('users').select(columns).eq('username', username).maybeSingle()
+  return data
+}
+
+const user = await getUser('ada', ['username', 'status']) // { username: string; status: Status | null } | null
+```
+
+The return type can also be left out: the row is inferred, and the caller's literal tuple still resolves to the exact `Pick`. Neither form needs a cast, whatever follows `.select(columns)` (`.eq()`, `.order()`, `.limit()`, `.single()`, `.maybeSingle()`).
+
+`ColumnOf<Database, Relation, Schema?>` is the union of the column names, `ColumnsRow<Database, Relation, Cols, Schema?>` is the row `.select(columns)` returns for a list of type `Cols`. A parameter typed `readonly C[]` returns `Partial` rows, and TypeScript says so where the function claims the whole `Pick`.
+
 A filter on an embed name takes only a test for null: `.is('author', null)`, `.not('author', 'is', null)`, or an `or()` condition with `is` and `null`. Any other filter on the embed itself is a type error. Filters on the embed's columns (`author.name`) are unchanged.
 
 ## Step 1: set up generation

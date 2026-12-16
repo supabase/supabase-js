@@ -23,6 +23,11 @@ export type Overrides = {
       read: { value: 'gift' | 'rush' }
       reason: 'the shop only ever writes these two words'
     }
+    // widens a database enum: the application also stores a lane the enum does not list
+    'ovr.cases.lane': {
+      read: { value: 'open' | 'closed' | 'fly' }
+      reason: 'fly lanes are written by the scheduler, outside the enum'
+    }
     // gives a jsonb column a shape
     'ovr.cases.config': {
       read: { value: CaseConfig }

@@ -2,6 +2,8 @@ import PostgrestBuilder from './PostgrestBuilder'
 import type PostgrestFilterBuilder from './PostgrestFilterBuilder'
 import { normalizeSelect } from './normalizeSelect'
 import type { InvalidMethodError } from './PostgrestFilterBuilder'
+import { serializeColumns } from './selectColumns'
+import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
 import type { Gate, RefFacts } from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
@@ -12,6 +14,7 @@ import type {
   IsAny,
   MState,
   OrderColumn,
+  Q0,
   Reselect,
   SetM,
 } from './types/planner/lookup'
@@ -149,8 +152,39 @@ export default class PostgrestTransformBuilder<
     F,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
-  select(columns?: string, options?: SelectOptions): any {
-    const cleanedColumns = normalizeSelect(columns ?? '*')
+  /**
+   * With a list of columns, the rows hold the columns the list names (`select(['id', 'name'] as const)`): a tuple
+   * gives exactly those, a union of tuples one row type per tuple, and an array that is not a tuple (`readonly
+   * C[]`) every one of them optional. The list names plain columns of the table or view; a name PostgREST would
+   * take for something else (a comma, a parenthesis, a colon, a dot, `->`, whitespace) is double-quoted, so it is
+   * still one column's name. An embed, an alias, a cast and a JSON path need the select string.
+   */
+  select<
+    const Cols extends readonly ColumnName<B>[],
+    const O extends SelectOptions | undefined = {},
+  >(
+    ...args: [columns: ListArg<Cols>] | [columns: ListArg<Cols>, options: O]
+  ): PostgrestFilterBuilder<
+    Reselect<B, Q0>,
+    ListDesc<B, Cols>,
+    F,
+    SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
+  >
+  // declared last so that a rejected select string reports its own error (TypeScript shows the last overload's)
+  // while the first one stays the string select that a failed call recovers with
+  select<const Q extends string | undefined = '*', const O extends SelectOptions | undefined = {}>(
+    // rest tuples: an optional parameter would drop `undefined` from the inferred `Q` and `O`, and a select string or
+    // an option bag that may be absent is one more possible request
+    ...args: [] | [columns: ColumnsArg<B, Q>] | [columns: ColumnsArg<B, Q>, options: O]
+  ): PostgrestFilterBuilder<
+    Reselect<B, Selected<Q>>,
+    Descs<B, Selected<Q>>,
+    F,
+    SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
+  >
+  select(columns?: string | readonly string[], options?: SelectOptions): any {
+    const cleanedColumns =
+      typeof columns === 'object' ? serializeColumns(columns) : normalizeSelect(columns ?? '*')
     this.url.searchParams.set('select', cleanedColumns)
     this.headers.append('Prefer', 'return=representation')
     if (options?.count) {
