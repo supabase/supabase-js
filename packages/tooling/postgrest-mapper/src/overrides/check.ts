@@ -8,38 +8,42 @@ import type { ValidClaim } from './validate'
  *
  * - The declared value must be assignable to what the database gives the column (a string union to `string`).
  * - A value declared for a JSON column must be a JSON document: properties, optionality, unions and arrays are
- *   inspected, a nested `any`, `unknown`, function or a class instance (a `Date`, a `Map`) is not one. An interface is
- *   accepted, though it has no index signature, which `Json` itself would refuse. Nesting past twelve levels is
- *   not inspected.
+ *   inspected, a nested `any`, a function or a class instance (a `Date`, a `Map`) is not one. A nested `unknown` is one
+ *   in a read, where it is sound (every JSON value is an `unknown`: `{ [key: string]: unknown }` says no more than
+ *   the database does), and is not one in an insert or an update, where the value is stored and has to be assignable
+ *   to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would refuse. Nesting
+ *   past twelve levels is not inspected.
  *
  * A violation is the message of the failed constraint in the program that includes the file: the first line names the
  * declaration, the position is the assertion that holds it.
  */
-const HELPERS = `type OverrideJsonProblem<T, D extends unknown[] = []> =
+const HELPERS = `type OverrideJsonProblem<T, Read extends boolean, D extends unknown[] = []> =
   D['length'] extends 12
     ? never
     : 0 extends 1 & T
       ? 'any'
       : unknown extends T
-        ? 'unknown'
+        ? Read extends true
+          ? never
+          : 'unknown'
         : T extends string | number | boolean | null | undefined
           ? never
           : T extends (...args: never[]) => unknown
             ? 'function'
             : T extends readonly unknown[]
-              ? OverrideJsonProblem<T[number], [...D, 0]>
+              ? OverrideJsonProblem<T[number], Read, [...D, 0]>
               : T extends object
-                ? { [K in keyof T]-?: OverrideJsonProblem<T[K], [...D, 0]> }[keyof T]
+                ? { [K in keyof T]-?: OverrideJsonProblem<T[K], Read, [...D, 0]> }[keyof T]
                 : 'unsupported'
 
-type OverrideResult<Claim extends string, V, B, IsJson extends boolean> = IsJson extends true
-  ? [OverrideJsonProblem<V>] extends [never]
+type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
+  ? [OverrideJsonProblem<V, Read>] extends [never]
     ? [Json] extends [B]
       ? true
       : [V] extends [B]
         ? true
         : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a JSON document (\${OverrideJsonProblem<V>})\`
+    : \`\${Claim}: the declared value is not a JSON document (\${OverrideJsonProblem<V, Read>})\`
   : [V] extends [B]
     ? true
     : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
@@ -53,7 +57,8 @@ export function printChecks(claims: readonly ValidClaim[], specifier: string): s
   const lines = checked.map(({ claim, check }) => {
     const name = `${claim.key} (${claim.dimension})`
     const value = `${declarationOf(specifier, claim.key, claim.dimension)}['value']`
-    return `  OverrideAssert<OverrideResult<${quote(name)}, ${value}, ${check!.base}, ${check!.json}>>`
+    const read = claim.dimension === 'read'
+    return `  OverrideAssert<OverrideResult<${quote(name)}, ${value}, ${check!.base}, ${check!.json}, ${read}>>`
   })
   return [HELPERS, '', `export type OverrideChecks = [`, lines.join(',\n'), `]`, ''].join('\n')
 }

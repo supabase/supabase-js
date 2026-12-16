@@ -351,6 +351,49 @@ export type Overrides = {
     expect(result.output).toBe('')
   }, 180_000)
 
+  // `Price` is the shape of a vendor SDK type: named members and an index signature of unknown
+  const PRICE = `interface Price { id: string; amount?: number; [key: string]: unknown }`
+
+  it('accepts a nested unknown in a read: every JSON value is one', async () => {
+    const result = await checked(
+      `${PRICE}
+export type Overrides = {
+  columns: {
+    'public.users.data': {
+      read: { value: { prices: Price[]; extra: { [key: string]: unknown }; free: unknown } },
+      reason: 'r',
+    },
+  }
+}
+`
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
+  it.each(['insert', 'update'])(
+    'rejects the same type as the value of an %s, which stores it as JSON',
+    async (dimension) => {
+      const result = await checked(
+        `${PRICE}
+export type Overrides = {
+  columns: {
+    'public.users.data': { ${dimension}: { value: { prices: Price[] } }, reason: 'r' },
+  }
+}
+`
+      )
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0]).toMatch(
+        new RegExp(
+          `public\\.users\\.data \\(${dimension}\\): the declared value is not a JSON document \\(unknown\\)`
+        )
+      )
+      expect([...result.all.keys()]).toEqual([CHECK])
+    },
+    180_000
+  )
+
   it.each([
     [
       'a number for a text column',
@@ -368,9 +411,24 @@ export type Overrides = {
       /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
     ],
     [
-      'an unknown in a JSON shape',
-      `'public.users.data': { read: { value: { a: unknown } }, reason: 'r' }`,
-      /not a JSON document \(unknown\)/,
+      'an any nested in a JSON shape, in an insert',
+      `'public.users.data': { insert: { value: { a: { b: any } } }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any nested in a JSON shape, in an update',
+      `'public.users.data': { update: { value: { a: { b: any }[] } }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an unknown in a JSON shape, in an insert',
+      `'public.users.data': { insert: { value: { a: unknown } }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(unknown\)/,
+    ],
+    [
+      'an index signature of unknown in a JSON shape, in an update',
+      `'public.users.data': { update: { value: { [key: string]: unknown } }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(unknown\)/,
     ],
     [
       'a class instance in a JSON shape',

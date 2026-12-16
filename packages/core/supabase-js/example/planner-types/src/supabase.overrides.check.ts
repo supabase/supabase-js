@@ -3,31 +3,33 @@
 // a declaration that does not fit is not reported.
 import type { Json, SupabaseColumnType } from '@supabase/postgrest-js'
 
-type OverrideJsonProblem<T, D extends unknown[] = []> =
+type OverrideJsonProblem<T, Read extends boolean, D extends unknown[] = []> =
   D['length'] extends 12
     ? never
     : 0 extends 1 & T
       ? 'any'
       : unknown extends T
-        ? 'unknown'
+        ? Read extends true
+          ? never
+          : 'unknown'
         : T extends string | number | boolean | null | undefined
           ? never
           : T extends (...args: never[]) => unknown
             ? 'function'
             : T extends readonly unknown[]
-              ? OverrideJsonProblem<T[number], [...D, 0]>
+              ? OverrideJsonProblem<T[number], Read, [...D, 0]>
               : T extends object
-                ? { [K in keyof T]-?: OverrideJsonProblem<T[K], [...D, 0]> }[keyof T]
+                ? { [K in keyof T]-?: OverrideJsonProblem<T[K], Read, [...D, 0]> }[keyof T]
                 : 'unsupported'
 
-type OverrideResult<Claim extends string, V, B, IsJson extends boolean> = IsJson extends true
-  ? [OverrideJsonProblem<V>] extends [never]
+type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
+  ? [OverrideJsonProblem<V, Read>] extends [never]
     ? [Json] extends [B]
       ? true
       : [V] extends [B]
         ? true
         : `${Claim}: the declared value is not assignable to the type the database gives the column`
-    : `${Claim}: the declared value is not a JSON document (${OverrideJsonProblem<V>})`
+    : `${Claim}: the declared value is not a JSON document (${OverrideJsonProblem<V, Read>})`
   : [V] extends [B]
     ? true
     : `${Claim}: the declared value is not assignable to the type the database gives the column`
@@ -35,5 +37,5 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean> = IsJson
 type OverrideAssert<T extends true> = T
 
 export type OverrideChecks = [
-  OverrideAssert<OverrideResult<'public.authors.email (read)', import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'], SupabaseColumnType<'public.authors.email', string>, false>>
+  OverrideAssert<OverrideResult<'public.authors.email (read)', import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'], SupabaseColumnType<'public.authors.email', string>, false, true>>
 ]
