@@ -486,8 +486,8 @@ The tracer proves a column non-null only where the database promises it, so some
   automatic write path. With a `CHECK OPTION` and no trigger or rule, for a view that takes no write, and for a
   function body, the proof stays.
 - **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
-  in the rows of a set that leaves it out, so `CASE`, casts, operators, `COALESCE` and `EXISTS` prove nothing there.
-  `count` still does.
+  in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), `CASE`, casts,
+  operators, `COALESCE` and `EXISTS` prove nothing there. `count` still does.
 - **Shadowed names in function bodies.** A function body is resolved along the function's search path, where an operator
   such as `public.=(varchar, varchar)` or an aggregate such as `public.array_agg(int)` wins over the builtin one and may
   return NULL. A schema of the path that holds an operator or aggregate named like one the tracer proves (the name decides,

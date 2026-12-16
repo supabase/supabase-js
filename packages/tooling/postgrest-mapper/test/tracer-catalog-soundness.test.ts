@@ -269,6 +269,15 @@ describe('a grouping column replaced by NULL under GROUPING SETS (F5)', () => {
     expect(await proven(`coalesce(note, '-')`, `coalesce(note, '-')`)).toEqual({ c: 'null!' })
   })
 
+  it('leaves a constant that is a grouping expression nullable: the grand-total row replaces it', async () => {
+    const sql = `select 2026 as report_year, id, count(*) as n ${from} group by rollup (1, 2)`
+    expect(await verdicts({ sql, columns: ['report_year', 'id', 'n'], catalog }, sql)).toEqual({
+      report_year: 'null!',
+      id: 'null!',
+      n: 'nn',
+    })
+  })
+
   it('still proves count', async () => {
     const sql = `select count(*) as a, count(note) as b ${from} group by rollup (id)`
     expect(await verdicts({ sql, columns: ['a', 'b'], catalog }, sql)).toEqual({ a: 'nn', b: 'nn' })

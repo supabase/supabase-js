@@ -866,6 +866,9 @@ class Run {
       case 'A_Const': {
         if (n.isnull) return { ...nullable('NULL constant'), type: UNKNOWN }
         const type = literalType(n)
+        // A constant is a grouping expression too (`group by rollup (1, 2)` over `select 2026 as year, ...`)
+        if (grouping.sets)
+          return { ...nullable(GROUPING_REASON), ...(type === undefined ? {} : { type }) }
         return type === undefined ? NON_NULL : { nullable: false, type }
       }
       case 'TypeCast': {
@@ -1145,7 +1148,7 @@ class Run {
 }
 
 const GROUPING_REASON = 'grouping column under GROUPING SETS, ROLLUP or CUBE'
-/** The expressions whose proofs a grouping expression of GROUPING SETS, ROLLUP or CUBE can lose (`count` is not among them) */
+/** The expressions whose proofs a grouping expression of GROUPING SETS, ROLLUP or CUBE can lose (`count` is not among them; a constant is handled where it is read, to keep its type) */
 const GROUPING_SETS_WITHHELD = [
   'TypeCast',
   'CoalesceExpr',
