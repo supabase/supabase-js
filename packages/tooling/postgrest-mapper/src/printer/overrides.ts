@@ -103,6 +103,32 @@ export interface EmbedApplication {
   inert: boolean
 }
 
+/**
+ * One thing a declaration changed in what a print produced. `path` is where it sits in the output (the keys of the
+ * members it is under, from the row of the entry or call), `scope` the call of an RPC entry it is in.
+ */
+export type Application = {
+  /** What tells the same recording apart where a member is listed once per output it reaches (a spread) */
+  readonly id: number
+  readonly path: readonly string[]
+  readonly scope?: string
+} & Change
+
+type Change =
+  | { kind: 'column'; claim: ColumnClaim }
+  | { kind: 'function'; claim: FunctionClaim; dimension: FunctionDimension }
+  | {
+      kind: 'embed'
+      claim: EmbedClaim
+      /** The relations the embed is reached through (`embed.path`) */
+      embedPath: string
+      outcome: 'changed' | 'proven' | 'kept'
+    }
+
+/** `apps`, each `names` deeper in the output. */
+export const under = (names: readonly string[], apps: readonly Application[]): Application[] =>
+  apps.map((app) => ({ ...app, path: [...names, ...app.path] }))
+
 /** A to-one embed the generation proved present: the relationship (relations as `schema.relation`) and how. */
 export interface EmbedProof {
   origin: string
@@ -191,6 +217,7 @@ export class PrintedOverrides {
     { claim: FunctionClaim; dimension: FunctionDimension; sites: Set<string> }
   >()
   private pending: Pending | undefined
+  private nextId = 0
   /** `relationKey` of the relation whose read claims are withheld while a member or entry prints (`withoutReadClaims`) */
   private unclaimed: string | undefined
 
@@ -213,37 +240,40 @@ export class PrintedOverrides {
    * `query` is the key of the select the entry prints, which an embed claim can be narrowed to.
    */
   within<T>(site: string, print: () => T, query?: string): T {
-    const pending: Pending = { query, claims: [], embeds: [], proofs: [], functions: [] }
+    const pending: Pending = { query, applications: [], proofs: [] }
     this.pending = pending
     try {
       const outcome = print()
-      for (const claim of pending.claims) {
-        const id = claimId(claim.ref, claim.dimension)
-        const entry = this.applied.get(id) ?? { claim, sites: new Set<string>() }
-        this.applied.set(id, entry)
-        entry.sites.add(site)
-      }
-      for (const { claim, path, outcome } of pending.embeds) {
-        const id = embedId(claim.origin, claim.via, claim.target)
-        const entry = this.embedsApplied.get(id) ?? {
-          claim,
-          sites: new Set<string>(),
-          proven: 0,
-          kept: 0,
+      for (const app of pending.applications) {
+        const where = (path: string): string =>
+          [site, app.scope, path].filter((part) => part !== undefined && part !== '').join(' @ ')
+        if (app.kind === 'column') {
+          const id = claimId(app.claim.ref, app.claim.dimension)
+          const entry = this.applied.get(id) ?? { claim: app.claim, sites: new Set<string>() }
+          this.applied.set(id, entry)
+          entry.sites.add(where(app.path.join('.')))
+        } else if (app.kind === 'embed') {
+          const { claim } = app
+          const id = embedId(claim.origin, claim.via, claim.target)
+          const entry = this.embedsApplied.get(id) ?? {
+            claim,
+            sites: new Set<string>(),
+            proven: 0,
+            kept: 0,
+          }
+          this.embedsApplied.set(id, entry)
+          if (app.outcome === 'changed') entry.sites.add(where(app.embedPath))
+          else entry[app.outcome] += 1
+        } else {
+          const id = functionId(app.claim.key, app.dimension)
+          const entry = this.functionsApplied.get(id) ?? {
+            claim: app.claim,
+            dimension: app.dimension,
+            sites: new Set<string>(),
+          }
+          this.functionsApplied.set(id, entry)
+          entry.sites.add(where(app.path.join('.')))
         }
-        this.embedsApplied.set(id, entry)
-        if (outcome === 'changed') entry.sites.add(`${site} @ ${path}`)
-        else entry[outcome] += 1
-      }
-      for (const { claim, dimension } of pending.functions) {
-        const id = functionId(claim.key, dimension)
-        const entry = this.functionsApplied.get(id) ?? {
-          claim,
-          dimension,
-          sites: new Set<string>(),
-        }
-        this.functionsApplied.set(id, entry)
-        entry.sites.add(site)
       }
       for (const proof of pending.proofs) {
         this.proofs.set(JSON.stringify([proof.origin, proof.via, proof.target, proof.basis]), proof)
@@ -252,6 +282,43 @@ export class PrintedOverrides {
     } finally {
       this.pending = undefined
     }
+  }
+
+  /**
+   * Runs `print` and returns what it applied instead of recording it: the caller says which of it reaches the output
+   * (`record`), for a member a later one of the same name replaces is not in it.
+   */
+  capture<T>(print: () => T): { value: T; applied: Application[] } {
+    const pending = this.pending
+    if (!pending) return { value: print(), applied: [] }
+    const outer = pending.applications
+    const applied: Application[] = []
+    pending.applications = applied
+    try {
+      return { value: print(), applied }
+    } finally {
+      pending.applications = outer
+    }
+  }
+
+  /** Records what `capture` returned, for the part of the output it reached: `prefix` deeper in it, in the call `scope`. */
+  record(applied: readonly Application[], prefix: readonly string[] = [], scope?: string): void {
+    const pending = this.pending
+    if (!pending) return
+    const seen = new Set<number>()
+    for (const app of applied) {
+      if (seen.has(app.id)) continue
+      seen.add(app.id)
+      pending.applications.push({
+        ...app,
+        path: [...prefix, ...app.path],
+        ...(app.scope === undefined && scope !== undefined ? { scope } : {}),
+      })
+    }
+  }
+
+  private add(change: Change): void {
+    this.pending?.applications.push({ ...change, id: this.nextId++, path: [] })
   }
 
   /**
@@ -294,7 +361,7 @@ export class PrintedOverrides {
     if (!claim) return `${base}${nullable ? ' | null' : ''}`
     const declaredNullable = valueOnly ? undefined : claim.nullable
     if (claim.value || (declaredNullable !== undefined && declaredNullable !== nullable)) {
-      this.pending?.claims.push(claim)
+      this.add({ kind: 'column', claim })
     }
     const value = claim.value ? this.valueOf(claim) : base
     return `${value}${(declaredNullable ?? nullable) ? ' | null' : ''}`
@@ -337,9 +404,9 @@ export class PrintedOverrides {
     const byColumn = column?.nullable === false && nullable && !floor
     const byFunction = declared?.nonNull === true && nullable && !floor
     if (declared?.value || byFunction)
-      this.pending?.functions.push({ claim: fn!, dimension: 'returns' })
+      this.add({ kind: 'function', claim: fn!, dimension: 'returns' })
     if (column && ((column.value && !declared?.value) || (byColumn && !byFunction))) {
-      this.pending?.claims.push(column)
+      this.add({ kind: 'column', claim: column })
     }
     const value = declared?.value
       ? functionDeclarationOf(this.specifier, fn!.key, [
@@ -368,7 +435,7 @@ export class PrintedOverrides {
     if (!fn || !claim) return undefined
     const removed = claim.nonNull && nullable
     if (!claim.value && !removed) return undefined
-    this.pending?.functions.push({ claim: fn, dimension: 'returns' })
+    this.add({ kind: 'function', claim: fn, dimension: 'returns' })
     return {
       value: claim.value ? functionDeclarationOf(this.specifier, key, ['returns', 'value']) : base,
       nullable: nullable && !removed,
@@ -389,7 +456,7 @@ export class PrintedOverrides {
   argType(key: string, name: string, base: string): string {
     const fn = this.functions.get(key)
     if (!fn?.args?.values.has(name)) return base
-    this.pending?.functions.push({ claim: fn, dimension: 'args' })
+    this.add({ kind: 'function', claim: fn, dimension: 'args' })
     return functionDeclarationOf(this.specifier, key, ['args', 'fields', name, 'value'])
   }
 
@@ -397,7 +464,7 @@ export class PrintedOverrides {
   variantsOf(key: string): readonly (readonly string[])[] {
     const fn = this.functions.get(key)
     const variants = fn?.args?.variants ?? []
-    if (fn && variants.length > 0) this.pending?.functions.push({ claim: fn, dimension: 'args' })
+    if (fn && variants.length > 0) this.add({ kind: 'function', claim: fn, dimension: 'args' })
     return variants
   }
 
@@ -405,7 +472,7 @@ export class PrintedOverrides {
   optional(ref: ColumnRef, dimension: Dimension, optional: boolean): boolean {
     const claim = this.claim(ref, dimension)
     if (claim?.required === undefined) return optional
-    if (claim.required === optional) this.pending?.claims.push(claim)
+    if (claim.required === optional) this.add({ kind: 'column', claim })
     return !claim.required
   }
 
@@ -428,16 +495,16 @@ export class PrintedOverrides {
     const pending = this.pending
     if (!claim || !pending) return nullable
     if (claim.queries.length > 0 && !claim.queries.includes(pending.query ?? '')) return nullable
-    const path = embed.path.join('.')
+    const embedPath = embed.path.join('.')
     if (!nullable) {
-      pending.embeds.push({ claim, path, outcome: 'proven' })
+      this.add({ kind: 'embed', claim, embedPath, outcome: 'proven' })
       return false
     }
     if (embed.spread || !CLAIMABLE.has(embed.reason) || !covered(embed, claim.requires)) {
-      pending.embeds.push({ claim, path, outcome: 'kept' })
+      this.add({ kind: 'embed', claim, embedPath, outcome: 'kept' })
       return true
     }
-    pending.embeds.push({ claim, path, outcome: 'changed' })
+    this.add({ kind: 'embed', claim, embedPath, outcome: 'changed' })
     return false
   }
 
@@ -505,10 +572,8 @@ export class PrintedOverrides {
 /** What a print of one member or entry applied so far. */
 interface Pending {
   query: string | undefined
-  claims: ColumnClaim[]
-  embeds: { claim: EmbedClaim; path: string; outcome: 'changed' | 'proven' | 'kept' }[]
+  applications: Application[]
   proofs: EmbedProof[]
-  functions: { claim: FunctionClaim; dimension: FunctionDimension }[]
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

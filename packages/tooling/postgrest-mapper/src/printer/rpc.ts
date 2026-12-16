@@ -1,5 +1,6 @@
 import type { PlanFilter, PlanForm, ResultShape, RpcInfo } from '@supabase/postgrest-planner'
 import type { RpcMethod } from '../types'
+import type { Application } from './overrides'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
 import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
@@ -98,6 +99,15 @@ interface PrintedCall {
   method: RpcMethod
   signature?: CallSignature | undefined
   tail: string[]
+  /** What the declarations changed in the members of `tail` */
+  applied: Application[]
+}
+
+/** A call as the dispatch lists it: the members that tell it apart, then its answer. */
+interface DispatchedCall {
+  head: string[]
+  tail: string[]
+  applied: Application[]
 }
 
 /**
@@ -107,14 +117,14 @@ interface PrintedCall {
  * json or jsonb parameter of a POST takes any key set, so it allows `string`), and stay the key sets they are when not.
  * Each is the members that tell the call apart (`allowed`, or `keys`, and `method`), then the answer.
  */
-function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: string[] }[] {
+function dispatchOrder(calls: readonly PrintedCall[]): DispatchedCall[] {
   const named: PrintedCall[] = []
   const bySignature = new Map<RpcMethod, PrintedCall[]>()
   for (const call of calls) {
     if (!call.signature) named.push(call)
     else bySignature.set(call.method, [...(bySignature.get(call.method) ?? []), call])
   }
-  const signed: { head: string[]; tail: string[]; method: RpcMethod }[] = []
+  const signed: (DispatchedCall & { method: RpcMethod })[] = []
   for (const [method, group] of bySignature) {
     const first = group[0]!
     const signature = first.signature!
@@ -127,6 +137,7 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
           `method: ${quote(method)}`,
         ],
         tail: first.tail,
+        applied: first.applied,
       })
     } else named.push(...group)
   }
@@ -146,6 +157,7 @@ function dispatchOrder(calls: readonly PrintedCall[]): { head: string[]; tail: s
       .map((call) => ({
         head: [`keys: ${keysType(call.keys)}`, `method: ${quote(call.method)}`],
         tail: call.tail,
+        applied: call.applied,
       })),
     ...signed.sort((a, b) => (a.method < b.method ? -1 : a.method > b.method ? 1 : 0)),
   ]
@@ -217,6 +229,8 @@ function callMembers(
     plan.rpc?.function.schema,
     plan.rpc !== undefined
   )
+  // what the declarations changed in the members of the row, the ones a later member of the same name replaced aside
+  context.overrides.record(printed.applied)
   const members = [
     `form: ${plan.form === 'rowset' ? "'rows'" : "'single-row'"}`,
     `row: ${printed.row}`,
@@ -234,6 +248,9 @@ function callMembers(
       star.plan.rpc !== undefined
     )
   }
+  // for a `*` select the source is the row: it is recorded once
+  if (starPrinted && starPrinted !== printed)
+    context.overrides.record(starPrinted.applied, ['source'])
   members.push(
     starPrinted
       ? `source: { row: ${starPrinted.row}; sources: ${printSources(starPrinted.sources)} }`
@@ -249,17 +266,38 @@ function callMembers(
 }
 
 /** The members after the key set of a call: its answer, or why it has none. */
-function tailOf(context: SelectsContext, select: string, call: RpcCall): string[] {
-  if ('error' in call.outcome) return [`error: ${quoteDouble(call.outcome.error)}`]
+function tailOf(
+  context: SelectsContext,
+  select: string,
+  call: RpcCall
+): { tail: string[]; applied: Application[] } {
+  const outcome = call.outcome
+  if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
   try {
-    return callMembers(context, select, call.outcome.plan, call.star)
+    const { value, applied } = context.overrides.capture(() =>
+      callMembers(context, select, outcome.plan, call.star)
+    )
+    return { tail: value, applied }
   } catch (error) {
     if (error instanceof EntryError) {
-      return [`error: ${quoteDouble(`unresolved select item ${error.message}`)}`]
+      return {
+        tail: [`error: ${quoteDouble(`unresolved select item ${error.message}`)}`],
+        applied: [],
+      }
     }
-    if (error instanceof CallError) return [`error: ${quoteDouble(error.message)}`]
+    if (error instanceof CallError)
+      return { tail: [`error: ${quoteDouble(error.message)}`], applied: [] }
     throw error
   }
+}
+
+/**
+ * Records what the declarations changed in the calls the dispatch lists, each in the call it is in: the calls it drops
+ * (the key sets a body call answers for, the signature calls that collapse into one) are not in the output.
+ */
+function recordCalls(context: SelectsContext, calls: readonly DispatchedCall[]): void {
+  for (const call of calls)
+    context.overrides.record(call.applied, [], `calls[${call.head.join('; ')}]`)
 }
 
 function printBlock(call: { head: string[]; tail: string[] }): string {
@@ -281,10 +319,13 @@ export function printRpcEntry(
   if (calls.length === 0) return undefined
   const blocks = context.overrides.within(
     `select ${key}`,
-    () =>
-      dispatchOrder(calls.map((call) => ({ ...call, tail: tailOf(context, select, call) }))).map(
-        printBlock
-      ),
+    () => {
+      const listed = dispatchOrder(
+        calls.map((call) => ({ ...call, ...tailOf(context, select, call) }))
+      )
+      recordCalls(context, listed)
+      return listed.map(printBlock)
+    },
     key
   )
   return { key, body: `      calls: [\n${blocks.join('\n')}\n      ]` }
@@ -443,14 +484,16 @@ export function printOperands(context: SelectsContext, entries: readonly Operand
 
 function printOperand(context: SelectsContext, entry: OperandInput): string {
   if ('calls' in entry) {
-    const lines = dispatchOrder(
-      entry.calls.map((call) => ({
-        ...call,
-        tail: operandMembers(
-          operandOutcome(context, entry.operand, call.outcome, entry.order === true)
-        ),
-      }))
-    ).map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
+    const listed = dispatchOrder(
+      entry.calls.map((call) => {
+        const { value, applied } = context.overrides.capture(() =>
+          operandMembers(operandOutcome(context, entry.operand, call.outcome, entry.order === true))
+        )
+        return { ...call, tail: value, applied }
+      })
+    )
+    recordCalls(context, listed)
+    const lines = listed.map((call) => `        { ${[...call.head, ...call.tail].join('; ')} },`)
     return `    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`
   }
   const members = operandMembers(

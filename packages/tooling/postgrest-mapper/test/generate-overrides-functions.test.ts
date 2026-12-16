@@ -258,7 +258,7 @@ supabase.from('users').select('username, get_messages(id, message)')
     const status = claims.find((c: { routine: string }) => c.routine === 'public.get_status(text)')
     expect(status.applied).toEqual([
       'database public.get_status(text) Returns',
-      'select f|public|get_status|*',
+      "select f|public|get_status|* @ calls[allowed: 'name_param'; method: 'POST']",
     ])
     const coverage = manifestOf(generated).coverage
     expect(coverage.claims).toBe(9)
@@ -639,8 +639,8 @@ supabase.from('fc_orgs').select('fc_org_profile->seats')
     )
     expect(claim.applied).toEqual(
       expect.arrayContaining([
-        'select r|public|fc_orgs|id, fc_org_label',
-        'select r|public|fc_orgs|fc_org_label.max()',
+        'select r|public|fc_orgs|id, fc_org_label @ fc_org_label',
+        'select r|public|fc_orgs|fc_org_label.max() @ max',
       ])
     )
   })
