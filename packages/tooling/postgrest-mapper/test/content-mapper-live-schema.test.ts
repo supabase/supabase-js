@@ -17,7 +17,7 @@ import {
   createProjectGenerator,
   type DbConnection,
 } from '../src'
-import { plannerWasmPath, stackDbUrl } from './support/acquired'
+import { plannerWasmPath, stackDbUrl, stackPostgrestExec } from './support/acquired'
 import { withCatalogLock } from './support/catalog-lock'
 import { INITIALIZE, RpcClient } from './support/rpc-client'
 
@@ -90,6 +90,7 @@ function start() {
     cwd: dir,
     env: { ...process.env, [DB_ENV]: dbUrl },
     schema: {
+      exec: stackPostgrestExec,
       connect: async (url, options) => {
         const connection = await connectPg(url, options)
         const id = ids++

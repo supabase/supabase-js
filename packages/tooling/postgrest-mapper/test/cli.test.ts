@@ -3,8 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeSnapshot, type AcquiredSchema } from '../src'
 import { runCli, type CliOptions } from '../src/cli'
-import { STACK_WORKDIR, acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
-import { withCatalogLock } from './support/catalog-lock'
+import { STACK_WORKDIR, acquireFromStack, plannerWasmPath } from './support/acquired'
 import { createTempProject, type TempProject } from './support/project'
 
 const PACKAGE_DIR = join(__dirname, '..')
@@ -372,14 +371,12 @@ describe('postgrest-mapper snapshot', () => {
         'npx supabase',
         ...extra,
       ])
-    const dbUrl = await stackDbUrl()
-    // fresh means the catalog did not move in between: no other suite's DDL may land between the two
-    await withCatalogLock(dbUrl, async () => {
-      expect(await args()).toMatchObject({ code: 0, stdout: 'wrote out/schema.json\n' })
-      expect(await args('--check')).toMatchObject({
-        code: 0,
-        stdout: 'out/schema.json is up to date\n',
-      })
+    // fresh means the catalog did not move in between: no suite changes what a snapshot holds (the exposed schemas and
+    // the database-wide casts), the scratch schemas of the others are outside it
+    expect(await args()).toMatchObject({ code: 0, stdout: 'wrote out/schema.json\n' })
+    expect(await args('--check')).toMatchObject({
+      code: 0,
+      stdout: 'out/schema.json is up to date\n',
     })
 
     const file = join(p.dir, 'out', 'schema.json')

@@ -4,8 +4,8 @@ import { connectPg } from '../../src'
 const CATALOG_LOCK_KEY = 7_203_411
 
 /**
- * Serialises the suites that run DDL against the postgrest-js test stack with the ones that compare the schema
- * fingerprint, which covers the whole database. A session-level advisory lock on a connection of its own (the
+ * Serialises the suites that run DDL in a scratch schema of the postgrest-js test stack database with the ones that
+ * poll its schema fingerprint, which covers the whole database. A session-level advisory lock on a connection of its own (the
  * database is the lock's scope): held while `fn` runs, released in `finally` and by the connection closing.
  */
 export async function withCatalogLock<T>(dbUrl: string, fn: () => Promise<T>): Promise<T> {
