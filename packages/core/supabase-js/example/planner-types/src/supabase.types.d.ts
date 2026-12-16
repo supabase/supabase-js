@@ -15,7 +15,7 @@ declare global {
           Row: {
             id: SupabaseColumnType<'public.authors.id', number>
             name: SupabaseColumnType<'public.authors.name', string>
-            email: SupabaseColumnType<'public.authors.email', string>
+            email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value']
             bio: SupabaseColumnType<'public.authors.bio', string> | null
             socials: SupabaseColumnType<'public.authors.socials', Json> | null
           }
@@ -47,7 +47,7 @@ declare global {
             post_id: SupabaseColumnType<'public.comments.post_id', number>
             commenter: SupabaseColumnType<'public.comments.commenter', string>
             body: SupabaseColumnType<'public.comments.body', string>
-            likes?: SupabaseColumnType<'public.comments.likes', number>
+            likes: SupabaseColumnType<'public.comments.likes', number>
             created_at?: SupabaseColumnType<'public.comments.created_at', string>
           }
           Update: {
@@ -144,7 +144,7 @@ declare global {
             status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>
             views: SupabaseColumnType<'public.posts.views', number>
             author_name: SupabaseColumnType<'public.authors.name', string>
-            editor_name: SupabaseColumnType<'public.authors.name', string> | null
+            editor_name: SupabaseColumnType<'public.authors.name', string>
           }
           FactColumns: 'author_name' | 'editor_name' | 'id' | 'slug' | 'status' | 'title' | 'views'
           Relationships: []
@@ -314,7 +314,7 @@ declare global {
       ]
     }
     'r|public|authors|name, email': {
-      row: PgrstObject<{ name: SupabaseColumnType<'public.authors.name', string>; email: SupabaseColumnType<'public.authors.email', string> }>
+      row: PgrstObject<{ name: SupabaseColumnType<'public.authors.name', string>; email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'] }>
       base: 'inherit'
       sources: { name: 'name'; email: 'email' }
       embeds: {}
@@ -325,8 +325,14 @@ declare global {
       sources: { name: 'name' }
       embeds: {}
     }
+    'r|public|post_summaries|author_name, editor_name': {
+      row: PgrstObject<{ author_name: SupabaseColumnType<'public.authors.name', string>; editor_name: SupabaseColumnType<'public.authors.name', string> }>
+      base: 'inherit'
+      sources: { author_name: 'author_name'; editor_name: 'editor_name' }
+      embeds: {}
+    }
     'r|public|post_summaries|title, author_name, editor_name': {
-      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; author_name: SupabaseColumnType<'public.authors.name', string>; editor_name: SupabaseColumnType<'public.authors.name', string> | null }>
+      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; author_name: SupabaseColumnType<'public.authors.name', string>; editor_name: SupabaseColumnType<'public.authors.name', string> }>
       base: 'inherit'
       sources: { title: 'title'; author_name: 'author_name'; editor_name: 'editor_name' }
       embeds: {}
@@ -364,7 +370,7 @@ declare global {
       embeds: {}
     }
     'r|public|posts|title, ...authors!author_id(name, email)': {
-      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; name: SupabaseColumnType<'public.authors.name', string>; email: SupabaseColumnType<'public.authors.email', string> }>
+      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; name: SupabaseColumnType<'public.authors.name', string>; email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'] }>
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {

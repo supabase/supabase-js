@@ -1,0 +1,95 @@
+{
+  "generator": 18,
+  "schemaInputFingerprint": "cd261797a72472bc81c5be88d91ec88c6eaef4ae9f2f461ef0fac7de5f2d88cb",
+  "overrides": {
+    "file": "supabase.overrides.ts",
+    "fingerprint": "b4bb8197f8f70f7d32fad06e6b2a4668299de2954187bf883d3572768fcce8b2"
+  },
+  "proofs": {
+    "columns": [
+      {
+        "column": "public.post_summaries.author_name",
+        "basis": "view trace: passes through public.authors.name"
+      },
+      {
+        "column": "public.post_summaries.id",
+        "basis": "view trace: passes through public.posts.id"
+      },
+      {
+        "column": "public.post_summaries.slug",
+        "basis": "view trace: passes through public.posts.slug"
+      },
+      {
+        "column": "public.post_summaries.status",
+        "basis": "view trace: passes through public.posts.status"
+      },
+      {
+        "column": "public.post_summaries.title",
+        "basis": "view trace: passes through public.posts.title"
+      },
+      {
+        "column": "public.post_summaries.views",
+        "basis": "view trace: passes through public.posts.views"
+      }
+    ],
+    "routines": [
+      {
+        "routine": "public.author_post_count(bigint)",
+        "basis": "count() never returns NULL; an ungrouped aggregate query returns exactly one row, even over no input"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "column": "public.authors.email",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the sign-up form only accepts addresses",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, email",
+        "select r|public|posts|title, ...authors!author_id(name, email)"
+      ]
+    },
+    {
+      "column": "public.comments.likes",
+      "dimension": "insert",
+      "declares": [
+        "required"
+      ],
+      "reason": "a comment is posted with the likes it already has",
+      "redundant": false,
+      "applied": [
+        "database public.comments Insert"
+      ]
+    },
+    {
+      "column": "public.post_summaries.editor_name",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "every post in the feed has an editor",
+      "redundant": false,
+      "applied": [
+        "database public.post_summaries Row",
+        "select r|public|post_summaries|author_name, editor_name",
+        "select r|public|post_summaries|title, author_name, editor_name"
+      ]
+    }
+  ],
+  "coverage": {
+    "relations": 4,
+    "proofs": 6,
+    "claims": 3,
+    "redundant": 0,
+    "applications": 7,
+    "calls": {
+      "unresolved-select": 1
+    },
+    "speculativePairings": 0
+  }
+}
