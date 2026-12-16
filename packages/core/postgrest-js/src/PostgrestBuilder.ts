@@ -15,6 +15,11 @@ export default abstract class PostgrestBuilder<
   // that doesn't matter: a builder of another select, or of another relation, would be assignable. A property of the
   // state's own type has it compared.
   declare readonly '~state'?: B
+  // Type-only, like `~state`. The facts are an intersection built by the filter methods, and a builder is mutable and
+  // chainable, so a builder that has recorded a filter is not interchangeable with one that has not: `let q = from(..)
+  // .select(..); q = q.eq(..)` would have `q` keep the facts it was declared with, and a helper `(q) => q` would hand
+  // back the facts of its argument. A function-valued property of the facts' own type makes them invariant.
+  declare readonly '~facts'?: (facts: F) => F
   protected method: 'GET' | 'HEAD' | 'POST' | 'PATCH' | 'DELETE'
   protected url: URL
   protected headers: Headers

@@ -95,12 +95,12 @@ async function rankedOf(b: RpcQuery) {
   const { data } = await b
   return data
 }
-// direct, re-selected and filtered builders of the same select are all accepted
+// direct, re-selected and fact-free filtered builders of the same select are all accepted
 statusesOf(supabase.from('users').select('status'))
 statusesOf(supabase.from('users').select('*').select('status'))
 statusesOf(readQuery())
 statusesOfAlias(supabase.from('users').select('*').select('status'))
-statusesOfAlias(supabase.from('users').select('status').eq('status', 'ONLINE'))
+statusesOfAlias(supabase.from('users').select('status').eq('username', 'x'))
 writtenOf(supabase.from('users').insert({ username: 'y' }).select('status'))
 rankedOf(supabase.rpc('rank_users', { n: 3 }))
 rankedOf(supabase.rpc('rank_users', { n: 3 }).select('*'))
@@ -116,6 +116,9 @@ statusesOf(supabase.from('users').insert({ username: 'y' }).select('status'))
 writtenOf(supabase.from('users').select('status'))
 // @ts-expect-error Argument of type 'PostgrestFilterBuilder<RpcB<
 rankedOf(supabase.rpc('get_online_users'))
+// the facts of a filter are part of the builder: one that narrows a column is not the alias's builder
+// @ts-expect-error Argument of type 'PostgrestFilterBuilder<RB<
+statusesOfAlias(supabase.from('users').select('status').eq('status', 'ONLINE'))
 type _34h = Expect<Equal<Awaited<ReturnType<typeof statusesOf>>, StatusRows | null>>
 type _34h2 = Expect<Equal<Awaited<ReturnType<typeof statusesOfAlias>>, StatusRows | null>>
 type _34h3 = Expect<Equal<Awaited<ReturnType<typeof writtenOf>>, StatusRows | null>>

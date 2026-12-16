@@ -41,5 +41,11 @@ mut $P/lookup.ts "s/> = \`order\${T extends '' ? '' : \`@\${T}\`}|/> = \`order|/
 mut $P/lookup.ts "s/^    : Q extends '\*'\$/    : [B['q']] extends ['*']/" strict "the star exception of an order through a referencedTable is read over the whole projection, not per branch"
 mut $P/lookup.ts "s/^    : Q extends '\*'\$/    : Q extends never/" loose "an order through a referencedTable is checked before the select of an rpc or a mutation is set"
 mut src/PostgrestTransformBuilder.ts "s/    \.\.\.options: \[\] | \[options: O\]/    options?: O/" strict "an order option bag that may be absent loses its undefined"
+mut src/PostgrestBuilder.ts "/^  declare readonly '~facts'?: (facts: F) => F\$/d" loose "the facts are not compared between builders (loose)"
+mut src/PostgrestBuilder.ts "/^  declare readonly '~facts'?: (facts: F) => F\$/d" strict "the facts are not compared between builders (strict)"
+mut src/PostgrestBuilder.ts "s/^  declare readonly '~facts'?: (facts: F) => F\$/  declare readonly '~facts'?: F/" loose "the facts are compared one way only: a builder with more facts is taken for one with fewer"
+mut test/types/common/43-filter-state.test-d.ts "s/Equal<Elem<typeof data>\['channels'\], { id: number } | null>>\$/Equal<Elem<typeof data>['channels'], { id: number }>>/" loose "ternary and union expectations flipped"
+mut test/types/common/43-filter-state.test-d.ts "s/^type Wide = { id: number; channels: { id: number } | null }\[\]\$/type Wide = { id: number; channels: { id: number } }[]/" loose "wide expectation of an embed filter flipped"
+mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? Widening<X> : X/export type Gate<B extends BState, X> = B['k'] extends 'w' ? {} : X/" loose "a mutation drops the widening of an embed filter"
 rm -rf .mut
 exit $rc
