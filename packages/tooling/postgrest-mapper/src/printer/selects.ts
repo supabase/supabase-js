@@ -135,7 +135,9 @@ const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
 /**
  * One entry per printed key: embeds that share one (the same relation spread twice, a spread and an embed of the
  * relation) merge into an entry that lists the outputs of both. The merged join and cardinality are the widest of the
- * two (`left`, `one`): a fact the consumer applies to a `left` / `one` entry only widens the type.
+ * two (`left`, `one`): a fact the consumer applies to a `left` / `one` entry only widens the type. The key joins the
+ * segments of a path with dots, so a quoted alias that holds one (`"messages.channels"`) prints the key of a nested
+ * embed: embeds that split one key differently are not the same embed, and the entry is refused.
  */
 function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
   const byKey = new Map<string, EmbedInfo>()
@@ -145,6 +147,11 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
       byKey.set(embedKey(embed), embed)
       continue
     }
+    if (
+      earlier.path.length !== embed.path.length ||
+      earlier.path.some((s, i) => s !== embed.path[i])
+    )
+      throw new EntryError(`\`${embedKey(embed)}\`: its path is split differently by another embed`)
     const seen = new Set(earlier.outputs.map((o) => JSON.stringify(o)))
     byKey.set(embedKey(embed), {
       path: embed.path,

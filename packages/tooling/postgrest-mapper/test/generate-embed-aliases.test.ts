@@ -129,3 +129,20 @@ describe('the relation each segment of an embed path embeds', () => {
     expect(onlyEntry(text)).toContain("path: ['x']; rels: ['channels']; outputs:")
   }, 180_000)
 })
+
+describe('embeds whose paths split the same key differently', () => {
+  // `"messages.channels"` is one path segment and `messages` + `channels` are two, yet both print the key
+  // `messages.channels`: the entry cannot tell them apart, so it is refused, and the rest of the project still generates
+  const select = `'username, "messages.channels":messages(id), messages(channels(id))'`
+
+  it('refuses the entry and does not abort the generation of the others', async () => {
+    const text = await declarationsOf(
+      `supabase.from('users').select(${select})\nsupabase.from('users').select('username')`
+    )
+    expect(text).toContain(`error: "unresolved select item \`messages.channels\``)
+    expect(text).toMatch(/'r\|public\|users\|username': \{\s+row: PgrstObject<\{ username: /)
+    expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
+      []
+    )
+  }, 180_000)
+})
