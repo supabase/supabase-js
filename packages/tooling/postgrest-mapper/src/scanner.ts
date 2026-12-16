@@ -1,6 +1,7 @@
-import { parseSync, visitorKeys } from 'oxc-parser'
-import { enterScope, isNode, Scope, type Node } from './ast'
+import { visitorKeys } from 'oxc-parser'
+import { enterScope, isNode, type Scope, type Node } from './ast'
 import {
+  BUILDER_METHODS,
   COLUMN_METHOD_SET,
   FALLBACK_PAIR_LIMIT,
   MATCH_METHOD_SET,
@@ -10,7 +11,10 @@ import {
   REFERENCED_TABLE_METHOD_SET,
   type ReferencedTableMethod,
 } from './methods'
+import { ModuleGraph } from './modules'
 import {
+  explainUnresolved,
+  followConst,
   isUndefinedLiteral,
   isUndefinedValue,
   objectKeys,
@@ -21,6 +25,8 @@ import {
   unwrapReceiver,
 } from './resolve'
 import type {
+  CoverageEntry,
+  CoverageKind,
   FallbackPair,
   FileScan,
   FunctionTarget,
@@ -34,7 +40,6 @@ import type {
   SelectRequest,
   SourceFile,
   SourceLocation,
-  UnresolvedUse,
 } from './types'
 
 // ---------------------------------------------------------------- chain state
@@ -72,7 +77,7 @@ export class Accumulator {
   readonly selects = new Map<string, SelectRequest>()
   readonly operands = new Map<string, OperandRequest>()
   readonly fallbacks = new Map<string, FallbackPair>()
-  readonly unresolved = new Map<string, UnresolvedUse>()
+  readonly coverage = new Map<string, CoverageEntry>()
   readonly files: FileScan[] = []
 }
 
@@ -129,11 +134,22 @@ class LineIndex {
   }
 }
 
+/** Methods whose call ends the builder: the value is a result, not something a receiver can still filter. */
+const RESULT_METHODS: ReadonlySet<string> = new Set(['then', 'catch', 'finally'])
+const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(['all', 'allSettled', 'race', 'any'])
+
 function memberName(callee: Node): string | undefined {
   if (callee.type !== 'MemberExpression') return undefined
   const p = callee.property as Node
   if (!callee.computed) return p.type === 'Identifier' ? p.name : undefined
   return p.type === 'Literal' && typeof p.value === 'string' ? p.value : undefined
+}
+
+/** `Readable.from(x)`, `client.storage.from(x)`: a receiver that is never a PostgREST client (`NOT_A_CLIENT`). */
+function isForeignReceiver(receiver: Node): boolean {
+  if (receiver.type === 'Identifier') return NOT_A_CLIENT.has(receiver.name)
+  const name = receiver.type === 'MemberExpression' ? memberName(receiver) : undefined
+  return name !== undefined && NOT_A_CLIENT.has(name)
 }
 
 /**
@@ -159,7 +175,7 @@ function isWidenedConst(node: Node, scope: Scope): boolean {
     ) {
       node = node.expression
     } else if (node.type === 'Identifier') {
-      const b = scope.lookup(node.name)
+      const b = scope.resolve(node.name)
       if (!b?.init || b.annotated) return followed
       followed = true
       node = b.init
@@ -221,23 +237,25 @@ export class FileScanner {
   private readonly relations = new Map<string, NameUse>()
   private readonly functions = new Map<string, NameUse>()
   private readonly unconnected: Unconnected[] = []
+  private readonly parents = new WeakMap<Node, Node>()
 
   constructor(
     private readonly acc: Accumulator,
+    private readonly graph: ModuleGraph,
     private readonly fileName: string,
-    sourceText: string,
     private readonly options: ScanOptions
   ) {
-    this.lines = new LineIndex(sourceText)
+    this.lines = new LineIndex(graph.module(fileName)!.sourceText)
   }
 
-  scan(sourceText: string): void {
-    const result = parseSync(this.fileName, sourceText, { preserveParens: false })
-    this.walk(result.program as unknown as Node, new Scope())
+  scan(): void {
+    const module = this.graph.module(this.fileName)!
+    const scope = this.graph.moduleScope(this.fileName)
+    for (const statement of module.program.body as Node[]) this.walk(statement, scope)
     const truncated = this.finishFallbacks()
     this.acc.files.push({
       fileName: this.fileName,
-      parseErrors: result.errors.length,
+      parseErrors: module.parseErrors,
       fallbackTruncated: truncated,
     })
   }
@@ -246,13 +264,20 @@ export class FileScanner {
   private walk(node: Node, parent: Scope): void {
     const scope = enterScope(node, parent)
     if (node.type === 'CallExpression') this.handleCall(node, scope)
+    this.checkUse(node, scope)
     const keys = visitorKeys[node.type]
     if (!keys) return
     for (const key of keys) {
       const child = node[key] as unknown
       if (Array.isArray(child)) {
-        for (const c of child) if (isNode(c)) this.walk(c, scope)
+        for (const c of child) {
+          if (isNode(c)) {
+            this.parents.set(c, node)
+            this.walk(c, scope)
+          }
+        }
       } else if (isNode(child)) {
+        this.parents.set(child, node)
         this.walk(child, scope)
       }
     }
@@ -271,8 +296,21 @@ export class FileScanner {
     return this.locate((callee.property as Node)?.start ?? call.start, call.end)
   }
 
-  private unresolvedUse(what: UnresolvedUse['what'], location: SourceLocation): void {
-    this.acc.unresolved.set(`${what}|${location.fileName}|${location.start}`, { what, location })
+  private addCoverage(kind: CoverageKind, location: SourceLocation, reason: string): void {
+    this.acc.coverage.set(`${kind}|${location.fileName}|${location.start}`, {
+      kind,
+      location,
+      reason,
+    })
+  }
+
+  /** A call on a builder whose `what` does not resolve: `node` is the expression that does not. */
+  private unresolvedUse(
+    what: 'select' | 'relation' | 'function' | 'operand' | 'schema',
+    node: Node,
+    scope: Scope
+  ): void {
+    this.addCoverage(`unresolved-${what}`, this.locateNode(node), explainUnresolved(node, scope))
   }
 
   private scopeOf(schemas: string[] | 'unresolved' | undefined): SchemaScope {
@@ -286,7 +324,7 @@ export class FileScanner {
   private chainOf(expr: Node, scope: Scope): Chain {
     const e = unwrapReceiver(expr)
     if (e.type === 'Identifier') {
-      const b = scope.lookup(e.name)
+      const b = scope.resolve(e.name)
       if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
       this.aliasing.add(b.init)
       try {
@@ -310,9 +348,7 @@ export class FileScanner {
   private apply(name: string, call: Node, callee: Node, scope: Scope): Chain {
     const receiver = unwrapReceiver(callee.object as Node)
     const args = call.arguments as Node[]
-    if (name === 'from' && receiver.type === 'Identifier' && NOT_A_CLIENT.has(receiver.name)) {
-      return EMPTY
-    }
+    if (name === 'from' && isForeignReceiver(receiver)) return EMPTY
     const recv = this.chainOf(receiver, scope)
     switch (name) {
       case 'schema': {
@@ -378,6 +414,129 @@ export class FileScanner {
     )
   }
 
+  // -------------------------------------------------------------- uses of builders
+  private checkUse(node: Node, scope: Scope): void {
+    if (node.type === 'ExpressionStatement')
+      return this.checkDiscarded(node.expression as Node, scope)
+    if (node.type !== 'CallExpression' && node.type !== 'Identifier') return
+    const how = this.escapeContext(node)
+    if (how === undefined) return
+    if (node.type === 'CallExpression') {
+      const name = memberName(unwrapReceiver(node.callee as Node))
+      if (!name || !BUILDER_METHODS.has(name) || RESULT_METHODS.has(name)) {
+        if (name !== 'from' && name !== 'rpc') return
+      }
+    } else if (!scope.resolve(node.name as string)?.init) {
+      return
+    }
+    const root = this.chainOf(node, scope).root
+    if (!root?.names) return
+    this.addCoverage(
+      'escaped-builder',
+      this.locateNode(node),
+      `a builder for ${root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
+    )
+  }
+
+  /** How the value of `node` leaves the code that built it, if it does. */
+  private escapeContext(node: Node): string | undefined {
+    let child = node
+    let parent = this.parents.get(child)
+    while (
+      parent &&
+      (parent.type === 'ChainExpression' ||
+        parent.type === 'TSNonNullExpression' ||
+        parent.type === 'TSAsExpression' ||
+        parent.type === 'TSSatisfiesExpression' ||
+        parent.type === 'LogicalExpression' ||
+        (parent.type === 'ConditionalExpression' && parent.test !== child))
+    ) {
+      child = parent
+      parent = this.parents.get(child)
+    }
+    if (!parent) return undefined
+    switch (parent.type) {
+      case 'ReturnStatement':
+        return this.isSettled(child) ? undefined : 'returned'
+      case 'ArrowFunctionExpression':
+        return parent.body === child && !this.isSettled(parent) ? 'returned' : undefined
+      case 'ExportDefaultDeclaration':
+        return 'exported'
+      case 'CallExpression':
+      case 'NewExpression':
+        return parent.callee === child || this.isSettled(child)
+          ? undefined
+          : 'passed as an argument'
+      case 'Property':
+        return parent.value === child ? 'stored in an object' : undefined
+      case 'ArrayExpression':
+        return this.isSettled(parent) ? undefined : 'stored in an array'
+      default:
+        return undefined
+    }
+  }
+
+  /** Whether `node` is awaited together with its siblings: `Promise.all(node)`, `Promise.all(xs.map(node))`. */
+  private isSettled(node: Node): boolean {
+    let child = node
+    let parent = this.parents.get(child)
+    while (parent?.type === 'ArrayExpression' || parent?.type === 'TSAsExpression') {
+      child = parent
+      parent = this.parents.get(child)
+    }
+    if (parent?.type !== 'CallExpression') return false
+    const callee = unwrapReceiver(parent.callee as Node)
+    if (parent.arguments[0] !== child) return false
+    if (callee.type === 'MemberExpression' && callee.object?.name === 'Promise') {
+      return PROMISE_COMBINATORS.has(memberName(callee) ?? '')
+    }
+    // the callback of `xs.map(...)` whose result is awaited together
+    return memberName(callee) === 'map' && this.isSettled(parent)
+  }
+
+  /**
+   * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
+   * changed in place) but absent from the type it returns: a dotted filter key on an embed, or an embedded
+   * `limit` / `range` / `order` with `referencedTable`. A discarded root-column filter is not reported: it narrows
+   * rows, not the shape the planner types.
+   */
+  private checkDiscarded(expression: Node, scope: Scope): void {
+    let call = expression
+    while (call.type === 'ChainExpression' || call.type === 'TSNonNullExpression') {
+      call = call.expression as Node
+    }
+    if (call.type !== 'CallExpression') return
+    const callee = unwrapReceiver(call.callee as Node)
+    const name = memberName(callee)
+    if (!name || isForeignReceiver(unwrapReceiver(callee.object as Node))) return
+    const args = call.arguments as Node[]
+    let reason: string | undefined
+    if (REFERENCED_TABLE_METHOD_SET.has(name)) {
+      const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
+      if (
+        'tables' in ref &&
+        ref.tables.length > 0 &&
+        !ref.root &&
+        name !== 'or' &&
+        name !== 'filter'
+      ) {
+        reason = `\`${name}\` with referencedTable changes the request, not the builder's type`
+      }
+    }
+    if (reason === undefined && name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
+      const columns = resolveStrings(args[0], scope)
+      if (columns?.some((c) => c.includes('.') && !c.includes('->'))) {
+        reason = `a filter on an embed (\`${columns.find((c) => c.includes('.'))}\`) changes the request, not the builder's type`
+      }
+    }
+    if (reason === undefined) return
+    this.addCoverage(
+      'discarded-widening',
+      this.locateCall(call),
+      `${reason}: its result is discarded, so the builder keeps its old type`
+    )
+  }
+
   // -------------------------------------------------------------- recording
   private handleCall(call: Node, scope: Scope): void {
     const callee = unwrapReceiver(call.callee as Node)
@@ -387,18 +546,16 @@ export class FileScanner {
     const recv = () => this.chainOf(callee.object as Node, scope)
     switch (name) {
       case 'schema': {
-        if (args[0] && !resolveStrings(args[0], scope)) {
-          this.unresolvedUse('schema', this.locateNode(args[0]))
-        }
+        if (args[0] && !resolveStrings(args[0], scope)) this.unresolvedUse('schema', args[0], scope)
         return
       }
       case 'from':
       case 'rpc': {
         const after = this.chainOf(call, scope)
         const root = after.root
-        if (!root || (after === EMPTY && !args[0])) return
+        if (!root || (after === EMPTY && !args[0]) || !this.isBuilderUse(call)) return
         if (!root.names) {
-          this.unresolvedUse(name === 'from' ? 'relation' : 'function', this.locateNode(args[0]))
+          this.unresolvedUse(name === 'from' ? 'relation' : 'function', args[0], scope)
           return
         }
         for (const n of root.names) this.useName(root.type, n, after.schemas)
@@ -429,6 +586,25 @@ export class FileScanner {
           this.recordOperands(name, args, recv(), scope)
         }
     }
+  }
+
+  /** A `.from()` / `.rpc()` whose result is used as something other than a builder (`.from(x).pipe(...)`) is not one. */
+  private isBuilderUse(call: Node): boolean {
+    let child = call
+    let parent = this.parents.get(child)
+    while (
+      parent &&
+      (parent.type === 'ChainExpression' ||
+        parent.type === 'TSNonNullExpression' ||
+        parent.type === 'TSAsExpression' ||
+        parent.type === 'TSSatisfiesExpression')
+    ) {
+      child = parent
+      parent = this.parents.get(child)
+    }
+    if (parent?.type !== 'MemberExpression' || parent.object !== child) return true
+    const used = memberName(parent)
+    return used === undefined || BUILDER_METHODS.has(used)
   }
 
   private useName(
@@ -486,15 +662,24 @@ export class FileScanner {
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     if (root?.names) {
-      if (!values) return this.unresolvedUse('select', at)
+      if (!values) return this.unresolvedUse('select', arg!, scope)
       for (const target of this.targets(recv)) {
         for (const select of values) this.addSelect(target, select, at)
       }
     } else if (!values) {
-      if (root) this.unresolvedUse('select', at)
+      if (root) this.unresolvedUse('select', arg!, scope)
     } else {
       for (const select of values) {
-        if (select !== '*') this.unconnected.push({ select, location: at })
+        if (select === '*') continue
+        this.unconnected.push({ select, location: at })
+        // a builder whose relation does not resolve is reported where the relation is, not twice
+        if (!root) {
+          this.addCoverage(
+            'unconnected-select',
+            at,
+            'the builder is not traced to a relation or function'
+          )
+        }
       }
     }
   }
@@ -511,11 +696,20 @@ export class FileScanner {
 
     let ref: RefTable = { none: true }
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
+      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
+      ref = refTableOf(options, scope)
       if ('tables' in ref) {
-        const at = this.locateNode(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]])
+        const at = this.locateNode(options!)
         for (const t of ref.tables)
           candidates.push({ operand: `@${t}`, via: 'referencedTable', at })
+      } else if ('unresolved' in ref || 'unknown' in ref) {
+        this.addCoverage(
+          'unresolved-operand',
+          this.locateNode(options!),
+          'unresolved' in ref
+            ? 'the referencedTable option does not resolve to a string'
+            : 'the options are not an object literal: they may name a referencedTable'
+        )
       }
     }
     // with a referencedTable the column belongs to the embed; unknown options might hold one, so the column stays
@@ -524,6 +718,7 @@ export class FileScanner {
       const columns = resolveStrings(args[0], scope)
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
+      if (!columns) this.unresolvedUse('operand', args[0], scope)
       for (const c of columns ?? []) candidates.push({ operand: c, via, at })
     } else if (
       name === 'order' &&
@@ -534,12 +729,24 @@ export class FileScanner {
     ) {
       // the one embed the column can belong to: the consumer checks it there. Any other option leaves it unchecked
       const at = this.locateNode(args[0])
-      for (const c of resolveStrings(args[0], scope) ?? []) {
+      const columns = resolveStrings(args[0], scope)
+      if (!columns) this.unresolvedUse('operand', args[0], scope)
+      for (const c of columns ?? []) {
         candidates.push({ operand: c, via: 'order', at, table: ref.tables[0]! })
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const at = this.locateNode(args[0])
-      for (const c of objectKeys(args[0], scope) ?? []) {
+      const keys = objectKeys(args[0], scope)
+      if (!keys) {
+        this.addCoverage(
+          'unresolved-operand',
+          at,
+          followConst(args[0], scope).node.type === 'ObjectExpression'
+            ? 'the object has a spread or a computed key that does not resolve'
+            : explainUnresolved(args[0], scope)
+        )
+      }
+      for (const c of keys ?? []) {
         candidates.push({ operand: c, via: 'column', at })
       }
     } else if (name === 'or' && columnIsRoot && args[0]) {
@@ -582,6 +789,15 @@ export class FileScanner {
     let count = 0
     let truncated = false
     for (const select of [...selects.keys()].sort()) {
+      if (targets.length > 0) {
+        for (const location of selects.get(select)!) {
+          this.addCoverage(
+            'speculative-select',
+            location,
+            `planned against the ${targets.length} relation(s) and function(s) the file names`
+          )
+        }
+      }
       for (const target of targets) {
         if (count === FALLBACK_PAIR_LIMIT) {
           truncated = true
@@ -631,15 +847,21 @@ function finish(acc: Accumulator): ScanResult {
     fallbacks: sortLocations(
       byKey(acc.fallbacks.values(), (f) => JSON.stringify([f.select, f.target, f.schemas]))
     ),
-    unresolved: [...acc.unresolved.values()].sort(
-      (a, b) => compareLocations(a.location, b.location) || (a.what < b.what ? -1 : 1)
+    coverage: [...acc.coverage.values()].sort(
+      (a, b) =>
+        compareLocations(a.location, b.location) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0)
     ),
     files: [...acc.files].sort((a, b) => (a.fileName < b.fileName ? -1 : 1)),
   }
 }
 
-function scanInto(acc: Accumulator, file: SourceFile, options: ScanOptions): void {
-  new FileScanner(acc, file.fileName, file.sourceText, options).scan(file.sourceText)
+function scanInto(
+  acc: Accumulator,
+  graph: ModuleGraph,
+  fileName: string,
+  options: ScanOptions
+): void {
+  new FileScanner(acc, graph, fileName, options).scan()
 }
 
 /** Scans one file. Syntax only: nothing is read from disk and nothing is type-checked. */
@@ -648,17 +870,22 @@ export function scanSource(
   sourceText: string,
   options: ScanOptions = {}
 ): ScanResult {
-  const acc = new Accumulator()
-  scanInto(acc, { fileName, sourceText }, options)
-  return finish(acc)
+  return scanFiles([{ fileName, sourceText }], options)
 }
 
 /**
  * Scans several files into one deduplicated result. The result is independent of the order of `files`; a request
- * found in several files lists every location.
+ * found in several files lists every location. With `options.modules` the files may import each other and the modules
+ * the graph holds: a name, select or builder defined elsewhere resolves through the import.
  */
 export function scanFiles(files: Iterable<SourceFile>, options: ScanOptions = {}): ScanResult {
   const acc = new Accumulator()
-  for (const file of files) scanInto(acc, file, options)
+  const graph = options.modules ?? new ModuleGraph()
+  const names: string[] = []
+  for (const file of files) {
+    graph.add(file.fileName, file.sourceText)
+    names.push(file.fileName)
+  }
+  for (const fileName of names) scanInto(acc, graph, fileName, options)
   return finish(acc)
 }

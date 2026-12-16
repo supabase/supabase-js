@@ -93,6 +93,12 @@ export interface GenerateResult {
   /** The declarations; an empty module when `ok` is false */
   text: string
   diagnostics: LocatedDiagnostic[]
+  /**
+   * Calls the scan found and did not plan (an unresolved select, relation, function or operand, a discarded widening),
+   * at their own file, line and column. The text is complete without them and is written; a caller that wants every
+   * call typed treats a non-empty list as a failure (the CLI exits non-zero)
+   */
+  coverage: LocatedDiagnostic[]
   /** Problems that do not stop the module (releases of another patch, selects left out, ...) */
   warnings: string[]
   /** Absolute paths the text depends on, the tsconfig included */

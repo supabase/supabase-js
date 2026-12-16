@@ -1,15 +1,21 @@
 import { dirname, join, posix, relative, sep, win32, type PlatformPath } from 'node:path'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
 
 /** The file system the generator reads sources with. */
 export interface ProjectFs {
   readFile(path: string): Promise<string>
   /** Entries of a directory; a missing directory is an error */
   readdir(path: string): Promise<{ name: string; isDirectory: boolean }[]>
+  /**
+   * The path with its symbolic links resolved, to tell a workspace package linked into `node_modules` from a
+   * dependency. A file system without links omits it: a package is then only found when it is not below `node_modules`
+   */
+  realpath?(path: string): Promise<string>
 }
 
 export const nodeProjectFs: ProjectFs = {
   readFile: (path) => readFile(path, 'utf8'),
+  realpath: (path) => realpath(path),
   readdir: async (path) =>
     (await readdir(path, { withFileTypes: true })).map((e) => ({
       name: e.name,
@@ -44,6 +50,8 @@ export interface ProjectFiles {
   indexFiles: string[]
   /** Whether the tsconfig's `exclude` (`node_modules` and `outDir` included) removes an absolute path, one that does not exist yet too */
   isExcluded: (absolute: string) => boolean
+  /** What the tsconfig says about where a non-relative import specifier points (`baseUrl`, `paths`) */
+  moduleResolution: ModuleResolution
   /** Problems met while resolving (an unreadable tsconfig, an `extends` that cannot be resolved) */
   warnings: string[]
   /**
@@ -53,13 +61,21 @@ export interface ProjectFiles {
   unlisted: string[]
 }
 
+/** The `compilerOptions.baseUrl` and `compilerOptions.paths` of the project, as absolute locations. */
+export interface ModuleResolution {
+  /** Absolute directory a non-relative specifier is tried against after `paths` */
+  baseUrl?: string
+  /** The patterns (`@app/*`) with their targets, relative to `base` */
+  paths?: { patterns: Record<string, string[]>; base: string }
+}
+
 /** The extension of the content mapper's index file */
 export const INDEX_EXTENSION = '.pgrst-index'
 
 /** The path operations the resolver works with: the platform's own, or `path.win32` / `path.posix` for a project of the other kind. */
 export type ProjectPath = PlatformPath
 
-const NODE_PATH: ProjectPath = sep === win32.sep ? win32 : posix
+export const NODE_PATH: ProjectPath = sep === win32.sep ? win32 : posix
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts']
 const JS_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs']
@@ -97,7 +113,13 @@ interface TsConfig {
   include?: string[]
   exclude?: string[]
   extends?: string | string[]
-  compilerOptions?: { outDir?: string; allowJs?: boolean; rootDir?: string }
+  compilerOptions?: {
+    outDir?: string
+    allowJs?: boolean
+    rootDir?: string
+    baseUrl?: string
+    paths?: Record<string, unknown>
+  }
 }
 
 interface ResolvedConfig {
@@ -108,6 +130,9 @@ interface ResolvedConfig {
   outDir?: string
   /** Absent until a config of the chain sets it, so a parent that says nothing never overrides an earlier one */
   allowJs?: boolean
+  baseUrl?: string
+  /** `base`: the directory of the config that set `paths`, what they are relative to without a `baseUrl` */
+  paths?: { patterns: Record<string, string[]>; base: string }
 }
 
 /** TypeScript's template for the directory of the config being loaded; always the leaf of an `extends` chain. */
@@ -203,6 +228,15 @@ async function loadConfig(
     if (options && typeof options.outDir === 'string')
       merged.outDir = p.resolve(base, substituteConfigDir(options.outDir, configDir, p))
     if (options && typeof options.allowJs === 'boolean') merged.allowJs = options.allowJs
+    if (options && typeof options.baseUrl === 'string')
+      merged.baseUrl = p.resolve(base, substituteConfigDir(options.baseUrl, configDir, p))
+    if (options && typeof options.paths === 'object' && options.paths !== null) {
+      const patterns: Record<string, string[]> = {}
+      for (const [pattern, targets] of Object.entries(options.paths)) {
+        if (isStringArray(targets)) patterns[pattern] = substituted(targets)
+      }
+      merged.paths = { patterns, base }
+    }
     return merged
   } finally {
     active.delete(configFileName)
@@ -521,6 +555,10 @@ export async function resolveProjectFiles(
     entries: [...entries].sort(),
     indexFiles: [...indexFiles].sort(),
     isExcluded,
+    moduleResolution: {
+      ...(config.baseUrl !== undefined ? { baseUrl: config.baseUrl } : {}),
+      ...(config.paths ? { paths: config.paths } : {}),
+    },
     warnings,
     unlisted: [...new Set(unlisted)].sort(),
   }

@@ -33,12 +33,14 @@ import {
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
+import { ModuleGraph } from '../modules'
 import { scanFiles } from '../scanner'
 import { SchemaAcquisitionError, acquireSchema, connectPg, exposedSchemas } from '../schema'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
 import type { Tracer } from '../tracer'
+import { FAILING_COVERAGE, type CoverageEntry, type CoverageKind } from '../types'
 import {
   CACHE_FORMAT,
   cacheDirectoryOf,
@@ -50,6 +52,7 @@ import {
 import type { CacheFile, PlanCache, StoredPlan } from './cache'
 import { planDatabase } from './database'
 import type { DatabasePlanContext } from './database'
+import { loadModules } from './imports'
 import { createSchemaPoller, takeFingerprint } from './poll'
 import type { SchemaPoller } from './poll'
 import { displayPath, findSupabaseConfigDir, nodeProjectFs, resolveProjectFiles } from './project'
@@ -138,12 +141,82 @@ export interface GenerateOutput extends GenerateProjectResult {
    */
   scannedSources: string[]
   /**
+   * The calls the scanner found and did not plan, that fail the run (`FAILING_COVERAGE`) and that the project's
+   * `unresolved` option does not accept: an unresolved select, relation, function or operand, a discarded widening.
+   * The module is complete for everything else, so it is still served; whoever runs the generator decides what a
+   * finding costs (the CLI exits non-zero, the content mapper reports a diagnostic)
+   */
+  coverage: CoverageFinding[]
+  /**
    * Problems that do not stop the module: a configured or server release of another patch than the planner's
    * (another line is a `PlannerIncompatible` diagnostic and an empty module; the message names where the release was
-   * read: the running local stack, a database-URL dump image or a snapshot), and a select the scanner could not
-   * resolve (`unresolved select at <file>:<line>`)
+   * read: the running local stack, a database-URL dump image or a snapshot), and every other finding of the scan
+   * (`<file>:<line>:<column> <kind>: <reason>`): an unconnected select, an escaped builder, a speculative pairing,
+   * an accepted call
    */
   warnings: string[]
+}
+
+/** One call of the project that was not planned, located. */
+export interface CoverageFinding {
+  kind: CoverageKind
+  /** The `DiagnosticCode` of the finding */
+  code: number
+  /** Absolute path */
+  file: string
+  /** 1-based */
+  line: number
+  /** 1-based */
+  column: number
+  /** Why it is not planned, as `<kind>: <reason>` */
+  message: string
+}
+
+/**
+ * Sorts what the scan classified into what fails the run and what is only reported. A finding of a failing kind that
+ * the `unresolved` option accepts (same file, same kind) is reported as accepted. An acceptance that matches nothing is
+ * reported too: it outlived the code it was for.
+ */
+export function judgeCoverage(
+  entries: readonly CoverageEntry[],
+  dispositions: NonNullable<PostgrestMapperOptions['unresolved']>,
+  projectDir: string
+): { failures: CoverageFinding[]; warnings: string[] } {
+  const failures: CoverageFinding[] = []
+  const warnings: string[] = []
+  const used = new Set<number>()
+  for (const entry of entries) {
+    const { fileName, line, column } = entry.location
+    const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
+    const text = `${entry.kind}: ${entry.reason}`
+    const accepted = dispositions.findIndex(
+      (d) => d.kind === entry.kind && d.file === displayPath(projectDir, fileName)
+    )
+    if (!FAILING_COVERAGE.has(entry.kind)) {
+      warnings.push(`${where} ${text}`)
+    } else if (accepted >= 0) {
+      used.add(accepted)
+      warnings.push(`${where} ${text} (accepted: ${dispositions[accepted]!.reason})`)
+    } else {
+      failures.push({
+        kind: entry.kind,
+        code:
+          entry.kind === 'discarded-widening'
+            ? DiagnosticCode.DiscardedWidening
+            : DiagnosticCode.UnresolvedCall,
+        file: fileName,
+        line,
+        column,
+        message: text,
+      })
+    }
+  }
+  dispositions.forEach((d, index) => {
+    if (!used.has(index)) {
+      warnings.push(`the unresolved option accepts ${d.kind} in ${d.file}, which has none`)
+    }
+  })
+  return { failures, warnings }
 }
 
 export interface Generator {
@@ -628,6 +701,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedDirectories,
       scannedEntries,
       scannedSources,
+      coverage: [],
       warnings: [],
     })
 
@@ -696,10 +770,16 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     )
     const read = sources.filter((s) => s !== undefined)
     scannedSources = read.map((s) => s.fileName)
+    // the files the scanned ones import are read too, so a name, select or builder that lives in another module resolves
+    const graph = new ModuleGraph()
+    for (const source of read) graph.add(source.fileName, source.sourceText)
+    const loaded = await loadModules(fs, graph, resolved.moduleResolution)
     const scan = scanFiles(read, {
       exposedSchemas: exposedSchemas(acquired.config),
       ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
+      modules: graph,
     })
+    const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir)
     for (const file of scan.files) {
       if (file.parseErrors > 0) {
         report(
@@ -723,10 +803,16 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     ]
     const ids = items.map((k) => k.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     logger.debug(
-      `scanned ${resolved.files.length} files: ${selectKeys.length} selects, ${rpcKeys.length} rpc calls, ${operandKeys.length} operands, ${scan.unresolved.length} unresolved uses`
+      `scanned ${resolved.files.length} files: ${selectKeys.length} selects, ${rpcKeys.length} rpc calls, ${operandKeys.length} operands, ${scan.coverage.length} classified calls`
     )
     const watchedFiles = [
-      ...new Set([...resolved.files, ...resolved.configFiles, ...schemaWatched]),
+      ...new Set([
+        ...resolved.files,
+        ...resolved.configFiles,
+        ...loaded.modules,
+        ...loaded.packageFiles,
+        ...schemaWatched,
+      ]),
     ].sort()
 
     // ---- plan
@@ -930,6 +1016,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       importFrom,
       text,
       diagnostics,
+      coverage: judged.failures,
     })
     return {
       identity,
@@ -942,14 +1029,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedDirectories,
       scannedEntries,
       scannedSources,
+      coverage: judged.failures,
       warnings: [
         ...planned.warnings,
-        ...scan.unresolved
-          .filter((u) => u.what === 'select')
-          .map(
-            (u) =>
-              `unresolved select at ${displayPath(projectDir, u.location.fileName)}:${u.location.line}`
-          ),
+        ...judged.warnings,
         ...scan.files
           .filter((file) => file.fallbackTruncated)
           .map(
@@ -1022,7 +1105,7 @@ export function createProjectGenerator(
   const run: ProjectGenerator = async ({ configFileName, projectHandle, options }) => {
     const turn = Symbol(projectHandle)
     latest.set(projectHandle, turn)
-    const { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings } =
+    const { identity, watchedFiles, text, diagnostics, optionDiagnostics, warnings, coverage } =
       await generator.generate({ configFileName, options, holder: projectHandle })
     // a scan that missed files would drop the declarations of what it did not see: keep the previous ones
     const incomplete = diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
@@ -1041,7 +1124,17 @@ export function createProjectGenerator(
       identity: kept === undefined ? identity : hashOptions({ identity, kept }),
       watchedFiles,
       text: kept ?? text,
-      diagnostics,
+      // a call that is not planned does not make the module incomplete (`lastGood` above ignores it): it is
+      // reported on top of the module, like the CLI's non-zero exit
+      diagnostics: [
+        ...diagnostics,
+        ...coverage.map((finding) => ({
+          code: finding.code,
+          messageText: `${displayPath(dirname(configFileName), finding.file)}:${finding.line}:${finding.column} ${finding.message}`,
+          start: 0,
+          length: 0,
+        })),
+      ],
       optionDiagnostics,
       warnings,
     }
@@ -1105,6 +1198,7 @@ export async function generateFrom(
       scannedDirectories: [],
       scannedEntries: [],
       scannedSources: [],
+      coverage: [],
       warnings: [],
     }
   }

@@ -159,14 +159,14 @@ describe('postgrest-mapper generate', () => {
     expect((await generate()).code).toBe(0)
   }, 120_000)
 
-  it('warns of a select it cannot resolve, with its file and line', async () => {
+  it('fails on a select it cannot resolve, after writing the declarations, with its file, line and column', async () => {
     const p = await setup({
       'src/dynamic.ts':
         "declare const supabase: any\ndeclare const columns: string\nexport const q = supabase.from('users').select(columns)\n",
     })
     const result = await generate()
-    expect(result.code).toBe(0)
-    expect(result.stderr).toContain('warning: unresolved select at src/dynamic.ts:3\n')
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('src/dynamic.ts:3:48 2007 unresolved-select: ')
     expect(existsSync(join(p.dir, 'types', 'supabase.d.ts'))).toBe(true)
   }, 60_000)
 

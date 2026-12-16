@@ -1,3 +1,5 @@
+import type { ModuleGraph } from './modules'
+
 /** A file to scan. `fileName` picks the dialect (`.ts`, `.tsx`, `.js`, `.jsx`, …) and labels locations. */
 export interface SourceFile {
   fileName: string
@@ -16,6 +18,11 @@ export interface ScanOptions {
    * does not resolve is not in it: it could be in any exposed schema.
    */
   defaultSchema?: string
+  /**
+   * The modules the scanned files import, resolved. Without it the scan resolves relative imports among the scanned
+   * files only; the generator passes a graph that also followed `paths`, package `exports` and `imports`.
+   */
+  modules?: ModuleGraph
 }
 
 /** Where a call was found. `start` / `end` are UTF-16 offsets into the file's source text, as in TypeScript. */
@@ -113,10 +120,44 @@ export interface FallbackPair {
   locations: SourceLocation[]
 }
 
-/** Something the scanner met but couldn't resolve to a finite set of strings. Metadata, not a diagnostic. */
-export interface UnresolvedUse {
-  what: 'select' | 'relation' | 'function' | 'schema'
+/**
+ * How the scanner classified a call it found. The first five fail the CLI (`FAILING_COVERAGE`) unless the project
+ * dispositions them; the others are reported:
+ * - `unresolved-select` / `-relation` / `-function` / `-operand`: a call on a PostgREST builder whose select,
+ *   `.from()` name, `.rpc()` name, or filter / order column (or `referencedTable`) does not resolve to a finite set of
+ *   strings, so nothing is planned for it;
+ * - `discarded-widening`: an expression statement drops the result of an operation that changes the builder in place
+ *   but not its type (a dotted filter key on an embed, an embedded `limit` / `range` / `order`);
+ * - `unresolved-schema`: a `.schema()` argument that does not resolve; the chain is planned in every exposed schema;
+ * - `unconnected-select`: a select on a builder the scanner could not trace to a relation or function;
+ * - `speculative-select`: an unconnected select that was paired with the relations and functions of its file;
+ * - `escaped-builder`: a builder with a known relation or function is handed out (returned, passed as an argument,
+ *   stored in an object or array), so what the receiver does with it is not seen.
+ */
+export type CoverageKind =
+  | 'unresolved-select'
+  | 'unresolved-relation'
+  | 'unresolved-function'
+  | 'unresolved-operand'
+  | 'discarded-widening'
+  | 'unresolved-schema'
+  | 'unconnected-select'
+  | 'speculative-select'
+  | 'escaped-builder'
+
+export const FAILING_COVERAGE: ReadonlySet<CoverageKind> = new Set<CoverageKind>([
+  'unresolved-select',
+  'unresolved-relation',
+  'unresolved-function',
+  'unresolved-operand',
+  'discarded-widening',
+])
+
+export interface CoverageEntry {
+  kind: CoverageKind
   location: SourceLocation
+  /** why it is not planned, or what it is */
+  reason: string
 }
 
 export interface FileScan {
@@ -135,6 +176,7 @@ export interface ScanResult {
   selects: SelectRequest[]
   operands: OperandRequest[]
   fallbacks: FallbackPair[]
-  unresolved: UnresolvedUse[]
+  /** every classified call, by file and offset; one entry per kind and place */
+  coverage: CoverageEntry[]
   files: FileScan[]
 }

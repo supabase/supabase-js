@@ -52,7 +52,7 @@ describe('relations and selects', () => {
   it('reports an unresolved schema and falls back to every exposed schema', () => {
     const r = scan(`supabase.schema(name).from('t').select('a')`)
     expect(selects(r)).toEqual(['r|*|t|a'])
-    expect(r.unresolved.map((u) => u.what)).toEqual(['schema'])
+    expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-schema'])
   })
 
   it('expands exposed to the exposedSchemas option', () => {
@@ -72,7 +72,7 @@ describe('relations and selects', () => {
       { exposedSchemas: ['public', 'api', 'x'], defaultSchema: 'public' }
     )
     expect(selects(r)).toEqual(['r|api,public,x|t|b', 'r|public|t|a', 'r|x|t|c'])
-    expect(r.unresolved.map((u) => u.what)).toEqual(['schema'])
+    expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-schema'])
   })
 
   it('keeps an unresolved .schema() on a function and a fallback pair wide', () => {
@@ -197,7 +197,7 @@ describe('string resolution', () => {
   it('leaves templates with substitutions unresolved', () => {
     const r = scan('supabase.from("t").select(`id, ${cols}`)')
     expect(r.selects).toEqual([])
-    expect(r.unresolved.map((u) => u.what)).toEqual(['select'])
+    expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 
   it('leaves identifiers, calls, concatenation, let and annotated consts unresolved', () => {
@@ -211,19 +211,22 @@ describe('string resolution', () => {
       supabase.from('t').select(b)
     `)
     expect(r.selects).toEqual([])
-    expect(r.unresolved).toHaveLength(5)
+    expect(r.coverage.map((c) => c.kind)).toEqual(Array(5).fill('unresolved-select'))
   })
 
   it('leaves a conditional with an unresolvable branch unresolved', () => {
     const r = scan(`supabase.from('t').select(cond ? 'a' : other)`)
     expect(r.selects).toEqual([])
-    expect(r.unresolved).toHaveLength(1)
+    expect(r.coverage.map((c) => c.kind)).toEqual(['unresolved-select'])
   })
 
   it('reports an unresolved relation and rpc name', () => {
     const r = scan(`supabase.from(name).select('a'); supabase.rpc(fn)`)
     expect(r.selects).toEqual([])
-    expect(r.unresolved.map((u) => u.what).sort()).toEqual(['function', 'relation'])
+    expect(r.coverage.map((c) => c.kind).sort()).toEqual([
+      'unresolved-function',
+      'unresolved-relation',
+    ])
   })
 
   it('terminates on self-referential consts', () => {
@@ -695,7 +698,7 @@ describe('locations and determinism', () => {
       selects: [],
       operands: [],
       fallbacks: [],
-      unresolved: [],
+      coverage: [],
       files: [{ fileName: 'x.ts', parseErrors: 0, fallbackTruncated: false }],
     })
   })

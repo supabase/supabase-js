@@ -1,5 +1,9 @@
 export { scanFiles, scanSource } from './scanner'
+export { ModuleGraph } from './modules'
+export { FAILING_COVERAGE } from './types'
 export type {
+  CoverageEntry,
+  CoverageKind,
   FallbackPair,
   FileScan,
   FunctionTarget,
@@ -13,7 +17,6 @@ export type {
   SelectRequest,
   SourceFile,
   SourceLocation,
-  UnresolvedUse,
 } from './types'
 export {
   COLUMN_METHODS,
@@ -58,6 +61,7 @@ export type {
   SchemaSourceOptions,
   TransformParams,
   TransformResult,
+  UnresolvedDisposition,
 } from './content-mapper'
 export { createTracer } from './tracer'
 export type {
@@ -212,6 +216,7 @@ export type {
   CacheOutcome,
   GenerateDeclarationsInput,
   GenerateDeclarationsResult,
+  CoverageFinding,
   GenerateOutput,
   Generator,
   GeneratorDeps,

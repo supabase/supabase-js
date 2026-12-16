@@ -10,6 +10,7 @@ export {
 } from './generate'
 export type {
   CacheOutcome,
+  CoverageFinding,
   GenerateDeclarationsInput,
   GenerateDeclarationsResult,
   GenerateOutput,

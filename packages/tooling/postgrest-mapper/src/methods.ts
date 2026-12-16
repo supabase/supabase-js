@@ -70,7 +70,11 @@ export const COLUMN_METHOD_SET: ReadonlySet<string> = new Set(COLUMN_METHODS)
 export const MATCH_METHOD_SET: ReadonlySet<string> = new Set(MATCH_METHODS)
 export const REFERENCED_TABLE_METHOD_SET: ReadonlySet<string> = new Set(REFERENCED_TABLE_METHODS)
 
-/** Receivers whose `.from()` is never a builder (`Array.from('x')`): not a chain root. */
+/**
+ * Receivers whose `.from()` is never a builder (`Array.from('x')`, `client.storage.from(bucket)`): not a chain root,
+ * so not a PostgREST call. A receiver is its own name (`Readable`) or the property it is read through (`.storage`):
+ * a documented heuristic, since the scanner has no types. Anything else with a `from` or `rpc` method is credible.
+ */
 export const NOT_A_CLIENT = new Set([
   'Array',
   'Buffer',
@@ -78,6 +82,16 @@ export const NOT_A_CLIENT = new Set([
   'Object',
   'Map',
   'Set',
+  'Iterator',
+  'Readable',
+  'Writable',
+  'Duplex',
+  'Transform',
+  'PassThrough',
+  'KeyObject',
+  'DynamoDBDocument',
+  'DynamoDBDocumentClient',
+  'storage',
   'Int8Array',
   'Uint8Array',
   'Uint8ClampedArray',
@@ -89,6 +103,35 @@ export const NOT_A_CLIENT = new Set([
   'Float64Array',
   'BigInt64Array',
   'BigUint64Array',
+])
+
+/**
+ * What can follow `.from(x)` / `.rpc(x)` on a PostgREST builder. A `.from()` whose result is used through any other
+ * method (`.pipe()`, `.map()`, `.upload()`) is not one.
+ */
+export const BUILDER_METHODS: ReadonlySet<string> = new Set([
+  ...COLUMN_METHODS,
+  ...MATCH_METHODS,
+  ...REFERENCED_TABLE_METHODS,
+  ...Object.keys(MUTATION_METHODS),
+  'select',
+  'schema',
+  'single',
+  'maybeSingle',
+  'csv',
+  'geojson',
+  'explain',
+  'rollback',
+  'maxAffected',
+  'abortSignal',
+  'returns',
+  'overrideTypes',
+  'throwOnError',
+  'setHeader',
+  'stripNulls',
+  'then',
+  'catch',
+  'finally',
 ])
 
 /** Past this many alternatives (nested conditionals) a value counts as unresolved. */

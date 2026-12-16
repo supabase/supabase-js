@@ -1,5 +1,5 @@
 import { MAX_RESOLVED_VALUES } from './methods'
-import { type Binding, type Node, type Scope } from './ast'
+import { LITERAL_TYPES, type Binding, type Node, type Scope } from './ast'
 
 /** TS wrappers that keep a value's literal type (or don't matter for a receiver). */
 function unwrapOnce(node: Node, receiver: boolean): Node | undefined {
@@ -35,13 +35,52 @@ export function unwrapValue(node: Node): Node {
 /** The `const` binding an identifier refers to, when its initializer still carries a literal type. */
 function constBinding(node: Node, scope: Scope): Binding | undefined {
   if (node.type !== 'Identifier') return undefined
-  const b = scope.lookup(node.name)
+  const b = scope.resolve(node.name)
   return b?.init && !b.annotated ? b : undefined
 }
 
+/** A member's key when it is static: `a.b`, `a['b']`. */
+function staticKey(member: Node): string | undefined {
+  const p = member.property as Node
+  if (!member.computed) return p.type === 'Identifier' ? p.name : undefined
+  return p.type === 'Literal' && typeof p.value === 'string' ? p.value : undefined
+}
+
 /**
- * The initializer behind a chain of unannotated `const` identifiers, with the scope it is evaluated in. A binding in
- * `active` is being resolved up the stack, so it stops the chain; the bindings followed are added to it and returned.
+ * What `a.b` stands for: the property of an object literal `a` follows to, or the export `b` of a namespace import
+ * `a` (`target`; absent when it is neither), and the bindings followed to find out.
+ */
+function followMember(
+  member: Node,
+  scope: Scope,
+  active: Set<Binding>
+): { target?: { node: Node; scope: Scope }; followed: Binding[] } {
+  const key = staticKey(member)
+  if (key === undefined) return { followed: [] }
+  const object = unwrapValue(member.object as Node)
+  if (object.type === 'Identifier') {
+    const ns = scope.resolve(object.name)
+    if (ns?.namespace !== undefined) {
+      const b = scope.host?.exportOf(ns.namespace, key)
+      return {
+        ...(b?.init && !b.annotated ? { target: { node: b.init, scope: b.scope } } : {}),
+        followed: [],
+      }
+    }
+  }
+  const base = followConst(object, scope, active)
+  if (base.node.type !== 'ObjectExpression') return { followed: base.followed }
+  const p = objectProperty(base.node, base.scope, key, true)
+  return {
+    ...(p === 'absent' || p === 'unknown' ? {} : { target: { node: p.value, scope: p.scope } }),
+    followed: base.followed,
+  }
+}
+
+/**
+ * The initializer behind a chain of unannotated `const` identifiers (imports followed to the module they come from)
+ * and static members (`T.posts`, `ns.list`), with the scope it is evaluated in. A binding in `active` is being
+ * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned.
  */
 export function followConst(
   node: Node,
@@ -49,8 +88,20 @@ export function followConst(
   active = new Set<Binding>()
 ): { node: Node; scope: Scope; followed: Binding[] } {
   const followed: Binding[] = []
+  const members = new Set<Node>()
   for (;;) {
     node = unwrapValue(node)
+    if (node.type === 'MemberExpression') {
+      // `const a = { x: a.x }` has no end
+      if (members.has(node)) return { node, scope, followed }
+      members.add(node)
+      const m = followMember(node, scope, active)
+      followed.push(...m.followed)
+      if (!m.target) return { node, scope, followed }
+      node = m.target.node
+      scope = m.target.scope
+      continue
+    }
     const b = constBinding(node, scope)
     if (!b || active.has(b)) return { node, scope, followed }
     active.add(b)
@@ -68,9 +119,11 @@ function union(parts: string[][]): string[] | undefined {
 
 /**
  * The finite set of strings an expression can evaluate to (v5 §4.2), or `undefined` when unresolved:
- * string literals and template literals without substitutions (the parser cooks them as ECMAScript does, so the value
- * equals the literal type TypeScript infers), unannotated same-file `const` identifiers, conditionals whose branches
- * both resolve, and `as const` / `satisfies` / parenthesised forms of those.
+ * string literals and template literals, `const` identifiers (imported ones too) and static members of `const`
+ * objects and namespaces (`T.posts`) that carry a literal type, conditionals whose branches both resolve, and
+ * `as const` / `satisfies` / parenthesised forms of those. A template whose substitutions resolve is the cross
+ * product of their values; more than `MAX_RESOLVED_VALUES` strings count as unresolved. Concatenation (`a + b`,
+ * `.join()`) is not resolved: TypeScript has no literal type for it.
  */
 export function resolveStrings(
   node: Node,
@@ -86,14 +139,36 @@ export function resolveStrings(
   }
 }
 
+/** A template substitution's values: a resolvable string, or a number or boolean literal (`${1}`). */
+function substitution(node: Node, scope: Scope, active: Set<Binding>): string[] | undefined {
+  const { node: n } = followConst(node, scope)
+  if (n.type === 'Literal' && (typeof n.value === 'number' || typeof n.value === 'boolean')) {
+    return [String(n.value)]
+  }
+  return resolveStrings(node, scope, active)
+}
+
 function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | undefined {
   switch (n.type) {
+    case LITERAL_TYPES:
+      return n.values as string[]
     case 'Literal':
       return typeof n.value === 'string' ? [n.value] : undefined
     case 'TemplateLiteral': {
-      if ((n.expressions as Node[]).length > 0) return undefined
-      const cooked = n.quasis[0]?.value?.cooked
-      return typeof cooked === 'string' ? [cooked] : undefined
+      let out: string[] = ['']
+      const quasis = n.quasis as Node[]
+      const expressions = n.expressions as Node[]
+      for (let i = 0; i < quasis.length; i++) {
+        const cooked = quasis[i]!.value?.cooked
+        if (typeof cooked !== 'string') return undefined
+        out = out.map((prefix) => prefix + cooked)
+        const expression = expressions[i]
+        if (!expression) continue
+        const values = substitution(expression, s, active)
+        if (!values || out.length * values.length > MAX_RESOLVED_VALUES) return undefined
+        out = out.flatMap((prefix) => values.map((v) => prefix + v))
+      }
+      return [...new Set(out)]
     }
     case 'ConditionalExpression': {
       const a = resolveStrings(n.consequent, s, active)
@@ -102,6 +177,55 @@ function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | un
     }
     default:
       return undefined
+  }
+}
+
+/**
+ * Why `resolveStrings` leaves an expression unresolved, for a message. Best effort: it names the first thing that stops
+ * the resolution.
+ */
+export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (depth > 4) return 'too deeply nested'
+  switch (n.type) {
+    case 'Identifier': {
+      const b = s.lookup(n.name)
+      if (!b) return `'${n.name}' is not declared in the file`
+      if (b.imported) {
+        return s.host?.resolveImport(b)
+          ? `'${n.name}' is imported but is not a const with a literal value`
+          : `the import of '${n.name}' from '${b.imported.specifier}' could not be resolved`
+      }
+      if (b.annotated) return `'${n.name}' is declared with a wide type`
+      return `'${n.name}' is not a const with a literal value (a parameter, let, declared or destructured binding)`
+    }
+    case 'TemplateLiteral': {
+      for (const e of n.expressions as Node[]) {
+        if (!substitution(e, s, new Set())) {
+          return `a template substitution: ${explainUnresolved(e, s, depth + 1)}`
+        }
+      }
+      return `a template with more than ${MAX_RESOLVED_VALUES} combinations`
+    }
+    case 'BinaryExpression':
+      return 'concatenation is not resolved'
+    case 'CallExpression': {
+      const callee = n.callee as Node
+      const method = callee.type === 'MemberExpression' ? staticKey(callee) : undefined
+      return method === 'join' ? '.join() is not resolved' : 'the value is a call'
+    }
+    case 'MemberExpression':
+      return 'a property that is not a const with a literal value'
+    case 'ConditionalExpression':
+      return resolveStrings(n.consequent, s)
+        ? explainUnresolved(n.alternate, s, depth + 1)
+        : explainUnresolved(n.consequent, s, depth + 1)
+    case 'ObjectExpression':
+      return 'an object, not a string'
+    case 'ArrayExpression':
+      return 'an array, not a string'
+    default:
+      return `a ${n.type} is not a literal`
   }
 }
 

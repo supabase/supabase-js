@@ -1,3 +1,4 @@
+import { FAILING_COVERAGE, type CoverageKind } from '../types'
 import type { OptionDiagnostic } from './protocol'
 
 /** Codes of the diagnostics this package reports (option diagnostics 1xxx, index file diagnostics 2xxx). */
@@ -17,6 +18,10 @@ export const DiagnosticCode = {
   InternalError: 2005,
   /** The planner models another PostgREST line than the configured option or the server the schema came from */
   PlannerIncompatible: 2006,
+  /** A call on a PostgREST builder whose select, relation, function or operand does not resolve to a finite set of names */
+  UnresolvedCall: 2007,
+  /** An expression statement drops a builder whose type the operation was meant to widen */
+  DiscardedWidening: 2008,
 } as const
 
 /** Where the upstream schema dump comes from (design v3 §4.2). */
@@ -45,6 +50,17 @@ export interface PostgrestMapperOptions {
   unplanned?: 'loose' | 'error'
   /** Module the generated declarations import the SDK types from. Defaults to `@supabase/postgrest-js`. */
   importFrom?: string
+  /**
+   * Calls the project accepts as they are: every finding of `kind` in `file` (relative to the tsconfig's directory,
+   * `/`-separated) is reported as a warning instead of failing the run. `reason` says why it is safe.
+   */
+  unresolved?: UnresolvedDisposition[]
+}
+
+export interface UnresolvedDisposition {
+  file: string
+  kind: CoverageKind
+  reason: string
 }
 
 export type OptionsValidation =
@@ -106,7 +122,11 @@ export function validateOptions(raw: unknown): OptionsValidation {
     return { ok: false, diagnostics }
   }
 
-  unknownKeys(raw, ['postgrest', 'defaultSchema', 'schema', 'scan', 'unplanned', 'importFrom'], [])
+  unknownKeys(
+    raw,
+    ['postgrest', 'defaultSchema', 'schema', 'scan', 'unplanned', 'importFrom', 'unresolved'],
+    []
+  )
 
   if (requireString(raw, 'postgrest', []) && !/^\d+\.\d+(\.\d+)?$/.test(raw.postgrest as string)) {
     report(
@@ -150,6 +170,37 @@ export function validateOptions(raw: unknown): OptionsValidation {
       DiagnosticCode.InvalidOption,
       "Option 'importFrom' must be a non-empty module specifier."
     )
+  }
+
+  if ('unresolved' in raw) {
+    const entries = raw.unresolved
+    if (!Array.isArray(entries)) {
+      report(
+        ['unresolved'],
+        DiagnosticCode.InvalidOption,
+        "Option 'unresolved' must be an array of { file, kind, reason }."
+      )
+    } else {
+      entries.forEach((entry, index) => {
+        const at: Path = ['unresolved', index]
+        if (!isRecord(entry)) {
+          report(at, DiagnosticCode.InvalidOption, 'An unresolved entry must be an object.')
+          return
+        }
+        unknownKeys(entry, ['file', 'kind', 'reason'], at)
+        requireString(entry, 'file', at)
+        requireString(entry, 'reason', at)
+        if (!('kind' in entry)) {
+          report([...at, 'kind'], DiagnosticCode.MissingOption, "Option 'kind' is required.")
+        } else if (!FAILING_COVERAGE.has(entry.kind as CoverageKind)) {
+          report(
+            [...at, 'kind'],
+            DiagnosticCode.InvalidOption,
+            `Option 'kind' must be one of: ${[...FAILING_COVERAGE].join(', ')}.`
+          )
+        }
+      })
+    }
   }
 
   if ('unplanned' in raw && raw.unplanned !== 'loose' && raw.unplanned !== 'error') {

@@ -568,14 +568,18 @@ describe('caching and identity', () => {
         compilerOptions: {},
       }
       const complete = await generate(params)
-      expect(complete.diagnostics).toEqual([])
+      // a select that does not resolve is reported where it is and does not make the module incomplete
+      expect(
+        complete.diagnostics.map((d) => [d.code, d.messageText.split(':').slice(0, 3).join(':')])
+      ).toEqual([[2007, 'src/dynamic.ts:2:31 unresolved-select']])
       expect(complete.text).toContain("'r|public|users|username'")
-      expect(complete.warnings).toEqual(['unresolved select at src/dynamic.ts:2'])
+      expect(complete.warnings).toEqual([])
 
       p.write('src/broken.ts', `supabase.from('channels').select('id'\n`)
       const broken = await generate(params)
-      expect(broken.diagnostics.map((d) => d.messageText)).toEqual([
-        'src/broken.ts has syntax errors: the selects it holds may be missing',
+      expect(broken.diagnostics.map((d) => d.messageText.split(':')[0])).toEqual([
+        'src/broken.ts has syntax errors',
+        'src/dynamic.ts',
       ])
       expect(broken.text).toBe(complete.text)
       expect(broken.identity).not.toBe(complete.identity)

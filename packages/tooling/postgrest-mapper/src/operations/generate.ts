@@ -42,6 +42,13 @@ export async function generateWith(
     configFileName: config.configFileName,
     text: output.text,
     diagnostics,
+    coverage: output.coverage.map((finding) => ({
+      file: finding.file,
+      line: finding.line,
+      column: finding.column,
+      code: finding.code,
+      message: finding.message,
+    })),
     warnings: output.warnings,
     watchedFiles: [...output.watchedFiles, config.configFileName],
     scannedDirectories: output.scannedDirectories,

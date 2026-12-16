@@ -19,7 +19,15 @@
       "options": {
         "postgrest": "16.8",
         "defaultSchema": "public",
-        "schema": { "source": "snapshot", "path": "postgrest-schema.json" }
+        "schema": { "source": "snapshot", "path": "postgrest-schema.json" },
+        // A select built at run time is a failure of `pnpm types` unless a project accepts it, per file and kind
+        "unresolved": [
+          {
+            "file": "src/overrides.ts",
+            "kind": "unresolved-select",
+            "reason": "the loose fallback demo: this select is joined at run time"
+          }
+        ]
       }
     }
   ]

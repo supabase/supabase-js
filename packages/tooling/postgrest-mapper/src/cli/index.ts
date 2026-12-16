@@ -159,14 +159,20 @@ const projectInput = (flags: Flags): ProjectInput => ({
   ...(flags.dbUrlEnv !== undefined ? { dbUrlEnv: flags.dbUrlEnv } : {}),
 })
 
-/** Prints the warnings and `file:line:col code message` of every diagnostic; true when there was none. */
+/**
+ * Prints the warnings and `file:line:col code message` of every diagnostic and of every call that was not planned;
+ * true when there was no diagnostic. A call that was not planned does not stop the declarations (they are written and
+ * printed) but fails the run: `exitCode` says so.
+ */
 function present(ctx: Context, result: GenerateResult): boolean {
   for (const warning of result.warnings) ctx.stderr.write(`warning: ${warning}\n`)
-  for (const d of result.diagnostics) {
+  for (const d of [...result.diagnostics, ...result.coverage]) {
     ctx.stderr.write(`${display(ctx.cwd, d.file)}:${d.line}:${d.column} ${d.code} ${d.message}\n`)
   }
   return result.ok
 }
+
+const exitCode = (result: GenerateResult): number => (result.coverage.length > 0 ? 1 : 0)
 
 const wroteOrCurrent = (ctx: Context, out: string, changed: boolean): void => {
   const shown = display(ctx.cwd, out)
@@ -182,7 +188,7 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
     switch (result.status) {
       case 'up-to-date':
         ctx.stdout.write(`${shown} is up to date\n`)
-        return 0
+        return exitCode(result)
       case 'missing':
         ctx.stderr.write(`${shown} does not exist; run 'postgrest-mapper generate' to create it\n`)
         return 1
@@ -217,14 +223,14 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
   const result = await write(ctx.deps, input)
   if (!present(ctx, result)) return 1
   wroteOrCurrent(ctx, result.out, result.changed)
-  return 0
+  return exitCode(result)
 }
 
 async function runPrint(ctx: Context, flags: Flags): Promise<number> {
   const result = await generate(ctx.deps, projectInput(flags))
   if (!present(ctx, result)) return 1
   ctx.stdout.write(result.text)
-  return 0
+  return exitCode(result)
 }
 
 async function runRefresh(ctx: Context, flags: Flags): Promise<number> {
@@ -236,7 +242,7 @@ async function runRefresh(ctx: Context, flags: Flags): Promise<number> {
     ctx.stdout.write(`cleared ${display(ctx.cwd, result.cleared)}\n`)
   if (!present(ctx, result)) return 1
   if (result.out !== undefined) wroteOrCurrent(ctx, result.out, result.changed === true)
-  return 0
+  return exitCode(result)
 }
 
 async function runInit(ctx: Context, flags: Flags): Promise<number> {

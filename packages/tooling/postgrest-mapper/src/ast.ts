@@ -10,24 +10,97 @@ export interface Node {
 }
 
 export interface Binding {
-  /** the initializer of `const name = init`; absent for every other kind of binding */
+  /**
+   * What the binding's value is: the initializer of `const name = init`, or a `LiteralTypes` node for a `const`
+   * annotated with string literal types; absent for every other kind of binding
+   */
   init?: Node
   /** declared with an explicit type annotation: the literal type is gone */
   annotated: boolean
   /** the scope the initializer is evaluated in */
   scope: Scope
+  /** `import { name } from 'specifier'` (`name` is `*` for a namespace import, `default` for the default export) */
+  imported?: { specifier: string; name: string }
+  /** a namespace (`import * as ns`, `export * as ns`): the file whose exports its members are */
+  namespace?: string
+}
+
+/** What the scanner needs of the modules a file imports (implemented by `ModuleGraph`). */
+export interface ModuleHost {
+  /** The binding an import names in the module it comes from, followed through re-exports; `undefined` when unknown */
+  resolveImport(binding: Binding): Binding | undefined
+  /** The binding a module exports under `name` */
+  exportOf(file: string, name: string): Binding | undefined
 }
 
 export class Scope {
   readonly bindings = new Map<string, Binding>()
-  constructor(readonly parent?: Scope) {}
+  /** The file the scope belongs to (inherited): what an import's specifier is relative to */
+  readonly file: string | undefined
+  readonly host: ModuleHost | undefined
+  constructor(
+    readonly parent?: Scope,
+    file?: string,
+    host?: ModuleHost
+  ) {
+    this.file = file ?? parent?.file
+    this.host = host ?? parent?.host
+  }
 
+  /** The binding as declared: an import is not followed. */
   lookup(name: string): Binding | undefined {
     return this.bindings.get(name) ?? this.parent?.lookup(name)
   }
 
+  /** The binding `name` stands for, an import followed to the module it comes from. */
+  resolve(name: string): Binding | undefined {
+    const b = this.lookup(name)
+    return b?.imported ? this.host?.resolveImport(b) : b
+  }
+
   declare(name: string, init?: Node, annotated = false): void {
     this.bindings.set(name, { init, annotated, scope: this })
+  }
+
+  declareImport(name: string, specifier: string, imported: string): void {
+    this.bindings.set(name, {
+      annotated: false,
+      scope: this,
+      imported: { specifier, name: imported },
+    })
+  }
+}
+
+/** The pseudo node of a `const` declared with string literal types: the type, not the initializer, is its value. */
+export const LITERAL_TYPES = 'LiteralTypes'
+
+/** The string literal types a type annotation names (`'a'`, `'a' | 'b'`), or `undefined` for any other type. */
+export function literalTypes(annotation: Node | null | undefined): string[] | undefined {
+  const type =
+    annotation?.type === 'TSTypeAnnotation' ? (annotation.typeAnnotation as Node) : annotation
+  switch (type?.type) {
+    case 'TSLiteralType': {
+      const lit = type.literal as Node
+      if (lit.type === 'Literal') return typeof lit.value === 'string' ? [lit.value] : undefined
+      if (lit.type === 'TemplateLiteral' && (lit.expressions as Node[]).length === 0) {
+        const cooked = lit.quasis[0]?.value?.cooked
+        return typeof cooked === 'string' ? [cooked] : undefined
+      }
+      return undefined
+    }
+    case 'TSParenthesizedType':
+      return literalTypes(type.typeAnnotation as Node)
+    case 'TSUnionType': {
+      const out = new Set<string>()
+      for (const t of type.types as Node[]) {
+        const values = literalTypes(t)
+        if (!values) return undefined
+        for (const v of values) out.add(v)
+      }
+      return [...out]
+    }
+    default:
+      return undefined
   }
 }
 
@@ -73,7 +146,19 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
       case 'VariableDeclaration':
         for (const d of stmt.declarations as Node[]) {
           const id = d.id as Node
-          if (stmt.kind === 'const' && id.type === 'Identifier' && d.init) {
+          const types =
+            stmt.kind === 'const' && id.type === 'Identifier'
+              ? literalTypes(id.typeAnnotation)
+              : undefined
+          if (types) {
+            // the declared type wins over the initializer (`const t: 'a' | 'b' = 'a'` is `'a' | 'b'`)
+            scope.declare(id.name, {
+              type: LITERAL_TYPES,
+              start: id.start,
+              end: id.end,
+              values: types,
+            })
+          } else if (stmt.kind === 'const' && id.type === 'Identifier' && d.init) {
             scope.declare(id.name, d.init as Node, id.typeAnnotation != null)
           } else {
             declarePattern(scope, id)
@@ -91,7 +176,26 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
         break
       case 'ImportDeclaration':
         for (const s of (stmt.specifiers ?? []) as Node[]) {
-          if (s.local?.type === 'Identifier') scope.declare(s.local.name)
+          if (s.local?.type !== 'Identifier') continue
+          const specifier = stmt.source?.value
+          if (
+            typeof specifier !== 'string' ||
+            stmt.importKind === 'type' ||
+            s.importKind === 'type'
+          ) {
+            scope.declare(s.local.name)
+          } else if (s.type === 'ImportDefaultSpecifier') {
+            scope.declareImport(s.local.name, specifier, 'default')
+          } else if (s.type === 'ImportNamespaceSpecifier') {
+            scope.declareImport(s.local.name, specifier, '*')
+          } else {
+            const imported = s.imported as Node
+            scope.declareImport(
+              s.local.name,
+              specifier,
+              imported.type === 'Identifier' ? imported.name : String(imported.value)
+            )
+          }
         }
         break
     }
