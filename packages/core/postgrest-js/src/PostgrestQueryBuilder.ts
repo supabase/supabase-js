@@ -1164,6 +1164,10 @@ export default class PostgrestQueryBuilder<
    * @param options.ignoreDuplicates - If `true`, duplicate rows are ignored. If
    * `false`, duplicate rows are merged with existing rows.
    *
+   * The `resolution` sent for this call always comes from this option. It
+   * replaces a `resolution` set on the client; other client preferences are
+   * kept.
+   *
    * @param options.count - Count algorithm to use to count upserted rows.
    *
    * `"exact"`: Exact but slow count algorithm. Performs a `COUNT(*)` under the
