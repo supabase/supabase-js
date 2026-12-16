@@ -18,8 +18,8 @@ const declare = (body: string, columns = ''): string =>
 type Run = GenerateDeclarationsResult & { dir: string }
 
 /** What the generator makes of `source` and an overrides file with `overrides` as its text */
-async function run(overrides: string, source: string): Promise<Run> {
-  const p = await createTempProject(acquired, { 'src/app.ts': source, [OVERRIDES]: overrides })
+async function run(overrides: string, source: string, schema = acquired): Promise<Run> {
+  const p = await createTempProject(schema, { 'src/app.ts': source, [OVERRIDES]: overrides })
   try {
     const result = await generateDeclarations({
       configFileName: p.configFileName,
@@ -32,9 +32,11 @@ async function run(overrides: string, source: string): Promise<Run> {
   }
 }
 
-/** The overrides module a claim is referenced from, shortened to `OV` */
+/** The overrides module a claim is referenced from, shortened to `OV`, and the helper types without their import */
 const shortened = (text: string): string =>
-  text.replaceAll(/import\('[^']*supabase\.overrides\.js'\)/g, 'OV')
+  text
+    .replaceAll(/import\('[^']*supabase\.overrides\.js'\)/g, 'OV')
+    .replaceAll("import('@supabase/postgrest-js').", '')
 
 /** `OV.Overrides['functions'][key]` and the path into it */
 const claimOf = (key: string, ...path: string[]): string =>
@@ -518,6 +520,162 @@ describe('function overrides: variants over some of the arguments', () => {
     const r = await run(find("[['search_username', 'search'], ['search_usrname']]"), SOURCE)
     expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalidVariant])
     expect(String(r.diagnostics[0]!.messageText)).toMatch(/a variant names 'search_usrname'/)
+  }, 180_000)
+})
+
+describe('function overrides: a function read as a field of a table', () => {
+  // `fc_org_label(fc_orgs)` is a text and `fc_org_profile(fc_orgs)` a jsonb document: both are read as fields
+  // (`select('id, fc_org_label')`), and the planner says they can be null
+  const LABEL = 'public.fc_org_label(public.fc_orgs)'
+  const PROFILE = 'public.fc_org_profile(public.fc_orgs)'
+  const SOURCE = `
+supabase.from('fc_orgs').select('id, fc_org_label')
+supabase.from('fc_projects').select('id, fc_orgs(id, fc_org_label)')
+supabase.from('fc_orgs').select('fc_org_label.max()')
+supabase.from('fc_orgs').select('plan:fc_org_profile->>plan')
+supabase.from('fc_orgs').select('fc_org_profile->seats')
+`
+  const claims = (label: string, profile: string): string =>
+    declare(
+      `    '${LABEL}': { returns: { ${label} }, reason: 'a label is there' },\n    '${PROFILE}': { returns: { ${profile} }, reason: 'the profile has a plan' },`
+    )
+  const PLAN = "{ plan: 'free' | 'pro'; seats: number }"
+
+  let generated: Run
+  beforeAll(async () => {
+    generated = await run(claims("value: 'A' | 'B', nullable: false", `value: ${PLAN}`), SOURCE)
+  }, 180_000)
+
+  it('gives the field the declared value and removes its null', () => {
+    expect(generated.diagnostics).toEqual([])
+    const value = claimOf(LABEL, 'returns', 'value')
+    expect(entryOf(generated.text, 'r|public|fc_orgs|id, fc_org_label')).toContain(
+      `fc_org_label: ${value} }>`
+    )
+    // the same field of an embedded relation
+    expect(entryOf(generated.text, 'r|public|fc_projects|id, fc_orgs(id, fc_org_label)')).toContain(
+      `fc_org_label: ${value} }>`
+    )
+  })
+
+  it('keeps the null the planner says when the declaration is a value alone', async () => {
+    const r = await run(claims("value: 'A' | 'B'", `value: ${PLAN}`), SOURCE)
+    expect(entryOf(r.text, 'r|public|fc_orgs|id, fc_org_label')).toContain(
+      `fc_org_label: ${claimOf(LABEL, 'returns', 'value')} | null }>`
+    )
+  }, 180_000)
+
+  it('removes the null from a field that has no declared value', async () => {
+    const r = await run(claims('nullable: false', `value: ${PLAN}`), SOURCE)
+    expect(entryOf(r.text, 'r|public|fc_orgs|id, fc_org_label')).toContain(
+      'fc_org_label: string }>'
+    )
+  }, 180_000)
+
+  it('walks the declared value in a JSON path over the field', () => {
+    const profile = claimOf(PROFILE, 'returns', 'value')
+    expect(entryOf(generated.text, 'r|public|fc_orgs|plan:fc_org_profile->>plan')).toContain(
+      `plan: PgrstJsonText<${profile} | null, [{ op: '->>'; key: 'plan' }]>`
+    )
+    expect(entryOf(generated.text, 'r|public|fc_orgs|fc_org_profile->seats')).toContain(
+      `PgrstJson<${profile} | null, [{ op: '->'; key: 'seats' }]>`
+    )
+  })
+
+  it('leaves a path over a field the file declares nothing of as the planner types it', async () => {
+    const r = await run(
+      declare(`    '${LABEL}': { returns: { nullable: false }, reason: 'a label is there' },`),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(entryOf(r.text, 'r|public|fc_orgs|fc_org_profile->seats')).toContain(
+      'seats: Json | null'
+    )
+  }, 180_000)
+
+  it('applies the declared value to an aggregate of the field, and leaves its null to the planner', () => {
+    expect(entryOf(generated.text, 'r|public|fc_orgs|fc_org_label.max()')).toContain(
+      `max: ${claimOf(LABEL, 'returns', 'value')} | null`
+    )
+  })
+
+  it('records the declaration as applied where a field read it', () => {
+    const claim = manifestOf(generated).claims.find(
+      (c: { routine?: string }) => c.routine === LABEL
+    )
+    expect(claim.applied).toEqual(
+      expect.arrayContaining([
+        'select r|public|fc_orgs|id, fc_org_label',
+        'select r|public|fc_orgs|fc_org_label.max()',
+      ])
+    )
+  })
+})
+
+describe('function overrides: a JSON path or an aggregate over a column of the rows of a function', () => {
+  // `users_payload_and_name()` returns `RETURNS TABLE(payload jsonb, name text)`, the stored `users.data` and `users.username`
+  const ROUTINE = 'public.users_payload_and_name()'
+  const SOURCE = `supabase.rpc('users_payload_and_name').select('kind:payload->>kind, name.max()')\n`
+  const KEY = 'f|public|users_payload_and_name|kind:payload->>kind, name.max()'
+  const fields = (body: string): string =>
+    declare(`    '${ROUTINE}': { returns: { fields: { ${body} } }, reason: 'r' },`)
+  let untraced: AcquiredSchema
+  beforeAll(() => {
+    untraced = {
+      ...acquired,
+      supplementary: {
+        ...acquired.supplementary,
+        functions: acquired.supplementary.functions.map((f) =>
+          f.name === 'users_payload_and_name' ? { ...f, language: 'plpgsql', source: null } : f
+        ),
+      },
+    }
+  })
+
+  it('walks the value the file declares of the column, and applies it to the aggregate', async () => {
+    const r = await run(
+      fields("payload: { value: { kind: 'a' | 'b' } }, name: { value: 'ada' | 'bob' }"),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const entry = entryOf(r.text, KEY)
+    expect(entry).toContain(
+      `kind: PgrstJsonText<${claimOf(ROUTINE, 'returns', 'fields', 'payload', 'value')} | null, [{ op: '->>'; key: 'kind' }]>`
+    )
+    expect(entry).toContain(`max: ${claimOf(ROUTINE, 'returns', 'fields', 'name', 'value')} | null`)
+  }, 180_000)
+
+  it('walks the value of the column of the stored table when the function declares nothing of it', async () => {
+    const r = await run(
+      declare(
+        `    '${ROUTINE}': { returns: { fields: { name: { nullable: false } } }, reason: 'r' },`,
+        "    'public.users.data': { read: { value: { kind: 'a' | 'b' } }, reason: 'r' },\n    'public.users.username': { read: { value: 'ada' | 'bob' }, reason: 'r' },"
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const entry = entryOf(r.text, KEY)
+    expect(entry).toContain(
+      `PgrstJsonText<${"OV.Overrides['columns']['public.users.data']['read']['value']"} | null, [{ op: '->>'; key: 'kind' }]>`
+    )
+    expect(entry).toContain(
+      "max: OV.Overrides['columns']['public.users.username']['read']['value'] | null"
+    )
+  }, 180_000)
+
+  it('walks a declared value for a column the body of the function does not trace', async () => {
+    const r = await run(fields("payload: { value: { kind: 'a' | 'b' } }"), SOURCE, untraced)
+    expect(r.diagnostics).toEqual([])
+    expect(entryOf(r.text, KEY)).toContain(
+      `PgrstJsonText<${claimOf(ROUTINE, 'returns', 'fields', 'payload', 'value')} | null, [{ op: '->>'; key: 'kind' }]>`
+    )
+  }, 180_000)
+
+  it('leaves a path over an untraced column as the planner types it when the file declares no value of it', async () => {
+    const r = await run(fields('name: { value: string }'), SOURCE, untraced)
+    const entry = entryOf(r.text, KEY)
+    expect(entry).toContain('kind: string | null')
+    expect(entry).not.toContain('unknown')
   }, 180_000)
 })
 

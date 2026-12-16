@@ -281,6 +281,12 @@
         "validated": true
       },
       {
+        "constraint": "fc_projects_org_id_fkey",
+        "schema": "public",
+        "table": "fc_projects",
+        "validated": true
+      },
+      {
         "constraint": "inh_part_projects_org_id_fkey",
         "schema": "public",
         "table": "inh_part_projects",
@@ -1311,6 +1317,56 @@
         "schema": "public",
         "searchPath": null,
         "source": "\n  SELECT * FROM public.messages\n  WHERE username = search_username\n    AND (search IS NULL OR message ILIKE '%' || search || '%')\n    AND (in_channel IS NULL OR channel_id = in_channel);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "org"
+        ],
+        "argTypes": [
+          "public.fc_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "fc_org_label",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT upper(org.name);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "org"
+        ],
+        "argTypes": [
+          "public.fc_orgs"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "fc_org_profile",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "jsonb"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT jsonb_build_object('plan', 'free', 'seats', 3);\n",
         "strict": false,
         "volatility": "s"
       },
@@ -5411,6 +5467,50 @@
             "attnum": 1,
             "generated": null,
             "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "org_id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text"
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "fc_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
             "identity": "by default",
             "name": "id",
             "notNull": true,
@@ -8333,6 +8433,13 @@
       },
       {
         "base": null,
+        "element": "public.fc_projects",
+        "kind": "b",
+        "name": "_fc_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.hotel",
         "kind": "b",
         "name": "_hotel",
@@ -8895,6 +9002,13 @@
         "base": null,
         "element": null,
         "kind": "c",
+        "name": "fc_projects",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
         "name": "hotel",
         "schema": "public"
       },
@@ -9335,6 +9449,41 @@
       ]
     ],
     "dbRelationships": [
+      [
+        [
+          {
+            "qiName": "fc_projects",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "org_id",
+                  "id"
+                ]
+              ],
+              "relCons": "fc_projects_org_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "fc_orgs",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "fc_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
       [
         [
           {
@@ -11605,6 +11754,30 @@
         ],
         [
           {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "org_id"
+                ]
+              ],
+              "relCons": "fc_projects_org_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "fc_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "fc_orgs",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
             "relForeignTable": {
               "qiName": "fc_billing_subscriptions",
               "qiSchema": "public"
@@ -13732,6 +13905,42 @@
       ],
       [
         {
+          "qiName": "fc_org_label",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_org_label",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.fc_orgs",
+                "ppTypeMaxLength": "public.fc_orgs",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_plpgsql_count",
           "qiSchema": "public"
         },
@@ -15245,6 +15454,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "fc_org_profile",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "fc_org_profile",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.fc_orgs",
+                "ppTypeMaxLength": "public.fc_orgs",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "jsonb",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -20382,6 +20627,56 @@
           "tableName": "update_only_trigger_view",
           "tablePKCols": [
             "username"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "fc_projects",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "org_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "org_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "fc_projects",
+          "tablePKCols": [
+            "id"
           ],
           "tableSchema": "public",
           "tableUpdatable": true

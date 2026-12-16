@@ -340,6 +340,11 @@ export class PrintedOverrides {
     return (this.functions.get(key)?.returns?.fields.size ?? 0) > 0
   }
 
+  /** Whether the file declares the value of a column of the rows of a function, a type to read it as without knowing its own. */
+  declaresRowValue(routine: RoutineColumn): boolean {
+    return this.functions.get(routine.routine)?.returns?.fields.get(routine.column)?.value === true
+  }
+
   /** The type of an argument as a member of `Args`: the declared value in place of `base`. */
   argType(key: string, name: string, base: string): string {
     const fn = this.functions.get(key)

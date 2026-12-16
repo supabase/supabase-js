@@ -623,6 +623,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_fc_projects",
+            "schema": "public",
+            "element": "public.fc_projects"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_hotel",
             "schema": "public",
             "element": "public.hotel"
@@ -1177,6 +1184,13 @@
             "base": null,
             "kind": "c",
             "name": "fc_orgs",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "fc_projects",
             "schema": "public",
             "element": null
         },
@@ -2135,6 +2149,36 @@
                 "bigint"
             ],
             "defaults": 2,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "fc_org_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.fc_orgs"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "fc_org_profile",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "jsonb",
+                "setof": false
+            },
+            "argTypes": [
+                "public.fc_orgs"
+            ],
+            "defaults": 0,
             "outColumns": null,
             "volatility": "s"
         },
@@ -4305,6 +4349,25 @@
         },
         {
             "kind": "r",
+            "name": "fc_projects",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "org_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "hotel",
             "schema": "public",
             "columns": [
@@ -5187,6 +5250,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "collections_parent_id_fkey"
+        },
+        {
+            "table": "fc_projects",
+            "schema": "public",
+            "validated": true,
+            "constraint": "fc_projects_org_id_fkey"
         },
         {
             "table": "inh_part_projects",

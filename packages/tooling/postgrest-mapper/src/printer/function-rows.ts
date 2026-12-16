@@ -77,24 +77,38 @@ export function computedRowsOf(
 ): FunctionRows | undefined {
   const fn = embed.relationship?.kind === 'computed' ? embed.relationship.function : null
   if (!fn) return undefined
-  const takesParent = (type: string): boolean => {
-    const t = normalizeType(type)
-    return t.dims === 0 && t.schema === parent.schema && t.name === parent.name
-  }
   const found = (context.functions.get(relationKey(fn.schema, fn.name)) ?? []).filter(
-    (f) => f.argTypes.length === 1 && takesParent(f.argTypes[0]!)
+    (f) => f.argTypes.length === 1 && takesRow(f.argTypes[0]!, parent)
   )
   // the rows are those of the relation the embed reads, a table or a view
   const returned = embed.shape.relation
-  const descriptors = exposedRoutines(context.routines, fn.schema, fn.name).filter(
-    (r) => r.args.length === 1 && takesParent(r.args[0]!.type)
-  )
   return rowsOf(
     context,
     found.length === 1 ? found[0] : undefined,
     context.tables.has(relationKey(returned.schema, returned.name)) ? returned : null,
-    descriptors.length === 1 ? descriptors[0] : undefined
+    computedRoutine(context, fn, parent)
   )
+}
+
+/** Whether `type` is the row type of `relation`. */
+function takesRow(type: string, relation: QualifiedName): boolean {
+  const t = normalizeType(type)
+  return t.dims === 0 && t.schema === relation.schema && t.name === relation.name
+}
+
+/**
+ * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the exposed one whose
+ * only argument is the row type of `parent`.
+ */
+export function computedRoutine(
+  context: SelectsContext,
+  fn: { schema: string; name: string },
+  parent: QualifiedName
+): RoutineDescriptor | undefined {
+  const found = exposedRoutines(context.routines, fn.schema, fn.name).filter(
+    (r) => r.args.length === 1 && takesRow(r.args[0]!.type, parent)
+  )
+  return found.length === 1 ? found[0] : undefined
 }
 
 /**

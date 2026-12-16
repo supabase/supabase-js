@@ -739,6 +739,33 @@ declare global {
           FactColumns: 'id' | 'name'
           Relationships: []
         }
+        fc_projects: {
+          Row: {
+            id: SupabaseColumnType<'public.fc_projects.id', number>
+            org_id: SupabaseColumnType<'public.fc_projects.org_id', number>
+            name: SupabaseColumnType<'public.fc_projects.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.fc_projects.id', number>
+            org_id: SupabaseColumnType<'public.fc_projects.org_id', number>
+            name: SupabaseColumnType<'public.fc_projects.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.fc_projects.id', number>
+            org_id?: SupabaseColumnType<'public.fc_projects.org_id', number>
+            name?: SupabaseColumnType<'public.fc_projects.name', string>
+          }
+          FactColumns: 'id' | 'name' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 'fc_projects_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 'fc_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         hotel: {
           Row: {
             id: SupabaseColumnType<'public.hotel.id', number>
@@ -1990,6 +2017,18 @@ declare global {
             isOneToOne: false
             isSetofReturn: true
           }
+        }
+        fc_org_label: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: string | null
+        }
+        fc_org_profile: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: Json | null
         }
         fc_settings: {
           Args: {

@@ -9,9 +9,10 @@ import type {
 import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
-import { computedRowsOf, type FunctionRows } from './function-rows'
+import { computedRoutine, computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
 import type { RoutineColumn } from './overrides'
+import { resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
 
@@ -465,51 +466,19 @@ class ShapePrinter {
       throw new EntryError(`\`${field.name}\`: ${prov.reason}`)
     }
     this.learnDomain(field)
-    if (prov.kind === 'plain') {
-      // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
-      // unless the trace of its body proves the column
-      const functionRows = prov.functionRows === true
-      const traced = functionRows ? this.traced(prov.source.column, rows) : undefined
-      const k = this.columnOf(prov.source, traced?.source)
-      const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
-      const derived = this.derived(k.column, field.pgType, bypass)
-      const nullable = traced
-        ? this.rowNullable(traced, rows)
-        : functionRows || (k.nullable ?? field.nullable)
+    if (prov.kind === 'plain' && prov.functionRows !== true) {
+      const k = this.columnOf(prov.source)
+      const derived = this.derived(k.column, field.pgType)
       const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
-      // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
-      // trace of the body found the column is the stored one unchanged
-      const routine = functionRows ? this.routineColumn(prov.source.column, rows) : undefined
-      if (traced?.source) {
-        return this.storedColumn(traced.source, prov.source, traced, rows, column, routine)
-      }
-      return functionRows
-        ? this.context.overrides.rowType([], column, nullable, nullable, routine)
-        : this.context.overrides.type(prov.source, 'read', column, nullable)
+      return this.context.overrides.type(prov.source, 'read', column, k.nullable ?? field.nullable)
     }
-    if (prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
-      // the rows of a function the trace of its body covers: a traced stored column keeps its identity
-      const routine = this.routineColumn(
-        prov.kind === 'outColumn' ? prov.column : prov.attribute,
-        rows
-      )
-      const traced = this.tracedOf(prov, rows)
-      if (traced) {
-        const nullable = this.rowNullable(traced, rows)
-        const origin = traced.source
-        if (origin) {
-          const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
-          const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
-          return this.storedColumn(origin, undefined, traced, rows, column, routine)
-        }
-        const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-        return this.rowOf(ty, nullable, routine)
-      }
-      // a function the body of which was not traced: its rows are the planner's, but the file can declare columns
-      if (routine) {
-        const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-        return this.rowOf(ty, field.nullable, routine)
-      }
+    if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
+      const value = this.functionColumn(prov, field.pgType, field.nullable, rows)
+      if (value !== undefined) return value
+    }
+    if (prov.kind === 'computed') {
+      const declared = this.computed(prov, field.nullable)
+      if (declared) return declared.nullable ? orNull(declared.value) : declared.value
     }
     if (prov.kind === 'jsonPath') {
       const path = this.jsonPath(prov, rows)
@@ -522,31 +491,93 @@ class ShapePrinter {
     ) {
       // the aggregated value itself (design v5 §5.3): what is known about the column and its path applies to it, the
       // planner's nullability stays outside
-      if (prov.of.kind === 'plain') {
-        const functionRows = prov.of.functionRows === true
-        const traced = functionRows ? this.traced(prov.of.source.column, rows) : undefined
-        const k = this.columnOf(prov.of.source, traced?.source)
-        const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
-        const derived = this.derived(k.column, field.pgType, bypass)
-        const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
+      const of = prov.of
+      if (of.kind === 'plain' && of.functionRows !== true) {
+        const k = this.columnOf(of.source)
+        const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, field.pgType)}>`
         // the value is the column's, whether it is null is the planner's to say
-        return functionRows
-          ? `${column}${field.nullable ? ' | null' : ''}`
-          : this.context.overrides.type(prov.of.source, 'read', column, field.nullable, true)
+        return this.context.overrides.type(of.source, 'read', column, field.nullable, true)
       }
-      const origin = this.tracedOf(prov.of, rows)?.source
-      if (origin) {
-        const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
-        return `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>${field.nullable ? ' | null' : ''}`
+      if (of.kind === 'plain' || of.kind === 'outColumn' || of.kind === 'compositeAttribute') {
+        const value = this.functionColumn(of, field.pgType, field.nullable, rows, true)
+        if (value !== undefined) return `${value}${field.nullable ? ' | null' : ''}`
       }
-      if (prov.of.kind === 'jsonPath') {
-        const path = this.jsonPath(prov.of, rows)
+      if (of.kind === 'computed') {
+        const declared = this.computed(of, false)
+        if (declared) return `${declared.value}${field.nullable ? ' | null' : ''}`
+      }
+      if (of.kind === 'jsonPath') {
+        const path = this.jsonPath(of, rows)
         if (path !== undefined) return path
       }
     }
     // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
     const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
     return field.nullable ? orNull(ty) : ty
+  }
+
+  /**
+   * The value of a column of the rows of a function (the root of an RPC, a computed relationship): what the trace of its
+   * body proves of the column, with what the file declares of it, by the stored column the trace found and by the
+   * function. `undefined` for an `OUT` column or composite attribute that nothing is known of. `nullable` is the planner's,
+   * and `valueOnly` leaves the NULL out: what an aggregate or a JSON path reads is the value, its NULL is another's to say.
+   */
+  private functionColumn(
+    prov: Extract<FieldProvenance, { kind: 'plain' | 'outColumn' | 'compositeAttribute' }>,
+    pgType: string | null,
+    nullable: boolean,
+    rows: FunctionRows | undefined,
+    valueOnly = false
+  ): string | undefined {
+    const name =
+      prov.kind === 'plain'
+        ? prov.source.column
+        : prov.kind === 'outColumn'
+          ? prov.column
+          : prov.attribute
+    // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
+    // trace of the body found the column is the stored one unchanged
+    const routine = this.routineColumn(name, rows)
+    const traced = this.traced(name, rows)
+    const origin = traced?.source
+    if (prov.kind === 'plain') {
+      // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
+      // unless the trace of its body proves the column
+      const k = this.columnOf(prov.source, origin)
+      const bypass = origin === undefined || !this.isJson(pgType)
+      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, pgType, bypass)}>`
+      if (traced && origin) {
+        return this.storedColumn(origin, prov.source, traced, rows, column, routine, valueOnly)
+      }
+      const left = !valueOnly && (traced ? this.rowNullable(traced, rows) : true)
+      return this.context.overrides.rowType([], column, left, left, routine)
+    }
+    const ty = pgType === null ? 'unknown' : tsTypeOf(pgType, this.context.types)
+    if (traced) {
+      // the rows of a function the trace of its body covers: a traced stored column keeps its identity
+      if (origin) {
+        const derived = this.derived(origin, pgType, !this.isJson(pgType))
+        const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
+        return this.storedColumn(origin, undefined, traced, rows, column, routine, valueOnly)
+      }
+      return this.rowOf(ty, !valueOnly && this.rowNullable(traced, rows), routine)
+    }
+    // a function the body of which was not traced: its rows are the planner's, but the file can declare columns
+    return routine ? this.rowOf(ty, !valueOnly && nullable, routine) : undefined
+  }
+
+  /**
+   * A scalar function read as a field of a table (`select('title, excerpt')`): the result the file declares of it, its
+   * value and whether it can be NULL, `undefined` when it declares nothing that reaches it. `nullable` is the planner's.
+   */
+  private computed(
+    prov: Extract<FieldProvenance, { kind: 'computed' }>,
+    nullable: boolean
+  ): { value: string; nullable: boolean } | undefined {
+    const routine = computedRoutine(this.context, prov.function, prov.relation)
+    if (!routine || routine.result.kind === 'table') return undefined
+    const row = resultRowType(routine.result, this.context.types)
+    return this.context.overrides.returned(routine.signature.id, row, nullable)
   }
 
   /** What the trace of the function body says about its output column, when the rows of the field's node have a trace. */
@@ -571,7 +602,7 @@ class ShapePrinter {
    * overrides file declares of that column holds for it. So does what it declares of the column of the relation the
    * function returns (`exposed`) when that one is the same stored column unchanged: the base table of a view can be in a
    * schema the API does not serve, where nothing can be declared. The column's own NULL goes when the file declares it
-   * never NULL; what the query adds (an outer join, a null single composite) stays.
+   * never NULL; what the query adds (an outer join, a null single composite) stays. `valueOnly` leaves the NULL out.
    */
   private storedColumn(
     source: ColumnRef,
@@ -579,10 +610,12 @@ class ShapePrinter {
     traced: TracedColumn,
     rows: FunctionRows | undefined,
     column: string,
-    routine: RoutineColumn | undefined
+    routine: RoutineColumn | undefined,
+    valueOnly: boolean
   ): string {
-    const nullable = this.rowNullable(traced, rows)
-    const floor = traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable
+    const nullable = !valueOnly && this.rowNullable(traced, rows)
+    const floor =
+      !valueOnly && (traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable)
     const viaRelation =
       exposed !== undefined &&
       columnTypeKey(exposed) !== columnTypeKey(source) &&
@@ -647,42 +680,46 @@ class ShapePrinter {
   ): string | undefined {
     if (prov.path.length === 0) return undefined
     const base = prov.of
-    let source: { schema: string; relation: string; column: string }
-    let stored: typeof source | undefined
-    let bypass = false
-    if (base.kind === 'plain') {
-      source = base.source
-      const functionRows = base.functionRows === true
-      stored = functionRows ? this.traced(source.column, rows)?.source : undefined
-      bypass = functionRows && stored === undefined
-    } else {
-      // an `OUT` column or composite attribute of the rows of a function: only the column the trace found is known
-      stored = this.tracedOf(base, rows)?.source
-      if (!stored) return undefined
-      source = stored
+    const walk = (walked: string): string =>
+      jsonValueType(this.context.importFrom, walked, prov.path)
+    if (base.kind === 'computed') {
+      // the planner reads a computed field as nullable
+      const declared = this.computed(base, true)
+      return declared && walk(declared.nullable ? orNull(declared.value) : declared.value)
     }
-    const star = this.context.plans.get(relationKey(source.schema, source.relation))
-    const column = star?.find((f) => f.name === source.column)
-    const k = this.columnOf(source, stored)
-    const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb', bypass)}>`
+    if (base.kind !== 'plain' && base.kind !== 'outColumn' && base.kind !== 'compositeAttribute') {
+      return undefined
+    }
+    if (base.kind !== 'plain' || base.functionRows === true) {
+      // a column of the rows of a function, as the row has it: the stored column the trace found, and what the file
+      // declares of it. Without the trace the type of an `OUT` column or composite attribute is unknown, so only a value
+      // the file declares for it can be walked
+      const name =
+        base.kind === 'plain'
+          ? base.source.column
+          : base.kind === 'outColumn'
+            ? base.column
+            : base.attribute
+      const source = base.kind === 'plain' ? base.source : this.traced(name, rows)?.source
+      let pgType: string | null = null
+      if (source) {
+        const star = this.context.plans.get(relationKey(source.schema, source.relation))
+        pgType = star?.find((f) => f.name === source.column)?.pgType ?? 'jsonb'
+      } else {
+        const routine = this.routineColumn(name, rows)
+        if (!routine || !this.context.overrides.declaresRowValue(routine)) return undefined
+      }
+      const walked = this.functionColumn(base, pgType, true, rows)
+      return walked === undefined ? undefined : walk(walked)
+    }
+    const star = this.context.plans.get(relationKey(base.source.schema, base.source.relation))
+    const column = star?.find((f) => f.name === base.source.column)
+    const k = this.columnOf(base.source)
+    const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb')}>`
     // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
-    const functionRows = base.kind === 'plain' && base.functionRows === true
-    const traced = functionRows
-      ? this.traced(source.column, rows)
-      : base.kind === 'plain'
-        ? undefined
-        : this.tracedOf(base, rows)
-    const nullable = traced
-      ? this.rowNullable(traced, rows)
-      : functionRows || (k.nullable ?? column?.nullable ?? true)
+    const nullable = k.nullable ?? column?.nullable ?? true
     // the path walks the shape the overrides file declares for the column, when it declares one
-    const walked =
-      base.kind === 'plain' && !functionRows
-        ? this.context.overrides.type(source, 'read', columnType, nullable)
-        : nullable
-          ? `${columnType} | null`
-          : columnType
-    return jsonValueType(this.context.importFrom, walked, prov.path)
+    return walk(this.context.overrides.type(base.source, 'read', columnType, nullable))
   }
 }
 
