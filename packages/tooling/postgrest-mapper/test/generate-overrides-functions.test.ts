@@ -834,3 +834,29 @@ supabase.from('s15_orgs').select('id, s15_orgs_label, s15_orgs_subscriptions(id,
     expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
   }, 180_000)
 })
+
+describe('function overrides: a function whose name is quoted', () => {
+  const SOURCE = `
+supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
+`
+  const QUOTED = 'public."s15_OrgPlans"(public.s15_orgs)'
+
+  it('is named by the signature the catalog writes', async () => {
+    const r = await run(
+      declare(
+        `    '${QUOTED}': { returns: { fields: { plan: { value: 'free' | 'pro' } } }, reason: 'two plans' },`
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+  }, 180_000)
+
+  it('offers the overloads of a quoted name when the arguments are not any of them', async () => {
+    const r = await run(
+      declare(`    'public."s15_OrgPlans"(text)': { returns: { nullable: false }, reason: 'r' },`),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
+    expect(String(r.diagnostics[0]!.messageText)).toContain(`'${QUOTED}'`)
+  }, 180_000)
+})

@@ -2928,6 +2928,18 @@ declare global {
             isSetofReturn: true
           }
         }
+        s14_untraced_messages: {
+          Args: {
+            search_username: string
+          }
+          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         s14_via_view: {
           Args: {
             org: { id: number | null; name: string | null }
@@ -2944,13 +2956,7 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; plan: string | null }[]
-          SetofOptions: {
-            from: '*'
-            to: 's15_subscriptions'
-            isOneToOne: false
-            isSetofReturn: true
-          }
+          Returns: { id: number | null; org_id: number | null; plan: string | null }
         }
         set_users_offline: {
           Args: {

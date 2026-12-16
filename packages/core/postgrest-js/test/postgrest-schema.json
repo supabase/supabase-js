@@ -3669,6 +3669,31 @@
           "in"
         ],
         "argNames": [
+          "search_username"
+        ],
+        "argTypes": [
+          "text"
+        ],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s14_untraced_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
           "org"
         ],
         "argTypes": [
@@ -3705,12 +3730,12 @@
         "outColumns": null,
         "returns": {
           "kind": "composite",
-          "setof": true,
+          "setof": false,
           "type": "public.s15_subscriptions"
         },
         "schema": "public",
         "searchPath": null,
-        "source": "\n  SELECT * FROM public.s15_subscriptions WHERE org_id = org.id;\n",
+        "source": " SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1; ",
         "strict": false,
         "volatility": "s"
       },
@@ -12873,7 +12898,7 @@
               "qiName": "",
               "qiSchema": ""
             },
-            "relToOne": false,
+            "relToOne": true,
             "tag": "ComputedRelationship"
           },
           {
@@ -15872,6 +15897,45 @@
       ],
       [
         {
+          "qiName": "s14_untraced_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s14_untraced_messages",
+            "pdParams": [
+              {
+                "ppName": "search_username",
+                "ppReq": true,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "ten_default_args",
           "qiSchema": "public"
         },
@@ -16047,7 +16111,7 @@
                 ],
                 "tag": "Composite"
               },
-              "tag": "SetOf"
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"

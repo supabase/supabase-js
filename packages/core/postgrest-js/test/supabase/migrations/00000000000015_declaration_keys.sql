@@ -30,10 +30,10 @@ $$;
 GRANT EXECUTE ON FUNCTION public.s15_orgs_subscriptions(public.s15_orgs) TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.s15_orgs_label(public.s15_orgs) TO anon, authenticated, service_role;
 
--- a function with a quoted name, as a computed relationship of the same org
+-- a function with a quoted name, as a to-one computed relationship of the same org
 CREATE FUNCTION public."s15_OrgPlans"(org public.s15_orgs)
-RETURNS SETOF public.s15_subscriptions LANGUAGE sql STABLE ROWS 10 AS $$
-  SELECT * FROM public.s15_subscriptions WHERE org_id = org.id;
+RETURNS public.s15_subscriptions LANGUAGE sql STABLE AS $$
+  SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1;
 $$;
 
 GRANT EXECUTE ON FUNCTION public."s15_OrgPlans"(public.s15_orgs) TO anon, authenticated, service_role;

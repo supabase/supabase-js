@@ -51,14 +51,39 @@ export function requestKeys(request: SelectRequest | OperandRequest): string[] {
 }
 
 /**
+ * Joins the parts of an identity with dots, escaping a dot or a backslash inside a part with a backslash, so no choice
+ * of names makes two identities one key: `public."a.b".c` is `public.a\.b.c`, `public.a."b.c"` is `public.a.b\.c`.
+ * Every key of a relation or a column, and every spelling a declaration names one by, is written this way.
+ */
+export function joinKey(...parts: readonly string[]): string {
+  return parts.map((part) => part.replace(/[\\.]/g, '\\$&')).join('.')
+}
+
+/**
+ * The parts of a key `joinKey` wrote, or undefined for text that is not one (a backslash that escapes nothing, or ends
+ * the key). A part may be empty: it is for the caller to say that is no name.
+ */
+export function splitKey(key: string): string[] | undefined {
+  const parts: string[] = ['']
+  for (let i = 0; i < key.length; i++) {
+    const char = key[i]!
+    if (char === '.') parts.push('')
+    else if (char === '\\') {
+      const next = key[++i]
+      if (next !== '.' && next !== '\\') return undefined
+      parts[parts.length - 1] += next
+    } else parts[parts.length - 1] += char
+  }
+  return parts
+}
+
+/**
  * The key of a relation in the maps the generation shares between the planner step, the cache and the printers
- * (`plans`, `traces`): `schema.name`, with a dot or a backslash inside either part escaped, so `public."a.b"` and
- * `"public.a".b` are two keys. An ordinary name reads `public.users`. This is an internal identity, not an emitted
- * string: `SupabaseColumnType` keys and type names keep their own spelling.
+ * (`plans`, `traces`): `schema.name` by `joinKey`. An ordinary name reads `public.users`. This is an internal identity,
+ * not an emitted string: `SupabaseColumnType` keys and type names keep their own spelling.
  */
 export function relationKey(schema: string, name: string): string {
-  const escape = (part: string): string => part.replace(/[\\.]/g, '\\$&')
-  return `${escape(schema)}.${escape(name)}`
+  return joinKey(schema, name)
 }
 
 /** A stored column: its relation and its name. */
@@ -76,6 +101,13 @@ export interface ColumnRef {
 export function columnKey(column: ColumnRef): string {
   return JSON.stringify([column.schema, column.relation, column.column])
 }
+
+/**
+ * What a declaration names a column by: `schema.relation.column` by `joinKey`, the spelling of the `columns` keys of the
+ * overrides file. It is the identity of a column in the words of a declaration; `columnTypeKey` is not.
+ */
+export const declaredColumnKey = (column: ColumnRef): string =>
+  joinKey(column.schema, column.relation, column.column)
 
 /**
  * The key a `SupabaseColumnType<K, ...>` carries: `schema.relation.column`, the spelling `SupabaseColumnTypes`

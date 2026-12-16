@@ -1,5 +1,5 @@
 import { DiagnosticCode } from '../content-mapper/options'
-import { columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { declaredColumnKey, joinKey, relationKey, splitKey, type ColumnRef } from '../keys'
 import {
   catalogType,
   derivedColumnType,
@@ -49,17 +49,19 @@ interface Target {
   column: string
 }
 
-/** Every column of a printed relation by the spelling a declaration key uses (`columnTypeKey`). */
-function indexColumns(printed: ReadonlyMap<string, PrintedRelation>): Map<string, Target[]> {
-  const index = new Map<string, Target[]>()
+/** Every column of a printed relation by the spelling a declaration key uses (`declaredColumnKey`). */
+function indexColumns(printed: ReadonlyMap<string, PrintedRelation>): Map<string, Target> {
+  const index = new Map<string, Target>()
   for (const p of printed.values()) {
     const names = new Set([
       ...p.relation.columns.map((c) => c.name),
       ...p.fields.map((f) => f.name),
     ])
     for (const column of names) {
-      const key = columnTypeKey({ schema: p.relation.schema, relation: p.relation.name, column })
-      index.set(key, [...(index.get(key) ?? []), { p, column }])
+      index.set(
+        declaredColumnKey({ schema: p.relation.schema, relation: p.relation.name, column }),
+        { p, column }
+      )
     }
   }
   return index
@@ -134,7 +136,7 @@ export function validateOverrides(
 /** The relation and column a key names, or a finding saying which part of it the database does not have. */
 function resolve(
   column: DeclaredColumn,
-  index: ReadonlyMap<string, Target[]>,
+  index: ReadonlyMap<string, Target>,
   facts: OverrideFacts,
   report: (code: number, message: string, at: number) => void
 ): Target | undefined {
@@ -142,13 +144,14 @@ function resolve(
     report(DiagnosticCode.OverridesUnknownTarget, message, column.at)
     return undefined
   }
-  const hits = index.get(column.key) ?? []
-  if (hits.length === 1) return hits[0]
-  if (hits.length > 1) return unknown(`'${column.key}' names more than one column`)
-  const parts = column.key.split('.')
-  if (parts.length !== 3 || parts.some((part) => part === '')) {
-    return unknown(`'${column.key}' is not a column: expected 'schema.relation.column'`)
+  const parts = splitKey(column.key)
+  if (parts?.length !== 3 || parts.some((part) => part === '')) {
+    return unknown(
+      `'${column.key}' is not a column: expected 'schema.relation.column', where a dot or a backslash inside a name is escaped with a backslash`
+    )
   }
+  const hit = index.get(joinKey(...parts))
+  if (hit) return hit
   const [schema, relation, name] = parts as [string, string, string]
   if (!facts.schemas.has(schema)) {
     return unknown(`'${column.key}': the API does not serve a schema named '${schema}'`)

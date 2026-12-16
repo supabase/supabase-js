@@ -1,4 +1,4 @@
-import { columnTypeKey } from '../keys'
+import { declaredColumnKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
 import type { ProofResult } from '../tracer'
 import type { CoverageEntry, CoverageKind } from '../types'
@@ -125,13 +125,13 @@ export function proofsOf(printed: ReadonlyMap<string, PrintedRelation>): Manifes
       const trace = p.traces.get(field.name)
       if (field.provenance.kind !== 'plain' || !trace || trace.nullable) continue
       proofs.push({
-        column: columnTypeKey({
+        column: declaredColumnKey({
           schema: p.relation.schema,
           relation: p.relation.name,
           column: field.name,
         }),
         basis: trace.source
-          ? `view trace: passes through ${columnTypeKey(trace.source)}`
+          ? `view trace: passes through ${declaredColumnKey(trace.source)}`
           : 'view trace: an expression that is never null',
       })
     }

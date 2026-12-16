@@ -488,3 +488,58 @@ describe('column overrides: the run the cache and the watchers key on', () => {
     }
   }, 180_000)
 })
+
+describe('column overrides: a name with a dot in it', () => {
+  // `public."s15_a.b".c` and `public.s15_a."b.c"` are two columns that read `public.s15_a.b.c` once their parts are
+  // joined: a key writes a dot inside a name as `\.`
+  const SOURCE = `
+supabase.from('s15_a.b').select('c')
+supabase.from('s15_a').select('"b.c"')
+`
+  const FIRST = 'public.s15_a\\.b.c'
+  const SECOND = 'public.s15_a.b\\.c'
+  // the same keys as the overrides file spells them: a backslash of a string literal is written twice
+  const literal = (key: string): string => key.replace(/\\/g, '\\\\')
+
+  it('tells the two columns apart, each by its own spelling', async () => {
+    const r = await run(
+      declare(`    '${literal(FIRST)}': { read: { value: 'x' | 'y' }, reason: 'first' },
+    '${literal(SECOND)}': { read: { value: 'p' | 'q' }, reason: 'second' },`),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const ref = (key: string) => `Overrides['columns']['${literal(key)}']['read']['value']`
+    /** What `Row` says of a table */
+    const rowOf = (relation: string): string => {
+      const start = r.text.indexOf(`\n        ${relation}: {\n`)
+      return r.text.slice(start, r.text.indexOf('\n          Insert: {', start))
+    }
+    expect(rowOf("'s15_a.b'")).toContain(ref(FIRST))
+    expect(rowOf("'s15_a.b'")).not.toContain(ref(SECOND))
+    expect(rowOf('s15_a')).toContain(ref(SECOND))
+    expect(rowOf('s15_a')).not.toContain(ref(FIRST))
+    const claims = JSON.parse(r.overrides!.manifest.text).claims as {
+      column: string
+      applied: string[]
+    }[]
+    expect(claims.map((c) => c.column).sort()).toEqual([FIRST, SECOND].sort())
+    expect(claims.every((c) => c.applied.length > 0)).toBe(true)
+  }, 180_000)
+
+  it('names no column by the spelling that is both', async () => {
+    const r = await run(
+      declare(`    'public.s15_a.b.c': { read: { value: 'x' | 'y' }, reason: 'ambiguous' },`),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+    expect(messagesOf(r)[0]).toMatch(/is not a column: expected 'schema\.relation\.column'/)
+  }, 180_000)
+
+  it('names no column by a backslash that escapes nothing', async () => {
+    const r = await run(
+      declare(`    'public.s15_a\\\\b.c': { read: { value: 'x' | 'y' }, reason: 'r' },`),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+  }, 180_000)
+})

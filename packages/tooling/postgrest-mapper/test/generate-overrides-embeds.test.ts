@@ -729,3 +729,57 @@ export const k = supabase.from('best_friends').select('id, third:users!third_whe
     }
   }, 180_000)
 })
+
+describe('embed overrides: a relationship named by a function whose name is quoted', () => {
+  // `public."s15_OrgPlans"(org public.s15_orgs)` returns one subscription: a to-one computed relationship whose
+  // signature `regprocedure` writes with the quotes
+  const QUOTED = 'public."s15_OrgPlans"(public.s15_orgs)'
+  const SELECTS = `
+const plans = supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
+`
+  const SOURCE = `${PRELUDE}${SELECTS}`
+
+  it('is named by the signature the catalog writes, for the embed and for the select it is about', async () => {
+    const r = await run(
+      declare(
+        embed(
+          'public.s15_orgs',
+          QUOTED,
+          'public.s15_subscriptions',
+          `queries: ['r|public|s15_orgs|id, s15_OrgPlans(id, plan)'], `
+        )
+      ),
+      SOURCE
+    )
+    // the query is found only where the planned embed's hop is the signature the declaration names
+    expect(r.diagnostics).toEqual([])
+    expect(manifestOf(r).claims.filter((c: { kind: string }) => c.kind === 'embed')).toMatchObject([
+      { origin: 'public.s15_orgs', via: QUOTED, target: 'public.s15_subscriptions' },
+    ])
+  }, 180_000)
+
+  it('is not named by the signature spelled without its quotes', async () => {
+    const r = await run(
+      declare(
+        embed('public.s15_orgs', 'public.s15_OrgPlans(public.s15_orgs)', 'public.s15_subscriptions')
+      ),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+    expect(messagesOf(r)[0]).toMatch(/named 'public\.s15_OrgPlans\(public\.s15_orgs\)'/)
+  }, 180_000)
+
+  it('names the relations that carry a dot in a name by their escaped spelling', async () => {
+    const r = await run(declare(embed('public.s15_a.b', 'nope_fkey', 'public.s15_a')), SOURCE)
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+    expect(messagesOf(r)[0]).toMatch(/'origin' must be a relation as 'schema\.relation'/)
+    const escaped = await run(
+      declare(embed('public.s15_a\\\\.b', 'nope_fkey', 'public.s15_a')),
+      SOURCE
+    )
+    // both relations resolve: what is wrong is the key, which no relationship carries
+    expect(messagesOf(escaped)[0]).toMatch(
+      /no relation the API serves has a foreign key or a computed relationship named 'nope_fkey'/
+    )
+  }, 180_000)
+})
