@@ -94,7 +94,7 @@ describe('the generated declarations of the function', () => {
     expect(start).toBeGreaterThan(-1)
     const entry = text.slice(start, text.indexOf('\n    }', start))
     // the signature's GET and POST calls; the rest are the refused calls of this file
-    expect(entry.match(/required: 'id'/g)).toHaveLength(2)
+    expect(entry.match(/allowed: /g)).toHaveLength(2)
     expect(entry.match(/form: /g)).toHaveLength(2)
     expect(entry.length).toBeLessThan(1500)
   })

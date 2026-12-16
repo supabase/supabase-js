@@ -47,9 +47,9 @@ export type R5 = Expect<Equal<Data<typeof r5>['username'], string | null>>
 
 // overloads: the key set picks one
 const r6 = supabase.rpc('postgrest_resolvable_with_override_function', { a: 'x' })
-export type R6 = Expect<Equal<Data<typeof r6>, number | null>>
+export type R6 = Expect<Equal<Data<typeof r6>, number>>
 const r7 = supabase.rpc('postgrest_resolvable_with_override_function', { b: 1 })
-export type R7 = Expect<Equal<Data<typeof r7>, string | null>>
+export type R7 = Expect<Equal<Data<typeof r7>, string>>
 // @ts-expect-error PGRST203: a text or an integer, no best candidate
 const r8 = supabase.rpc('postgrest_unresolvable_function', { a: 'x' })
 // @ts-expect-error PGRST202: no function takes this key
@@ -83,28 +83,28 @@ declare const supabase: PostgrestClient
 
 // the text overload is the only callable one of three
 const u1 = supabase.rpc('polymorphic_function_with_different_return', { '': 'x' })
-export type U1 = Expect<Equal<Data<typeof u1>, string | null>>
+export type U1 = Expect<Equal<Data<typeof u1>, string>>
 // @ts-expect-error a boolean body has no function: the boolean overload is not callable
 const u2 = supabase.rpc('polymorphic_function_with_different_return', { '': true })
 // @ts-expect-error a single unnamed integer parameter is not callable at all
 const u3 = supabase.rpc('polymorphic_function_with_unnamed_integer', { '': 1 })
 // a single unnamed json parameter is
 const u4 = supabase.rpc('polymorphic_function_with_unnamed_json', { '': { a: 1 } })
-export type U4 = Expect<Equal<Data<typeof u4>, number | null>>
+export type U4 = Expect<Equal<Data<typeof u4>, number>>
 // the no-argument overload stays next to the unnamed text one
 const u5 = supabase.rpc('polymorphic_function_with_no_params_or_unnamed')
-export type U5 = Expect<Equal<Data<typeof u5>, number | null>>
+export type U5 = Expect<Equal<Data<typeof u5>, number>>
 const u6 = supabase.rpc('polymorphic_function_with_no_params_or_unnamed', { '': 'x' })
-export type U6 = Expect<Equal<Data<typeof u6>, string | null>>
+export type U6 = Expect<Equal<Data<typeof u6>, string>>
 // the unnamed jsonb parameter takes the whole POST body: the planner chose that overload for the call, so any
 // object is that call, including one whose keys the scanner cannot read
 declare const typed: { x: number; y?: string }
 const u7 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', {})
-export type U7 = Expect<Equal<Data<typeof u7>, number | null>>
+export type U7 = Expect<Equal<Data<typeof u7>, number>>
 const u8 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1, b: [2] })
-export type U8 = Expect<Equal<Data<typeof u8>, number | null>>
+export type U8 = Expect<Equal<Data<typeof u8>, number>>
 const u9 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', typed)
-export type U9 = Expect<Equal<Data<typeof u9>, number | null>>
+export type U9 = Expect<Equal<Data<typeof u9>, number>>
 // GET names its arguments: the planner has no such function
 // @ts-expect-error PGRST202: no function takes the key a over GET
 const u10 = supabase.rpc('polymorphic_function_with_unnamed_jsonb', { a: 1 }, { get: true })
@@ -121,7 +121,7 @@ declare const maybe: number | undefined
 declare const query: string | undefined
 
 const w1 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: 2 })
-export type W1 = Expect<Equal<Data<typeof w1>, number | null>>
+export type W1 = Expect<Equal<Data<typeof w1>, number>>
 // @ts-expect-error not planned: PostgREST picks the named overload for {n}, which this project never calls
 const w2 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: undefined })
 // @ts-expect-error not planned: {n} is a key set of this call, whether or not extra is sent
@@ -129,9 +129,9 @@ const w3 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n
 
 // a default value on the unnamed jsonb parameter does not stop it taking the body
 const w4 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default', { a: 1 })
-export type W4 = Expect<Equal<Data<typeof w4>, number | null>>
+export type W4 = Expect<Equal<Data<typeof w4>, number>>
 const w5 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default')
-export type W5 = Expect<Equal<Data<typeof w5>, number | null>>
+export type W5 = Expect<Equal<Data<typeof w5>, number>>
 
 // an unnamed xml parameter is no json body
 // @ts-expect-error no function takes the key a
@@ -190,7 +190,6 @@ describe('rpc entries and operands of a project', () => {
           error: "PGRST202: Could not find the function public.get_status(nope) in the schema cache Hint: Perhaps you meant to call the function public.get_status(name_param)"
         },
         {
-          required: 'name_param'
           allowed: 'name_param'
           method: 'GET'
           form: 'single-scalar'
@@ -201,17 +200,13 @@ describe('rpc entries and operands of a project', () => {
       /keys: 'nope'\n\s+method: 'POST'\n\s+error: "PGRST202: Could not find the function public\.get_status\(nope\)/
     )
     // HEAD is a call of its own
-    expect(text).toMatch(/required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'HEAD'/)
+    expect(text).toMatch(/allowed: 'name_param'\n\s+method: 'HEAD'/)
     // the ambiguous overload is an error call, the resolvable ones carry their own return type
     expect(text).toMatch(
       /keys: 'a'\n\s+method: 'POST'\n\s+error: "PGRST203: Could not choose the best candidate function/
     )
-    expect(text).toMatch(
-      /keys: 'a'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
-    )
-    expect(text).toMatch(
-      /keys: 'b'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: string \| null/
-    )
+    expect(text).toMatch(/keys: 'a'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number\n/)
+    expect(text).toMatch(/keys: 'b'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: string\n/)
     expect(text).toMatch(/form: 'single-scalar'\n\s+row: null\n/) // void
     // a projected call has the star row as its source, its own sources and embeds
     expect(text).toContain(`'f|public|function_returning_set_of_rows|username, messages(id)': {`)
@@ -236,7 +231,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).not.toMatch(/\|get_username_and_status\|\*\|username/)
     // an operand of a function is planned per call
     expect(text).toMatch(
-      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ required: never; allowed: never; method: 'POST'; type: SupabaseColumnType<'public\.messages\.message', string>; embed: \['messages'\] \},/
+      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ allowed: never; method: 'POST'; type: SupabaseColumnType<'public\.messages\.message', string>; embed: \['messages'\] \},/
     )
     // a referencedTable option is read from the call, not looked up
     expect(text).not.toContain('|@channels')
@@ -258,12 +253,8 @@ describe('rpc entries and operands of a project', () => {
     expect(result.diagnostics).toEqual([])
     const { text } = result
     const entry = text.slice(text.indexOf("'f|public|get_status|*'"))
-    expect(entry).toMatch(
-      /required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'GET'\n\s+form: 'single-scalar'/
-    )
-    expect(entry).toMatch(
-      /required: 'name_param'\n\s+allowed: 'name_param'\n\s+method: 'POST'\n\s+form: 'single-scalar'/
-    )
+    expect(entry).toMatch(/allowed: 'name_param'\n\s+method: 'GET'\n\s+form: 'single-scalar'/)
+    expect(entry).toMatch(/allowed: 'name_param'\n\s+method: 'POST'\n\s+form: 'single-scalar'/)
 
     const checked = typecheckConsumer({
       files: { 'db.d.ts': text, 'helpers.ts': HELPERS, 'app.ts': APP_MUTABLE_OPTIONS },
@@ -284,7 +275,7 @@ describe('rpc entries and operands of a project', () => {
 
     // the integer and boolean overloads, and a function whose only overload is unnamed non-body, are gone
     expect(text).toMatch(
-      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string \| null\n\s+\}\n/
+      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string\n\s+\}\n/
     )
     expect(text).not.toContain('polymorphic_function_with_unnamed_integer')
     // the callable ones are still there
@@ -292,7 +283,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).toContain('polymorphic_function_with_unnamed_jsonb: {')
     expect(text).toContain('polymorphic_function_with_unnamed_text: {')
     expect(text).toMatch(
-      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number \| null\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
+      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
     )
     // a computed field's function (one unnamed row parameter) is not an rpc target
     expect(text).not.toContain('blurb_message: {')
@@ -301,14 +292,14 @@ describe('rpc entries and operands of a project', () => {
       text.indexOf("'f|public|polymorphic_function_with_different_return|*'"),
       text.indexOf("'f|public|polymorphic_function_with_no_params_or_unnamed|*'")
     )
-    expect(entry.match(/required: ''/g)).toHaveLength(1)
+    expect(entry.match(/allowed: ''/g)).toHaveLength(1)
     expect(entry).not.toContain('error:')
     // the body overload answers for any key set: one POST call, printed after the calls that name their keys
     const body = text.slice(
       text.indexOf("'f|public|polymorphic_function_with_unnamed_jsonb|*'"),
       text.indexOf("'f|public|polymorphic_function_with_unnamed_json|*'")
     )
-    expect(body.match(/required: never\n\s+allowed: string\n\s+method: 'POST'/g)).toHaveLength(1)
+    expect(body.match(/allowed: string\n\s+method: 'POST'/g)).toHaveLength(1)
     expect(body).toMatch(/keys: 'a'\n\s+method: 'GET'\n\s+error: "PGRST202/)
     expect(body.indexOf('allowed: string')).toBeGreaterThan(body.indexOf("keys: 'a'"))
     expect(body.match(/method: 'POST'/g)).toHaveLength(1)
@@ -339,20 +330,20 @@ describe('rpc entries and operands of a project', () => {
     const named = entryOf('polymorphic_function_with_named_and_unnamed_jsonb')
     expect(named).not.toContain('allowed: string')
     expect(named).toMatch(
-      /keys: 'extra' \| 'n'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
+      /keys: 'extra' \| 'n'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number\n/
     )
     // the unnamed jsonb parameter with a default value is optional, and still the body
     expect(text).toMatch(
       /polymorphic_function_with_unnamed_jsonb_default: \{\n\s+Args: \{\n\s+''\?: JsonIn\n/
     )
     expect(entryOf('polymorphic_function_with_unnamed_jsonb_default')).toMatch(
-      /required: never\n\s+allowed: string\n\s+method: 'POST'/
+      /allowed: string\n\s+method: 'POST'/
     )
     // a second overload, even an unnamed one, may take a key set before the body does: the sent key sets are planned
     const competed = entryOf('polymorphic_function_with_unnamed_jsonb_and_text_default')
     expect(competed).not.toContain('allowed: string')
     expect(competed).toMatch(
-      /keys: 'query'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number \| null/
+      /keys: 'query'\n\s+method: 'POST'\n\s+form: 'single-scalar'\n\s+row: number\n/
     )
     // an unnamed xml parameter is not: its Args hold `unknown`, and no call answers for any key set
     expect(text).toMatch(/polymorphic_function_with_unnamed_xml: \{\n\s+Args: \{\n\s+'': unknown\n/)

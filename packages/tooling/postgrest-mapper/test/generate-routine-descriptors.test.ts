@@ -32,10 +32,10 @@ const scalar = supabase.rpc('get_status', { name_param: 'x' })
 export type Scalar = Expect<Equal<Data<typeof scalar>, Fns['get_status']['Returns']>>
 export type ScalarIs = Expect<Equal<Fns['get_status']['Returns'], Status | null>>
 
-// a set of scalars: each element can be null
+// a set of scalars: here each element is proven non-null (SELECT 1), and a body the tracer cannot prove stays nullable
 const ints = supabase.rpc('result_form_ints')
 export type Ints = Expect<Equal<Data<typeof ints>, Fns['result_form_ints']['Returns']>>
-export type IntsIs = Expect<Equal<Fns['result_form_ints']['Returns'], (number | null)[]>>
+export type IntsIs = Expect<Equal<Fns['result_form_ints']['Returns'], number[]>>
 
 // an array is the one value of the function, a set of arrays are rows
 const array = supabase.rpc('int_array_upto', { n: 3 })
@@ -83,9 +83,9 @@ export type OutOne = Expect<Equal<Many<Data<typeof out>> | Many<Fns['out_single'
 
 // overloads: the key set picks the one whose entry says the same
 const text = supabase.rpc('postgrest_resolvable_with_override_function', { a: 'x' })
-export type Text = Expect<Equal<Data<typeof text>, number | null>>
+export type Text = Expect<Equal<Data<typeof text>, number>>
 const num = supabase.rpc('postgrest_resolvable_with_override_function', { b: 1 })
-export type Num = Expect<Equal<Data<typeof num>, string | null>>
+export type Num = Expect<Equal<Data<typeof num>, string>>
 const profile = supabase.rpc('postgrest_resolvable_with_override_function', { profile_id: 1 })
 export type Profile = Expect<Equal<Many<Data<typeof profile>>, true>>
 `

@@ -6,22 +6,35 @@ cd "${0:A:h}/../.." || exit 1
 T=$PWD/node_modules/.bin/tsc
 P=src/types/planner
 typeset -A base
+# the modes `loose` and `strict` check test/types against the hand-written fixture; `gen` checks the type-check:test
+# project, whose tests are typed by the declarations the mapper generated (test/postgrest.generated.d.ts)
+stage() { # mode
+  rm -rf .mut && mkdir .mut && cp -r src test .mut/
+  if [[ $1 == gen ]]; then
+    print -r -- '{ "extends": "../tsconfig.test.json", "include": ["src", "test"], "exclude": ["test/types"], "compilerOptions": { "noEmit": true, "composite": false, "declaration": false, "declarationMap": false, "rootDir": ".", "paths": { "@supabase/postgrest-js": ["./src/index.ts"] } } }' > .mut/tsconfig.gen.json
+  fi
+}
+check() { # mode
+  if [[ $1 == gen ]]; then $T --noEmit -p .mut/tsconfig.gen.json 2>&1
+  else $T --noEmit -p ".mut/test/types/tsconfig.$1.json" 2>&1; fi
+}
 # the type tests also hold `expect(...).type.toRaiseError` checks, which only tstyche reads: tsc reports those as errors
 # on the untouched code too. A mutation is detected when it changes what tsc reports, so the baseline is kept per config
 baseline() { # mode
-  rm -rf .mut && mkdir -p .mut/test && cp -r src .mut/ && cp -r test/types .mut/test/
-  base[$1]=$($T --noEmit -p ".mut/test/types/tsconfig.$1.json" 2>&1)
+  stage $1
+  base[$1]=$(check $1)
 }
 mut() { # file, sed-expr, mode, label
-  rm -rf .mut && mkdir -p .mut/test && cp -r src .mut/ && cp -r test/types .mut/test/
+  stage $3
   sed -i '' "$2" ".mut/$1"
   if cmp -s "$1" ".mut/$1"; then echo "NO-OP (sed matched nothing): $4"; rc=1; return; fi
-  out=$($T --noEmit -p ".mut/test/types/tsconfig.$3.json" 2>&1)
+  out=$(check $3)
   if [[ "$out" == "${base[$3]}" ]]; then echo "NOT DETECTED: $4"; rc=1; else echo "detected:     $4"; fi
 }
 rc=0
 baseline loose
 baseline strict
+baseline gen
 mut test/types/common/4-facts.test-d.ts "s/status: 'ONLINE' }\[\]>>$/status: Status | null }[]>>/;1,12s/{ username: string; status: 'ONLINE' }/{ username: string; status: Status | null }/" loose "eq narrowing expectation flipped"
 mut test/types/common/5-embeds.test-d.ts "s/_5b = Expect<Equal<Data<typeof w>, { id: number; channels: { id: number } | null }/_5b = Expect<Equal<Data<typeof w>, { id: number; channels: { id: number } }/" loose "embed widening expectation flipped"
 mut test/types/common/1-union.test-d.ts "s#// @ts-expect-error#// ok#" loose "rejection no longer expected"
@@ -73,5 +86,13 @@ mut $P/json.ts "s/^        : V extends string\$/        : V extends never/" loos
 mut $P/facts.ts "s/^  ? En extends { jnull: true }\$/  ? En extends { jnull: 0 }/" loose "an IS NOT NULL on a -> path removes a JSON null"
 mut $P/facts.ts "s/^type Literal<V> = V extends string\$/type Literal<V> = V extends 0/" loose "an eq on an enum member narrows to the enum member, not its literal"
 mut test/types/common/45-json-facts.test-d.ts "s/type _indexK = Expect<Equal<typeof onIndexRow.k, string | null>>/type _indexK = Expect<Equal<typeof onIndexRow.k, string>>/" loose "a filter on an index narrows the numeric key's expression"
+# a scalar result the tracer proves never NULL is printed without null, in `Returns` and in the planned row; forcing the
+# proof off (the generated text of an unproven result) or on must change what the tests that read it report
+mut test/types/fixture/db.d.ts "/'f|public|proven_count|\*'/,/source: never/s/row: number\$/row: number | null/" loose "a proven scalar row regains its null in the planned call"
+mut test/types/fixture/db.d.ts "s/proven_ids: { Args: Record<string, never>; Returns: number\[\] }/proven_ids: { Args: Record<string, never>; Returns: (number | null)[] }/" loose "a proven set of scalars regains the null of its elements in Returns"
+mut test/postgrest.generated.d.ts "/^        proof_count_messages: {\$/,/Returns:/s/Returns: number\$/Returns: number | null/" gen "proof forced off: the Returns of a proven count regains its null"
+mut test/postgrest.generated.d.ts "/'f|public|proof_count_messages|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the planned result of a proven count regains its null"
+mut test/postgrest.generated.d.ts "/'f|public|proof_message_ids|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the elements of a proven set regain their null"
+mut test/postgrest.generated.d.ts "/^        proof_strict_count: {\$/,/Returns:/s/Returns: number | null\$/Returns: number/" gen "proof forced on: an unproven STRICT result loses its null"
 rm -rf .mut
 exit $rc

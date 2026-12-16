@@ -113,6 +113,11 @@ declare global {
         db_only_poly:
           | { Args: { a: string }; Returns: { a_id: number }[] }
           | { Args: { b: number }; Returns: string }
+        // scalar functions the tracer proves never return NULL, and one it does not: `Returns` and the planned row agree
+        proven_count: { Args: Record<string, never>; Returns: number }
+        proven_ids: { Args: Record<string, never>; Returns: number[] }
+        unproven_count: { Args: Record<string, never>; Returns: number | null }
+        unproven_texts: { Args: Record<string, never>; Returns: (string | null)[] }
         // zero-arg functions are generated as `Args: Record<string, never>`
         get_online_users: { Args: Record<string, never>; Returns: UserRow[] }
         // a union of argument objects: each member is dispatched on its own
@@ -645,6 +650,35 @@ declare global {
         { keys: 'name_param'; method: 'GET'; form: 'single-scalar'; row: Status; source: never },
       ]
     }
+    // a scalar result the tracer proved never NULL: the row has no null, nor has an element of a set of them
+    'f|public|proven_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|proven_ids|*': {
+      calls: [{ allowed: never; method: 'POST'; form: 'rows'; row: number; source: never }]
+    }
+    'f|public|unproven_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|unproven_texts|*': {
+      calls: [{ allowed: never; method: 'POST'; form: 'rows'; row: string | null; source: never }]
+    }
     // a scalar whose type is an array: the wire value is the array itself, maybeSingle() unwraps it
     'f|public|int_array_upto|*': {
       calls: [
@@ -860,7 +894,6 @@ declare global {
         { keys: ''; method: 'GET'; form: 'single-scalar'; row: 'get'; source: never },
         { keys: ''; method: 'HEAD'; form: 'single-scalar'; row: 'head'; source: never },
         {
-          required: never
           allowed: string
           method: 'POST'
           form: 'single-scalar'
@@ -873,7 +906,6 @@ declare global {
     'f|public|many_optional|*': {
       calls: [
         {
-          required: never
           allowed: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
           method: 'POST'
           form: 'rows'
@@ -886,7 +918,6 @@ declare global {
     'f|public|sig_fn|*': {
       calls: [
         {
-          required: 'id'
           allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
           method: 'GET'
           form: 'single-scalar'
@@ -894,7 +925,6 @@ declare global {
           source: never
         },
         {
-          required: 'id'
           allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
           method: 'HEAD'
           form: 'single-scalar'
@@ -902,7 +932,6 @@ declare global {
           source: never
         },
         {
-          required: 'id'
           allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
           method: 'POST'
           form: 'single-scalar'

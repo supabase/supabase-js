@@ -472,8 +472,8 @@ describe('printOperands on a set-returning computed field', () => {
 })
 
 describe('printRpcEntry on the calls of a signature', () => {
-  const signature = { required: ['id'], allowed: ['a', 'b', 'id'], body: false }
-  const body = { required: [''], allowed: [''], body: true }
+  const signature = { allowed: ['a', 'b', 'id'], body: false }
+  const body = { allowed: [''], body: true }
   // the two ends of the signature, planned alone, then the answers they got
   const ends = (method: 'GET' | 'POST', low: string, high = low) => [
     { keys: ['id'], method, outcome: { error: low }, signature },
@@ -487,7 +487,6 @@ describe('printRpcEntry on the calls of a signature', () => {
       [
         '      calls: [',
         '        {',
-        "          required: 'id'",
         "          allowed: 'a' | 'b' | 'id'",
         "          method: 'POST'",
         '          error: "same"',
@@ -499,7 +498,7 @@ describe('printRpcEntry on the calls of a signature', () => {
 
   it('keeps the ends as the key sets they are when their answers differ', () => {
     const text = printed(ends('POST', 'low', 'high'))
-    expect(text).not.toContain('required:')
+    expect(text).not.toContain('allowed:')
     expect(text).toContain("keys: 'a' | 'b' | 'id'")
     expect(text).toContain("keys: 'id'")
   })
@@ -510,8 +509,8 @@ describe('printRpcEntry on the calls of a signature', () => {
       ...ends('GET', 'get'),
       { keys: ['nope'], method: 'POST', outcome: { error: 'named' } },
     ])
-    expect(text.match(/required: 'id'/g)).toHaveLength(2)
-    expect(text.indexOf("keys: 'nope'")).toBeLessThan(text.indexOf('required:'))
+    expect(text.match(/allowed: 'a' \| 'b' \| 'id'/g)).toHaveLength(2)
+    expect(text.indexOf("keys: 'nope'")).toBeLessThan(text.indexOf('allowed:'))
     expect(text.indexOf("method: 'GET'")).toBeLessThan(text.lastIndexOf("method: 'POST'"))
   })
 
@@ -521,7 +520,6 @@ describe('printRpcEntry on the calls of a signature', () => {
       { keys: ['a'], method: 'POST', outcome: { error: 'x' } },
       { keys: ['a'], method: 'GET', outcome: { error: 'get' } },
     ])
-    expect(text).toContain('required: never')
     expect(text).toContain('allowed: string')
     expect(text.match(/method: 'POST'/g)).toHaveLength(1)
     expect(text).toContain("keys: 'a'")
