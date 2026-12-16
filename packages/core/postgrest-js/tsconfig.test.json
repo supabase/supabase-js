@@ -20,7 +20,54 @@
         "postgrest": "16.8",
         "schema": { "source": "snapshot", "path": "test/postgrest-schema.json" },
         "defaultSchema": "public",
-        "scan": ["test/**/*.test.ts"]
+        "scan": ["test/**/*.test.ts"],
+        "unresolved": [
+          {
+            "file": "test/basic.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: a JSON path order column cast past the types"
+          },
+          {
+            "file": "test/fetch-errors.test.ts",
+            "kind": "unresolved-function",
+            "reason": "runtime test: an rpc name cast past the types to reach a mocked fetch"
+          },
+          {
+            "file": "test/filter-encoding.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: a circular match value that must throw"
+          },
+          {
+            "file": "test/option-bag-runtime.test.ts",
+            "kind": "unresolved-select",
+            "reason": "runtime test: selects built at run time to check option bag handling"
+          },
+          {
+            "file": "test/option-bag-runtime.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: an option bag passed as a variable"
+          },
+          {
+            "file": "test/referenced-order.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: referencedTable passed through a variable and a bag"
+          },
+          {
+            "file": "test/resource-embedding.test.ts",
+            "kind": "unresolved-operand",
+            "reason": "runtime test: embedded filter and order columns cast past the types"
+          },
+          {
+            "file": "test/rpc.test.ts",
+            "kind": "unresolved-function",
+            "reason": "runtime test: an rpc name cast past the types"
+          },
+          {
+            "file": "test/timeout-and-url-length.test.ts",
+            "kind": "unresolved-select",
+            "reason": "runtime test: a long column list joined at run time to exceed the URL length"
+          }
+        ]
       }
     }
   ]

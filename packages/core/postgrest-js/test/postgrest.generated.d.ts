@@ -3781,6 +3781,12 @@ declare global {
       sources: { status: 'status' }
       embeds: {}
     }
+    'r|public|users|status, catchphrase': {
+      row: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; catchphrase: SupabaseColumnType<'public.users.catchphrase', unknown> | null }>
+      base: 'inherit'
+      sources: { status: 'status'; catchphrase: 'catchphrase' }
+      embeds: {}
+    }
     'r|public|users|status, username': {
       row: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null; username: SupabaseColumnType<'public.users.username', string> }>
       base: 'inherit'
