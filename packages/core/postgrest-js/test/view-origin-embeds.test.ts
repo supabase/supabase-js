@@ -87,3 +87,35 @@ describe('a to-one embed of a view', () => {
     expectType<TypeEqual<Result, { id: number; org: { slug: string } | null }[]>>(true)
   })
 })
+
+describe('a to-one embed below the embed of a view', () => {
+  test('is non-null in a read of a table whose key references the base table of the view', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+      .order('id')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } } }[]>>(
+      true
+    )
+    expect(res.data).toEqual([
+      { id: 1, parent: { id: 1, org: { slug: 'acme' } } },
+      { id: 2, parent: { id: 2, org: { slug: 'globex' } } },
+    ])
+  })
+
+  test('is non-null in the response of a write to the table', async () => {
+    const res = await postgrest
+      .from('vo_branches')
+      .update({ note: 'a' })
+      .eq('id', 1)
+      .select('id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; parent: { id: number; org: { slug: string } } }[]>>(
+      true
+    )
+    expect(res.data).toEqual([{ id: 1, parent: { id: 1, org: { slug: 'acme' } } }])
+  })
+})

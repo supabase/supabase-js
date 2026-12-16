@@ -347,11 +347,10 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
     joinInner = RP.relJoinType rp == Just JTInner
 
     -- Nullability of the embed's value (see v3 §5.2 and v5 §5.2). A to-many embed is an array, never null.
-    (proof0, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
-    -- The write rule above stands for a view too: a mutation plan does not hand the view origin over to a printer.
-    proof = case proof0 of
-      Left "view-origin-traceable" | isJust evWrite -> Left "view-origin"
-      _ -> proof0
+    -- In a mutation plan a view origin is a view below an embed (an embed off the written relation hangs from a table,
+    -- or from a written view, which @embedHidden@ already makes @write@): its rows are read like a read does, from
+    -- the physical tables under the snapshot of the statement, so a printer may trace it.
+    (proof, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
     -- The embed's own rows can go away: a filter on it, an offset or limit 0. Nested @!inner@: a direct child
     -- joined with INNER JOIN drops the row of this embed when it has no match.
     filtered = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))

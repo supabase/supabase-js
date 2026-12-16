@@ -1057,7 +1057,7 @@ describe('postgrest-planner', () => {
         expect(verdict(toOne)).toEqual(['active_users', 'one', true, 'view-origin', false])
       })
 
-      it('keeps view-origin in a mutation plan, whose view reads what the statement writes', () => {
+      it('hands the view below an embed of a mutation plan to the printer: the statement reads it like a read', () => {
         const p = ok(
           planner.plan(catalog, {
             method: 'POST',
@@ -1068,8 +1068,20 @@ describe('postgrest-planner', () => {
         )
         const nested = only(p).shape.embeds
         expect(nested.map(verdict)).toEqual([
-          ['recent_messages.users', 'one', true, 'view-origin', false],
+          ['recent_messages.users', 'one', true, 'view-origin-traceable', false],
         ])
+      })
+
+      it('keeps the embeds of a written view nullable: the statement writes what the view reads', () => {
+        const p = ok(
+          planner.plan(catalog, {
+            method: 'POST',
+            url: '/recent_messages?select=id,users(username)',
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ id: 1 }),
+          })
+        )
+        expect(verdict(only(p))).toEqual(['users', 'one', true, 'write', false])
       })
     })
 

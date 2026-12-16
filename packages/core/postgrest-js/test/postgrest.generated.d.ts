@@ -1122,6 +1122,40 @@ declare global {
           FactColumns: 'created_at' | 'id' | 'previous_value'
           Relationships: []
         }
+        vo_branches: {
+          Row: {
+            id: SupabaseColumnType<'public.vo_branches.id', number>
+            project_id: SupabaseColumnType<'public.vo_branches.project_id', number>
+            note: SupabaseColumnType<'public.vo_branches.note', string> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.vo_branches.id', number>
+            project_id: SupabaseColumnType<'public.vo_branches.project_id', number>
+            note?: SupabaseColumnType<'public.vo_branches.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.vo_branches.id', number>
+            project_id?: SupabaseColumnType<'public.vo_branches.project_id', number>
+            note?: SupabaseColumnType<'public.vo_branches.note', string> | null
+          }
+          FactColumns: 'id' | 'note' | 'project_id'
+          Relationships: [
+            {
+              foreignKeyName: 'vo_branches_project_id_fkey'
+              columns: ['project_id']
+              isOneToOne: false
+              referencedRelation: 'vo_projects'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 'vo_branches_project_id_fkey'
+              columns: ['project_id']
+              isOneToOne: false
+              referencedRelation: 'vo_projects_mat'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         vo_orgs: {
           Row: {
             id: SupabaseColumnType<'public.vo_orgs.id', number>
@@ -3753,6 +3787,15 @@ declare global {
         user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
+    'r|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vo_branches.id', number>; parent: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        parent: { path: ['parent']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
+        'parent.org': { path: ['parent', 'org']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'r|public|vo_checked_projects|id, org:vo_orgs(slug)': {
       row: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.checked_projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> | null }>
       base: 'inherit'
@@ -3858,6 +3901,15 @@ declare global {
       sources: { username: 'username' }
       embeds: {
         messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }
+      }
+    }
+    'w|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.vo_branches.id', number>; parent: PgrstObject<{ id: SupabaseColumnType<'view_origin_private.projects.id', number>; org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        parent: { path: ['parent']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
+        'parent.org': { path: ['parent', 'org']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
       }
     }
   }

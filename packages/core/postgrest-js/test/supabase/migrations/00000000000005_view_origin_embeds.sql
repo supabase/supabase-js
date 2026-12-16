@@ -86,11 +86,20 @@ CREATE VIEW public.vo_pair_transitions AS
   FROM view_origin_private.pair_refs l
   JOIN view_origin_private.pair_refs r ON r.id = l.id + 1;
 
+-- a table whose key references the base table of a view: the view is the target of the embed, and the
+-- embeds below it hang from the view
+CREATE TABLE public.vo_branches (
+  id bigint PRIMARY KEY,
+  project_id bigint NOT NULL REFERENCES view_origin_private.projects (id),
+  note text
+);
+INSERT INTO public.vo_branches (id, project_id, note) VALUES (1, 1, 'a'), (2, 2, 'b');
+
 -- a view as the target of the embed
 CREATE VIEW public.vo_orgs_view AS
   SELECT id, slug FROM public.vo_orgs;
 
 GRANT ALL ON public.vo_orgs, public.vo_pairs, public.vo_projects, public.vo_projects_mat,
-  public.vo_checked_projects, public.vo_pair_projects, public.vo_pair_transitions, public.vo_members,
+  public.vo_checked_projects, public.vo_pair_projects, public.vo_pair_transitions, public.vo_members, public.vo_branches,
   public.vo_orgs_view
   TO anon, authenticated, service_role;

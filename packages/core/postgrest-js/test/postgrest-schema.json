@@ -321,6 +321,12 @@
         "schema": "public",
         "table": "user_profiles",
         "validated": true
+      },
+      {
+        "constraint": "vo_branches_project_id_fkey",
+        "schema": "public",
+        "table": "vo_branches",
+        "validated": true
       }
     ],
     "format": 1,
@@ -5051,6 +5057,48 @@
             "hasDefault": false,
             "identity": null,
             "name": "id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "project_id",
+            "notNull": true,
+            "type": "bigint"
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text"
+          }
+        ],
+        "insteadTriggers": false,
+        "kind": "r",
+        "name": "vo_branches",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
             "notNull": false,
             "type": "bigint"
           },
@@ -6573,6 +6621,13 @@
       },
       {
         "base": null,
+        "element": "public.vo_branches",
+        "kind": "b",
+        "name": "_vo_branches",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.vo_checked_projects",
         "kind": "b",
         "name": "_vo_checked_projects",
@@ -7003,6 +7058,13 @@
         "element": null,
         "kind": "c",
         "name": "users_audit",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "vo_branches",
         "schema": "public"
       },
       {
@@ -7645,6 +7707,30 @@
             "relCardinality": {
               "relColumns": [
                 [
+                  "id",
+                  "project_id"
+                ]
+              ],
+              "relCons": "vo_branches_project_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "vo_branches",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
                   "org_id",
                   "id"
                 ]
@@ -7850,6 +7936,16 @@
             "tag": "Relationship"
           }
         ]
+      ],
+      [
+        [
+          {
+            "qiName": "vo_branches",
+            "qiSchema": "public"
+          },
+          "view_origin_private"
+        ],
+        []
       ],
       [
         [
@@ -9098,6 +9194,30 @@
           "public"
         ],
         [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "project_id"
+                ]
+              ],
+              "relCons": "vo_branches_project_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "vo_branches",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_projects_mat",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
           {
             "relCardinality": {
               "relColumns": [
@@ -10385,6 +10505,65 @@
             },
             "relToOne": false,
             "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "vo_branches",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "project_id",
+                  "id"
+                ]
+              ],
+              "relCons": "vo_branches_project_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "vo_projects",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_branches",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "project_id",
+                  "id"
+                ]
+              ],
+              "relCons": "vo_branches_project_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "vo_projects_mat",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "vo_branches",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
           }
         ]
       ],
@@ -15486,6 +15665,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "arity_children",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "vo_branches",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "project_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "project_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "vo_branches",
           "tablePKCols": [
             "id"
           ],

@@ -333,8 +333,9 @@ export interface ShapeEmbedRelationship {
  * view (the supplementary catalog says its `kind` is `v`) and targets a table, so only the view stops the key from
  * proving the row (the catalog has no `NOT NULL` for the columns of a view): a printer that traces the view down to
  * its base table can restore the embed when the key columns are `NOT NULL` there and the base table's key is
- * validated. A filter or a `!inner` child on the embed give `filtered` or `nested-inner` instead, and a mutation plan
- * gives `view-origin`. `function-rows`: a to-one embed of the rows of an
+ * validated. A filter or a `!inner` child on the embed give `filtered` or `nested-inner` instead. In a mutation plan the
+ * view below an embed is read like in a read (under the snapshot of the statement), so it is traceable too; the embeds
+ * of a written view are `write`. `function-rows`: a to-one embed of the rows of an
  * RPC (first level only, not `!inner`, and not `filtered` or `nested-inner`, which win): the row it hangs from may not satisfy the key, whatever `fkProven` says.
  * A printer that traces a `STABLE` or `IMMUTABLE` function down to the table can restore the embed when
  * `fkProven`.
