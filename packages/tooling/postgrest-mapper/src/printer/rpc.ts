@@ -214,7 +214,8 @@ function callMembers(
     plan.shape,
     plan.degraded,
     rows,
-    plan.rpc?.function.schema
+    plan.rpc?.function.schema,
+    plan.rpc !== undefined
   )
   const members = [
     `form: ${plan.form === 'rowset' ? "'rows'" : "'single-row'"}`,
@@ -229,7 +230,8 @@ function callMembers(
       star.plan.shape,
       star.plan.degraded,
       functionRowsOf(context, star.plan),
-      star.plan.rpc?.function.schema
+      star.plan.rpc?.function.schema,
+      star.plan.rpc !== undefined
     )
   }
   members.push(

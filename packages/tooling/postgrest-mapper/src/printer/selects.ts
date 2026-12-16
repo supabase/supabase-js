@@ -238,13 +238,18 @@ class ShapePrinter {
      * The schema of the request. Upstream resolves the embeds of a node by (this schema, the node's relation name),
      * whatever schema the relation is in, so a node of another schema is one the trace does not speak for.
      */
-    private readonly requestSchema?: string
+    private readonly requestSchema?: string,
+    /** The root rows are those of a function (an RPC): whether or not its trace is known */
+    private readonly functionRoot = false
   ) {}
 
   print(shape: ResultShape): PrintedShape {
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
     const joins: EmbedInfo[] = []
-    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows, [], joins), 0)
+    const members = uniqueMembers(
+      this.members(shape, [], true, 0, this.rootRows, this.functionRoot, [], joins),
+      0
+    )
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
@@ -256,7 +261,8 @@ class ShapePrinter {
   /**
    * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
    * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
-   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it. The `!inner()` embeds
+   * relationship below): a node of a table or a foreign key embed has none, whatever encloses it. `ofFunction` is whether
+   * they come from a function at all, which `rows` cannot say for a body nothing is known of. The `!inner()` embeds
    * that output nothing are no member's, and the rows of the node they join are still the ones they leave: `joins` is
    * where they go, with the spreads that hold them.
    */
@@ -266,6 +272,7 @@ class ShapePrinter {
     root: boolean,
     depth: number,
     rows: FunctionRows | undefined,
+    ofFunction: boolean,
     parents: readonly string[][],
     joins: EmbedInfo[]
   ): Member[] {
@@ -295,7 +302,7 @@ class ShapePrinter {
       }
       const nullable = this.context.overrides.embedPresent(
         shape.relation,
-        embed,
+        this.declared(embed, rows, ofFunction),
         this.embedNullable(embed, shape.relation, rows)
       )
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
@@ -314,6 +321,7 @@ class ShapePrinter {
           false,
           depth,
           embedRows,
+          embed.relationship?.kind === 'computed',
           info.rels,
           inner
         )) {
@@ -343,7 +351,16 @@ class ShapePrinter {
   ): { type: string; embeds: EmbedInfo[] } {
     const joins: EmbedInfo[] = []
     const members = uniqueMembers(
-      this.members(embed.shape, [], false, depth, rows, parents, joins),
+      this.members(
+        embed.shape,
+        [],
+        false,
+        depth,
+        rows,
+        embed.relationship?.kind === 'computed',
+        parents,
+        joins
+      ),
       depth
     )
     const object = inlineObject(members)
@@ -374,36 +391,69 @@ class ShapePrinter {
       if (proven) overrides.provedEmbed(parent, embed, VIEW_TRACE)
       return !proven
     }
-    const relationship = embed.relationship
     if (
-      !rows?.setof ||
-      !rows.snapshot ||
-      !rows.table ||
-      rows.table.schema !== this.requestSchema ||
+      !rows?.snapshot ||
       !embed.nullable ||
       embed.reason !== 'function-rows' ||
       !embed.fkProven ||
       embed.cardinality !== 'one' ||
       embed.join !== 'left' ||
-      relationship?.fkSide !== 'origin' ||
-      // the columns of a composite key must come from one stored row, which the trace does not say
-      relationship.columns.length !== 1 ||
       hasInner(embed.shape)
     ) {
       return embed.nullable
     }
+    const key = this.storedKey(embed, rows)
+    const proven = key !== undefined && !key.nullable
+    if (proven) overrides.provedEmbed(parent, embed, FUNCTION_TRACE)
+    return !proven
+  }
+
+  /**
+   * The key column of a to-one embed in the traced rows of a function, when the rows are those of the table that holds
+   * the key and the trace says the column is that table's stored column, unchanged: the rows of `SETOF table` of a body
+   * that passes the column through. Whether it can be null is the verdict's.
+   */
+  private storedKey(embed: ShapeEmbed, rows: FunctionRows | undefined): TracedColumn | undefined {
+    const relationship = embed.relationship
+    if (
+      !rows?.setof ||
+      !rows.table ||
+      rows.table.schema !== this.requestSchema ||
+      relationship?.fkSide !== 'origin' ||
+      // the columns of a composite key must come from one stored row, which the trace does not say
+      relationship.columns.length !== 1
+    ) {
+      return undefined
+    }
     const { from } = relationship.columns[0]!
     const traced = rows.columns.get(from)
     const origin = traced?.source
-    const proven =
-      traced !== undefined &&
-      !traced.nullable &&
+    return traced !== undefined &&
       origin !== undefined &&
       origin.schema === rows.table.schema &&
       origin.relation === rows.table.name &&
       origin.column === from
-    if (proven) overrides.provedEmbed(parent, embed, FUNCTION_TRACE)
-    return !proven
+      ? traced
+      : undefined
+  }
+
+  /**
+   * The embed as a declaration about its relationship sees it. The planner names one reason for the null of an embed
+   * and `nested-inner`, which a declaration removes, hides `function-rows` where both hold: the rows of a function are
+   * rows of the table the relationship is about only where the trace of its body says the key is the stored column
+   * with no NULL the query adds (an outer join, a set operation). Without that the relationship says nothing of the
+   * rows, and the null of `function-rows` is not the declaration's to remove.
+   */
+  private declared(
+    embed: ShapeEmbed,
+    rows: FunctionRows | undefined,
+    ofFunction: boolean
+  ): ShapeEmbed {
+    if (!ofFunction || embed.reason !== 'nested-inner') return embed
+    const key = this.storedKey(embed, rows)
+    return key !== undefined && (!key.nullable || key.storedNull === true)
+      ? embed
+      : { ...embed, reason: 'function-rows' }
   }
 
   /**
@@ -747,9 +797,11 @@ export function printResultShape(
   degraded: readonly string[] = [],
   rows?: FunctionRows,
   /** The schema of the request: that of the root relation, except for an RPC, whose function is in it */
-  requestSchema: string = shape.relation.schema
+  requestSchema: string = shape.relation.schema,
+  /** The rows are those of a function (an RPC), traced or not */
+  functionRoot = false
 ): PrintedShape {
-  return new ShapePrinter(context, degraded, rows, requestSchema).print(shape)
+  return new ShapePrinter(context, degraded, rows, requestSchema, functionRoot).print(shape)
 }
 
 /** Whether a `!inner` embed is anywhere under the shape: it can drop the row the embed hangs from. */

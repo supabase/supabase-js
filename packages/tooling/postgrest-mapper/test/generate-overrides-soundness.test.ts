@@ -126,3 +126,35 @@ export type Other = Expect<Equal<Data<typeof other>, { id: number; channel: { id
     expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
   }, 180_000)
 })
+
+describe('soundness: a relationship guarantee reaches the rows of a function only through its body', () => {
+  // the declaration is about `messages.channel_id`, and the rows of a function that returns messages are the
+  // messages of its body: a join there drops the messages the guarantee is about, a body nothing is known of may
+  // return any row of the type
+  const OVERRIDES_TEXT = `export type Overrides = {
+  embeds: [
+    { origin: 'public.messages', via: 'messages_channel_id_fkey', target: 'public.channels', nullable: false, requires: [{ via: 'channel_details_id_fkey', target: 'public.channel_details' }], reason: 'r' },
+  ]
+}
+`
+  const APP = `
+type Details = { id: number; details: { id: number } }
+const joined = supabase.from('users').select('username, claim_joined_messages(id, channel:channels(id, details:channel_details!inner(id)))')
+export type Joined = Expect<Equal<Data<typeof joined>[number]['claim_joined_messages'][number]['channel'], Details | null>>
+const untraced = supabase.from('users').select('username, claim_untraced_messages(id, channel:channels(id, details:channel_details!inner(id)))')
+export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untraced_messages'][number]['channel'], Details | null>>
+// the body is traced and returns the table rows unchanged
+const traced = supabase.from('users').select('username, get_messages(id, channel:channels(id, details:channel_details!inner(id)))')
+export type Traced = Expect<Equal<Data<typeof traced>[number]['get_messages'][number]['channel'], Details>>
+const rpcTraced = supabase.rpc('get_messages_by_username', { search_username: 'x' }).select('id, channel:channels(id, details:channel_details!inner(id))')
+export type RpcTraced = Expect<Equal<Data<typeof rpcTraced>[number]['channel'], Details>>
+const rpcUntraced = supabase.rpc('s14_untraced_messages', { search_username: 'x' }).select('id, channel:channels(id, details:channel_details!inner(id))')
+export type RpcUntraced = Expect<Equal<Data<typeof rpcUntraced>[number]['channel'], Details | null>>
+// a table is not a function
+const table = supabase.from('messages').select('id, channel:channels(id, details:channel_details!inner(id))')
+export type Table = Expect<Equal<Data<typeof table>[number]['channel'], Details>>
+`
+  it('applies it to traced bodies and tables, not to a join or a body nothing is known of', async () => {
+    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+  }, 180_000)
+})
