@@ -86,7 +86,7 @@ describe('an incomplete generation', () => {
     expect(fixed.diagnostics).toEqual([])
     expect(fixed.cache).toBe('miss')
     expect(fixed.keys).toEqual(broken.keys)
-    expect(fixed.text).toContain("username: SupabaseColumnType<'public.users.username', string>")
+    expect(fixed.text).toContain("username: string")
     expect(fixed.text).not.toBe(broken.text)
     expect(fixed.identity).not.toBe(broken.identity)
     expect(cacheFiles(p)).toHaveLength(1)

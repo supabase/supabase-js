@@ -1,7 +1,6 @@
 import { DiagnosticCode } from '../content-mapper/options'
 import { declaredColumnKey, joinKey, relationKey, splitKey, type ColumnRef } from '../keys'
 import {
-  catalogType,
   derivedColumnType,
   readFact,
   writableOf,
@@ -22,7 +21,7 @@ import {
 
 /** What a declared `value` is asserted against in the check file. */
 export interface ClaimCheck {
-  /** The type the database gives the column: `SupabaseColumnType<'schema.relation.column', Derived>` */
+  /** The type the database gives the column */
   base: string
   /** The column holds a JSON document: the declared value must be one, whatever its own shape is */
   json: boolean
@@ -260,7 +259,7 @@ function validateDimension(
         )
       } else effective = true
       check = {
-        base: catalogType(base, pgType, facts.types, facts.jsonSchemas),
+        base: derivedColumnType(base, pgType, facts.types, facts.jsonSchemas),
         json: pgType !== null && isJsonType(pgType, facts.types),
       }
     }

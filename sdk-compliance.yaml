@@ -1199,7 +1199,6 @@ supporting_symbols:
   - GenericDatabase
   - SchemaNameOf
   - DefaultSchemaNameOf
-  - SupabaseColumnType
   - PgrstJson
   - PgrstJsonText
   - InvalidMethodError

@@ -2,7 +2,7 @@ import type { Supplementary } from '../schema'
 import { readRelationships } from '../schema/relationships'
 import { relationKey, type ColumnRef } from '../keys'
 import {
-  catalogType,
+  derivedColumnType,
   printedRelations,
   readFact,
   writableOf,
@@ -117,8 +117,8 @@ export function printDatabase(input: PrintDatabaseInput): string {
 
   // ---- column values
   /**
-   * `SupabaseColumnType<'s.r.c', Derived>` with the column's own nullability outside the wrapper, or what the overrides
-   * file declares for `own` in this `dimension`
+   * The catalog type of the column with its own nullability, or what the overrides file declares for `own` in this
+   * `dimension`
    */
   const value = (
     own: ColumnRef,
@@ -127,7 +127,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
     pgType: string | null,
     nullable: boolean
   ): string =>
-    overrides.type(own, dimension, catalogType(column, pgType, ctx, input.jsonSchemas), nullable)
+    overrides.type(
+      own,
+      dimension,
+      derivedColumnType(column, pgType, ctx, input.jsonSchemas),
+      nullable
+    )
 
   const rowMembers = (p: PrintedRelation): Member[] =>
     p.fields.map((f) => {

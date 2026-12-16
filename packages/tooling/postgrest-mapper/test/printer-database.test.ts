@@ -230,7 +230,7 @@ export {}
     expect(notes.join('\n')).toMatch(/events_2024 is not in the PostgREST schema cache: left out/)
     expect(text).toContain('declare global {')
     expect(text).toContain(
-      "import type { Json, JsonIn, SupabaseColumnType } from '@supabase/postgrest-js'"
+      "import type { Json, JsonIn } from '@supabase/postgrest-js'"
     )
     // `Json` and `JsonIn` are the SDK's, re-exported: a declaration here would make the types of a project that
     // infers one of them non-portable (`printer-declaration-emit.test.ts`)
@@ -254,12 +254,12 @@ export {}
     expectClean(result, file)
   })
 
-  test('every source column value is wrapped, with its own nullability outside the wrapper', () => {
-    expect(text).toContain("username: SupabaseColumnType<'public.users.username', string>\n")
-    expect(text).toContain("data: SupabaseColumnType<'public.users.data', Json> | null\n")
-    // a view column carries the key of the base column it was traced to
+  test('every source column value is the catalog type, with its own nullability', () => {
+    expect(text).toContain("username: string\n")
+    expect(text).toContain("data: Json | null\n")
+    // a view column is the type of the base column it was traced to
     expect(text).toMatch(
-      /active_users: \{\s+Row: \{\s+username: SupabaseColumnType<'public\.users\.username', string>/
+      /active_users: \{\s+Row: \{\s+username: string/
     )
   })
 
@@ -283,7 +283,7 @@ describe('declarations when the planner cannot load', () => {
   }, 60_000)
 })
 
-describe('JSON Schema CHECKs and column type overrides', () => {
+describe('JSON Schema CHECKs, and the column types an application cannot replace', () => {
   // A scratch database is not needed: the acquisition reads the CHECK definition as pg_get_constraintdef prints it
   let result: ConsumerResult
 
@@ -304,7 +304,9 @@ export type Facts = Expect<Equal<Extract<U['FactColumns'], 'data'>, never>>
 type Json = import('./helpers').Json
 export type Other = Expect<Equal<SupabaseDatabase['public']['Tables']['messages']['Row']['data'], Json | null>>
 `,
-    'overrides.ts': `
+    // an application cannot replace what the database says of a column by augmenting a global: only a declaration of
+    // the overrides file, which is validated, does
+    'augmentation.ts': `
 import type { Equal, Expect } from './helpers'
 declare global {
   interface SupabaseColumnTypes {
@@ -314,19 +316,13 @@ declare global {
 }
 type P = SupabaseDatabase['public']
 
-// the override replaces the derived type; the column's own nullability is not the override's to drop
-export type Channel = Expect<Equal<P['Tables']['channels']['Row']['data'], { color: string } | null>>
-export type ChannelInsert = Expect<Equal<P['Tables']['channels']['Insert']['data'], { color: string } | null | undefined>>
-// in Row, Insert, Update and in the view column that traces to it
-export type UserRow = Expect<Equal<P['Tables']['users']['Row']['username'], 'alice' | 'bob'>>
-export type UserInsert = Expect<Equal<P['Tables']['users']['Insert']['username'], 'alice' | 'bob'>>
-export type UserUpdate = Expect<Equal<P['Tables']['users']['Update']['username'], 'alice' | 'bob' | undefined>>
-export type ViewColumn = Expect<Equal<P['Views']['active_users']['Row']['username'], 'alice' | 'bob'>>
-// columns without an override keep their derived type
-export type Untouched = Expect<Equal<P['Tables']['messages']['Row']['username'], string>>
-// @ts-expect-error carol is not an allowed username any more
-export const carol: P['Tables']['users']['Insert'] = { username: 'carol' }
-export const alice: P['Tables']['users']['Insert'] = { username: 'alice' }
+export type Channel = Expect<Equal<P['Tables']['channels']['Row']['data'], Json | null>>
+export type ChannelInsert = Expect<Equal<P['Tables']['channels']['Insert']['data'], Json | null | undefined>>
+export type UserRow = Expect<Equal<P['Tables']['users']['Row']['username'], string>>
+export type UserInsert = Expect<Equal<P['Tables']['users']['Insert']['username'], string>>
+export type UserUpdate = Expect<Equal<P['Tables']['users']['Update']['username'], string | undefined>>
+export type ViewColumn = Expect<Equal<P['Views']['active_users']['Row']['username'], string>>
+type Json = import('./helpers').Json
 `,
   }
 

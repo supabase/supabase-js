@@ -19,7 +19,7 @@ export interface SelectsContextInput {
   routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
   jsonSchemas: ReadonlyMap<string, string>
-  /** Where the generated module imports `SupabaseColumnType` from. Default `@supabase/postgrest-js` */
+  /** Where the generated module imports `Json` and `JsonIn` from. Default `@supabase/postgrest-js` */
   importFrom?: string
   /** What the overrides file declares about columns. Default: nothing */
   overrides?: PrintedOverrides

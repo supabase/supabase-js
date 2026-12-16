@@ -66,12 +66,14 @@ describe('result hovers print resolved types', () => {
     '%s has no internal alias names',
     (name) => {
       const { text } = hoverOf(name)
-      expect(text).not.toMatch(/PgrstJson|PgrstJsonText|SupabaseColumnType|NonNullable/)
+      expect(text).not.toMatch(/PgrstJson|PgrstJsonText|Overrides\[|NonNullable/)
     }
   )
 
   test('-> and ->> paths read as plain types', () => {
-    expect(hoverOf('jsonPaths').text).toBe('{ bar: Json; baz: string | null; }')
+    expect(hoverOf('jsonPaths').text).toBe(
+      '{ bar: { nested: string; } | null; baz: string | null; }'
+    )
     expect(fieldText('jsonPaths', 'baz')).toBe('string | null')
   })
 
@@ -80,7 +82,9 @@ describe('result hovers print resolved types', () => {
   })
 
   test('plain column, embed and aggregate print resolved rows', () => {
-    expect(hoverOf('plainColumn').text).toBe('{ data: Json; }')
+    expect(hoverOf('plainColumn').text).toBe(
+      '{ data: { foo: { bar: { nested: string; }; baz: string; }; bar: { baz: number; }; en: "ONE" | "TWO" | "THREE"; record: Record<string, unknown> | null; recordNumber: Record<number, unknown> | null; } | null; }'
+    )
     expect(hoverOf('embed').text).toBe(
       '{ username: string; messages: { id: number; message: string | null; }[]; }'
     )

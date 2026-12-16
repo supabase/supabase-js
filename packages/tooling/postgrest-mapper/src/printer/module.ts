@@ -43,7 +43,7 @@ export function printModule(input: PrintModuleInput): string {
     // `Json` and `JsonIn` come from the package, not from a declaration here: a type declared in this file cannot be
     // named by the declaration emit of a project that only reaches the file through a path its package does not export
     // (TS2883). They are re-exported, so the file stays the one place to import them from.
-    `import type { Json, JsonIn, SupabaseColumnType } from ${quote(input.importFrom ?? '@supabase/postgrest-js')}`,
+    `import type { Json, JsonIn } from ${quote(input.importFrom ?? '@supabase/postgrest-js')}`,
     `export type { Json, JsonIn }`,
     ``,
     PGRST_OBJECT,

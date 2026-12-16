@@ -42,7 +42,7 @@ export type {
   PgrstJsonText,
 } from './types/planner/json'
 export type { ColumnOf, ColumnsRow } from './types/planner/columns'
-export type { DefaultDatabase, GenericDatabase, SupabaseColumnType } from './types/planner/globals'
+export type { DefaultDatabase, GenericDatabase } from './types/planner/globals'
 export type { RpcOptions, SelectOptions, MutOptions } from './types/planner/options'
 export type { InsertOptions, UpsertOptions } from './PostgrestQueryBuilder'
 export type { ExplainOptions, OrderOptions } from './PostgrestTransformBuilder'

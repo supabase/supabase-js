@@ -125,7 +125,7 @@ describe('generated declarations of a project', () => {
       /'r\|public\|users\|username, nope\(id\)': \{\n\s+error: "PGRST200: Could not find a relationship between 'users' and 'nope'/
     )
     // every source-backed leaf names its column, through the embed's own relation
-    expect(result.text).toContain("slug: SupabaseColumnType<'public.channels.slug', string> | null")
+    expect(result.text).toContain("slug: string | null")
     const checked: ConsumerResult = typecheckConsumer({
       files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': APP },
     })
@@ -172,7 +172,7 @@ describe('generated declarations of a project', () => {
 
     const sdk = await run({ importFrom: '@supabase/supabase-js' })
     expect(sdk.text).toContain(
-      "import type { Json, JsonIn, SupabaseColumnType } from '@supabase/supabase-js'"
+      "import type { Json, JsonIn } from '@supabase/supabase-js'"
     )
     expect(sdk.text).toContain("import('@supabase/supabase-js').PgrstJson<")
     expect(specifiers(sdk.text)).toEqual(['@supabase/supabase-js'])

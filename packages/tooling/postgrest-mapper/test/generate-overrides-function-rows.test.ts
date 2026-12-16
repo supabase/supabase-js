@@ -77,18 +77,18 @@ describe('a column claim reaches the rows of a function when the body proves the
     // `SELECT * FROM messages`: the claim removes the null the column has in the table, and gives its value
     expect(rows).toContain(`message: ${CLAIMED}; data:`)
     // a column nobody claimed keeps what the table says
-    expect(rows).toContain("data: SupabaseColumnType<'public.messages.data', Json> | null")
+    expect(rows).toContain("data: Json | null")
   })
 
   it('applies the claim to the columns of RETURNS TABLE the body selects from a stored column', () => {
     expect(callRow('get_username_and_status')).toContain(
-      "status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> }"
+      "status: SupabaseDatabase['public']['Enums']['user_status'] }"
     )
   })
 
   it('leaves a body the tracer does not read as it was, nullable and the catalog type', () => {
     expect(embedRows('claim_untraced_messages')).toContain(
-      "message: SupabaseColumnType<'public.messages.message', string> | null; data:"
+      "message: string | null; data:"
     )
   })
 
@@ -99,7 +99,7 @@ describe('a column claim reaches the rows of a function when the body proves the
   it('applies the value but keeps every field of a single composite nullable: it can be a null composite', () => {
     const row = callRow('function_returning_row')
     expect(row).toContain(
-      "status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null"
+      "status: SupabaseDatabase['public']['Enums']['user_status'] | null"
     )
     expect(row).toContain(
       "catchphrase: OV.Overrides['columns']['public.users.catchphrase']['read']['value'] | null"

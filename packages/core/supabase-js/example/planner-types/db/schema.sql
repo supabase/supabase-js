@@ -19,7 +19,7 @@ create table public.authors (
   name text not null,
   email text not null unique,
   bio text,
-  -- A jsonb column with no CHECK: `Json | null`, until src/overrides.ts states its shape with SupabaseColumnTypes.
+  -- A jsonb column with no CHECK: `Json | null`, until src/supabase.overrides.ts states its shape.
   socials jsonb
 );
 

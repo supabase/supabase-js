@@ -144,7 +144,7 @@ mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error#// ok#" l
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error is not assignable to type 'Pick<UserRow, C> | null'#// ok#" loose "a generic repository returning the whole Pick of a loose array is accepted"
 mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awaited<typeof g3>, { username?: string } | null>>/type _51zo = Expect<Equal<Awaited<typeof g3>, { username: string } | null>>/" loose "the row of a non-tuple array expectation flipped"
 mut test/types/common/51-column-lists.test-d.ts "s/^  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | 'fly' | null }\[\]>\$/  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | null }[]>/" loose "the widened enum of a list expectation flipped"
-mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: SupabaseColumnType<'ovr.cases.lane', Kind> | null/" loose "a list reads the column of the database, not its declaration"
+mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: Kind | null/" loose "a list reads the column of the database, not its declaration"
 mut test/types/strict/column-lists.test-d.ts "s#// @ts-expect-error#// ok#" strict "the strict policy of what follows a column list is no longer expected"
 rm -rf .mut
 exit $rc

@@ -33,7 +33,7 @@ describe('JSON paths in the generated declarations', () => {
     const row = entryOf(text, KEY)
     expect(row).toContain("[{ op: '->'; key: 'theme' }]>")
     expect(row).toContain(
-      "PgrstJsonText<SupabaseColumnType<'public.users.data', { theme: 'light' | 'dark' }> | null, [{ op: '->>'; key: 'theme' }]>"
+      "PgrstJsonText<{ theme: 'light' | 'dark' } | null, [{ op: '->>'; key: 'theme' }]>"
     )
     expect(row).toContain(
       "[{ op: '->'; key: 'theme' }, { op: '->'; index: 0 }, { op: '->>'; key: 'x' }]>"

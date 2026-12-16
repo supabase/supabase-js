@@ -110,7 +110,7 @@ describe('column overrides: what a declaration emits', () => {
     },`)
     )
     expect(r.diagnostics).toEqual([])
-    const column = "SupabaseColumnType<'public.inference_cases.quantity', number>"
+    const column = "number"
     expect(member(r.text, 'public.inference_cases', 'Insert', 'quantity')).toBe(
       `quantity: ${column}`
     )
@@ -142,7 +142,7 @@ describe('column overrides: what a declaration emits', () => {
     )
     expect(r.diagnostics).toEqual([])
     const status =
-      "SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']>"
+      "SupabaseDatabase['public']['Enums']['user_status']"
     expect(member(r.text, 'public.users', 'Row', 'status')).toBe(`status: ${status} | null`)
     expect(member(r.text, 'public.users', 'Insert', 'status')).toBe(`status?: ${status} | null`)
   }, 180_000)
@@ -155,7 +155,7 @@ describe('column overrides: what a declaration emits', () => {
     )
     expect(r.diagnostics).toEqual([])
     const mood =
-      "SupabaseColumnType<'public.cast_cases.mood_dom', SupabaseDatabase['public']['Enums']['cast_mood']>"
+      "SupabaseDatabase['public']['Enums']['cast_mood']"
     expect(member(r.text, 'public.cast_cases', 'Row', 'mood_dom')).toBe(`mood_dom: ${mood}`)
     expect(member(r.text, 'public.cast_cases', 'Insert', 'mood_dom')).toBe(`mood_dom: ${mood}`)
     expect(member(r.text, 'public.cast_cases', 'Row', 'n')).toContain(
@@ -172,7 +172,7 @@ describe('column overrides: what a declaration emits', () => {
       `supabase.from('users').select('username, a:data->theme, t:data->>theme, s:data->>size')`
     )
     expect(r.diagnostics).toEqual([])
-    const shape = `SupabaseColumnType<'public.users.data', Json>`
+    const shape = `Json`
     const declared = `import('${r.dir}/src/supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value']`
     const selects = r.text.slice(r.text.indexOf('interface SupabaseSelects'))
     expect(selects).toContain(`PgrstJson<${declared} | null, [{ op: '->'; key: 'theme' }]>`)

@@ -41,8 +41,6 @@ describe('the rows of a function whose output types differ from the selected one
 
   it('treats a domain over the selected type as another type, and the same domain as the same type', async () => {
     expect(await rowOf('output_base_type_of_domain')).toBe('PgrstObject<{ b: number | null }>')
-    expect(await rowOf('output_same_domain')).toMatch(
-      /^PgrstObject<\{ b: SupabaseColumnType<'public\.cast_cases\.b', /
-    )
+    expect(await rowOf('output_same_domain')).toBe('PgrstObject<{ b: number }>')
   }, 180_000)
 })

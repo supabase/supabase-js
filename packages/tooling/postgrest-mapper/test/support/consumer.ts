@@ -27,7 +27,7 @@ export type Expect<T extends true> = T
 
 /**
  * Type-checks a temp project with the workspace TypeScript, strict, importing postgrest-js `src` through `paths`
- * (the declarations `import type { SupabaseColumnType } from '@supabase/postgrest-js'`). Every file is a root, so
+ * (the declarations `import type { Json, JsonIn } from '@supabase/postgrest-js'`). Every file is a root, so
  * the globals the declarations augment are visible to every consumer; each project is one tsc run.
  */
 export function typecheckConsumer(project: ConsumerProject): ConsumerResult {

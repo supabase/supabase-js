@@ -16,19 +16,9 @@ declare global {
    * type-only unique-symbol key (`IsPlanned`): the planned entries are those of this database and no other.
    */
   interface SupabaseDatabase {}
-  /** User-owned column type overrides: `'schema.relation.column'` -> type. */
-  interface SupabaseColumnTypes {}
   /** Emitted by the generator: planner state, strictness and the features of the release line. */
   interface SupabasePgrstStatus {}
 }
-
-/**
- * The type of a source column value: the user's override from `SupabaseColumnTypes` when there is one, the
- * derived type otherwise. The generator wraps every source column value in it.
- */
-export type SupabaseColumnType<K extends string, Derived> = K extends keyof SupabaseColumnTypes
-  ? SupabaseColumnTypes[K]
-  : Derived
 
 // ---------------------------------------------------------------- database
 /** What the client reads when the generator isn't set up: any schema, any relation, `Record<string, unknown>` rows. */

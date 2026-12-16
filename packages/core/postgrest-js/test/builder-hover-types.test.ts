@@ -3,7 +3,7 @@ import ts from 'typescript'
 
 // Hovers the builders the way an editor does, through the language service's `getQuickInfoAtPosition`. Unlike
 // `typeToString`, quick info reuses the property annotations as they are written in the generated declarations, so a
-// builder that carries the relation as a type argument prints the whole `Row` with every `SupabaseColumnType<...>`.
+// builder that carries the relation as a type argument prints the whole `Row` with every `import(...).Overrides[...]`.
 // No database stack is needed: nothing here runs a request.
 const root = path.resolve(__dirname, '..')
 const virtualFile = path.join(root, 'test', '__builder_hover_virtual__.ts')
@@ -263,7 +263,7 @@ describe('builder hovers are compact', () => {
 
   test.each(cases)('$name has no relation dump or internal alias names', (c) => {
     const text = hoverOf(c)
-    expect(text).not.toMatch(/SupabaseColumnType|PgrstJson|PgrstJsonText|Row: \{/)
+    expect(text).not.toMatch(/Overrides\[|PgrstJson|PgrstJsonText|Row: \{/)
     expect(text).not.toMatch(/Insert: \{|Update: \{|Relationships:/)
   })
 
@@ -273,7 +273,7 @@ describe('builder hovers are compact', () => {
 
   test.each(cases)('$name result has no relation dump or internal alias names', (c) => {
     const text = variableHoverOf(c)
-    expect(text).not.toMatch(/SupabaseColumnType|PgrstJson|PgrstJsonText|Row: \{/)
+    expect(text).not.toMatch(/Overrides\[|PgrstJson|PgrstJsonText|Row: \{/)
     expect(text).not.toMatch(/Insert: \{|Update: \{|Relationships:/)
   })
 
@@ -328,7 +328,7 @@ describe('builder hovers are compact', () => {
   test.each(dataCases)('$name data has no internal alias names', (c) => {
     const text = dataHoverOf(c)
     expect(text).not.toMatch(/\b(Out|Desc|RB|WB|RpcB)</)
-    expect(text).not.toMatch(/SupabaseColumnType|PgrstJson|PgrstJsonText/)
+    expect(text).not.toMatch(/Overrides\[|PgrstJson|PgrstJsonText/)
   })
 
   test.each(dataCases)('$name data prints the plain type', (c) => {

@@ -32,6 +32,6 @@ describe('an empty select of a mutation on a table without a primary key', () =>
 
   it('still prints the primary key of a table that has one', async () => {
     const text = await declarationsOf(`supabase.from('empty_select_pk').delete().select('')`)
-    expect(onlyEntry(text)).toMatch(/\bid: SupabaseColumnType<'public\.empty_select_pk\.id'/)
+    expect(onlyEntry(text)).toMatch(/\bid: number\b/)
   }, 180_000)
 })

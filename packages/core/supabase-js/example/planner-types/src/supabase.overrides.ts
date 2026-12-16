@@ -2,8 +2,22 @@
 // (named by `overrides` in tsconfig.json), checks every declaration against the schema when it generates, and writes
 // two files next to it: supabase.overrides.check.ts (a declared value that does not fit its column fails `pnpm check`)
 // and supabase.overrides.manifest.json (what was proven, what was declared and why).
+// The shape of `authors.socials`, a plain jsonb column the database cannot describe.
+interface Socials {
+  github?: string
+  mastodon?: string
+}
+
 export type Overrides = {
   columns: {
+    // A jsonb column with no CHECK is `Json | null`. The declaration replaces `Json` in every select, filter and write
+    // payload that reaches the column; its null stays, because the column is nullable.
+    'public.authors.socials': {
+      read: { value: Socials }
+      insert: { value: Socials }
+      update: { value: Socials }
+      reason: 'the profile form writes these two keys'
+    }
     // The planner traces `post_summaries` and finds `editor_name` nullable (a left join). The feed never lacks an editor.
     'public.post_summaries.editor_name': {
       read: { nullable: false }

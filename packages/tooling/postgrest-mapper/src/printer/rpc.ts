@@ -3,7 +3,6 @@ import type { RpcMethod } from '../types'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
 import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
-import { columnTypeKey } from '../keys'
 import { rememberDomain, tsTypeOf } from './pg-types'
 import {
   resultRowType,
@@ -366,8 +365,7 @@ function operandTypeOf(
     const k = columnKeyOf(context, prov.source)
     // the rows of a function are not the table's: a declaration about the table's column does not reach them
     const functionRows = filter.reason === 'function-rows'
-    const own = derivedType(context, k.column, filter.pgType ?? 'jsonb', functionRows)
-    const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${own}>`
+    const column = derivedType(context, k.column, filter.pgType ?? 'jsonb', functionRows)
     // a filter compares against what a select returns for the column: the value the overrides file declares for it
     if (filter.jsonPath.length === 0) {
       const type = functionRows

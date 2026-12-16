@@ -81,7 +81,7 @@ describe('the to-one embed of a view origin', () => {
 
   it('keeps the columns of the embed typed from its own table', () => {
     expect(rowOf(text, 'vo_projects', 'id, org:vo_orgs(slug)')).toContain(
-      "org: PgrstObject<{ slug: SupabaseColumnType<'public.vo_orgs.slug', string> }>"
+      "org: PgrstObject<{ slug: string }>"
     )
   })
 

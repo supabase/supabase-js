@@ -444,6 +444,30 @@ export type Overrides = {
     expect(result.output).toBe('')
   }, 180_000)
 
+  it('holds a declared value to the type the database gives the column, whatever a global in the program says', async () => {
+    await setup(
+      declare(`    'public.inference_cases.note': { read: { value: number }, reason: 'r' },`)
+    )
+    expect((await generate()).code).toBe(0)
+    const result = typecheckConsumer({
+      files: {
+        ...consumer(),
+        'augmentation.ts': `declare global {
+  interface SupabaseColumnTypes {
+    'public.inference_cases.note': number
+  }
+}
+export {}
+`,
+      },
+    })
+    expect(result.byFile.get(CHECK)).toEqual([
+      expect.stringMatching(
+        /public\.inference_cases\.note \(read\): the declared value is not assignable to the type the database gives the column/
+      ),
+    ])
+  }, 180_000)
+
   // `Price` is the shape of a vendor SDK type: named members and an index signature of unknown
   const PRICE = `interface Price { id: string; amount?: number; [key: string]: unknown }`
 

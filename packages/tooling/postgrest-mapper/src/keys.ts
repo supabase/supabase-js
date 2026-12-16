@@ -80,7 +80,7 @@ export function splitKey(key: string): string[] | undefined {
 /**
  * The key of a relation in the maps the generation shares between the planner step, the cache and the printers
  * (`plans`, `traces`): `schema.name` by `joinKey`. An ordinary name reads `public.users`. This is an internal identity,
- * not an emitted string: `SupabaseColumnType` keys and type names keep their own spelling.
+ * not an emitted string: type names keep their own spelling.
  */
 export function relationKey(schema: string, name: string): string {
   return joinKey(schema, name)
@@ -96,7 +96,7 @@ export interface ColumnRef {
 /**
  * The key of a column in the maps the generation shares between the planner step, the cache and the printers
  * (`jsonSchemas`): the three parts as a JSON array, so no choice of names makes two columns one key. An internal
- * identity, not an emitted string: `columnTypeKey` is what a `SupabaseColumnType` is keyed by.
+ * identity, not an emitted string.
  */
 export function columnKey(column: ColumnRef): string {
   return JSON.stringify([column.schema, column.relation, column.column])
@@ -104,15 +104,7 @@ export function columnKey(column: ColumnRef): string {
 
 /**
  * What a declaration names a column by: `schema.relation.column` by `joinKey`, the spelling of the `columns` keys of the
- * overrides file. It is the identity of a column in the words of a declaration; `columnTypeKey` is not.
+ * overrides file. It is the identity of a column in the words of a declaration.
  */
 export const declaredColumnKey = (column: ColumnRef): string =>
   joinKey(column.schema, column.relation, column.column)
-
-/**
- * The key a `SupabaseColumnType<K, ...>` carries: `schema.relation.column`, the spelling `SupabaseColumnTypes`
- * augmentations are written against. It is a display spelling, so two columns can share it; never look anything up by it.
- */
-export function columnTypeKey(column: ColumnRef): string {
-  return `${column.schema}.${column.relation}.${column.column}`
-}

@@ -1,7 +1,7 @@
 // Hand-written stand-in for what the mapper emits for the schema `ovr` when the project declares column overrides
 // (supabase.overrides.ts next to this file): a declared `value` is referred to by type, a `required` moves the key, a
 // `nullable: false` drops the null. Everything not declared is what the database proves.
-import type { PgrstJson, PgrstJsonText, SupabaseColumnType } from '../../../src/index'
+import type { PgrstJson, PgrstJsonText } from '../../../src/index'
 import type { Json } from './db'
 
 type PgrstObject<R> = [R] extends [unknown]
@@ -20,37 +20,37 @@ declare global {
       Tables: {
         cases: {
           Row: {
-            id: SupabaseColumnType<'ovr.cases.id', number>
+            id: number
             // a database enum, untouched: every label
-            kind: SupabaseColumnType<'ovr.cases.kind', Kind> | null
+            kind: Kind | null
             // a database enum the declaration widens: the application stores a label the enum does not have
             lane: Lane | null
             note: Note | null
             config: Config | null
             settings: Settings
-            quantity: SupabaseColumnType<'ovr.cases.quantity', number>
-            priority: SupabaseColumnType<'ovr.cases.priority', number>
+            quantity: number
+            priority: number
           }
           Insert: {
-            id?: SupabaseColumnType<'ovr.cases.id', number>
-            kind?: SupabaseColumnType<'ovr.cases.kind', Kind> | null
-            lane?: SupabaseColumnType<'ovr.cases.lane', Kind> | null
+            id?: number
+            kind?: Kind | null
+            lane?: Kind | null
             // a read declaration does not constrain a write
-            note?: SupabaseColumnType<'ovr.cases.note', string> | null
-            config?: SupabaseColumnType<'ovr.cases.config', Json> | null
-            settings?: SupabaseColumnType<'ovr.cases.settings', Json>
-            quantity: SupabaseColumnType<'ovr.cases.quantity', number>
-            priority?: SupabaseColumnType<'ovr.cases.priority', number>
+            note?: string | null
+            config?: Json | null
+            settings?: Json
+            quantity: number
+            priority?: number
           }
           Update: {
-            id?: SupabaseColumnType<'ovr.cases.id', number>
-            kind?: SupabaseColumnType<'ovr.cases.kind', Kind> | null
-            lane?: SupabaseColumnType<'ovr.cases.lane', Kind> | null
-            note?: SupabaseColumnType<'ovr.cases.note', string> | null
-            config?: SupabaseColumnType<'ovr.cases.config', Json> | null
-            settings?: SupabaseColumnType<'ovr.cases.settings', Json>
-            quantity?: SupabaseColumnType<'ovr.cases.quantity', number>
-            priority: SupabaseColumnType<'ovr.cases.priority', number>
+            id?: number
+            kind?: Kind | null
+            lane?: Kind | null
+            note?: string | null
+            config?: Json | null
+            settings?: Json
+            quantity?: number
+            priority: number
           }
           FactColumns: 'id' | 'kind' | 'lane' | 'note' | 'priority' | 'quantity' | 'settings'
           Relationships: []
@@ -58,16 +58,16 @@ declare global {
         // the same column as `cases.priority`, with nothing declared: an update does not need it
         cases_b: {
           Row: {
-            id: SupabaseColumnType<'ovr.cases_b.id', number>
-            priority: SupabaseColumnType<'ovr.cases_b.priority', number>
+            id: number
+            priority: number
           }
           Insert: {
-            id?: SupabaseColumnType<'ovr.cases_b.id', number>
-            priority?: SupabaseColumnType<'ovr.cases_b.priority', number>
+            id?: number
+            priority?: number
           }
           Update: {
-            id?: SupabaseColumnType<'ovr.cases_b.id', number>
-            priority?: SupabaseColumnType<'ovr.cases_b.priority', number>
+            id?: number
+            priority?: number
           }
           FactColumns: 'id' | 'priority'
           Relationships: []
@@ -76,28 +76,28 @@ declare global {
       Views: {
         cases_view: {
           Row: {
-            id: SupabaseColumnType<'ovr.cases.id', number>
+            id: number
             // declared non-null: the view proves nothing about it
-            label: SupabaseColumnType<'ovr.cases.label', string>
+            label: string
             // the same expression, nothing declared
-            label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+            label_raw: string | null
           }
           // the view takes writes and does not enforce its query: a write can hand back a row the query rejects, so the
           // declaration made for the reads does not hold for the row of a write
           WriteRow: {
-            id: SupabaseColumnType<'ovr.cases.id', number>
-            label: SupabaseColumnType<'ovr.cases.label', string> | null
-            label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+            id: number
+            label: string | null
+            label_raw: string | null
           }
           Insert: {
-            id?: SupabaseColumnType<'ovr.cases.id', number>
-            label?: SupabaseColumnType<'ovr.cases.label', string> | null
-            label_raw?: SupabaseColumnType<'ovr.cases.label', string> | null
+            id?: number
+            label?: string | null
+            label_raw?: string | null
           }
           Update: {
-            id?: SupabaseColumnType<'ovr.cases.id', number>
-            label?: SupabaseColumnType<'ovr.cases.label', string> | null
-            label_raw?: SupabaseColumnType<'ovr.cases.label', string> | null
+            id?: number
+            label?: string | null
+            label_raw?: string | null
           }
           FactColumns: 'id' | 'label' | 'label_raw'
           Relationships: []
@@ -111,7 +111,7 @@ declare global {
   interface SupabaseSelects {
     'r|ovr|cases|id, lane': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'ovr.cases.id', number>
+        id: number
         lane: Lane | null
       }>
       base: 'inherit'
@@ -121,7 +121,7 @@ declare global {
     'r|ovr|cases|settings, quantity': {
       row: PgrstObject<{
         settings: Settings
-        quantity: SupabaseColumnType<'ovr.cases.quantity', number>
+        quantity: number
       }>
       base: 'inherit'
       sources: { settings: 'settings'; quantity: 'quantity' }
@@ -129,8 +129,8 @@ declare global {
     }
     'r|ovr|cases|id, kind, note, config': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'ovr.cases.id', number>
-        kind: SupabaseColumnType<'ovr.cases.kind', Kind> | null
+        id: number
+        kind: Kind | null
         note: Note | null
         config: Config | null
       }>
@@ -168,8 +168,8 @@ declare global {
     }
     'r|ovr|cases_view|label, label_raw': {
       row: PgrstObject<{
-        label: SupabaseColumnType<'ovr.cases.label', string>
-        label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+        label: string
+        label_raw: string | null
       }>
       base: 'inherit'
       sources: { label: 'label'; label_raw: 'label_raw' }
@@ -178,8 +178,8 @@ declare global {
     // the answer of a write has no read declaration: the label can be NULL in the row a write hands back
     'w|ovr|cases_view|label, label_raw': {
       row: PgrstObject<{
-        label: SupabaseColumnType<'ovr.cases.label', string> | null
-        label_raw: SupabaseColumnType<'ovr.cases.label', string> | null
+        label: string | null
+        label_raw: string | null
       }>
       base: 'inherit'
       sources: { label: 'label'; label_raw: 'label_raw' }

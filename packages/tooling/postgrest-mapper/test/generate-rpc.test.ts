@@ -211,7 +211,7 @@ describe('rpc entries and operands of a project', () => {
     // a projected call has the star row as its source, its own sources and embeds
     expect(text).toContain(`'f|public|function_returning_set_of_rows|username, messages(id)': {`)
     expect(text).toMatch(
-      /row: PgrstObject<\{ username: SupabaseColumnType<'public\.users\.username', string>; messages: PgrstObject<\{ id: SupabaseColumnType<'public\.messages\.id', number> \}>\[\] \}>\n\s+source: \{ row: PgrstObject<\{ username: SupabaseColumnType<'public\.users\.username', string>; data:/
+      /row: PgrstObject<\{ username: string; messages: PgrstObject<\{ id: number \}>\[\] \}>\n\s+source: \{ row: PgrstObject<\{ username: string; data:/
     )
     expect(text).toContain(
       "messages: { path: ['messages']; outputs: [['messages']]; join: 'left'; cardinality: 'many' }"
@@ -219,10 +219,10 @@ describe('rpc entries and operands of a project', () => {
 
     // operands: a column of the row has no entry; a path, an embed's column and a tested embed do
     expect(text).toContain(
-      "'r|public|users|username, data|data->theme': { type: import('@supabase/postgrest-js').PgrstJson<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'theme' }]>; expr: '\\u0000data->\\'theme\\''; jnull: import('@supabase/postgrest-js').PgrstJsonNull<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->'; key: 'theme' }]> }"
+      "'r|public|users|username, data|data->theme': { type: import('@supabase/postgrest-js').PgrstJson<Json | null, [{ op: '->'; key: 'theme' }]>; expr: '\\u0000data->\\'theme\\''; jnull: import('@supabase/postgrest-js').PgrstJsonNull<Json | null, [{ op: '->'; key: 'theme' }]> }"
     )
     expect(text).toContain(
-      "'r|public|messages|id, channels(id, slug)|channels.slug': { type: SupabaseColumnType<'public.channels.slug', string>; embed: ['channels'] }"
+      "'r|public|messages|id, channels(id, slug)|channels.slug': { type: string; embed: ['channels'] }"
     )
     expect(text).toContain(
       "'r|public|messages|id, channels(id)|channels': { type: unknown; embed: ['channels']; kind: 'embed' }"
@@ -231,7 +231,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).not.toMatch(/\|get_username_and_status\|\*\|username/)
     // an operand of a function is planned per call
     expect(text).toMatch(
-      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ allowed: never; method: 'POST'; type: SupabaseColumnType<'public\.messages\.message', string>; embed: \['messages'\] \},/
+      /'f\|public\|function_returning_set_of_rows\|username, messages\(id, message\)\|messages\.message': \{\n\s+calls: \[\n\s+\{ allowed: never; method: 'POST'; type: string; embed: \['messages'\] \},/
     )
     // a referencedTable option is read from the call, not looked up
     expect(text).not.toContain('|@channels')

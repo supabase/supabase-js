@@ -14,12 +14,3 @@ export const CustomUserDataTypeSchema = z.object({
 })
 
 export type CustomUserDataType = z.infer<typeof CustomUserDataTypeSchema>
-
-declare global {
-  // Replaces the type derived for these columns, in every select, filter and mutation payload that
-  // reaches them. The column's own nullability stays outside.
-  interface SupabaseColumnTypes {
-    'public.users.data': CustomUserDataType
-    'personal.users.data': CustomUserDataType
-  }
-}

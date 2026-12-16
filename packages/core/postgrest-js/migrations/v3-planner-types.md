@@ -148,20 +148,11 @@ It still replaces the whole `data`: an array for rows, one object after `.single
 
 ### `.overrideTypes<T, { merge?: boolean }>()`
 
-It keeps its v2 semantics, applied on top of the planner's result: it merges by default, and `{ merge: false }` replaces. Prefer `.cast<T>()`, or `SupabaseColumnTypes` to override a column everywhere it appears.
+It keeps its v2 semantics, applied on top of the planner's result: it merges by default, and `{ merge: false }` replaces. Prefer `.cast<T>()`, or a declaration in `supabase.overrides.ts` to override a column everywhere it appears.
 
 ```diff
 - .select('id, status').overrideTypes<{ id: number }[], { merge: false }>()
 + .select('id, status').cast<{ id: number }>()
-```
-
-```ts
-declare global {
-  interface SupabaseColumnTypes {
-    'public.readings.samples': (number | null)[]
-  }
-}
-export {}
 ```
 
 ### `.single<T>()` and `.maybeSingle<T>()`

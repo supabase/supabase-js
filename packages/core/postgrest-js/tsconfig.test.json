@@ -20,6 +20,7 @@
         "postgrest": "16.8",
         "schema": { "source": "snapshot", "path": "test/postgrest-schema.json" },
         "defaultSchema": "public",
+        "overrides": "test/supabase.overrides.ts",
         "scan": ["test/**/*.test.ts"],
         "unresolved": [
           {

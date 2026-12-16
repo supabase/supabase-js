@@ -573,8 +573,8 @@ export type Reselect<B extends BState, Q extends string> = {
   q: Q
   km: B['km']
 }
-// A hover prints a property as the annotation the generated declaration wrote (`SupabaseColumnType<…>`) whenever the
-// type is that declaration's own. A remapped key is a fresh property with no declaration, so the hover prints its
+// A hover prints a property as the annotation the generated declaration wrote (an
+// `import('./supabase.overrides.js').Overrides[…]` reference) whenever the type is that declaration's own. A remapped key is a fresh property with no declaration, so the hover prints its
 // type. Keys, modifiers and value types are unchanged.
 type Plain<T> =
   IsAny<T> extends true

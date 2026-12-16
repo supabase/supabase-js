@@ -172,10 +172,10 @@ describe('a function body that sets its own search_path, through the generator',
 
   test('keeps what the table proves when the path still reaches it', async () => {
     expect(await rowWith(null)).toContain(
-      "username: SupabaseColumnType<'public.users.username', string>;"
+      "username: string;"
     )
     expect(await rowWith('public, extensions')).toContain(
-      "username: SupabaseColumnType<'public.users.username', string>;"
+      "username: string;"
     )
   }, 180_000)
 
@@ -207,10 +207,10 @@ describe('a function body that sets no search_path, through the generator', () =
 
   test('keeps what the table proves when the request path reaches it before any schema it knows nothing about', async () => {
     expect(await rowWith('public,extensions')).toBe(
-      "PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>"
+      "PgrstObject<{ id: number }>"
     )
     expect(await rowWith('public,private')).toBe(
-      "PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number> }>"
+      "PgrstObject<{ id: number }>"
     )
   }, 180_000)
 

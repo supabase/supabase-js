@@ -245,7 +245,7 @@ describe('content mapper server over a live schema', () => {
       await s.open('a')
       await until(() => s.polls.fingerprints > 0, 'the baseline')
       const before = await s.transform('a')
-      const column = `reopen_column: SupabaseColumnType<'${scratch}.items.reopen_column', number>`
+      const column = `reopen_column: number`
       expect(before).toContain(`${column}\n`)
 
       await s.client.request('closeProject', { projectHandle: 'a' })

@@ -4,7 +4,6 @@
 // `args.variants` prints the function once per variant: the keys it lists are required, the other keys some variant
 // lists are `never`, and the arguments no variant lists are what the catalog says. Everything not declared is what the
 // database proves.
-import type { SupabaseColumnType } from '../../../src/index'
 
 type PgrstObject<R> = [R] extends [unknown]
   ? { [K in keyof R as K extends string ? `${K}` : K]: R[K] }
@@ -17,9 +16,9 @@ type City = Fn['fno.addresses()']['returns']['fields']['city']['value']
 type Record_ = Fn['fno.account_record()']['returns']['value']
 
 type AccountRow = PgrstObject<{
-  id: SupabaseColumnType<'fno.accounts.id', number>
-  name: SupabaseColumnType<'fno.accounts.name', string>
-  plan: SupabaseColumnType<'fno.accounts.plan', string> | null
+  id: number
+  name: string
+  plan: string | null
 }>
 type AccountSources = { id: 'id'; name: 'name'; plan: 'plan' }
 
@@ -29,19 +28,19 @@ declare global {
       Tables: {
         accounts: {
           Row: {
-            id: SupabaseColumnType<'fno.accounts.id', number>
-            name: SupabaseColumnType<'fno.accounts.name', string>
-            plan: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id: number
+            name: string
+            plan: string | null
           }
           Insert: {
-            id?: SupabaseColumnType<'fno.accounts.id', number>
-            name: SupabaseColumnType<'fno.accounts.name', string>
-            plan?: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id?: number
+            name: string
+            plan?: string | null
           }
           Update: {
-            id?: SupabaseColumnType<'fno.accounts.id', number>
-            name?: SupabaseColumnType<'fno.accounts.name', string>
-            plan?: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id?: number
+            name?: string
+            plan?: string | null
           }
           FactColumns: 'id' | 'name' | 'plan'
           Relationships: []
@@ -117,9 +116,9 @@ declare global {
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+          row: PgrstObject<{ name: string; plan: Plan }>
           source: {
-            row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+            row: PgrstObject<{ name: string; plan: Plan }>
             sources: { name: 'name'; plan: 'plan' }
           }
         },
@@ -133,7 +132,7 @@ declare global {
           form: 'rows'
           row: PgrstObject<{ plan: Plan }>
           source: {
-            row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+            row: PgrstObject<{ name: string; plan: Plan }>
             sources: { name: 'name'; plan: 'plan' }
           }
           sources: { plan: 'plan' }
@@ -190,3 +189,5 @@ declare global {
     }
   }
 }
+
+export {}

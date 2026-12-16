@@ -1,6 +1,6 @@
 import { DiagnosticCode } from '../content-mapper/options'
 import { relationKey } from '../keys'
-import { catalogType } from '../printer/column-facts'
+import { derivedColumnType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import {
   attributesOf,
@@ -330,7 +330,7 @@ function fieldBase(
 ): string {
   const origin = tracedOf(routine, traced)?.get(column.name)?.source
   return origin !== undefined && isJsonType(column.type, types)
-    ? catalogType(origin, column.type, types, jsonSchemas)
+    ? derivedColumnType(origin, column.type, types, jsonSchemas)
     : tsTypeOf(column.type, types)
 }
 

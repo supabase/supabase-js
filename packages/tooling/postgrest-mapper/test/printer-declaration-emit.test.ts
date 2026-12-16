@@ -14,7 +14,7 @@ const POSTGREST_JS = resolve(__dirname, '../../../core/postgrest-js')
  * of that inferred type through a module specifier the app can resolve; a type declared in the generated file itself
  * has none, and tsc rejects it with TS2883.
  */
-const DATABASE = `    public: { Tables: { notes: { Row: { id: SupabaseColumnType<'public.notes.id', number>; meta: SupabaseColumnType<'public.notes.meta', Json> | null }; Insert: { id?: number }; Update: {}; Relationships: [] } }; Views: {}; Functions: {}; Enums: {}; CompositeTypes: {} }`
+const DATABASE = `    public: { Tables: { notes: { Row: { id: number; meta: Json | null }; Insert: { id?: number }; Update: {}; Relationships: [] } }; Views: {}; Functions: {}; Enums: {}; CompositeTypes: {} }`
 
 const LOCAL_JSON = `export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
 export type JsonIn = Json
@@ -106,9 +106,7 @@ function build(types: string): { status: number | null; output: string } {
 describe('declaration emit of a project that infers a type from the generated module', () => {
   it('names Json through the SDK package, not through the generated file', () => {
     const module = printModule({ database: DATABASE })
-    expect(module).toContain(
-      `import type { Json, JsonIn, SupabaseColumnType } from '@supabase/postgrest-js'`
-    )
+    expect(module).toContain(`import type { Json, JsonIn } from '@supabase/postgrest-js'`)
     expect(module).not.toMatch(/^(export )?type Json\b/m)
     const { status, output } = build(module)
     expect(output).toBe('')
@@ -117,10 +115,7 @@ describe('declaration emit of a project that infers a type from the generated mo
 
   it('is the check that rejects a Json declared in the generated file (TS2883)', () => {
     const module = printModule({ database: DATABASE })
-      .replace(
-        'import type { Json, JsonIn, SupabaseColumnType }',
-        'import type { SupabaseColumnType }'
-      )
+      .replace("import type { Json, JsonIn } from '@supabase/postgrest-js'\n", '')
       .replace('export type { Json, JsonIn }\n', LOCAL_JSON)
     const { status, output } = build(module)
     expect(output).toContain('TS2883')

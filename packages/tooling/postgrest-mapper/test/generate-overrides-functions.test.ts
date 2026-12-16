@@ -228,7 +228,7 @@ supabase.from('users').select('username, get_messages(id, message)')
     const entry = entryOf(generated.text, 'r|public|users|username, get_messages(id, message)')
     // the declared value, and no null: the claim removes the one `messages.message` is not declared with
     expect(entry).toContain(
-      `get_messages: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; message: ${message} }>[]`
+      `get_messages: PgrstObject<{ id: number; message: ${message} }>[]`
     )
   })
 
@@ -282,7 +282,7 @@ supabase.from('fc_orgs').select('id, fc_billing_subscriptions(id, price_interval
   const ROW =
     'r|public|fc_orgs|id, fc_billing_subscriptions(id, price_intervals), fc_computed_subscriptions(id, price_intervals)'
   const PRIVATE =
-    "SupabaseColumnType<'function_claims_private.subscriptions.price_intervals', Json>"
+    "Json"
   const CLAIMED =
     "OV.Overrides['columns']['public.fc_billing_subscriptions.price_intervals']['read']['value']"
 

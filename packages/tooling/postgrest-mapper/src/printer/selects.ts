@@ -6,7 +6,7 @@ import type {
   ShapeEmbed,
   ShapeField,
 } from '@supabase/postgrest-planner'
-import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { columnKey, relationKey, type ColumnRef } from '../keys'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import { computedRoutine, computedRowsOf, type FunctionRows } from './function-rows'
@@ -534,8 +534,7 @@ class ShapePrinter {
     this.learnDomain(field)
     if (prov.kind === 'plain' && prov.functionRows !== true) {
       const k = this.columnOf(prov.source)
-      const derived = this.derived(k.column, field.pgType)
-      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
+      const column = this.derived(k.column, field.pgType)
       return this.context.overrides.type(prov.source, 'read', column, k.nullable ?? field.nullable)
     }
     if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
@@ -560,7 +559,7 @@ class ShapePrinter {
       const of = prov.of
       if (of.kind === 'plain' && of.functionRows !== true) {
         const k = this.columnOf(of.source)
-        const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, field.pgType)}>`
+        const column = this.derived(k.column, field.pgType)
         // the value is the column's, whether it is null is the planner's to say
         return this.context.overrides.type(of.source, 'read', column, field.nullable, true)
       }
@@ -612,7 +611,7 @@ class ShapePrinter {
       // unless the trace of its body proves the column
       const k = this.columnOf(prov.source, origin)
       const bypass = origin === undefined || !this.isJson(pgType)
-      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, pgType, bypass)}>`
+      const column = this.derived(k.column, pgType, bypass)
       const refs = traced ? this.declarableBy(prov.source, traced) : []
       if (traced && refs.length > 0) {
         return this.storedColumn(refs, traced, rows, column, routine, valueOnly)
@@ -624,8 +623,7 @@ class ShapePrinter {
     if (traced) {
       // the rows of a function the trace of its body covers: a traced stored column keeps its identity
       if (origin) {
-        const derived = this.derived(origin, pgType, !this.isJson(pgType))
-        const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
+        const column = this.derived(origin, pgType, !this.isJson(pgType))
         return this.storedColumn([origin], traced, rows, column, routine, valueOnly)
       }
       return this.rowOf(ty, !valueOnly && this.rowNullable(traced, rows), routine)
@@ -784,7 +782,7 @@ class ShapePrinter {
     const star = this.context.plans.get(relationKey(base.source.schema, base.source.relation))
     const column = star?.find((f) => f.name === base.source.column)
     const k = this.columnOf(base.source)
-    const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb')}>`
+    const columnType = this.derived(k.column, column?.pgType ?? 'jsonb')
     // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
     const nullable = k.nullable ?? column?.nullable ?? true
     // the path walks the shape the overrides file declares for the column, when it declares one
