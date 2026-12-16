@@ -255,7 +255,7 @@ describe('embed overrides: what a declaration may not do', () => {
       'an unknown foreign key',
       embed('public.vo_branches', 'nope_fkey', 'public.vo_projects'),
       DiagnosticCode.OverridesUnknownTarget,
-      /no relation the API serves has a foreign key named 'nope_fkey'/,
+      /no relation the API serves has a foreign key or a computed relationship named 'nope_fkey'/,
     ],
     [
       'a foreign key between other relations',
@@ -432,6 +432,116 @@ describe('embed overrides: what a declaration may not do', () => {
       /the relationship runs both ways between a relation and itself/
     )
   }, 180_000)
+})
+
+describe('embed overrides: a computed relationship', () => {
+  // `fc_projects` -> `fc_orgs` (a foreign key) -> `fc_billing_subscriptions` (a computed relationship: a function of
+  // the org that returns the rows of a view). The `!inner` join drops the org that has no subscription.
+  const SUBS = 'public.fc_billing_subscriptions(public.fc_orgs)'
+  const COMPUTED = 'public.fc_computed_subscriptions(public.fc_orgs)'
+  const CHANNEL = 'public.message_channel(public.messages)'
+  const ORG = (requires: string) =>
+    embed(
+      'public.fc_projects',
+      'fc_projects_org_id_fkey',
+      'public.fc_orgs',
+      `requires: [${requires}], `
+    )
+  const LISTED = ORG(`{ via: '${SUBS}', target: 'public.fc_billing_subscriptions' }`)
+  const SELECTS = `
+const subs = supabase.from('fc_projects').select('id, org:fc_orgs(id, subs:fc_billing_subscriptions!inner(id))')
+const both = supabase.from('fc_projects').select('id, org:fc_orgs(id, subs:fc_billing_subscriptions!inner(id), other:fc_computed_subscriptions!inner(id))')
+const channel = supabase.from('messages').select('id, channel:message_channel(id)')
+`
+  /** `org` and `channel` as the types say them: present where the declarations say so, null where they do not */
+  const expected = (declared: boolean): string => `
+export type Subs = Expect<Equal<Data<typeof subs>, { id: number; org: { id: number; subs: { id: number }[] }${declared ? '' : ' | null'} }[]>>
+export type Both = Expect<Equal<Data<typeof both>, { id: number; org: { id: number; subs: { id: number }[]; other: { id: number }[] } | null }[]>>
+export type Channel = Expect<Equal<Data<typeof channel>, { id: number; channel: { id: number }${declared ? '' : ' | null'} }[]>>
+`
+  const SOURCE = `${PRELUDE}${SELECTS}`
+  const CLAIMS = declare(LISTED, embed('public.messages', CHANNEL, 'public.channels'))
+
+  it('names a computed relationship below the embed, or as the embed, by the signature of its function', async () => {
+    const r = await run(CLAIMS, SOURCE)
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings).toEqual([])
+    // an !inner descendant the declaration does not list keeps the null of the org
+    expect(errorsOf(r, `${SELECTS}${expected(true)}`)).toEqual([])
+    const select = (s: string) => `select r|public|${s}`
+    expect(manifestOf(r).claims.filter((c: { kind: string }) => c.kind === 'embed')).toEqual([
+      {
+        kind: 'embed',
+        origin: 'public.fc_projects',
+        via: 'fc_projects_org_id_fkey',
+        target: 'public.fc_orgs',
+        requires: [{ via: SUBS, target: 'public.fc_billing_subscriptions' }],
+        reason: 'r',
+        redundant: false,
+        applied: [
+          `${select('fc_projects|id, org:fc_orgs(id, subs:fc_billing_subscriptions!inner(id))')} @ org`,
+        ],
+      },
+      {
+        kind: 'embed',
+        origin: 'public.messages',
+        via: CHANNEL,
+        target: 'public.channels',
+        reason: 'r',
+        redundant: false,
+        applied: [`${select('messages|id, channel:message_channel(id)')} @ channel`],
+      },
+    ])
+  }, 180_000)
+
+  it('keeps the null of both embeds without the declarations', async () => {
+    const r = await run('export type Overrides = {\n  embeds: []\n}\n', SOURCE)
+    expect(r.diagnostics).toEqual([])
+    expect(errorsOf(r, `${SELECTS}${expected(false)}`)).toEqual([])
+  }, 180_000)
+
+  const cases: [string, string, number, RegExp][] = [
+    [
+      'a signature of no function',
+      embed('public.messages', 'public.nope(public.messages)', 'public.channels'),
+      DiagnosticCode.OverridesUnknownTarget,
+      /no relation the API serves has a foreign key or a computed relationship named 'public\.nope\(public\.messages\)'/,
+    ],
+    [
+      'a computed relationship between other relations',
+      embed('public.messages', CHANNEL, 'public.users'),
+      DiagnosticCode.OverridesNotARelationship,
+      /offers no relationship between them through 'public\.message_channel\(public\.messages\)', which relates public\.channels and public\.messages/,
+    ],
+    [
+      'a computed relationship that returns a set',
+      embed('public.fc_orgs', SUBS, 'public.fc_billing_subscriptions'),
+      DiagnosticCode.OverridesToMany,
+      /the relationship is to-many, its embed is an array that is never null/,
+    ],
+    [
+      'a requires entry that names no computed relationship',
+      ORG(`{ via: 'public.nope(public.fc_orgs)', target: 'public.fc_billing_subscriptions' }`),
+      DiagnosticCode.OverridesUnknownPath,
+      /no planned select has an !inner embed of 'public\.fc_billing_subscriptions' through 'public\.nope\(public\.fc_orgs\)' below this embed/,
+    ],
+    [
+      'a requires entry whose computed relationship returns another relation',
+      ORG(`{ via: '${COMPUTED}', target: 'public.fc_orgs' }`),
+      DiagnosticCode.OverridesUnknownPath,
+      /no planned select has an !inner embed of 'public\.fc_orgs' through 'public\.fc_computed_subscriptions\(public\.fc_orgs\)' below this embed/,
+    ],
+  ]
+
+  it.each(cases)(
+    'rejects %s',
+    async (_name, declaration, code, message) => {
+      const r = await run(declare(declaration), SOURCE)
+      expect(codesOf(r)).toEqual([code])
+      expect(messagesOf(r).join('\n')).toMatch(message)
+    },
+    180_000
+  )
 })
 
 describe('embed overrides: what a declaration says that changes nothing', () => {

@@ -67,7 +67,8 @@ interface DumpFacts {
 function readDump(text: string): DumpFacts {
   const facts: DumpFacts = { relationships: new Map() }
   for (const rel of readRelationships(text)) {
-    if (rel.kind === 'O2M' || (rel.kind === 'O2O' && rel.parent)) continue
+    if (rel.kind === 'computed' || rel.kind === 'O2M' || (rel.kind === 'O2O' && rel.parent))
+      continue
     const owner = relationKey(rel.origin.schema, rel.origin.name)
     const list = facts.relationships.get(owner) ?? []
     list.push({

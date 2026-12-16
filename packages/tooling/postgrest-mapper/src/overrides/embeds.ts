@@ -2,7 +2,7 @@ import type { ResultShape, ShapeEmbed } from '@supabase/postgrest-planner'
 import { DiagnosticCode } from '../content-mapper/options'
 import { relationKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
-import type { EmbedClaim, EmbedRequirement } from '../printer/overrides'
+import { hopOf, type EmbedClaim, type EmbedRequirement } from '../printer/overrides'
 import type { DumpRelationship, RelationName } from '../schema/relationships'
 import type { DeclaredEmbed, DeclaredRequirement, DeclaredString, OverrideFinding } from './read'
 
@@ -16,7 +16,7 @@ export interface PlannedSelect {
 export interface EmbedFacts {
   printed: ReadonlyMap<string, PrintedRelation>
   schemas: ReadonlySet<string>
-  /** The foreign-key relationships PostgREST offers, views included */
+  /** The foreign-key and computed relationships PostgREST offers, views included */
   relationships: readonly DumpRelationship[]
   selects: readonly PlannedSelect[]
 }
@@ -57,7 +57,8 @@ function* embedsOf(
 
 /**
  * Checks every embed declaration against the relationships PostgREST offers and the selects the planner planned, and
- * keeps the ones that hold. A declaration names a relationship and says its to-one embed is present, which only the
+ * keeps the ones that hold. A relationship is a foreign key by its constraint, or a computed relationship by the
+ * signature of its function. A declaration names one and says its to-one embed is present, which only the
  * data can promise: it is refused for a relationship that is not one, for a to-many one (an array is never null), and
  * for a path or a query no planned select has.
  */
@@ -126,15 +127,13 @@ export function validateEmbeds(
           ? DiagnosticCode.OverridesUnknownTarget
           : DiagnosticCode.OverridesNotARelationship,
         relates.length === 0
-          ? `${where}: no relation the API serves has a foreign key named '${via.value}' (a key of a table the API does not serve is not one, nor is one a view does not select)`
+          ? `${where}: no relation the API serves has a foreign key or a computed relationship named '${via.value}' (a key of a table the API does not serve is not one, nor is one a view does not select)`
           : `${where}: PostgREST offers no relationship between them through '${via.value}', which relates ${relates.join(', ')}`,
         embed.at
       )
       continue
     }
-    const toOne = new Set(
-      matches.filter((r) => r.kind !== 'O2M').map((r) => `${r.kind}${r.parent}`)
-    )
+    const toOne = new Set(matches.filter((r) => r.toOne).map((r) => `${r.kind}${r.parent}`))
     if (toOne.size === 0) {
       report(
         DiagnosticCode.OverridesToMany,
@@ -170,7 +169,7 @@ export function validateEmbeds(
         .filter(
           (o) =>
             o.embed.cardinality === 'one' &&
-            o.embed.relationship?.constraint === via.value &&
+            hopOf(o.origin, o.embed) === via.value &&
             keyOf(o.origin) === keyOf(from) &&
             keyOf(o.embed.target) === keyOf(to)
         )
@@ -186,7 +185,7 @@ export function validateEmbeds(
           p.shape.embeds.filter(
             (k) =>
               k.join === 'inner' &&
-              k.relationship?.constraint === r.via!.value &&
+              hopOf(p.shape.relation, k) === r.via!.value &&
               spelled(k.target) === r.target!.value
           )
         )

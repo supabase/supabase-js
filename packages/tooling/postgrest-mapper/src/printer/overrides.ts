@@ -1,5 +1,6 @@
 import type { QualifiedName, ShapeEmbed, ShapeEmbedReason } from '@supabase/postgrest-planner'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
+import { computedVia } from '../schema/relationships'
 import { quote } from './literal'
 
 /** The three independent views of a column: what a select returns, what an insert takes, what an update takes. */
@@ -66,8 +67,9 @@ export interface RoutineColumn {
   column: string
 }
 
-/** An `!inner` descendant of an embed a declaration vouches for, reached by the foreign key `via` to `target`. */
+/** An `!inner` descendant of an embed a declaration vouches for, reached by the relationship `via` to `target`. */
 export interface EmbedRequirement {
+  /** The foreign key constraint, or the signature of the function of a computed relationship */
   via: string
   /** `relationKey` of the relation */
   target: string
@@ -81,7 +83,7 @@ export interface EmbedRequirement {
 export interface EmbedClaim {
   /** `relationKey` of the relation the embed hangs from */
   origin: string
-  /** The foreign key constraint of the relationship */
+  /** The foreign key constraint of the relationship, or the signature of the function of a computed one */
   via: string
   /** `relationKey` of the relation the embed reads */
   target: string
@@ -111,11 +113,12 @@ export interface EmbedProof {
 
 /**
  * Why a to-one embed is nullable that a declaration may say is present: what only the data can tell (a view or a
- * nullable key, a row the key does not prove, the descendants an `!inner` join needs). The other nulls are not the
+ * nullable key, a row the key does not prove or a function does not return, the descendants an `!inner` join needs). The other nulls are not the
  * declaration's to remove: a mutation's embed, a filter, the rows of a function, a nullable parent it is spread into.
  */
 const CLAIMABLE: ReadonlySet<ShapeEmbedReason> = new Set<ShapeEmbedReason>([
   'nested-inner',
+  'computed',
   'inverse-o2o',
   'view-origin',
   'view-origin-traceable',
@@ -131,13 +134,23 @@ const functionId = (key: string, dimension: FunctionDimension): string => `${key
 const embedId = (origin: string, via: string, target: string): string =>
   JSON.stringify([origin, via, target])
 
+/**
+ * What a declaration calls the relationship `embed` follows from the relation `origin`: its foreign key constraint, or
+ * the signature of the function of a computed relationship. `undefined` for a many-to-many one, which has neither.
+ */
+export function hopOf(origin: QualifiedName, embed: ShapeEmbed): string | undefined {
+  const relationship = embed.relationship
+  if (relationship?.constraint) return relationship.constraint
+  return relationship?.function ? computedVia(relationship.function, origin) : undefined
+}
+
 /** Whether every `!inner` descendant of `embed`, however deep a chain of them goes, is one `requires` lists. */
 function covered(embed: ShapeEmbed, requires: readonly EmbedRequirement[]): boolean {
   return embed.shape.embeds.every((kid) => {
     if (kid.join !== 'inner') return true
-    const constraint = kid.relationship?.constraint
+    const via = hopOf(embed.shape.relation, kid)
     const target = relationKey(kid.target.schema, kid.target.name)
-    const required = requires.find((r) => r.via === constraint && r.target === target)
+    const required = requires.find((r) => r.via === via && r.target === target)
     return required !== undefined && covered(kid, required.requires)
   })
 }
@@ -376,7 +389,7 @@ export class PrintedOverrides {
    * descendant too, for the join drops the parent row that has none.
    */
   embedPresent(origin: QualifiedName, embed: ShapeEmbed, nullable: boolean): boolean {
-    const via = embed.relationship?.constraint
+    const via = hopOf(origin, embed)
     if (!via || embed.cardinality !== 'one') return nullable
     const claim = this.embedClaims.get(
       embedId(

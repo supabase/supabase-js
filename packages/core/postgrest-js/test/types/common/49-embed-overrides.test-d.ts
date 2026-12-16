@@ -10,6 +10,8 @@ type Branch = { id: number; project: { name: string } }
 type Pet = { id: number; owner: { id: number; cars: { id: number }[] } }
 type BranchWide = { id: number; project: { name: string } | null }
 type PetWide = { id: number; owner: { id: number; cars: { id: number }[] } | null }
+type PetPlans = { id: number; owner: { id: number; plans: { id: number }[] } }
+type PetPlansWide = { id: number; owner: { id: number; plans: { id: number }[] } | null }
 
 // ---- the printed row: the claim removed the null
 const view = emb.from('branches').select('id, project:projects(name)')
@@ -51,6 +53,13 @@ type _49g = Expect<
     }[]
   >
 >
+
+// ---- the `!inner` descendant a claim lists can be a computed relationship: the row and the walk are the same as for a
+// foreign key
+const computed = emb.from('pets').select('id, owner:owners(id, plans:owner_plan!inner(id))')
+type _49j = Expect<Equal<Data<typeof computed>, PetPlans[]>>
+const computedFiltered = computed.eq('owner.plans.id', 1)
+type _49k = Expect<Equal<Data<typeof computedFiltered>, PetPlansWide[]>>
 
 // ---- a left-joined to-many stops the walk: a filter on its column loses elements of the array, not the owner
 const left = emb.from('pets').select('id, owner:owners(id, cars:cars(id))')

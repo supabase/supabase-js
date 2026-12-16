@@ -89,6 +89,35 @@ declare global {
         }
       }
     }
+    // the `!inner` descendant is a computed relationship (`owner_plan(owner)`, a function of the owner's row): the claim
+    // lists it as `public.owner_plan(public.owners)`, and the printed row is the same as for a foreign key
+    'r|emb|pets|id, owner:owners(id, plans:owner_plan!inner(id))': {
+      row: PgrstObject<{
+        id: SupabaseColumnType<'emb.pets.id', number>
+        owner: PgrstObject<{
+          id: SupabaseColumnType<'emb.owners.id', number>
+          plans: PgrstObject<{ id: SupabaseColumnType<'emb.plans.id', number> }>[]
+        }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        owner: {
+          path: ['owner']
+          rels: ['owners']
+          outputs: [['owner']]
+          join: 'left'
+          cardinality: 'one'
+        }
+        'owner.plans': {
+          path: ['owner', 'plans']
+          rels: ['owners', 'owner_plan']
+          outputs: [['owner', 'plans']]
+          join: 'inner'
+          cardinality: 'many'
+        }
+      }
+    }
     // two `!inner` to-many descendants, one below the other
     'r|emb|pets|id, owner:owners(id, cars:cars!inner(id, wheels:wheels!inner(id)))': {
       row: PgrstObject<{
@@ -183,6 +212,10 @@ declare global {
     'r|emb|pets|id, owner:owners(id, cars:cars!inner(id))|owner.cars.id': {
       type: SupabaseColumnType<'emb.cars.id', number>
       embed: ['owner', 'cars']
+    }
+    'r|emb|pets|id, owner:owners(id, plans:owner_plan!inner(id))|owner.plans.id': {
+      type: SupabaseColumnType<'emb.plans.id', number>
+      embed: ['owner', 'plans']
     }
     'r|emb|pets|id, owner:owners(id, cars:cars!inner(id, wheels:wheels!inner(id)))|owner.cars.wheels.id': {
       type: SupabaseColumnType<'emb.wheels.id', number>

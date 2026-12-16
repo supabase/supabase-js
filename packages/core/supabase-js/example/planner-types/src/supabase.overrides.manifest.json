@@ -1,9 +1,9 @@
 {
-  "generator": 21,
+  "generator": 22,
   "schemaInputFingerprint": "cd261797a72472bc81c5be88d91ec88c6eaef4ae9f2f461ef0fac7de5f2d88cb",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "eba86cb81fccd9aea6cf1596fb5fb16566464f9b5893f57bd9652856bfdb8fa7"
+    "fingerprint": "52ff4802e2d00a742dd21c1305414de895a7c797b8a83f35f63187f0fcaa4ba2"
   },
   "proofs": {
     "columns": [

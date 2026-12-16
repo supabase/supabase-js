@@ -11,10 +11,12 @@ export interface RelationName {
 export interface DumpRelationship {
   origin: RelationName
   target: RelationName
-  /** The foreign key constraint */
+  /** The foreign key constraint, or for a computed relationship the signature of its function ({@link computedVia}) */
   via: string
-  /** To-one (`M2O`, `O2O`) or to-many (`O2M`); many-to-many and computed relationships have no key of their own */
-  kind: 'M2O' | 'O2M' | 'O2O'
+  /** To-one (`M2O`, `O2O`) or to-many (`O2M`) through a foreign key, `computed` through a function; many-to-many has no key of its own */
+  kind: 'M2O' | 'O2M' | 'O2O' | 'computed'
+  /** The embed is an object: not to-many, and for a computed relationship a function that returns one row */
+  toOne: boolean
   /** `O2O`: the origin is the side the key points to */
   parent: boolean
   /** The key columns: `from` on the origin, `to` on the target */
@@ -22,6 +24,13 @@ export interface DumpRelationship {
   /** Either side is a view: the relationship is one PostgREST derived from the tables it selects from */
   derived: boolean
 }
+
+/**
+ * What a declaration calls a computed relationship: the signature of its function as a function claim writes it. The
+ * function takes one argument, the row of the relation the relationship hangs from.
+ */
+export const computedVia = (fn: RelationName, from: RelationName): string =>
+  `${fn.schema}.${fn.name}(${from.schema}.${from.name})`
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -34,7 +43,7 @@ function nameOf(v: unknown): RelationName | undefined {
   return schema === undefined || name === undefined ? undefined : { schema, name }
 }
 
-/** Reads the foreign-key relationships of the schema cache dump, defensively: anything unexpected is skipped. */
+/** Reads the foreign-key and the computed relationships of the schema cache dump, defensively: anything unexpected is skipped. */
 export function readRelationships(text: string): DumpRelationship[] {
   let dump: unknown
   try {
@@ -49,11 +58,26 @@ export function readRelationships(text: string): DumpRelationship[] {
     const rels = Array.isArray(group) ? group[1] : undefined
     if (!Array.isArray(rels)) continue
     for (const rel of rels) {
-      if (!isRecord(rel) || rel['tag'] !== 'Relationship') continue
-      const card = rel['relCardinality']
+      if (!isRecord(rel)) continue
       const origin = nameOf(rel['relTable'])
       const target = nameOf(rel['relForeignTable'])
-      if (!isRecord(card) || !origin || !target) continue
+      if (!origin || !target) continue
+      const fn = nameOf(rel['relFunction'])
+      if (rel['tag'] === 'ComputedRelationship' && fn) {
+        relationships.push({
+          origin,
+          target,
+          via: computedVia(fn, origin),
+          kind: 'computed',
+          toOne: rel['relToOne'] === true,
+          parent: false,
+          columns: [],
+          derived: false,
+        })
+        continue
+      }
+      const card = rel['relCardinality']
+      if (rel['tag'] !== 'Relationship' || !isRecord(card)) continue
       const kind = card['tag']
       const via = str(card['relCons'])
       if ((kind !== 'M2O' && kind !== 'O2M' && kind !== 'O2O') || via === undefined) continue
@@ -68,6 +92,7 @@ export function readRelationships(text: string): DumpRelationship[] {
         target,
         via,
         kind,
+        toOne: kind !== 'O2M',
         parent: card['isParent'] === true,
         columns,
         derived: rel['relTableIsView'] === true || rel['relFTableIsView'] === true,

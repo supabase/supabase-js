@@ -332,7 +332,7 @@ export type Overrides = {
 
 ### Embed overrides
 
-A to-one embed is nullable when the planner cannot prove the related row exists: a view on either side, a nullable key, a foreign key that is not validated, a descendant an `!inner` join needs. The data may say otherwise. An embed declaration is about a **relationship**, not a query: the foreign key `via` from `origin` to `target`. It applies to every planned select that embeds that relationship, so one declaration cannot be true for one consumer and false for another, and there are no claims for a single caller.
+A to-one embed is nullable when the planner cannot prove the related row exists: a view on either side, a nullable key, a foreign key that is not validated, a descendant an `!inner` join needs. The data may say otherwise. An embed declaration is about a **relationship**, not a query: the foreign key (or computed relationship) `via` from `origin` to `target`. It applies to every planned select that embeds that relationship, so one declaration cannot be true for one consumer and false for another, and there are no claims for a single caller.
 
 ```ts
 export type Overrides = {
@@ -354,12 +354,28 @@ export type Overrides = {
       requires: [{ via: 'channel_details_id_fkey'; target: 'public.channel_details' }]
       queries: ['r|public|messages|id, channel:channels(id, details:channel_details!inner(id))']
     },
+    {
+      // a computed relationship is named by the signature of its function: the `!inner` join below `organizations`
+      // drops a project whose organization has no subscription row, and the declaration says there is none
+      origin: 'public.projects'
+      via: 'projects_organization_id_fkey'
+      target: 'public.organizations'
+      nullable: false
+      reason: 'every organization has a subscription row'
+      requires: [
+        {
+          via: 'public.billing_subscriptions(public.organizations)'
+          target: 'public.billing_subscriptions'
+        },
+      ]
+    },
   ]
 }
 ```
 
-- **Vocabulary.** `origin` and `target` are `'schema.relation'` (a view is a relation), `via` is the foreign key constraint, `nullable: false` is the only claim (`nullable: true` is `3002`; a declaration without it declares nothing and is a `3010` warning), `reason` is required. `requires` lists the `!inner` descendants of the embed the declaration vouches for, each with its own `requires` (a chain of `!inner` joins is listed down to its end). `queries` narrows the declaration to some planned selects, by key (`r|public|<table>|<select>`, the select as written). The tuple is the only form: a declaration is a literal object, and two with the same relationship are `3008`.
+- **Vocabulary.** `origin` and `target` are `'schema.relation'` (a view is a relation), `via` is the foreign key constraint or, for a computed relationship, the signature of its function (see below), `nullable: false` is the only claim (`nullable: true` is `3002`; a declaration without it declares nothing and is a `3010` warning), `reason` is required. `requires` lists the `!inner` descendants of the embed the declaration vouches for, each with its own `requires` (a chain of `!inner` joins is listed down to its end). `queries` narrows the declaration to some planned selects, by key (`r|public|<table>|<select>`, the select as written). The tuple is the only form: a declaration is a literal object, and two with the same relationship are `3008`.
 - **What it removes.** The null the data decides: a view origin or target, a nullable key column, a foreign key that is not validated, an unproven `!inner` descendant, a one-to-one from the referenced side. **It never removes a null something else makes**: a filter on a dotted path (`.eq('channels.slug', ...)`), an embedded `limit` or `range`, the null of an outer embed the inner one hangs from, a mutation's embed, an embed spread into a nullable parent, the rows of a function. Those still apply on top, as nullability does for a column. Every embed over the relationship that stays null for such a reason is left alone, and if the declaration changes none of them it is reported (`3010`).
+- **Computed relationships.** A computed relationship is written as the signature of its function, the way a function declaration names an overload: `public.billing_subscriptions(public.organizations)`, the function and the relation it takes the row of, which is the `origin` of the relationship; `target` is the relation the function returns. The signature is the `via` of a declaration or of a `requires` entry, and the same rules hold for it. As the embed a declaration is about, the computed relationship must return one row (`ROWS 1`, or a single composite): its embed is then an object that is null when the function returns no row, which is the data's to say. One that returns a set is to-many, `3012`. As a `requires` descendant, a computed relationship that returns a set is the existence the declaration vouches for, as a to-many foreign key is: the `!inner` join drops the parent row without a match, and the declaration says there is one. A signature no relationship has is `3004` as the embed, and one that relates other relations than the two named is `3011`, as for a constraint; in `requires` it is `3013`, checked against the planned selects like a constraint.
 - **To-many is an error** (`3012`): the embed is an array, never null. A relationship that runs both ways between a relation and itself (a one-to-one on the same table) is `3011`: PostgREST needs a column hint to tell the directions apart, and a declaration has none. A self-referential many-to-one is fine: the declaration is about the to-one direction, whose identity (origin, `via`, target) the one-to-many twin shares.
 - **Identity.** A declaration is the triple (`origin`, `via`, `target`). Two foreign keys between the same relations, a table and itself included (`lab_main_fkey` and `lab_parent_fkey`), are two declarations: `via` says which, and the other embed keeps its null. One key that runs both ways (a parent and its children) is one identity: the declaration is about the to-one direction, at every depth, and the to-many twin is untouched. The same constraint read through a view names the view as `origin` or `target`, so it is another declaration (a `via` that relates other relations than the two named is `3011`, with the pair it does relate in the message).
 - **Warnings** (`3010`, found once the printer ran, `redundant` in the manifest when the planner proves every embed it reaches): the declaration is not used by any planned select, says what the planner already proves, or changes no embed.

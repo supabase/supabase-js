@@ -86,7 +86,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 21,
+      generator: 22,
       overrides: { file: 'supabase.overrides.ts' },
       claims: [
         {
