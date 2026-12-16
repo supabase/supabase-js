@@ -1132,6 +1132,129 @@ declare global {
           FactColumns: 'amt' | 'id'
           Relationships: []
         }
+        s14_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.s14_orgs.id', number>
+            name: SupabaseColumnType<'public.s14_orgs.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s14_orgs.id', number>
+            name: SupabaseColumnType<'public.s14_orgs.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s14_orgs.id', number>
+            name?: SupabaseColumnType<'public.s14_orgs.name', string>
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s14_parents: {
+          Row: {
+            id: SupabaseColumnType<'public.s14_parents.id', number>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s14_parents.id', number>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s14_parents.id', number>
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s14_things: {
+          Row: {
+            id: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id: SupabaseColumnType<'public.s14_things.parent_id', number>
+            meta: SupabaseColumnType<'public.s14_things.meta', Json> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id: SupabaseColumnType<'public.s14_things.parent_id', number>
+            meta?: SupabaseColumnType<'public.s14_things.meta', Json> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
+            meta?: SupabaseColumnType<'public.s14_things.meta', Json> | null
+          }
+          FactColumns: 'id' | 'parent_id'
+          Relationships: []
+        }
+        s15_a: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c': SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c': SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_a.id', number>
+            'b.c'?: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          FactColumns: 'b.c' | 'id'
+          Relationships: []
+        }
+        's15_a.b': {
+          Row: {
+            id: SupabaseColumnType<'public.s15_a.b.id', number>
+            c: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_a.b.id', number>
+            c: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_a.b.id', number>
+            c?: SupabaseColumnType<'public.s15_a.b.c', string>
+          }
+          FactColumns: 'c' | 'id'
+          Relationships: []
+        }
+        s15_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_orgs.id', number>
+            name: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_orgs.id', number>
+            name: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_orgs.id', number>
+            name?: SupabaseColumnType<'public.s15_orgs.name', string>
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s15_subscriptions: {
+          Row: {
+            id: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s15_subscriptions.id', number>
+            org_id?: SupabaseColumnType<'public.s15_subscriptions.org_id', number>
+            plan?: SupabaseColumnType<'public.s15_subscriptions.plan', string>
+          }
+          FactColumns: 'id' | 'org_id' | 'plan'
+          Relationships: [
+            {
+              foreignKeyName: 's15_subscriptions_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's15_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: SupabaseColumnType<'public.shops.id', number>
@@ -1534,6 +1657,44 @@ declare global {
             status?: SupabaseColumnType<'public.remote_users.status', SupabaseDatabase['public']['Enums']['user_status']> | null
           }
           FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s14_subscriptions: {
+          Row: {
+            id: SupabaseColumnType<'function_claims_private.s14_subscriptions.id', number>
+            org_id: SupabaseColumnType<'function_claims_private.s14_subscriptions.org_id', number>
+            price_intervals: SupabaseColumnType<'function_claims_private.s14_subscriptions.price_intervals', Json> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'function_claims_private.s14_subscriptions.id', number>
+            org_id?: SupabaseColumnType<'function_claims_private.s14_subscriptions.org_id', number>
+            price_intervals?: SupabaseColumnType<'function_claims_private.s14_subscriptions.price_intervals', Json> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'function_claims_private.s14_subscriptions.id', number>
+            org_id?: SupabaseColumnType<'function_claims_private.s14_subscriptions.org_id', number>
+            price_intervals?: SupabaseColumnType<'function_claims_private.s14_subscriptions.price_intervals', Json> | null
+          }
+          FactColumns: 'id' | 'org_id'
+          Relationships: []
+        }
+        s14_things_view: {
+          Row: {
+            id: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id: SupabaseColumnType<'public.s14_things.parent_id', number>
+            tier: SupabaseColumnType<'public.s14_things_view.tier', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
+            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s14_things.id', number>
+            parent_id?: SupabaseColumnType<'public.s14_things.parent_id', number>
+            tier?: SupabaseColumnType<'public.s14_things_view.tier', string> | null
+          }
+          FactColumns: 'id' | 'parent_id' | 'tier'
           Relationships: []
         }
         trigger_writable_view: {
@@ -2689,6 +2850,110 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+          }
+        }
+        s14_active_bypassing_view: {
+          Args: Record<string, never>
+          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'active_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_active_through_view: {
+          Args: Record<string, never>
+          Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'active_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_bypassing_view: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_thing_bypassing_view: {
+          Args: {
+            p: { id: number | null }
+          }
+          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_things_view'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_thing_via_view: {
+          Args: {
+            p: { id: number | null }
+          }
+          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_things_view'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_thing_via_view_coalesced: {
+          Args: {
+            p: { id: number | null }
+          }
+          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_things_view'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_through_and_bypassing_view: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s14_via_view: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's14_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s15_OrgPlans: {
+          Args: {
+            org: { id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; plan: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's15_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
           }
         }
         set_users_offline: {

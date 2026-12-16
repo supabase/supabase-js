@@ -39,12 +39,7 @@ const functions = (body: string): string =>
 const manifestOf = (r: GenerateDeclarationsResult) => JSON.parse(r.overrides!.manifest.text)
 
 /** What a malformed declaration is told: the errors by code, and the warnings, nothing else. */
-const CASES: [
-  name: string,
-  overrides: string,
-  codes: number[],
-  warnings: RegExp[],
-][] = [
+const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp[]][] = [
   [
     'a column that declares only a reason',
     columns(`    'public.inference_cases.note': { reason: 'r' },`),
@@ -93,7 +88,9 @@ const CASES: [
     'a result that is not null, on a call the generator cannot prove it of',
     functions(`    'public.get_status(text)': { returns: { nullable: true }, reason: 'r' },`),
     [],
-    [/'public\.get_status\(text\)' \(returns\): nullable: true acknowledges that a call can return NULL/],
+    [
+      /'public\.get_status\(text\)' \(returns\): nullable: true acknowledges that a call can return NULL/,
+    ],
   ],
   [
     'a result that can be null, on a call the generator proves it is not',
@@ -109,7 +106,9 @@ const CASES: [
       `    'public.get_username_and_status(text)': { returns: { fields: { status: { nullable: true } } }, reason: 'r' },`
     ),
     [],
-    [/'public\.get_username_and_status\(text\)' \(returns\): nullable: true for 'status' acknowledges/],
+    [
+      /'public\.get_username_and_status\(text\)' \(returns\): nullable: true for 'status' acknowledges/,
+    ],
   ],
   [
     'a scalar result declared as an empty object',

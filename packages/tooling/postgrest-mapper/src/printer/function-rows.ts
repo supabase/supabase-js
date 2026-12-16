@@ -3,7 +3,7 @@ import type { CallPlan } from './rpc'
 import { relationKey } from '../keys'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { canonicalType, normalizeType } from './pg-types'
-import { exposedRoutines, routineOfCall, type RoutineDescriptor } from './routines'
+import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
 import type { SelectsContext } from './selects-context'
 
 /**
@@ -97,16 +97,16 @@ function takesRow(type: string, relation: QualifiedName): boolean {
 }
 
 /**
- * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the exposed one whose
- * only argument is the row type of `parent`.
+ * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the one whose only
+ * argument is the row type of `parent`, named or not (`computed`).
  */
 export function computedRoutine(
   context: SelectsContext,
   fn: { schema: string; name: string },
   parent: QualifiedName
 ): RoutineDescriptor | undefined {
-  const found = exposedRoutines(context.routines, fn.schema, fn.name).filter(
-    (r) => r.args.length === 1 && takesRow(r.args[0]!.type, parent)
+  const found = routinesOf(context.routines, fn.schema, fn.name).filter(
+    (r) => r.computed && r.args.length === 1 && takesRow(r.args[0]!.type, parent)
   )
   return found.length === 1 ? found[0] : undefined
 }

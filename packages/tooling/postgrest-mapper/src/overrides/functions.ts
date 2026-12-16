@@ -85,7 +85,8 @@ export function validateFunctions(
   const byName = new Map<string, RoutineDescriptor[]>()
   for (const overloads of facts.routines.values()) {
     for (const r of overloads) {
-      if (!r.exposed) continue
+      // a call, or a computed field or relationship, which the API reads without a name for its argument
+      if (!r.exposed && !r.computed) continue
       served.set(r.signature.id, r)
       const name = `${r.signature.schema}.${r.signature.name}`
       byName.set(name, [...(byName.get(name) ?? []), r])
@@ -152,7 +153,14 @@ export function validateFunctions(
       if (returns) claim.returns = returns
       else if (!fn.returns.rejected) nothing('returns', fn.returns.at, before)
     }
-    if (fn.args) {
+    if (fn.args && !routine.exposed) {
+      // `Args` is printed for the functions a call reaches: a computed field or relationship has none to declare
+      sink.refuse(
+        DiagnosticCode.OverridesUnknownMember,
+        `'${routine.signature.id}' is served as a computed field or relationship, not as a call, so it has no arguments to declare`,
+        fn.args.at
+      )
+    } else if (fn.args) {
       const before = told
       const args = validateArgs(fn.args, routine, argTypes, sink)
       if (args) claim.args = args

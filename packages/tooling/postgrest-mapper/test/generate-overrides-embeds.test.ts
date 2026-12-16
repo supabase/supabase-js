@@ -652,13 +652,19 @@ describe('embed overrides: a declaration with an error is applied nowhere', () =
       'one that is and one that is not',
       `queries: ['r|public|vo_branches|id, project:vo_projects(name)', 'r|public|vo_branches|nope'], `,
     ],
-  ])('leaves the embed null for %s', async (_name, extra) => {
-    const r = await run(declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', extra)))
-    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnmatchedQuery])
-    // neither restricted to the select that exists, nor unrestricted: the printed types say nothing of it
-    expect(r.text).toBe((await run('export type Overrides = {\n  embeds: []\n}\n')).text)
-    expect(r.overrides).toBeUndefined()
-  }, 180_000)
+  ])(
+    'leaves the embed null for %s',
+    async (_name, extra) => {
+      const r = await run(
+        declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', extra))
+      )
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnmatchedQuery])
+      // neither restricted to the select that exists, nor unrestricted: the printed types say nothing of it
+      expect(r.text).toBe((await run('export type Overrides = {\n  embeds: []\n}\n')).text)
+      expect(r.overrides).toBeUndefined()
+    },
+    180_000
+  )
 })
 
 describe('embed overrides: the run the cache and the watchers key on', () => {

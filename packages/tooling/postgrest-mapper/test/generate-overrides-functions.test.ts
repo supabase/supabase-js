@@ -777,3 +777,60 @@ describe('function overrides: the run the cache and the watchers key on', () => 
     }
   }, 180_000)
 })
+
+describe('function overrides: a computed field or relationship whose argument has no name', () => {
+  // `s15_orgs_subscriptions(s15_orgs)` and `s15_orgs_label(s15_orgs)` take their row by position: PostgREST offers no
+  // call of them, and reads them as the relationship and the field of `s15_orgs`
+  const SOURCE = `
+supabase.from('s15_orgs').select('id, s15_orgs_label, s15_orgs_subscriptions(id, plan)')
+`
+  const RELATIONSHIP = 'public.s15_orgs_subscriptions(public.s15_orgs)'
+  const FIELD = 'public.s15_orgs_label(public.s15_orgs)'
+
+  it('applies the columns it declares to the rows of the relationship, and a value to the field', async () => {
+    const r = await run(
+      declare(`    '${RELATIONSHIP}': {
+      returns: { fields: { plan: { value: 'free' | 'pro' } } },
+      reason: 'a subscription is on one of two plans',
+    },
+    '${FIELD}': {
+      returns: { value: 'ACME' | 'GLOBEX', nullable: false },
+      reason: 'the two orgs there are',
+    },`),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const select = entryOf(
+      r.text,
+      'r|public|s15_orgs|id, s15_orgs_label, s15_orgs_subscriptions(id, plan)'
+    )
+    expect(select).toContain(`plan: ${claimOf(RELATIONSHIP, 'returns', 'fields', 'plan', 'value')}`)
+    expect(select).toContain(`s15_orgs_label: ${claimOf(FIELD, 'returns', 'value')}`)
+    expect(manifestOf(r).claims.every((c: { redundant: boolean }) => !c.redundant)).toBe(true)
+  }, 180_000)
+
+  it.each([RELATIONSHIP, FIELD])(
+    'rejects an args declaration of %s: it is not a call',
+    async (key) => {
+      const r = await run(
+        declare(`    '${key}': { args: { variants: [[]] }, reason: 'r' },`),
+        SOURCE
+      )
+      expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownMember])
+      expect(String(r.diagnostics[0]!.messageText)).toMatch(
+        /is served as a computed field or relationship, not as a call, so it has no arguments to declare/
+      )
+    },
+    180_000
+  )
+
+  it('still names no function the API serves for one that is neither', async () => {
+    const r = await run(
+      declare(
+        `    'public.s15_orgs_nope(public.s15_orgs)': { returns: { nullable: false }, reason: 'r' },`
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
+  }, 180_000)
+})
