@@ -167,8 +167,20 @@ declare global {
       }
       sources: { title: 'title' }
       embeds: {
-        author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
-        editor: { path: ['editor']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
+        author: {
+          path: ['author']
+          rels: ['authors']
+          outputs: [['author']]
+          join: 'left'
+          cardinality: 'one'
+        }
+        editor: {
+          path: ['editor']
+          rels: ['authors']
+          outputs: [['editor']]
+          join: 'left'
+          cardinality: 'one'
+        }
       }
     }
   }
@@ -179,7 +191,9 @@ declare global {
 - `SupabaseColumnType<'schema.table.column', T>` is `T` unless the user overrides that column (see
   [Overrides](#overrides)).
 - `sources` and `embeds` describe where each field comes from. Filters use them to adjust the row (see
-  [Filters](#filters-change-nullability)).
+  [Filters](#filters-change-nullability)). An embed's `rels` names the relation each segment of its `path` embeds, and
+  is printed only where an alias hides one: a `referencedTable` may name an embed by either, and PostgREST takes the
+  first embed of that level which answers to the name, so every embed that does is widened.
 
 ### 4. The builder looks it up
 

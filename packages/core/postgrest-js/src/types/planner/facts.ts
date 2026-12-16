@@ -286,29 +286,38 @@ export type Land<E, P> = P extends keyof E
       : P
   : never
 // A `referencedTable` names an embed by its alias, or (`url-use-legacy-target-names`, on by default in PostgREST) by the
-// relation it embeds even when it has an alias. The embed metadata keeps the alias only, so a name that is no embed's
-// key may be any embed's relation: it widens every embed at its depth, the closest the metadata can tell.
-type Segments<P extends string> = P extends `${string}.${infer R}`
-  ? [unknown, ...Segments<R>]
-  : [unknown]
-type AtDepthOf<E, P extends string> = {
-  [K in keyof E]: E[K] extends { path: infer Pa extends readonly string[] }
-    ? Pa['length'] extends Segments<P>['length']
+// relation it embeds even when it has an alias, and PostgREST takes the first node of a level that answers to the name
+// either way. Which one that is depends on the order of the select, so every embed whose path answers to the name at
+// every segment may be the one: the embed keyed by the name, and the embeds whose `rels` (the relation of each
+// segment, printed only where it differs from the key) hold it. A name that no embed answers to widens none: PostgREST
+// refuses the request.
+type Segments<N extends string> = N extends `${infer H}.${infer R}` ? [H, ...Segments<R>] : [N]
+type Answers<
+  N extends readonly string[],
+  Pa extends readonly string[],
+  Rl extends readonly string[],
+> = N extends readonly [infer H extends string, ...infer NR extends string[]]
+  ? Pa extends readonly [infer P extends string, ...infer PR extends string[]]
+    ? Rl extends readonly [infer L extends string, ...infer LR extends string[]]
+      ? [H] extends [P | L]
+        ? Answers<NR, PR, LR>
+        : false
+      : false
+    : false
+  : Pa extends readonly []
+    ? true
+    : false
+type ViaRels<E, N extends string> = {
+  [K in keyof E]: E[K] extends {
+    path: infer Pa extends readonly string[]
+    rels: infer Rl extends readonly string[]
+  }
+    ? Answers<Segments<N>, Pa, Rl> extends true
       ? K
       : never
     : never
 }[keyof E]
-// the embeds a widened name that is no key may be: those at its depth, landed like any other
-type Unmatched<E, P> = [Exclude<P, keyof E>] extends [never]
-  ? never
-  : Land<
-      E,
-      Exclude<P, keyof E> extends infer N extends string
-        ? N extends unknown
-          ? AtDepthOf<E, N>
-          : never
-        : never
-    >
+type Candidates<E, N> = N extends string ? (N & keyof E) | ViaRels<E, N> : never
 
 type KeysWith<Em, T> = { [K in keyof Em]: Em[K] extends T ? K : never }[keyof Em]
 
@@ -317,9 +326,7 @@ export type ResolveFacts<E, F> = F extends { embeds: infer Em }
   ? (F extends { cols: infer C } ? { cols: C } : {}) &
       (F extends { wide: true } ? { wide: true } : {}) & {
         embeds: {
-          [K in
-            | Land<E, KeysWith<Em, { widen: true }>>
-            | Unmatched<E, KeysWith<Em, { widen: true }>>]: { widen: true }
+          [K in Land<E, Candidates<E, KeysWith<Em, { widen: true }>>>]: { widen: true }
         } & {
           [K in KeysWith<Em, { nn: true }>]: { nn: true }
         }

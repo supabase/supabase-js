@@ -322,7 +322,15 @@ declare global {
       row: PgrstObject<{ id: number; chan: PgrstObject<{ id: number }> }>
       base: 'inherit'
       sources: { id: 'id' }
-      embeds: { chan: { path: ['chan']; outputs: [['chan']]; join: 'left'; cardinality: 'one' } }
+      embeds: {
+        chan: {
+          path: ['chan']
+          rels: ['channels']
+          outputs: [['chan']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
     }
     // nested: to-many messages, each with a to-one channel; embeds keyed by the joined path
     'r|public|users|username, messages(id, channels(id))': {
@@ -351,9 +359,16 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        msgs: { path: ['msgs']; outputs: [['msgs']]; join: 'left'; cardinality: 'many' }
+        msgs: {
+          path: ['msgs']
+          rels: ['messages']
+          outputs: [['msgs']]
+          join: 'left'
+          cardinality: 'many'
+        }
         'msgs.chan': {
           path: ['msgs', 'chan']
+          rels: ['messages', 'channels']
           outputs: [['msgs', 'chan']]
           join: 'left'
           cardinality: 'one'
@@ -518,7 +533,15 @@ declare global {
       row: PgrstObject<{ id: number; chan: PgrstObject<{ id: number }> }>
       base: 'inherit'
       sources: { id: 'id' }
-      embeds: { chan: { path: ['chan']; outputs: [['chan']]; join: 'left'; cardinality: 'one' } }
+      embeds: {
+        chan: {
+          path: ['chan']
+          rels: ['channels']
+          outputs: [['chan']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
     }
     // two embeds of one relation under different aliases
     'w|public|messages|id, a:channels(id), b:channels(id)': {

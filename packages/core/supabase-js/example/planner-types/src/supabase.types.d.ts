@@ -315,7 +315,7 @@ declare global {
           source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
           sources: { id: 'id'; title: 'title' }
           embeds: {
-            author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
+            author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
           }
         },
         {
@@ -326,7 +326,7 @@ declare global {
           source: { row: PgrstObject<{ id: SupabaseColumnType<'public.posts.id', number>; author_id: SupabaseColumnType<'public.posts.author_id', number>; editor_id: SupabaseColumnType<'public.posts.editor_id', number>; title: SupabaseColumnType<'public.posts.title', string>; slug: SupabaseColumnType<'public.posts.slug', string>; body: SupabaseColumnType<'public.posts.body', string>; status: SupabaseColumnType<'public.posts.status', SupabaseDatabase['public']['Enums']['post_status']>; views: SupabaseColumnType<'public.posts.views', number>; rating: SupabaseColumnType<'public.posts.rating', number> | null; metadata: SupabaseColumnType<'public.posts.metadata', { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } }> | null; published_at: SupabaseColumnType<'public.posts.published_at', string> | null; created_at: SupabaseColumnType<'public.posts.created_at', string> }>; sources: { id: 'id'; author_id: 'author_id'; editor_id: 'editor_id'; title: 'title'; slug: 'slug'; body: 'body'; status: 'status'; views: 'views'; rating: 'rating'; published_at: 'published_at'; created_at: 'created_at' } }
           sources: { id: 'id'; title: 'title' }
           embeds: {
-            author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
+            author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
           }
         },
       ]
@@ -394,7 +394,7 @@ declare global {
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {
-        author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
+        author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|posts|title, author:authors!author_id(name), editor:authors!editor_id(name)': {
@@ -402,8 +402,8 @@ declare global {
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {
-        author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
-        editor: { path: ['editor']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
+        author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
+        editor: { path: ['editor']; rels: ['authors']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|posts|title, comments!inner(commenter)': {
@@ -435,7 +435,7 @@ declare global {
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {
-        editor: { path: ['editor']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
+        editor: { path: ['editor']; rels: ['authors']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|posts|title, excerpt': {
@@ -479,7 +479,7 @@ declare global {
       base: 'inherit'
       sources: { title: 'title' }
       embeds: {
-        author: { path: ['author']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
+        author: { path: ['author']; rels: ['authors']; outputs: [['author']]; join: 'left'; cardinality: 'one' }
       }
     }
   }

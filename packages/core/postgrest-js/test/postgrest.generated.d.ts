@@ -3123,7 +3123,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        active_user_messages: { path: ['active_user_messages']; outputs: [['active_user_messages']]; join: 'left'; cardinality: 'many' }
+        active_user_messages: { path: ['active_user_messages']; rels: ['get_active_user_messages']; outputs: [['active_user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|active_users|username, recent_messages:get_user_recent_messages(*)': {
@@ -3131,7 +3131,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        recent_messages: { path: ['recent_messages']; outputs: [['recent_messages']]; join: 'left'; cardinality: 'many' }
+        recent_messages: { path: ['recent_messages']; rels: ['get_user_recent_messages']; outputs: [['recent_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*)': {
@@ -3139,9 +3139,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_user: { path: ['first_user']; outputs: [['first_user']]; join: 'left'; cardinality: 'one' }
-        second_user: { path: ['second_user']; outputs: [['second_user']]; join: 'left'; cardinality: 'one' }
-        third_wheel: { path: ['third_wheel']; outputs: [['third_wheel']]; join: 'left'; cardinality: 'one' }
+        first_user: { path: ['first_user']; rels: ['users']; outputs: [['first_user']]; join: 'left'; cardinality: 'one' }
+        second_user: { path: ['second_user']; rels: ['users']; outputs: [['second_user']]; join: 'left'; cardinality: 'one' }
+        third_wheel: { path: ['third_wheel']; rels: ['users']; outputs: [['third_wheel']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*)': {
@@ -3149,9 +3149,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_user: { path: ['first_user']; outputs: [['first_user']]; join: 'left'; cardinality: 'one' }
-        second_user: { path: ['second_user']; outputs: [['second_user']]; join: 'left'; cardinality: 'one' }
-        third_wheel: { path: ['third_wheel']; outputs: [['third_wheel']]; join: 'left'; cardinality: 'one' }
+        first_user: { path: ['first_user']; rels: ['users']; outputs: [['first_user']]; join: 'left'; cardinality: 'one' }
+        second_user: { path: ['second_user']; rels: ['users']; outputs: [['second_user']]; join: 'left'; cardinality: 'one' }
+        third_wheel: { path: ['third_wheel']; rels: ['users']; outputs: [['third_wheel']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|best_friends|first_user:users(*), second_user:users(*), third_wheel:users(*)': {
@@ -3238,7 +3238,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        all_channels_messages: { path: ['all_channels_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
+        all_channels_messages: { path: ['all_channels_messages']; rels: ['get_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(id,message)': {
@@ -3246,7 +3246,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        all_channels_messages: { path: ['all_channels_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
+        all_channels_messages: { path: ['all_channels_messages']; rels: ['get_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|channels|id, all_channels_messages:get_messages(id,message,channels(id,slug))': {
@@ -3254,8 +3254,8 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        all_channels_messages: { path: ['all_channels_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
-        'all_channels_messages.channels': { path: ['all_channels_messages', 'channels']; outputs: [['all_channels_messages', 'channels']]; join: 'left'; cardinality: 'one' }
+        all_channels_messages: { path: ['all_channels_messages']; rels: ['get_messages']; outputs: [['all_channels_messages']]; join: 'left'; cardinality: 'many' }
+        'all_channels_messages.channels': { path: ['all_channels_messages', 'channels']; rels: ['get_messages', 'channels']; outputs: [['all_channels_messages', 'channels']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|channels|id, id, id': {
@@ -3360,7 +3360,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id'; name: 'name'; type: 'type'; parent: 'parent'; main: 'main' }
       embeds: {
-        parents: { path: ['parents']; outputs: [['parents']]; join: 'left'; cardinality: 'one' }
+        parents: { path: ['parents']; rels: ['parent']; outputs: [['parents']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|lab|children:lab(*)': {
@@ -3417,7 +3417,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        user: { path: ['user']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
+        user: { path: ['user']; rels: ['function_returning_single_row']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|messages|id, users:function_returning_set_of_rows(*)': {
@@ -3440,7 +3440,7 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        user: { path: ['user']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
+        user: { path: ['user']; rels: ['users']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|orb_invoices|id, line_items:line_items_with_quantity,metadata': {
@@ -3486,7 +3486,7 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        user: { path: ['user']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
+        user: { path: ['user']; rels: ['username']; outputs: [['user']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|user_profiles|username(*)': {
@@ -3574,9 +3574,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|first_friend_of:best_friends!first_user(*), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)': {
@@ -3584,9 +3584,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)': {
@@ -3594,10 +3594,10 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        'first_friend_of.first_user': { path: ['first_friend_of', 'first_user']; outputs: [['first_friend_of', 'first_user']]; join: 'left'; cardinality: 'one' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        'first_friend_of.first_user': { path: ['first_friend_of', 'first_user']; rels: ['best_friends', 'users']; outputs: [['first_friend_of', 'first_user']]; join: 'left'; cardinality: 'one' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|first_friend_of:best_friends!first_user(*, first_user:users(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)': {
@@ -3611,9 +3611,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends_first_user_fkey']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends_second_user_fkey']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends_third_wheel_fkey']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|first_friend_of:best_friends_first_user_fkey(*),\n      second_friend_of:best_friends_second_user_fkey(*),\n      third_wheel_of:best_friends_third_wheel_fkey(*)': {
@@ -3621,9 +3621,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends_first_user_fkey']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends_second_user_fkey']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends_third_wheel_fkey']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|first_friend_of:best_friends_first_user_fkey(id),\n        second_friend_of:best_friends_second_user_fkey(*),\n        third_wheel_of:best_friends_third_wheel_fkey(*)': {
@@ -3631,9 +3631,9 @@ declare global {
       base: 'inherit'
       sources: {}
       embeds: {
-        first_friend_of: { path: ['first_friend_of']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
-        second_friend_of: { path: ['second_friend_of']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
-        third_wheel_of: { path: ['third_wheel_of']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
+        first_friend_of: { path: ['first_friend_of']; rels: ['best_friends_first_user_fkey']; outputs: [['first_friend_of']]; join: 'left'; cardinality: 'many' }
+        second_friend_of: { path: ['second_friend_of']; rels: ['best_friends_second_user_fkey']; outputs: [['second_friend_of']]; join: 'left'; cardinality: 'many' }
+        third_wheel_of: { path: ['third_wheel_of']; rels: ['best_friends_third_wheel_fkey']; outputs: [['third_wheel_of']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|id': {
@@ -3753,7 +3753,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        all_user_messages: { path: ['all_user_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
+        all_user_messages: { path: ['all_user_messages']; rels: ['get_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|username, all_user_messages:get_messages(id,message)': {
@@ -3761,7 +3761,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        all_user_messages: { path: ['all_user_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
+        all_user_messages: { path: ['all_user_messages']; rels: ['get_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|username, all_user_messages:get_messages(id,message, blurb_message)': {
@@ -3769,7 +3769,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        all_user_messages: { path: ['all_user_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
+        all_user_messages: { path: ['all_user_messages']; rels: ['get_messages']; outputs: [['all_user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|username, messages(channels(channel_count:count()))': {
@@ -3938,7 +3938,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        profile: { path: ['profile']; outputs: [['profile']]; join: 'left'; cardinality: 'one' }
+        profile: { path: ['profile']; rels: ['function_using_setof_rows_one']; outputs: [['profile']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, profile:function_using_table_returns(*)': {
@@ -3946,7 +3946,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        profile: { path: ['profile']; outputs: [['profile']]; join: 'left'; cardinality: 'one' }
+        profile: { path: ['profile']; rels: ['function_using_table_returns']; outputs: [['profile']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, recent_messages:get_user_recent_messages(*)': {
@@ -3954,7 +3954,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        recent_messages: { path: ['recent_messages']; outputs: [['recent_messages']]; join: 'left'; cardinality: 'many' }
+        recent_messages: { path: ['recent_messages']; rels: ['get_user_recent_messages']; outputs: [['recent_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|username, returns_row:function_using_table_returns(*)': {
@@ -3962,7 +3962,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        returns_row: { path: ['returns_row']; outputs: [['returns_row']]; join: 'left'; cardinality: 'one' }
+        returns_row: { path: ['returns_row']; rels: ['function_using_table_returns']; outputs: [['returns_row']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, setof_rows_one:function_using_setof_rows_one(*)': {
@@ -3970,7 +3970,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        setof_rows_one: { path: ['setof_rows_one']; outputs: [['setof_rows_one']]; join: 'left'; cardinality: 'one' }
+        setof_rows_one: { path: ['setof_rows_one']; rels: ['function_using_setof_rows_one']; outputs: [['setof_rows_one']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, status': {
@@ -3984,7 +3984,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        user_called_profile: { path: ['user_called_profile']; outputs: [['user_called_profile']]; join: 'left'; cardinality: 'one' }
+        user_called_profile: { path: ['user_called_profile']; rels: ['get_user_profile']; outputs: [['user_called_profile']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, user_called_profile_not_null:get_user_profile_non_nullable!inner(*)': {
@@ -3992,7 +3992,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        user_called_profile_not_null: { path: ['user_called_profile_not_null']; outputs: [['user_called_profile_not_null']]; join: 'inner'; cardinality: 'one' }
+        user_called_profile_not_null: { path: ['user_called_profile_not_null']; rels: ['get_user_profile_non_nullable']; outputs: [['user_called_profile_not_null']]; join: 'inner'; cardinality: 'one' }
       }
     }
     'r|public|users|username, user_messages:get_messages(id, channel:message_channel(id, slug))': {
@@ -4000,8 +4000,8 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
-        'user_messages.channel': { path: ['user_messages', 'channel']; outputs: [['user_messages', 'channel']]; join: 'left'; cardinality: 'one' }
+        user_messages: { path: ['user_messages']; rels: ['get_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
+        'user_messages.channel': { path: ['user_messages', 'channel']; rels: ['get_messages', 'message_channel']; outputs: [['user_messages', 'channel']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|users|username, user_messages:get_user_messages(*)': {
@@ -4009,7 +4009,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
+        user_messages: { path: ['user_messages']; rels: ['get_user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|users|username, user_messages:get_user_messages(id,message,blurb_message)': {
@@ -4017,7 +4017,7 @@ declare global {
       base: 'inherit'
       sources: { username: 'username' }
       embeds: {
-        user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
+        user_messages: { path: ['user_messages']; rels: ['get_user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
     'r|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))': {
@@ -4025,8 +4025,8 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        parent: { path: ['parent']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
-        'parent.org': { path: ['parent', 'org']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
+        parent: { path: ['parent']; rels: ['vo_projects']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
+        'parent.org': { path: ['parent', 'org']; rels: ['vo_projects', 'vo_orgs']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_checked_projects|id, org:vo_orgs(slug)': {
@@ -4034,7 +4034,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+        org: { path: ['org']; rels: ['vo_orgs']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_members|id, org:vo_orgs(slug)': {
@@ -4042,7 +4042,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+        org: { path: ['org']; rels: ['vo_orgs']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_orgs|id, projects:vo_projects!inner(id, org:vo_orgs(slug))': {
@@ -4050,8 +4050,8 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        projects: { path: ['projects']; outputs: [['projects']]; join: 'inner'; cardinality: 'many' }
-        'projects.org': { path: ['projects', 'org']; outputs: [['projects', 'org']]; join: 'left'; cardinality: 'one' }
+        projects: { path: ['projects']; rels: ['vo_projects']; outputs: [['projects']]; join: 'inner'; cardinality: 'many' }
+        'projects.org': { path: ['projects', 'org']; rels: ['vo_projects', 'vo_orgs']; outputs: [['projects', 'org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_pair_projects|id, pair:vo_pairs(label)': {
@@ -4059,7 +4059,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        pair: { path: ['pair']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
+        pair: { path: ['pair']; rels: ['vo_pairs']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_pair_transitions|a, b, pair:vo_pairs(label)': {
@@ -4067,7 +4067,7 @@ declare global {
       base: 'inherit'
       sources: { a: 'a'; b: 'b' }
       embeds: {
-        pair: { path: ['pair']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
+        pair: { path: ['pair']; rels: ['vo_pairs']; outputs: [['pair']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_projects_mat|id, org:vo_orgs(slug)': {
@@ -4075,7 +4075,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+        org: { path: ['org']; rels: ['vo_orgs']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_projects|id, org:vo_orgs(slug)': {
@@ -4083,7 +4083,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+        org: { path: ['org']; rels: ['vo_orgs']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vo_projects|id, org:vo_orgs_view(slug)': {
@@ -4091,7 +4091,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        org: { path: ['org']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
+        org: { path: ['org']; rels: ['vo_orgs_view']; outputs: [['org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'r|public|vw_checked_notes|id, note': {
@@ -4117,7 +4117,7 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        parent: { path: ['parent']; outputs: [['parent']]; join: 'left'; cardinality: 'one' }
+        parent: { path: ['parent']; rels: ['parent_id']; outputs: [['parent']]; join: 'left'; cardinality: 'one' }
       }
     }
     'w|public|cornercase|"column whitespace", id ': {
@@ -4132,6 +4132,32 @@ declare global {
       sources: { id: 'id' }
       embeds: {
         inh_orgs: { path: ['inh_orgs']; outputs: [['inh_orgs']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|messages|id, ...channels(copy:id), chan:channels(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; copy: SupabaseColumnType<'public.channels.id', number>; chan: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['copy']]; join: 'left'; cardinality: 'one' }
+        chan: { path: ['chan']; rels: ['channels']; outputs: [['chan']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|messages|id, chan:channels(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; chan: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        chan: { path: ['chan']; rels: ['channels']; outputs: [['chan']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|messages|id, chan:channels(id), channels(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; chan: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        chan: { path: ['chan']; rels: ['channels']; outputs: [['chan']]; join: 'left'; cardinality: 'one' }
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
       }
     }
     'w|public|messages|id, channels(id)': {
@@ -4167,8 +4193,8 @@ declare global {
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
-        parent: { path: ['parent']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
-        'parent.org': { path: ['parent', 'org']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
+        parent: { path: ['parent']; rels: ['vo_projects']; outputs: [['parent']]; join: 'inner'; cardinality: 'one' }
+        'parent.org': { path: ['parent', 'org']; rels: ['vo_projects', 'vo_orgs']; outputs: [['parent', 'org']]; join: 'left'; cardinality: 'one' }
       }
     }
     'w|public|vw_checked_notes|id, note': {

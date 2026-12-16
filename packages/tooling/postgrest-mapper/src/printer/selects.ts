@@ -148,6 +148,7 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
     const seen = new Set(earlier.outputs.map((o) => JSON.stringify(o)))
     byKey.set(embedKey(embed), {
       path: embed.path,
+      rels: embed.path.map((_, i) => [...new Set([...earlier.rels[i]!, ...embed.rels[i]!])]),
       outputs: [...earlier.outputs, ...embed.outputs.filter((o) => !seen.has(JSON.stringify(o)))],
       join: earlier.join === 'inner' && embed.join === 'inner' ? 'inner' : 'left',
       cardinality: earlier.cardinality === 'many' && embed.cardinality === 'many' ? 'many' : 'one',
@@ -165,6 +166,12 @@ export class EntryError extends Error {}
 
 export interface EmbedInfo {
   path: string[]
+  /**
+   * The relation each path segment embeds, as the request wrote it: the segment is an alias or the relation itself.
+   * A reference to an embed (`referencedTable`) may use either name, so the consumer needs both. A merged entry lists
+   * every relation its embeds use at a segment.
+   */
+  rels: string[][]
   outputs: string[][]
   join: 'inner' | 'left'
   cardinality: 'one' | 'many'
@@ -219,7 +226,7 @@ class ShapePrinter {
 
   print(shape: ResultShape): PrintedShape {
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
-    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows), 0)
+    const members = uniqueMembers(this.members(shape, [], true, 0, this.rootRows, []), 0)
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
@@ -238,7 +245,8 @@ class ShapePrinter {
     ops: readonly SpreadOp[],
     root: boolean,
     depth: number,
-    rows: FunctionRows | undefined
+    rows: FunctionRows | undefined,
+    parents: readonly string[][]
   ): Member[] {
     const members: Member[] = []
     for (const field of shape.fields) {
@@ -255,6 +263,7 @@ class ShapePrinter {
       if (embed.empty) continue
       const info: EmbedInfo = {
         path: embed.path,
+        rels: [...parents, [embed.name]],
         outputs: embed.outputs,
         join: embed.join,
         cardinality: embed.cardinality,
@@ -274,13 +283,14 @@ class ShapePrinter {
           op ? [...ops, op] : ops,
           false,
           depth,
-          embedRows
+          embedRows,
+          info.rels
         )) {
           members.push({ ...member, embeds: [info, ...member.embeds] })
         }
         continue
       }
-      const value = this.embed(embed, nullable, depth + 1, embedRows)
+      const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
       members.push({
         name: embed.key ?? embed.alias ?? embed.name,
         type: applyOps(value.type, ops),
@@ -295,9 +305,10 @@ class ShapePrinter {
     embed: ShapeEmbed,
     nullable: boolean,
     depth: number,
-    rows: FunctionRows | undefined
+    rows: FunctionRows | undefined,
+    parents: readonly string[][]
   ): { type: string; embeds: EmbedInfo[] } {
-    const members = uniqueMembers(this.members(embed.shape, [], false, depth, rows), depth)
+    const members = uniqueMembers(this.members(embed.shape, [], false, depth, rows, parents), depth)
     const object = inlineObject(members)
     const embeds = members.flatMap((m) => m.embeds)
     if (embed.cardinality === 'many')
@@ -586,12 +597,19 @@ export function printSources(sources: readonly { name: string; type: string }[])
     : `{ ${sources.map((s) => `${memberName(s.name)}: ${s.type}`).join('; ')} }`
 }
 
+/** `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. */
+function printRels(embed: EmbedInfo): string {
+  const differs = embed.rels.some((names, i) => names.length !== 1 || names[0] !== embed.path[i])
+  if (!differs) return ''
+  return `rels: [${embed.rels.map((names) => names.map(quote).join(' | ')).join(', ')}]; `
+}
+
 /** The `embeds` of an entry, `{}` for none; `indent` is the indentation of the line the object opens on plus 2. */
 export function printEmbeds(embeds: readonly EmbedInfo[], indent: string): string {
   if (embeds.length === 0) return '{}'
   const lines = embeds.map(
     (e) =>
-      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; outputs: [${e.outputs.map(tuple).join(', ')}]; join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
+      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
   )
   return `{\n${lines.join('\n')}\n${indent}}`
 }

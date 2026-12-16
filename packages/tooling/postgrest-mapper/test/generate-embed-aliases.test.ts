@@ -93,3 +93,39 @@ describe('embeds that share a key without an alias', () => {
     )
   }, 180_000)
 })
+
+describe('the relation each segment of an embed path embeds', () => {
+  it('is printed where an alias hides it, and left out where the key is the relation', async () => {
+    const text = await declarationsOf(
+      `supabase.from('users').select('msgs:messages(id, channels(id), c:channels(id))')`
+    )
+    const entry = onlyEntry(text)
+    expect(entry).toContain("path: ['msgs']; rels: ['messages']; outputs:")
+    expect(entry).toContain("path: ['msgs', 'channels']; rels: ['messages', 'channels']; outputs:")
+    expect(entry).toContain("path: ['msgs', 'c']; rels: ['messages', 'channels']; outputs:")
+    expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
+      []
+    )
+  }, 180_000)
+
+  it('is left out where every key is the relation', async () => {
+    const text = await declarationsOf(`supabase.from('users').select('messages(id, channels(id))')`)
+    expect(onlyEntry(text)).not.toContain('rels:')
+  }, 180_000)
+
+  it('names the relation of a spread and of the embeds below it', async () => {
+    const text = await declarationsOf(
+      `supabase.from('users').select('...messages(id, c:channels(id))')`
+    )
+    const entry = onlyEntry(text)
+    expect(entry).toContain("path: ['messages', 'c']; rels: ['messages', 'channels']; outputs:")
+  }, 180_000)
+
+  it('lists every relation an entry that merges embeds of one key holds at a segment', async () => {
+    const text = await declarationsOf(
+      `supabase.from('messages').select('x:users(username), x:channels(id)')`
+    )
+    // one entry per alias: the later embed holds the key, so it is the only relation left
+    expect(onlyEntry(text)).toContain("path: ['x']; rels: ['channels']; outputs:")
+  }, 180_000)
+})
