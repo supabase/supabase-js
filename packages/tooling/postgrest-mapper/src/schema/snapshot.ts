@@ -6,8 +6,11 @@ import { redactConfig } from './postgrest'
 import { SUPPLEMENTARY_FORMAT } from './types'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './types'
 
-/** The snapshot file format (design v3 §4.2). */
-export const SNAPSHOT_FORMAT = 1
+/**
+ * The snapshot file format (design v3 §4.2). Format 2 added the `updatable` fact of every column: a snapshot of format 1
+ * has none, and would read as a catalog in which no column of a view can be written, so it is refused, not read.
+ */
+export const SNAPSHOT_FORMAT = 2
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -125,7 +128,7 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
   if (value.format !== SNAPSHOT_FORMAT) {
     throw new SchemaAcquisitionError(
       'snapshot-invalid',
-      `${label}: unsupported snapshot format ${JSON.stringify(value.format)} (this version reads format ${SNAPSHOT_FORMAT}); regenerate it`
+      `${label}: unsupported snapshot format ${JSON.stringify(value.format)} (this version reads format ${SNAPSHOT_FORMAT}); re-acquire the snapshot`
     )
   }
   const postgrest = value.postgrest

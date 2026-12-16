@@ -291,6 +291,30 @@ describe('schema acquisition from the supabase-local stack', () => {
       })
     })
 
+    test('a snapshot of the format before the column `updatable` fact is refused, not read as writable nowhere', async () => {
+      const path = join(dir, 'stale.json')
+      const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
+      // the shape of format 1: no column of any relation says whether it can be written
+      const stale = {
+        ...good,
+        format: 1,
+        supplementary: {
+          ...good.supplementary,
+          relations: good.supplementary.relations.map((r: { columns: object[] }) => ({
+            ...r,
+            columns: r.columns.map(({ updatable: _updatable, ...c }: Record<string, unknown>) => c),
+          })),
+        },
+      }
+      require('node:fs').writeFileSync(path, JSON.stringify(stale))
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /unsupported snapshot format 1 \(this version reads format 2\); re-acquire the snapshot/
+      )
+      await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
+        code: 'snapshot-invalid',
+      })
+    })
+
     test('an invalid snapshot is rejected with its location', async () => {
       const path = join(dir, 'bad.json')
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
@@ -298,8 +322,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 2 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 2/)
+      await write({ ...good, format: 3 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 3/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/
