@@ -4,6 +4,7 @@ import type { PlanRequest } from '@supabase/postgrest-planner'
 import {
   DEFAULT_POLL_INTERVAL_MS,
   DiagnosticCode,
+  isOverridesCode,
   validateOptions,
 } from '../content-mapper/options'
 import type { PostgrestMapperOptions, SchemaSourceOptions } from '../content-mapper/options'
@@ -947,6 +948,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         moduleFile
       )
     for (const error of prepared?.errors ?? []) report(error.code, error.message)
+    // a declaration with an error is not told apart from the ones that hold: the types print without any of them, and
+    // the sidecars that describe them are not written
+    const applied = prepared && prepared.errors.length === 0 ? prepared : undefined
     const database = printDatabase({
       supplementary: acquired.supplementary,
       dump: acquired.dump,
@@ -955,11 +959,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       plans: planned.context.plans,
       traces: planned.context.traces,
       jsonSchemas: planned.context.jsonSchemas,
-      ...(prepared ? { overrides: prepared.overrides } : {}),
+      ...(applied ? { overrides: applied.overrides } : {}),
     })
     const context = createSelectsContext({
       ...contextInput,
-      ...(prepared ? { overrides: prepared.overrides } : {}),
+      ...(applied ? { overrides: applied.overrides } : {}),
     })
     // ---- rpc entries and operands
     const outcomeOf = (id: string): CallOutcome | undefined => {
@@ -1060,10 +1064,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
 
     // after the printers: the manifest says where each declaration was applied
     const overrides =
-      overridesSource && prepared
+      overridesSource && applied
         ? emitOverrides({
             source: overridesSource,
-            prepared,
+            prepared: applied,
             printed,
             importFrom: importFrom ?? '@supabase/postgrest-js',
             generator: GENERATOR_REVISION,
@@ -1191,8 +1195,11 @@ export function createProjectGenerator(
     const text = generated.overrides?.inline
       ? `${generated.text}\n${generated.overrides.inline}`
       : generated.text
-    // a scan that missed files would drop the declarations of what it did not see: keep the previous ones
-    const incomplete = diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
+    // a scan that missed files would drop the declarations of what it did not see, and an overrides file with an error
+    // has none of its declarations applied: keep the previous module in both
+    const incomplete = diagnostics.some(
+      (d) => d.code === DiagnosticCode.ScanFailed || isOverridesCode(d.code)
+    )
     if (
       !incomplete &&
       diagnostics.length === 0 &&

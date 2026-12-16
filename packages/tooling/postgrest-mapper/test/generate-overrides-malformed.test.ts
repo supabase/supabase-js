@@ -154,3 +154,12 @@ describe('a malformed declaration is told once, and a harmless one says so', () 
     180_000
   )
 })
+
+describe('a declaration with an error is applied nowhere', () => {
+  it('prints the types as if the overrides file declared nothing, and writes no sidecar', async () => {
+    const r = await run(columns(`    'public.users.data': { read: { nullable: false } },`))
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
+    expect(r.overrides).toBeUndefined()
+    expect(r.text).toBe((await run(columns(''))).text)
+  }, 180_000)
+})
