@@ -4168,6 +4168,14 @@ declare global {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'w|public|messages|id, channels(id), users!inner()': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'w|public|users|status': {
       row: PgrstObject<{ status: SupabaseColumnType<'public.users.status', SupabaseDatabase['public']['Enums']['user_status']> | null }>
       base: 'inherit'
@@ -4233,6 +4241,7 @@ declare global {
     'r|public|messages|id, channels(id)|channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['channels'] }
     'r|public|users|username, ...messages(channels(channel_details(channels(id))))|messages.channels.channel_details.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels', 'channel_details', 'channels'] }
     'r|public|users|username, ...messages(channels(id))|messages.channels.id': { type: SupabaseColumnType<'public.channels.id', number>; embed: ['messages', 'channels'] }
+    'w|public|messages|id, channels(id), users!inner()|users.username': { type: SupabaseColumnType<'public.users.username', string>; embed: ['users'] }
     'w|public|vo_branches|id, parent:vo_projects!project_id!inner(id, org:vo_orgs(slug))|parent.org.slug': { type: SupabaseColumnType<'public.vo_orgs.slug', string>; embed: ['parent', 'org'] }
   }
 

@@ -53,3 +53,20 @@ describe('a referencedTable filter on a write', () => {
     expect(res.data).toEqual([{ id: 1, chan: null }])
   })
 })
+
+// An embed without output (`users!inner()`) only filters: a filter on it can drop the row, but it leaves the other
+// embeds alone.
+describe('a filter on an embed that outputs nothing', () => {
+  test('does not make another embed of the write nullable', async () => {
+    const res = await postgrest
+      .from('messages')
+      .update({ username: 'supabot' })
+      .eq('id', 1)
+      .select('id, channels(id), users!inner()')
+      .eq('users.username', 'supabot')
+    expect(res.error).toBeNull()
+    type Result = Exclude<typeof res.data, null>
+    expectType<TypeEqual<Result, { id: number; channels: { id: number } }[]>>(true)
+    expect(res.data).toEqual([{ id: 1, channels: { id: 1 } }])
+  })
+})
