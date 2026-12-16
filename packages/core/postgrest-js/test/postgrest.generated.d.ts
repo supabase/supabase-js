@@ -1795,6 +1795,30 @@ declare global {
           }
           Returns: { id: number | null; parent_id: number | null }
         }
+        claim_joined_messages: {
+          Args: {
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+          }
+          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        claim_untraced_messages: {
+          Args: {
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+          }
+          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'messages'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         computed_child: {
           Args: {
             n: number

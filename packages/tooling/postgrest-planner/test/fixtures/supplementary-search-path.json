@@ -1860,6 +1860,36 @@
             "volatility": "i"
         },
         {
+            "name": "claim_joined_messages",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "public.users"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "claim_untraced_messages",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "public.users"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "computed_child",
             "schema": "public",
             "returns": {

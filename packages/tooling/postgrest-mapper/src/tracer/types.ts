@@ -19,6 +19,13 @@ export interface TracedColumn {
   source?: ColumnSource
   /** Why the column is nullable. Absent for non-null columns. For debugging and tests. */
   reason?: string
+  /**
+   * Set on a nullable column with a `source` of a function body: the trace finds it non-null once every table column is
+   * NOT NULL, so its NULLs are all the stored column's own. A NULL the query adds (the nullable side of an outer join, a
+   * grouping set, a set operation) is not, and a column with one is not marked. A declaration that the stored column is
+   * never NULL removes these NULLs and no others.
+   */
+  storedNull?: true
 }
 
 /**

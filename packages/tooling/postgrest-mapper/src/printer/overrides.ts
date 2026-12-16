@@ -191,6 +191,20 @@ export class PrintedOverrides {
     return `${value}${(declaredNullable ?? nullable) ? ' | null' : ''}`
   }
 
+  /**
+   * The type of a column of the rows of a function whose body's trace found it is the stored column `ref` unchanged: the
+   * declared value in place of `base`. `nullable` is what the rows leave of its NULL, `floor` what is left once the
+   * stored column's own NULL is gone: a declaration that the column is never NULL lowers `nullable` to `floor`, no further.
+   */
+  rowType(ref: ColumnRef, base: string, nullable: boolean, floor: boolean): string {
+    const claim = this.claims.get(claimId(ref, 'read'))
+    if (!claim) return `${base}${nullable ? ' | null' : ''}`
+    const removed = claim.nullable === false && nullable && !floor
+    if (claim.value || removed) this.pending?.claims.push(claim)
+    const value = claim.value ? this.valueOf(claim) : base
+    return `${value}${nullable && !removed ? ' | null' : ''}`
+  }
+
   /** Whether the key of an `Insert` or `Update` member is optional: the declared requirement in place of `optional`. */
   optional(ref: ColumnRef, dimension: Dimension, optional: boolean): boolean {
     const claim = this.claims.get(claimId(ref, dimension))

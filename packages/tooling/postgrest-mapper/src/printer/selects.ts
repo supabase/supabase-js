@@ -476,7 +476,9 @@ class ShapePrinter {
         ? this.rowNullable(traced, rows)
         : functionRows || (k.nullable ?? field.nullable)
       const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
-      // the rows of a function are not the table's: a declaration about the table's column does not reach them
+      // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
+      // trace of the body found the column is the stored one unchanged
+      if (traced?.source) return this.storedColumn(traced.source, traced, rows, column)
       return functionRows
         ? `${column}${nullable ? ' | null' : ''}`
         : this.context.overrides.type(prov.source, 'read', column, nullable)
@@ -489,7 +491,8 @@ class ShapePrinter {
         const origin = traced.source
         if (origin) {
           const derived = this.derived(origin, field.pgType, !this.isJson(field.pgType))
-          return `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>${nullable ? ' | null' : ''}`
+          const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
+          return this.storedColumn(origin, traced, rows, column)
         }
         const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
         return nullable ? orNull(ty) : ty
@@ -548,6 +551,22 @@ class ShapePrinter {
       : prov.kind === 'compositeAttribute'
         ? this.traced(prov.attribute, rows)
         : undefined
+  }
+
+  /**
+   * A column of the rows of a function that the trace of its body found is the stored column `source` unchanged: what the
+   * overrides file declares of that column holds for it. The column's own NULL goes when the file declares it never NULL;
+   * what the query adds (an outer join, a null single composite) stays.
+   */
+  private storedColumn(
+    source: ColumnRef,
+    traced: TracedColumn,
+    rows: FunctionRows | undefined,
+    column: string
+  ): string {
+    const nullable = this.rowNullable(traced, rows)
+    const floor = traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable
+    return this.context.overrides.rowType(source, column, nullable, floor)
   }
 
   /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */

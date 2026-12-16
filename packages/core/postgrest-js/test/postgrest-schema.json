@@ -717,6 +717,56 @@
         "argModes": [
           "in"
         ],
+        "argNames": [
+          "user_row"
+        ],
+        "argTypes": [
+          "public.users"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "claim_joined_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT m.* FROM public.users u LEFT JOIN public.messages m ON m.username = u.username WHERE u.username = user_row.username;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "user_row"
+        ],
+        "argTypes": [
+          "public.users"
+        ],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "claim_untraced_messages",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
         "argNames": null,
         "argTypes": [
           "public.computed_parents"
@@ -12080,6 +12130,48 @@
           },
           {
             "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "claim_joined_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "users",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "claim_untraced_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "users",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
               "qiName": "user_profiles",
               "qiSchema": "public"
             },
@@ -16354,6 +16446,45 @@
       ],
       [
         {
+          "qiName": "claim_joined_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "claim_joined_messages",
+            "pdParams": [
+              {
+                "ppName": "user_row",
+                "ppReq": true,
+                "ppType": "public.users",
+                "ppTypeMaxLength": "public.users",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "output_same_domain",
           "qiSchema": "public"
         },
@@ -16507,6 +16638,45 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "claim_untraced_messages",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "claim_untraced_messages",
+            "pdParams": [
+              {
+                "ppName": "user_row",
+                "ppReq": true,
+                "ppType": "public.users",
+                "ppTypeMaxLength": "public.users",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"

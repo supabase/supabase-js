@@ -14,7 +14,7 @@ import {
   routineOverload,
 } from '../schema'
 import type { AcquiredSchema, SchemaLogger } from '../schema'
-import type { ProofResult, TracedColumn, TracedFunction, Tracer } from '../tracer'
+import type { ProofResult, TraceInput, TracedColumn, TracedFunction, Tracer } from '../tracer'
 
 export interface PlanDatabaseOptions {
   acquired: AcquiredSchema
@@ -58,6 +58,33 @@ export interface DatabaseInputs extends DatabasePlanContext {
    * `plans` for that reason only, so the context is incomplete and a caller must not keep it
    */
   failures: string[]
+}
+
+/**
+ * The columns of `traced` whose NULLs are all a stored column's own (`TracedColumn.storedNull`): the body traced again
+ * with every table column NOT NULL still finds them non-null, so no NULL is the query's. A column the second trace
+ * leaves nullable (a NULL-extended outer join, a grouping set, a set operation arm) keeps its verdict.
+ */
+async function storedNulls(
+  tracer: Tracer,
+  input: TraceInput,
+  traced: readonly TracedColumn[]
+): Promise<(TracedColumn | undefined)[]> {
+  if (!traced.some((c) => c.nullable && c.source)) return []
+  const assumed = await tracer.trace({
+    ...input,
+    catalog: {
+      ...input.catalog,
+      relations: input.catalog.relations.map((r) =>
+        r.kind === 'table' ? { ...r, columns: r.columns.map((c) => ({ ...c, notNull: true })) } : r
+      ),
+    },
+  })
+  return traced.map((c, i) =>
+    c.nullable && c.source && assumed.columns[i]?.nullable === false
+      ? { ...c, storedNull: true }
+      : undefined
+  )
 }
 
 /** Upstream's code for a relation outside the schema cache (a partition, or one the role cannot see). */
@@ -169,12 +196,16 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     }
     const key = relationKey(f.schema, f.name)
     const overloads = functions.get(key) ?? []
+    const stored = await storedNulls(tracer, f.input, traced.columns)
     overloads.push({
       argNames: fn.argNames ?? fn.argTypes.map(() => ''),
       argTypes: fn.argTypes,
       setof: fn.returns.setof,
       snapshot: fn.volatility === 'i' || fn.volatility === 's',
-      columns: f.input.columns.map((c, i) => [c, traced.columns[i] ?? { nullable: true }]),
+      columns: f.input.columns.map((c, i) => [
+        c,
+        stored[i] ?? traced.columns[i] ?? { nullable: true },
+      ]),
     })
     functions.set(key, overloads)
   }
