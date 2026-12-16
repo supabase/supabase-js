@@ -13,7 +13,8 @@
     "fixture/db.d.ts",
     "fixture/status-strict.d.ts",
     "fixture/overrides.d.ts",
-    "fixture/embed-overrides.d.ts"
+    "fixture/embed-overrides.d.ts",
+    "fixture/function-overrides.d.ts"
   ],
   "include": ["common/*.ts", "strict/*.ts", "client.ts", "helpers.ts"]
 }

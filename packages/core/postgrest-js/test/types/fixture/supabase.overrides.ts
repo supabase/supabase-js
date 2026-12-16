@@ -11,6 +11,11 @@ export interface ServiceSettings {
   realtime_enabled?: boolean
 }
 
+export interface AccountSettings {
+  theme: 'light' | 'dark'
+  seats: number
+}
+
 export type Overrides = {
   columns: {
     // narrows a text column to a string union
@@ -42,6 +47,40 @@ export type Overrides = {
     'ovr.cases_view.label': {
       read: { nullable: false }
       reason: 'the view filters out the rows without a label'
+    }
+  }
+  // the `fno` schema of fixture/function-overrides.d.ts
+  functions: {
+    // a scalar the body cannot be proven non-null
+    'fno.account_plan(text)': {
+      returns: { nullable: false }
+      reason: 'every account has a plan'
+    }
+    // a JSON result with a shape, and an argument narrowed to the owners the application knows
+    'fno.settings(text)': {
+      returns: { value: AccountSettings }
+      args: { fields: { owner: { value: 'ada' | 'bob' } } }
+      reason: 'the settings document is written by the dashboard only'
+    }
+    // a column of RETURNS TABLE: a stored column the body passes through
+    'fno.plan_of(text)': {
+      returns: { fields: { plan: { value: 'free' | 'pro'; nullable: false } } }
+      reason: 'the plan of an account is one of two'
+    }
+    // the columns of a set of composites
+    'fno.addresses()': {
+      returns: { fields: { street: { nullable: false }; city: { value: 'Lisbon' | 'Porto' } } }
+      reason: 'every address has a street, the city is one of two'
+    }
+    // the key sets a search takes: the name alone, or the name and a word
+    'fno.find_accounts(text,text,text)': {
+      args: { variants: [['search_name'], ['search_name', 'search']] }
+      reason: 'a plan is never searched on its own'
+    }
+    // an anonymous record
+    'fno.account_record()': {
+      returns: { value: { id: number; label: string } }
+      reason: 'the record the body builds'
     }
   }
 }

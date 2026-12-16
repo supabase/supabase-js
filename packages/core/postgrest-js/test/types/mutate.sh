@@ -105,5 +105,18 @@ mut $P/facts.ts "s/^  ? E\[P\] extends { join: 'inner'; path: infer Pa extends r
 mut $P/facts.ts "/^    : E\[P\] extends { cardinality: 'many' }\$/{n;s/      ? never/      ? E[P] extends { path: infer Pa extends readonly string[] } ? Land<E, Init<Pa>> : never/;}" loose "a left-joined to-many no longer stops the walk: it climbs to the to-one above it, which the filter on its column turns null"
 mut test/types/common/49-embed-overrides.test-d.ts "s/^type BranchWide = { id: number; project: { name: string } | null }/type BranchWide = { id: number; project: { name: string } }/" loose "a claim is taken to override the widening of a filter, a limit and a range on its embed"
 mut test/types/fixture/embed-overrides.d.ts "/'r|emb|branches|id, project:projects(name)': {/,/base:/s/^\( *\)project: PgrstObject<\(.*\)>\$/\1project: PgrstObject<\2> | null/" loose "a claimed to-one embed keeps its null in the planned row"
+# function claims (fixture/function-overrides.d.ts): a declared result is the printed one, in `Returns` and in the planned
+# call, a declared argument narrows the call, and the variants of a signature restrict the key sets a call may carry
+mut test/types/common/50-function-overrides.test-d.ts "s/type _50a = Expect<Equal<Data<typeof plan>, string>>/type _50a = Expect<Equal<Data<typeof plan>, string | null>>/" loose "a scalar declared never null: expectation flipped"
+mut test/types/common/50-function-overrides.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of a declared argument and of the variants are no longer expected"
+mut test/types/fixture/function-overrides.d.ts "/'f|fno|account_plan|\*'/,/source: never/s/row: string\$/row: string | null/" loose "a scalar declared never null regains its null in the planned call"
+mut test/types/fixture/function-overrides.d.ts "s/account_plan: { Args: { name_param: string }; Returns: string }/account_plan: { Args: { name_param: string }; Returns: string | null }/" loose "a scalar declared never null regains its null in Returns"
+mut test/types/fixture/function-overrides.d.ts "s/settings: { Args: { owner: Owner }; Returns/settings: { Args: { owner: string }; Returns/" loose "a declared argument type is the catalog's again"
+mut test/types/fixture/function-overrides.d.ts "/'f|fno|plan_of|\*'/,/source: {/s/^\( *row: PgrstObject<{ name: .*; plan: Plan\) }>\$/\1 | null }>/" loose "a declared column of a table function regains its null in the planned rows"
+mut test/types/fixture/function-overrides.d.ts "/'f|fno|plan_of|plan'/,/source: {/s/row: PgrstObject<{ plan: Plan }>/row: PgrstObject<{ plan: Plan | null }>/" loose "a declared column of a table function regains its null in the projection of an rpc"
+mut test/types/fixture/function-overrides.d.ts "/'f|fno|addresses|\*'/,/source: {/s/city: City | null/city: City/" loose "a composite attribute declared a value loses the null the composite may hold"
+mut test/types/fixture/function-overrides.d.ts "/'f|fno|account_record|\*'/,/source: never/s/row: Record_ | null/row: Record_/" loose "an anonymous record declared a shape loses the null of the call"
+mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" loose "the variants of a signature no longer restrict the key sets of a call"
+mut test/types/fixture/function-overrides.d.ts "s/in_plan?: never/in_plan?: string/g" strict "the variants of a signature no longer restrict the key sets of a call (strict)"
 rm -rf .mut
 exit $rc

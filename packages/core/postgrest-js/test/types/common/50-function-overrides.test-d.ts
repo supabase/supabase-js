@@ -1,0 +1,62 @@
+import { supabase } from '../client'
+import type { Data, Equal, Expect } from '../helpers'
+import type { AccountSettings } from '../fixture/supabase.overrides'
+
+// Function claims, as the mapper prints them (fixture/function-overrides.d.ts): a declared shape or a dropped null is the
+// printed result of the function, in `Returns` and in the row of the planned call, and so in the data of an rpc and of
+// the projection of one. A declared argument type narrows what a call may send, and the variants of a signature
+// restrict the key sets a call may carry: a call that matches none of them is refused.
+const fno = supabase.schema('fno')
+type Fns = SupabaseDatabase['fno']['Functions']
+
+// ---- a scalar declared never null: the value itself, in `Returns` and in the data
+const plan = fno.rpc('account_plan', { name_param: 'acme' })
+type _50a = Expect<Equal<Data<typeof plan>, string>>
+type _50b = Expect<Equal<Fns['account_plan']['Returns'], string>>
+
+// ---- a declared JSON shape is the value, and the claim says nothing about the null of the document
+const settings = fno.rpc('settings', { owner: 'ada' })
+type _50c = Expect<Equal<Data<typeof settings>, AccountSettings | null>>
+// ... and the declared owners are all the argument takes
+// @ts-expect-error Argument of type '[{ owner: "carol"; }]' is not assignable to parameter of type
+fno.rpc('settings', { owner: 'carol' })
+
+// ---- RETURNS TABLE: the declared column has its value and no null, the one nothing declared keeps what the catalog says
+const rows = fno.rpc('plan_of', { name_param: 'acme' })
+type _50d = Expect<Equal<Data<typeof rows>, { name: string; plan: 'free' | 'pro' }[]>>
+type _50e = Expect<
+  Equal<Fns['plan_of']['Returns'], { name: string | null; plan: 'free' | 'pro' }[]>
+>
+// ... and the projection of the rows of the call has the declared column
+const projected = fno.rpc('plan_of', { name_param: 'acme' }).select('plan')
+type _50f = Expect<Equal<Data<typeof projected>, { plan: 'free' | 'pro' }[]>>
+
+// ---- a set of a composite: a column declared a value keeps the null the composite attribute may hold
+const addresses = fno.rpc('addresses')
+type _50g = Expect<
+  Equal<Data<typeof addresses>, { street: string; city: 'Lisbon' | 'Porto' | null }[]>
+>
+
+// ---- an anonymous record is the declared object
+const record = fno.rpc('account_record')
+type _50h = Expect<Equal<Data<typeof record>, { id: number; label: string } | null>>
+
+// ---- variants: the key sets a call may carry are the ones a variant lists
+const v1 = fno.rpc('find_accounts', { search_name: 'a' })
+type _50i = Expect<Equal<Data<typeof v1>, { id: number; name: string; plan: string | null }[]>>
+const v2 = fno.rpc('find_accounts', { search_name: 'a', search: 'b' })
+type _50j = Expect<Equal<Data<typeof v2>, { id: number; name: string; plan: string | null }[]>>
+// ... a key outside every variant is refused, alone or with the keys of one
+// @ts-expect-error Argument of type '[{ search_name: string; in_plan: string; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search_name: 'a', in_plan: 'pro' })
+// @ts-expect-error Argument of type '[{ search_name: string; search: string; in_plan: string; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search_name: 'a', search: 'b', in_plan: 'pro' })
+// ... the required key is still required
+// @ts-expect-error Argument of type '[{ search: string; }]' is not assignable to parameter of type
+fno.rpc('find_accounts', { search: 'b' })
+
+// ---- the same signature without variants: any subset of the optional keys is a call
+const p1 = fno.rpc('find_accounts_plain', { search_name: 'a', in_plan: 'pro' })
+type _50k = Expect<Equal<Data<typeof p1>, { id: number; name: string; plan: string | null }[]>>
+const p2 = fno.rpc('find_accounts_plain', { search_name: 'a', search: 'b', in_plan: 'pro' })
+type _50l = Expect<Equal<Data<typeof p2>, { id: number; name: string; plan: string | null }[]>>
