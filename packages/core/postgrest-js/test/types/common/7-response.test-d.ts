@@ -30,6 +30,19 @@ const is = supabase.from('users').insert({ username: 'x' }).select('status')
 type _7g = Expect<Equal<Data<typeof is>, { status: Status | null }[]>>
 const is1 = supabase.from('users').insert({ username: 'x' }).select('status').single()
 type _7g2 = Expect<Equal<Data<typeof is1>, { status: Status | null }>>
+// the to-one embed of a write response is proven like a read's: a NOT NULL validated key finds its row ...
+const ie = supabase
+  .from('messages')
+  .insert({ username: 'x', channel_id: 1 })
+  .select('id, channels(id)')
+type _7g3 = Expect<Equal<Data<typeof ie>, { id: number; channels: { id: number } }[]>>
+const ue = supabase.from('messages').update({ message: 'x' }).select('id, channels(id)')
+type _7g4 = Expect<Equal<Data<typeof ue>, { id: number; channels: { id: number } }[]>>
+const de = supabase.from('messages').delete().eq('id', 1).select('id, channels(id)')
+type _7g5 = Expect<Equal<Data<typeof de>, { id: number; channels: { id: number } }[]>>
+// ... except for an embed of the written relation: the statement cannot see its own rows
+const se = supabase.from('folders').insert({ parent_id: 1 }).select('id, parent:folders(id)')
+type _7g6 = Expect<Equal<Data<typeof se>, { id: number; parent: { id: number } | null }[]>>
 // insert values are checked
 // @ts-expect-error Argument of type '{ status: "ONLINE"; }' is not assignable to parameter of type
 supabase.from('users').insert({ status: 'ONLINE' })

@@ -78,8 +78,8 @@ type _5i = Expect<Equal<Data<typeof dyn2>, { id: number; messages: { id: number 
 const dyn3 = supabase.from('messages').select('id, channels!inner(id)').eq(col, 1)
 type _5j = Expect<Equal<Data<typeof dyn3>, { id: number; channels: { id: number } }[]>>
 
-// facts are not applied on mutations, and the to-one embed of a write response can be null (what the mapper emits for
-// it: the related row is read after the write)
+// facts that narrow are not applied on mutations (their filters constrain the old row), but a filter on the embed still
+// widens it. Without one, the to-one embed of a write response is proven like a read's.
 const mut = supabase
   .from('messages')
   .update({ message: 'x' })
@@ -90,7 +90,7 @@ const mutIns = supabase
   .from('messages')
   .insert({ message: 'x', username: 'u', channel_id: 1 })
   .select('id, channels(id)')
-type _5k2 = Expect<Equal<Data<typeof mutIns>, { id: number; channels: { id: number } | null }[]>>
+type _5k2 = Expect<Equal<Data<typeof mutIns>, { id: number; channels: { id: number } }[]>>
 
 // alias on the embed: the fact is keyed by the result key
 const al = supabase.from('messages').select('id, chan:channels(id)').eq('chan.id', 1)

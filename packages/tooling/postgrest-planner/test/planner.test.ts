@@ -1302,22 +1302,51 @@ describe('postgrest-planner', () => {
       expect(names(star.shape.embeds[0].shape.fields)).toEqual([['d', 'text', true]])
     })
 
-    it('makes every left-joined to-one of a mutation nullable, but not !inner', () => {
+    it('proves a to-one of a mutation like a read: only !inner and the mutated relation differ', () => {
       const get = plan(catalog, '/messages?select=id,users(username),channels!inner(slug)')
       expect(embedsOf(get).map(verdict)).toEqual([
         ['users', 'one', false, 'fk-proven', true],
         ['channels', 'one', false, 'inner-join', true],
       ])
+      // another relation than the mutated one is visible to the statement: its NOT NULL validated key holds
       const post = mutate('/messages?select=id,users(username,m:messages(id)),channels!inner(slug)')
       expect(post.form).toBe('rowset')
       expect(embedsOf(post).map(verdict)).toEqual([
-        ['users', 'one', true, 'write', true],
+        ['users', 'one', false, 'fk-proven', true],
         ['channels', 'one', false, 'inner-join', true],
       ])
       expect(embedsOf(post)[0].shape.embeds.map(verdict)).toEqual([
         ['users.m', 'many', false, 'array', false],
       ])
       expect(mutate('/messages?select=id,users(username)', 'return=minimal').shape).toBeNull()
+    })
+
+    it('keeps a to-one of the mutated relation nullable: the statement cannot see its own rows', () => {
+      const selfPost = (select: string) =>
+        ok(
+          planner.plan(catalog, {
+            method: 'POST',
+            url: `/collections?select=${select}`,
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ id: 'c1', parent_id: 'c0' }),
+          })
+        )
+      const select = 'id,parent:parent_id(id,grand:parent_id(id))'
+      const read = plan(catalog, `/collections?select=${select}`)
+      expect(embedsOf(read).map(verdict)).toEqual([
+        ['parent', 'one', true, 'nullable-fk-column', false],
+      ])
+      expect(embedsOf(selfPost(select)).map(verdict)).toEqual([
+        ['parent', 'one', true, 'write', false],
+      ])
+      expect(embedsOf(selfPost(select))[0].shape.embeds.map(verdict)).toEqual([
+        ['parent.grand', 'one', true, 'write', false],
+      ])
+    })
+
+    it('keeps a to-one whose target is a view nullable after a mutation: its base tables are unknown', () => {
+      const post = mutate('/messages?select=id,active_users(username)')
+      expect(embedsOf(post).map(verdict)).toEqual([['active_users', 'one', true, 'write', false]])
     })
 
     it('identifies aliased embeds by their keys', () => {

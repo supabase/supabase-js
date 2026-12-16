@@ -548,7 +548,8 @@ of the function requires arguments, since PostgREST would pick an overload that 
 ## Writes
 
 `Insert` requires exactly the columns that are `NOT NULL` with no default. It leaves out identity and generated
-columns. `Update` makes every column optional. A `.select()` after a write is planned like a read, under a `w|` key:
+columns. `Update` makes every column optional. A `.select()` after a write is planned like a read, under a `w|` key
+(its fields are what `RETURNING` gives, and the filters of the write never narrow it):
 
 ```ts
 const { data } = await supabase
@@ -558,6 +559,26 @@ const { data } = await supabase
   .single()
 // data: { id: number; title: string; status: 'draft' | 'published' | 'archived' } | null
 ```
+
+A to-one embed in that response is proven like a read's: a `NOT NULL` column with a validated foreign key is non-null.
+PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, so the one case
+it can miss is an embed of the written relation itself (a self-referential key, or a row the same statement inserts): that
+embed stays nullable (planner reason `write`). The same holds when the embed target or the written relation is a view,
+since the schema cache does not say which tables a view reads. A filter or a `referencedTable` option on the embed widens
+it, as on a read.
+
+```ts
+// with the `NOT NULL`, validated `posts.author_id` of the example above, and a self-referential `posts.parent_id`
+const { data } = await supabase
+  .from('posts')
+  .insert({ author_id: 1, editor_id: 2, title: 'Hello', slug: 'hello' })
+  .select('id, author:authors!author_id(name), parent:posts!parent_id(id)')
+// data: { id: number; author: { name: string }; parent: { id: number } | null }[] | null
+```
+
+The proof assumes the referenced row exists before the statement. A row created by a trigger of the same statement, or a
+`DEFERRABLE` foreign key that is not yet satisfied, is not covered: the embed can be `null` at runtime although it is typed
+non-null (the same family of assumptions as a read that ignores row level security).
 
 `.single()`, `.maybeSingle()`, `{ count: 'exact', head: true }`, `.csv()` and `.throwOnError()` reshape the response
 around the planned row as before. v2's explicit type argument on `insert`, `upsert` and `update`

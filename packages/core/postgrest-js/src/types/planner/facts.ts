@@ -38,8 +38,14 @@ export type EnclosingOf<B extends BState, C extends string> =
       : never
     : never
 
-// facts on reads (GET / HEAD) and rpc (the filters constrain the returned rows); mutation filters constrain the old row
-export type Gate<B extends BState, X> = B['k'] extends 'w' ? {} : X
+// facts on reads (GET / HEAD) and rpc (the filters constrain the returned rows); mutation filters constrain the old row,
+// so a mutation drops what they narrow. What they widen it keeps: a filter or limit on an embed of the response (or on a
+// column the planner can't place) can still drop the embedded row, whatever the write proves about its key.
+export type Gate<B extends BState, X> = B['k'] extends 'w' ? Widening<X> : X
+type Widening<X> = (X extends { wide: true } ? { wide: true } : {}) &
+  (X extends { embeds: infer Em }
+    ? { embeds: { [P in keyof Em as Em[P] extends { widen: true } ? P : never]: { widen: true } } }
+    : {})
 
 // enum / boolean-like: a finite set of literals (text, numbers, json are not narrowed)
 export type IsFinite<T> = T extends string

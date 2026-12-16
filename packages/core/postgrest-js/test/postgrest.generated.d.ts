@@ -3558,6 +3558,14 @@ declare global {
         user_messages: { path: ['user_messages']; outputs: [['user_messages']]; join: 'left'; cardinality: 'many' }
       }
     }
+    'w|public|collections|id, parent:parent_id(id)': {
+      row: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number>; parent: PgrstObject<{ id: SupabaseColumnType<'public.collections.id', number> }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        parent: { path: ['parent']; outputs: [['parent']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'w|public|cornercase|"column whitespace", id ': {
       row: PgrstObject<{ 'column whitespace': SupabaseColumnType<'public.cornercase.column whitespace', string> | null; id: SupabaseColumnType<'public.cornercase.id', number> }>
       base: 'inherit'
@@ -3565,7 +3573,7 @@ declare global {
       embeds: {}
     }
     'w|public|messages|id, channels(id)': {
-      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> | null }>
+      row: PgrstObject<{ id: SupabaseColumnType<'public.messages.id', number>; channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }> }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {

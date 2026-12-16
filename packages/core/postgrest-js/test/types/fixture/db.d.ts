@@ -74,6 +74,13 @@ declare global {
           FactColumns: MessageFacts
           Relationships: []
         }
+        // self-referential: `parent_id` references `folders`
+        folders: {
+          Row: { id: number; parent_id: number | null }
+          Insert: { id?: number; parent_id?: number | null }
+          Update: { id?: number; parent_id?: number | null }
+          Relationships: []
+        }
         // Database-only: no generated entry for any select
         notes: {
           Row: { id: number; body: string | null; owner: string }
@@ -482,11 +489,20 @@ declare global {
       embeds: {}
     }
     'w|public|messages|id, channels(id)': {
-      row: PgrstObject<{ id: number; channels: PgrstObject<{ id: number }> | null }>
+      row: PgrstObject<{ id: number; channels: PgrstObject<{ id: number }> }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    // the embed of the written relation itself: the statement cannot see its own rows (planner reason `write`)
+    'w|public|folders|id, parent:folders(id)': {
+      row: PgrstObject<{ id: number; parent: PgrstObject<{ id: number }> | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        parent: { path: ['parent']; outputs: [['parent']]; join: 'left'; cardinality: 'one' }
       }
     }
     'w|public|users|username, nope(id)': {

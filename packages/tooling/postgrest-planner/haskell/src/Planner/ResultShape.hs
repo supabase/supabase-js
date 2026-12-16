@@ -104,10 +104,11 @@ planShape searchPath sc supp apiReq = \case
       in  filters <> [t | ((path, _), t) <- zip logic trees, null path]
 
     -- @isWrite@: the read plan of a mutation (upstream reads its embeds from the physical tables, under the
-    -- statement's snapshot, so a to-one embed can be missing even when its key holds). @rootWhere@: the
-    -- filters of the mutation itself, which upstream keeps in the mutate plan.
+    -- statement's snapshot, so a row the statement writes is invisible to them: a to-one embed of the mutated
+    -- relation can be missing even when its key holds, see 'embedHidden'). @rootWhere@: the filters of the
+    -- mutation itself, which upstream keeps in the mutate plan.
     rowset handler isWrite rel tree rootWhere =
-      let env = Env ctx isWrite
+      let env = Env ctx (if isWrite then Just rel else Nothing)
           -- the rows of a mutation have what @RETURNING@ gives, not the columns of the table
           (fields, notes) = if isWrite then mutationFields ctx selectTree tree rel else rootFields ctx selectTree tree rel
           embeds = childEmbeds env (Parent [] [] Nothing selectTree False) Nothing tree
@@ -131,7 +132,7 @@ planShape searchPath sc supp apiReq = \case
       in  case rrRel of
             Nothing -> result handler (Just form) Nothing notes0 (Just info) filters
             Just rel ->
-              let env = Env ctx False
+              let env = Env ctx Nothing
                   (fields, notes) = rootFields rootCtx selectTree tree rel
                   embeds = childEmbeds env (Parent [] [] Nothing selectTree True) Nothing tree
                   upstreamRel = QualifiedIdentifier (pdSchema proc) (qiName rel)
@@ -211,9 +212,23 @@ data Expr = Expr
 
 data Env = Env
   { evCtx :: Ctx
-  , evWrite :: Bool
-  -- ^ The plan is the read plan of a mutation.
+  , evWrite :: Maybe QualifiedIdentifier
+  -- ^ The relation a mutation writes when the plan is the read plan of that mutation, @Nothing@ for a read.
   }
+
+-- | Whether the statement of a mutation of @mutated@ can hide the row an embed of @target@ reads. Upstream reads
+-- the embeds of a mutation from the physical tables (@WITH pgrst_source AS (<mutation>) SELECT ... FROM ...@), under
+-- the snapshot of the statement: the rows it writes are invisible to those joins, so only an embed of the mutated
+-- relation itself (a self-referential key, or a sibling row of the same statement) can miss its row. The rows of
+-- any other table are visible, and a key proven by a validated NOT NULL foreign key finds its row, as in a read.
+--
+-- The schema cache has no view key dependencies, so what a view reads is unknown: a view on either side keeps the
+-- embed nullable. A relation the cache does not know is treated alike.
+embedHidden :: Ctx -> QualifiedIdentifier -> QualifiedIdentifier -> Bool
+embedHidden Ctx{cxTables} mutated target =
+  target == mutated || isViewOrUnknown mutated || isViewOrUnknown target
+  where
+    isViewOrUnknown qi = maybe True tableIsView (HM.lookup qi cxTables)
 
 -- | Where a node sits: what its children need to name themselves and to know what encloses them.
 data Parent = Parent
@@ -341,7 +356,7 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | not toOne = (False, "array")
       | joinInner = (False, "inner-join")
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
-      | evWrite = (True, "write")
+      | Just mutated <- evWrite, embedHidden ctx mutated rel = (True, "write")
       -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
       -- from the trace (only reason @function-rows@) must not see these
       | pFunctionRows par, filtered = (True, "filtered")

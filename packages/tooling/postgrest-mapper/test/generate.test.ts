@@ -59,9 +59,11 @@ export type T6 = Expect<Equal<Data<typeof q6>, { id: number; slug: string | null
 const q7 = supabase.from('users').select('username, ...messages(id)')
 export type T7 = Expect<Equal<Data<typeof q7>, { username: string; id: number[] }[]>>
 
-// a mutation with .select(): a left to-one embed is nullable there
+// a mutation with .select(): a to-one embed is proven like a read's, except for the written relation itself
 const q8 = supabase.from('messages').update({ message: 'x' }).eq('id', 1).select('id, channels(id)')
-export type T8 = Expect<Equal<Data<typeof q8>, { id: number; channels: { id: number } | null }[]>>
+export type T8 = Expect<Equal<Data<typeof q8>, { id: number; channels: { id: number } }[]>>
+const q8b = supabase.from('collections').update({ description: 'x' }).eq('id', 1).select('id, parent:parent_id(id)')
+export type T8b = Expect<Equal<Data<typeof q8b>, { id: number; parent: { id: number } | null }[]>>
 
 // the planner rejects the embed
 // @ts-expect-error not indexed: nope is not a relationship of users

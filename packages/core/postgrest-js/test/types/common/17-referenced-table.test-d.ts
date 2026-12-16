@@ -129,7 +129,7 @@ const mut = supabase
   .update({ message: 'x' })
   .select('id, channels(id)')
   .limit(1, { referencedTable: table })
-// ... and the to-one embed of a write response can be null
+// ... and a referencedTable that may name the embed widens the to-one embed of a write response too
 type _17t = Expect<Equal<Data<typeof mut>, { id: number; channels: { id: number } | null }[]>>
 
 // an empty referencedTable is falsy at runtime: `.filter`, `.or` and `.order` send an unprefixed key, so the column

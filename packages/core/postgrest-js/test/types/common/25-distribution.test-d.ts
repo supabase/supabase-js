@@ -29,7 +29,7 @@ type _25b2 = Expect<Equal<Count<typeof a2>, number>>
 // after a mutation
 declare const maybeEmbed: 'id, channels(id)' | undefined
 const a3 = supabase.from('messages').update({ id: 1 }).select(maybeEmbed).throwOnError()
-type _25c = Expect<Equal<Data<typeof a3>, (Wide[number] | MessageRow)[]>>
+type _25c = Expect<Equal<Data<typeof a3>, (Plain[number] | MessageRow)[]>>
 // a literal, an explicit undefined and a missing argument keep their exact reading
 const a4 = supabase.from('users').select('s:status')
 type _25d = Expect<Equal<Data<typeof a4>, { s: Status | null }[]>>
