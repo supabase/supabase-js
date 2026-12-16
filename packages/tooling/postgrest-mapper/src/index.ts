@@ -68,6 +68,7 @@ export type {
   CatalogColumn,
   CatalogRelation,
   ColumnSource,
+  ProofResult,
   TraceCatalog,
   TraceInput,
   TraceResult,

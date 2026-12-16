@@ -1,10 +1,12 @@
 import { relationKey } from '../keys'
 import { normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
+import type { RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
   CatalogRelation,
   ColumnSource,
+  ProofResult,
   TraceCatalog,
   TraceInput,
   TraceResult,
@@ -37,6 +39,13 @@ interface Col {
    * id, so a predicate that rejects the column's NULLs finds every copy.
    */
   id?: number
+  /**
+   * The outer joins whose NULL-extended rows are the only reason this column is nullable: it was proven non-null
+   * before each of them made it the nullable side (a LEFT, RIGHT or FULL JOIN with no match). Present only on such a
+   * column, which is non-null again in a row where every one of these joins matched (`Facts.joins`). The ids are
+   * per range table entry (`Run.single` renumbers them), so a column of one use of a CTE says nothing about another.
+   */
+  guarded?: number[]
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -68,6 +77,11 @@ interface Ctx {
   /** enclosing scopes visible through LATERAL, innermost first */
   outer: Scope[]
   params: string[]
+  /**
+   * The declared type of each parameter by name and by position (`$1` is `[0]`), when the caller knows it
+   * (`proveRoutineResult`): a parameter can be NULL, but its type is known, which a `COALESCE(param, 0)` needs
+   */
+  paramTypes?: { named: ReadonlyMap<string, string>; positional: readonly string[] }
   functionName?: string
   viewStack: string[]
   /** The query is the definition of a view whose writes can bypass its predicates (`CatalogRelation.predicatesUnenforced`) */
@@ -92,6 +106,22 @@ const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
 const nullable = (reason: string, source?: ColumnSource): Verdict =>
   source ? { nullable: true, reason, source } : { nullable: true, reason }
+
+/**
+ * What a boolean expression being true (or not true) leaves non-null in the row it was evaluated on: the columns that
+ * carry these ids (`Col.id`), and the outer joins that matched (`Col.guarded`).
+ */
+interface Facts {
+  ids: Set<number>
+  joins: Set<number>
+}
+
+const noFacts = (): Facts => ({ ids: new Set(), joins: new Set() })
+
+function addFacts(into: Facts, from: Facts): void {
+  for (const id of from.ids) into.ids.add(id)
+  for (const join of from.joins) into.joins.add(join)
+}
 
 /** The types `pg_catalog` ships, as the planner spells them (`isBuiltinType` of its `Planner/PgType.hs`). */
 const BUILTIN_TYPES = new Set([
@@ -354,8 +384,14 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
     : undefined
 }
 
-function nullify(scope: Scope, reason: string): Scope {
-  const mark = (c: Col): Col => (c.nullable ? c : { ...c, nullable: true, reason })
+/** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
+function nullify(scope: Scope, reason: string, join: number): Scope {
+  const mark = (c: Col): Col =>
+    c.guarded
+      ? { ...c, guarded: [...c.guarded, join] }
+      : c.nullable
+        ? c
+        : { ...c, nullable: true, reason, guarded: [join] }
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(mark) })),
     visible: scope.visible.map(mark),
@@ -368,7 +404,29 @@ function narrow(scope: Scope, ids: ReadonlySet<number>): Scope {
   if (ids.size === 0) return scope
   const prove = (c: Col): Col => {
     if (!c.nullable || c.id === undefined || !ids.has(c.id)) return c
-    const { reason: _reason, ...rest } = c
+    const { reason: _reason, guarded: _guarded, ...rest } = c
+    return { ...rest, nullable: false }
+  }
+  return {
+    rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(prove) })),
+    visible: scope.visible.map(prove),
+    open: scope.open,
+  }
+}
+
+/**
+ * `scope` as a branch that `facts` hold in sees it (a CASE result, the right operand of AND or OR): a column of
+ * `facts.ids` is non-null, and so is a column whose every outer join matched (`Col.guarded`), whatever else it carries.
+ */
+function assume(scope: Scope, facts: Facts): Scope {
+  if (facts.ids.size === 0 && facts.joins.size === 0) return scope
+  const prove = (c: Col): Col => {
+    if (!c.nullable) return c
+    const known =
+      (c.id !== undefined && facts.ids.has(c.id)) ||
+      (c.guarded !== undefined && c.guarded.every((j) => facts.joins.has(j)))
+    if (!known) return c
+    const { reason: _reason, guarded: _guarded, ...rest } = c
     return { ...rest, nullable: false }
   }
   return {
@@ -461,6 +519,9 @@ class Run {
   /** Traced views, shared by every reference within one `trace` call. */
   private readonly views = new Map<string, Promise<Col[]>>()
   private columnIds = 0
+  private joinIds = 0
+  /** What each SELECT (or VALUES) the run read guarantees about its rows; see `rowGuarantee` */
+  private readonly guarantees = new WeakMap<Node, string>()
 
   constructor(
     private readonly parse: ParseSql,
@@ -468,6 +529,11 @@ class Run {
   ) {}
 
   async statement(sql: string, ctx: Ctx): Promise<Col[]> {
+    return (await this.body(sql, ctx)).cols
+  }
+
+  /** The SELECT of a single-statement query and its columns */
+  async body(sql: string, ctx: Ctx): Promise<{ select: Node; cols: Col[] }> {
     const parsed = await this.parse(sql)
     if ('error' in parsed) throw new Unsupported(`could not parse the SQL: ${parsed.error}`)
     if (parsed.stmts.length !== 1) {
@@ -475,7 +541,15 @@ class Run {
     }
     const select = parsed.stmts[0]?.SelectStmt
     if (!select) throw new Unsupported('the statement is not a SELECT')
-    return this.select(select, ctx)
+    return { select, cols: await this.select(select, ctx) }
+  }
+
+  /**
+   * Why the query returns at least one row whatever the data (`undefined` when it can return none): the guarantee a
+   * scalar function result needs, since a function that returns no row yields NULL.
+   */
+  rowGuarantee(select: Node): string | undefined {
+    return this.guarantees.get(select)
   }
 
   // ---- query context --------------------------------------------------------------------------------------------
@@ -488,7 +562,11 @@ class Run {
       const right = await this.select(stmt.rarg, inner)
       return this.setOperation(op, left, right)
     }
-    if (stmt.valuesLists?.length) return this.values(stmt, inner)
+    if (stmt.valuesLists?.length) {
+      if (!stmt.limitCount && !stmt.limitOffset)
+        this.guarantees.set(stmt, 'VALUES lists at least one row')
+      return this.values(stmt, inner)
+    }
     return this.simple(stmt, inner)
   }
 
@@ -559,9 +637,12 @@ class Run {
     for (const item of stmt.fromClause ?? [])
       scope = concat(scope, await this.fromItem(item, ctx, scope))
 
+    const guarantee = await this.simpleRowGuarantee(stmt, scope, ctx)
+    if (guarantee) this.guarantees.set(stmt, guarantee)
+
     // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain
     if (stmt.whereClause && !ctx.predicatesUnenforced)
-      scope = narrow(scope, await this.rejectedNulls(stmt.whereClause, scope, ctx))
+      scope = narrow(scope, (await this.nonNullWhenTrue(stmt.whereClause, scope, ctx)).ids)
 
     // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
@@ -588,6 +669,72 @@ class Run {
       })
     }
     return out
+  }
+
+  /**
+   * Whether a plain SELECT returns a row for any data: nothing removes or multiplies rows, and either it has no FROM
+   * and no WHERE (one row), or it is an ungrouped aggregate query (an aggregate in the target list, no GROUP BY, no
+   * HAVING: one row even over an empty input). A set operation, LIMIT, OFFSET or a function call that is no builtin
+   * aggregate in the target list (which can be set-returning, or a window function) gives no guarantee.
+   */
+  private async simpleRowGuarantee(
+    stmt: Node,
+    scope: Scope,
+    ctx: Ctx
+  ): Promise<string | undefined> {
+    if (stmt.groupClause?.length || stmt.havingClause || stmt.limitCount || stmt.limitOffset)
+      return undefined
+    const found = { aggregates: 0, other: false }
+    for (const target of stmt.targetList ?? []) {
+      await this.scanForAggregates(target.ResTarget?.val, scope, ctx, found)
+    }
+    if (found.other) return undefined
+    if (!stmt.fromClause?.length) {
+      return stmt.whereClause ? undefined : 'a query without FROM or WHERE returns exactly one row'
+    }
+    return found.aggregates > 0
+      ? 'an ungrouped aggregate query returns exactly one row, even over no input'
+      : undefined
+  }
+
+  /**
+   * Counts the builtin aggregates of a target expression and notes any other function call, which could be set
+   * returning. A subquery is its own query level: only its test expression belongs to this one. The arguments of an
+   * aggregate cannot call a set-returning function.
+   */
+  private async scanForAggregates(
+    node: Node,
+    scope: Scope,
+    ctx: Ctx,
+    found: { aggregates: number; other: boolean }
+  ): Promise<void> {
+    if (node === null || typeof node !== 'object' || found.other) return
+    if (Array.isArray(node)) {
+      for (const item of node) await this.scanForAggregates(item, scope, ctx, found)
+      return
+    }
+    if ('SubLink' in node) {
+      return this.scanForAggregates(node.SubLink.testexpr, scope, ctx, found)
+    }
+    if ('FuncCall' in node) {
+      if (await this.isBuiltinAggregate(node.FuncCall, scope, ctx)) found.aggregates++
+      else found.other = true
+      return
+    }
+    for (const value of Object.values(node)) await this.scanForAggregates(value, scope, ctx, found)
+  }
+
+  /** Whether `call` is `count` or one of `TRUSTED_AGGREGATES` and no function of the search path may stand in for it */
+  private async isBuiltinAggregate(call: Node, scope: Scope, ctx: Ctx): Promise<boolean> {
+    const names = strings(call.funcname)
+    const name = names[names.length - 1]
+    if (call.over || !(names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')))
+      return false
+    if (name === 'count') {
+      const overloads = names.length === 1 ? this.catalog.aggregateOverloads : undefined
+      return !(overloads && (await this.countOverloaded(call, overloads, scope, ctx)))
+    }
+    return TRUSTED_AGGREGATES.includes(name) && !mayBeShadowed(ctx, 'functions', names, name)
   }
 
   private star(fields: Node[], scope: Scope): Col[] {
@@ -640,7 +787,21 @@ class Run {
   }
 
   private single(alias: string, cols: Col[] | null, schema?: string): Scope {
-    const stamped = cols && cols.map((c) => ({ ...c, id: ++this.columnIds }))
+    // the outer joins inside the entry are renumbered: they match per row of this entry alone, so a column of another
+    // use of the same CTE or view must not recover through them
+    const joins = new Map<number, number>()
+    const renumber = (j: number): number => {
+      let fresh = joins.get(j)
+      if (fresh === undefined) joins.set(j, (fresh = ++this.joinIds))
+      return fresh
+    }
+    const stamped =
+      cols &&
+      cols.map((c) => ({
+        ...c,
+        id: ++this.columnIds,
+        ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
+      }))
     return { rels: [{ alias, schema, cols: stamped }], visible: stamped ?? [], open: cols === null }
   }
 
@@ -799,10 +960,11 @@ class Run {
     let left = await this.fromItem(join.larg, ctx, acc)
     let right = await this.fromItem(join.rarg, ctx, concat(acc, left))
     const type: string = join.jointype ?? 'JOIN_INNER'
+    // one id per side, shared by all its columns: either its rows matched or the side is NULL-extended
     if (type === 'JOIN_LEFT' || type === 'JOIN_FULL')
-      right = nullify(right, `nullable side of a ${type.slice(5)} JOIN`)
+      right = nullify(right, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
     if (type === 'JOIN_RIGHT' || type === 'JOIN_FULL')
-      left = nullify(left, `nullable side of a ${type.slice(5)} JOIN`)
+      left = nullify(left, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
 
     let using: string[] = strings(join.usingClause)
     if (join.isNatural) {
@@ -839,7 +1001,7 @@ class Run {
     }
     // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side
     if (type === 'JOIN_INNER' && join.quals && !ctx.predicatesUnenforced) {
-      result = narrow(result, await this.rejectedNulls(join.quals, result, ctx))
+      result = narrow(result, (await this.nonNullWhenTrue(join.quals, result, ctx)).ids)
     }
     if (join.alias?.aliasname) {
       const cols = rename(result.visible, strings(join.alias.colnames))
@@ -937,13 +1099,23 @@ class Run {
         if (names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')) {
           const grouped = await this.groupedAggregate(n, name, scope, ctx, grouping)
           if (grouped) return grouped
+          // Where the aggregate can be NULL its type is still known, which a COALESCE with a typed fallback
+          // (`coalesce(array_agg(x), '{}'::text[])`) needs to know the type of its result
+          const typed = TRUSTED_AGGREGATES.includes(name) && n.args?.length && !n.agg_star
+          const type = typed
+            ? groupedAggregateType(name, (await this.expr(n.args[0], scope, ctx, grouping)).type)
+            : undefined
+          if (type !== undefined) return { ...nullable(`aggregate ${name}()`), type }
         }
         const aggregate =
           n.agg_star || n.agg_distinct || n.agg_filter || n.agg_within_group || n.agg_order?.length
         return nullable(aggregate ? `aggregate ${name}()` : `function call ${name}()`)
       }
       case 'ParamRef':
-        return nullable('function parameter')
+        return {
+          ...nullable('function parameter'),
+          ...typeOf(ctx.paramTypes?.positional[(n.number ?? 0) - 1]),
+        }
       case 'SubLink':
         // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
         if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, type: 'bool' }
@@ -954,15 +1126,27 @@ class Run {
       case 'CaseExpr': {
         // An absent ELSE is NULL; the conditions only pick a branch
         if (!n.defresult) return nullable('CASE without an ELSE')
+        // A branch is read where its own condition is true and every condition before it is not. A searched CASE says
+        // what that leaves non-null (a joined column once the join matched, `col IS NULL` being false); a simple one
+        // (`CASE x WHEN ...`) compares values, which proves nothing about columns.
+        const searched = !n.arg
+        const before = noFacts()
         let bad: Verdict | undefined
         let type: string | undefined = UNKNOWN
-        for (const result of [
-          ...(n.args ?? []).map((w: Node) => w.CaseWhen?.result),
-          n.defresult,
-        ]) {
-          const v = await this.expr(result, scope, ctx, grouping)
+        const branches: [result: Node, when?: Node][] = [
+          ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
+          [n.defresult],
+        ]
+        for (const [result, when] of branches) {
+          const facts = noFacts()
+          if (searched) {
+            addFacts(facts, before)
+            if (when) addFacts(facts, await this.nonNullWhenTrue(when, scope, ctx))
+          }
+          const v = await this.expr(result, assume(scope, facts), ctx, grouping)
           if (v.nullable) bad ??= v
           type = joinTypes(type, v.type)
+          if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
         const typed = type === undefined ? {} : { type }
         return bad
@@ -970,20 +1154,33 @@ class Run {
           : { nullable: false, ...typed }
       }
       case 'BoolExpr': {
-        let bad: Verdict | undefined
-        for (const arg of n.args ?? []) {
-          const v = await this.expr(arg, scope, ctx, grouping)
-          if (v.nullable) bad ??= v
+        // AND and OR are three-valued: a false operand decides an AND (a true one an OR) whatever the others are. So the
+        // result is NULL only when every operand before the first one that decides is true (false for an OR) and that
+        // one is NULL: each operand needs to be non-null only where all those before it are true (false), which is
+        // what the columns it reads are assumed to be.
+        const args: Node[] = n.args ?? []
+        const and = n.boolop === 'AND_EXPR'
+        const earlier = noFacts()
+        for (const arg of args) {
+          const v = await this.expr(arg, assume(scope, earlier), ctx, grouping)
+          if (v.nullable) return nullable(v.reason ?? 'operand of a boolean operator is nullable')
           // an operand of another type is coerced to boolean by a cast, which may return NULL for a value that is not
-          else if (v.type !== 'bool') {
-            bad ??= nullable('operand of a boolean operator is not known to be a built-in boolean')
+          if (v.type !== 'bool') {
+            return nullable('operand of a boolean operator is not known to be a built-in boolean')
           }
+          if (and) addFacts(earlier, await this.nonNullWhenTrue(arg, scope, ctx))
+          else if (n.boolop === 'OR_EXPR') addFacts(earlier, this.notTrueFacts(arg, scope))
         }
-        return bad
-          ? nullable(bad.reason ?? 'operand of a boolean operator is nullable')
-          : { nullable: false, type: 'bool' }
+        return { nullable: false, type: 'bool' }
       }
+      // `IS [NOT] NULL`, `IS [NOT] TRUE / FALSE / UNKNOWN` and `IS [NOT] DISTINCT FROM` answer true or false for any operand
+      case 'NullTest':
+      case 'BooleanTest':
+        return { nullable: false, type: 'bool' }
       case 'A_Expr':
+        if (n.kind === 'AEXPR_DISTINCT' || n.kind === 'AEXPR_NOT_DISTINCT') {
+          return { nullable: false, type: 'bool' }
+        }
         return this.operator(n, scope, ctx, grouping)
       default:
         return nullable(`${kind ?? 'unknown'} expression is not proven non-null`)
@@ -1039,20 +1236,16 @@ class Run {
   }
 
   /**
-   * The columns of `scope` that the top-level conjuncts of `condition` (a WHERE or an inner join's ON) leave non-null
-   * in the rows that satisfy it: `col IS NOT NULL`, and an operand of an allowlisted comparison that is a bare column,
-   * since the comparison of a NULL is not true. A column an OR, a NOT or an outer join's ON mentions is not found, and
-   * neither is one whose comparison `operatorType` does not prove for these types: a user type may have a comparison
-   * that is true for NULL. The ids are those of `Col.id`.
+   * The columns of `scope` that the top-level conjuncts of `condition` (a WHERE, an inner join's ON, a CASE condition,
+   * an operand of AND) leave non-null in the rows that satisfy it: `col IS NOT NULL`, and an operand of an allowlisted
+   * comparison that is a bare column, since the comparison of a NULL is not true. A column an OR, a NOT or an outer
+   * join's ON mentions is not found, and neither is one whose comparison `operatorType` does not prove for these types:
+   * a user type may have a comparison that is true for NULL. The ids are those of `Col.id`; `joins` are the outer
+   * joins a column found this way says matched (`Col.guarded`).
    */
-  private async rejectedNulls(condition: Node, scope: Scope, ctx: Ctx): Promise<Set<number>> {
-    const ids = new Set<number>()
-    const reject = (operand: Node): void => {
-      const fields: string[] = (operand?.ColumnRef?.fields ?? []).map((f: Node) => f.String?.sval)
-      if (fields.length === 0 || fields.some((f) => typeof f !== 'string')) return
-      const found = this.findColumn(scope, fields)
-      if (typeof found === 'object' && found.id !== undefined) ids.add(found.id)
-    }
+  private async nonNullWhenTrue(condition: Node, scope: Scope, ctx: Ctx): Promise<Facts> {
+    const facts = noFacts()
+    const reject = (operand: Node): void => this.nonNullColumn(operand, scope, facts)
     for (const conjunct of conjuncts(condition)) {
       if (conjunct.NullTest?.nulltesttype === 'IS_NOT_NULL') reject(conjunct.NullTest.arg)
       const comparison = conjunct.A_Expr
@@ -1071,7 +1264,33 @@ class Run {
         reject(comparison.rexpr)
       }
     }
-    return ids
+    return facts
+  }
+
+  /**
+   * What `condition` not being true (false or NULL) leaves non-null: `col IS NULL` is never NULL, so when it is not
+   * true the column is non-null, and an OR is not true only when none of its operands is. An AND, a NOT and every
+   * other condition prove nothing.
+   */
+  private notTrueFacts(condition: Node, scope: Scope): Facts {
+    const facts = noFacts()
+    const visit = (node: Node): void => {
+      if (node?.NullTest?.nulltesttype === 'IS_NULL')
+        this.nonNullColumn(node.NullTest.arg, scope, facts)
+      if (node?.BoolExpr?.boolop === 'OR_EXPR') (node.BoolExpr.args ?? []).forEach(visit)
+    }
+    visit(condition)
+    return facts
+  }
+
+  /** Adds to `facts` the bare column `operand` names: it is non-null, and so is every outer join it guards */
+  private nonNullColumn(operand: Node, scope: Scope, facts: Facts): void {
+    const fields: string[] = (operand?.ColumnRef?.fields ?? []).map((f: Node) => f.String?.sval)
+    if (fields.length === 0 || fields.some((f) => typeof f !== 'string')) return
+    const found = this.findColumn(scope, fields)
+    if (typeof found !== 'object' || found.id === undefined) return
+    facts.ids.add(found.id)
+    for (const join of found.guarded ?? []) facts.joins.add(join)
   }
 
   /** Whether the call `count(...)` may be a function other than the builtin aggregate (see `aggregateOverloaded`). */
@@ -1121,7 +1340,11 @@ class Run {
       fields.length === 1
         ? ctx.params.includes(fields[0])
         : fields.length === 2 && ctx.functionName === fields[0] && ctx.params.includes(fields[1])
-    return nullable(param ? 'function parameter' : 'unresolved column reference')
+    if (!param) return nullable('unresolved column reference')
+    return {
+      ...nullable('function parameter'),
+      ...typeOf(ctx.paramTypes?.named.get(fields[fields.length - 1])),
+    }
   }
 
   private findRel(scope: Scope, qualifier: string[]): Rel | undefined {
@@ -1154,6 +1377,8 @@ const GROUPING_SETS_WITHHELD = [
   'CoalesceExpr',
   'CaseExpr',
   'BoolExpr',
+  'NullTest',
+  'BooleanTest',
   'A_Expr',
   'SubLink',
 ]
@@ -1189,6 +1414,96 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
   } catch (e) {
     return fallback(
       input,
+      e instanceof Unsupported ? e.message : `internal error: ${(e as Error).message}`
+    )
+  }
+}
+
+/**
+ * What the value is proven by, from the top of the expression the proof rests on (the tracer rules themselves are in
+ * `Run.expr`; this only names the family for a manifest).
+ */
+function valueBasis(target: Node): string {
+  const kind = Object.keys(target ?? {})[0]
+  const n = target?.[kind]
+  if (kind === 'TypeCast') return valueBasis(n.arg)
+  switch (kind) {
+    case 'CaseExpr':
+      return 'every CASE branch, the ELSE included, is non-null'
+    case 'CoalesceExpr':
+      return 'COALESCE has a non-null argument'
+    case 'FuncCall':
+      return 'count() never returns NULL'
+    case 'SubLink':
+      return 'EXISTS is true or false'
+    case 'NullTest':
+    case 'BooleanTest':
+      return 'IS [NOT] NULL, IS [NOT] TRUE and the like are true or false'
+    case 'A_Expr':
+      return n.kind === 'AEXPR_DISTINCT' || n.kind === 'AEXPR_NOT_DISTINCT'
+        ? 'IS [NOT] DISTINCT FROM is true or false'
+        : 'operator over non-null operands'
+    case 'BoolExpr':
+      return 'boolean expression that no operand can turn into NULL'
+    default:
+      return 'non-null expression'
+  }
+}
+
+/** See `Tracer.proveRoutineResultNonNull`. */
+export async function proveRoutineResult(
+  parse: ParseSql,
+  overload: RoutineOverload,
+  catalog: TraceCatalog
+): Promise<ProofResult> {
+  const unproven = (basis: string): ProofResult => ({ nonNull: false, basis })
+  if (overload.language !== 'sql') return unproven(`language ${overload.language} is not traced`)
+  if (overload.source === null) return unproven('the body is not a plain SQL string')
+  if (overload.returns.kind !== 'scalar')
+    return unproven('the result is a row type: its columns are traced')
+  const outputs = overload.outColumns ?? [{ name: overload.name, type: overload.returns.type }]
+  if (outputs.length !== 1) return unproven('the function has several output columns')
+  if (overload.returns.type === 'void') return unproven('the function returns void')
+  if (overload.strict && overload.args.length > 0) {
+    return unproven('STRICT function: a NULL argument returns NULL without running the body')
+  }
+  const run = new Run(parse, indexCatalog(catalog))
+  try {
+    const { select, cols } = await run.body(overload.source, {
+      ctes: new Map(),
+      outer: [],
+      params: overload.args.map((a) => a.name).filter((n) => n !== ''),
+      paramTypes: {
+        named: new Map(overload.args.filter((a) => a.name !== '').map((a) => [a.name, a.type])),
+        positional: overload.args.map((a) => a.type),
+      },
+      functionName: overload.name,
+      viewStack: [],
+      predicatesUnenforced: false,
+      userDefinitions: catalog.userDefinitions,
+    })
+    if (cols.length !== 1) return unproven(`the query returns ${cols.length} columns, expected 1`)
+    const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
+    if (column.nullable) return unproven(column.reason ?? 'not proven non-null')
+    const target = select.valuesLists?.length
+      ? select.valuesLists[0].List?.items?.[0]
+      : select.targetList?.[0]?.ResTarget?.val
+    // `SETOF` scalars: each element is the value of a returned row, and the set may be empty
+    if (overload.returns.setof) {
+      return {
+        nonNull: true,
+        basis: `${valueBasis(target)}; every element is the value of a returned row`,
+      }
+    }
+    const rows = run.rowGuarantee(select)
+    if (rows === undefined) {
+      return unproven(
+        'the value is non-null but the query can return no row, which makes the result NULL'
+      )
+    }
+    return { nonNull: true, basis: `${valueBasis(target)}; ${rows}` }
+  } catch (e) {
+    return unproven(
       e instanceof Unsupported ? e.message : `internal error: ${(e as Error).message}`
     )
   }

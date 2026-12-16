@@ -1,3 +1,5 @@
+import type { RoutineOverload } from '../schema/routines'
+
 /** Where an output column's value comes from: a column of a base table, unchanged. */
 export interface ColumnSource {
   schema: string
@@ -163,7 +165,39 @@ export interface TracerOptions {
   pgVersion?: 15 | 16 | 17
 }
 
+/** What the tracer proves about the scalar result of one routine overload (`Tracer.proveRoutineResultNonNull`). */
+export interface ProofResult {
+  /**
+   * `true` only when the rules prove that a call that returns never returns NULL: for a function that returns one value,
+   * that value; for `SETOF` a scalar, each element (the set can be empty).
+   */
+  nonNull: boolean
+  /**
+   * Stable text for a manifest: the rule that proved it (what makes the value non-null, and what makes the body return
+   * a row), or the reason nothing was proven. Names the first unproven part, so it is no complete list.
+   */
+  basis: string
+}
+
 export interface Tracer {
   /** Never rejects for bad SQL: that yields all-nullable columns with `error` set. */
   trace(input: TraceInput): Promise<TraceResult>
+  /**
+   * Whether the scalar result of a `LANGUAGE sql` function is never NULL. Computed from the catalog facts alone, so
+   * the routine can stay unproven for any reason (`basis` says which) and never throws for SQL it cannot read.
+   *
+   * `catalog` is the one the body is traced with: `buildFunctionTraceInputs(...)[i].input.catalog` of the overload
+   * (its search path and what an unqualified `count` or operator may resolve to besides the builtin one). Without
+   * `userDefinitions` nothing besides the builtin is assumed to exist, which only a hand-written catalog can claim.
+   *
+   * The rules, each only where its part is proven:
+   * - the body is one SELECT or VALUES with one column (the declared single OUT column included) and the language is `sql`;
+   * - a function returning one value needs a body that returns a row for any data: no FROM and no WHERE, an ungrouped
+   *   aggregate query (no GROUP BY, HAVING, LIMIT or OFFSET), or VALUES. Otherwise a missing row makes the result NULL;
+   * - a `STRICT` function with an input argument stays unproven: PostgREST passes a JSON `null` as SQL NULL, and a strict
+   *   function then returns NULL without running its body;
+   * - the column is proven by the tracer's rules for a view column (`CASE`, boolean expressions, `count`, `EXISTS`,
+   *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.outputTypes`).
+   */
+  proveRoutineResultNonNull(overload: RoutineOverload, catalog: TraceCatalog): Promise<ProofResult>
 }

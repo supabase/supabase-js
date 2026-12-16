@@ -1,5 +1,5 @@
 import { PgParser } from '@supabase/pg-parser'
-import { runTrace } from './trace'
+import { proveRoutineResult, runTrace } from './trace'
 import type { ParseSql } from './trace'
 import type { Tracer, TracerOptions } from './types'
 
@@ -8,6 +8,7 @@ export type {
   CatalogColumn,
   CatalogRelation,
   ColumnSource,
+  ProofResult,
   TraceCatalog,
   TraceInput,
   TraceResult,
@@ -33,5 +34,8 @@ export async function createTracer(options: TracerOptions = {}): Promise<Tracer>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return { stmts: (result.tree.stmts ?? []).map((s: any) => s.stmt) }
   }
-  return { trace: (input) => runTrace(parse, input) }
+  return {
+    trace: (input) => runTrace(parse, input),
+    proveRoutineResultNonNull: (overload, catalog) => proveRoutineResult(parse, overload, catalog),
+  }
 }
