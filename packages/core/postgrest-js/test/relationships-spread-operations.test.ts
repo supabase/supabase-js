@@ -9,6 +9,7 @@ test('select with aggregate count and spread', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(channels(count(), ...channel_details(details)))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -71,6 +72,7 @@ test('spread resource with single column in select query', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(channels(count(), ...channel_details(details)))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -133,6 +135,7 @@ test('spread resource with all columns in select query', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(channels(count(), ...channel_details(*)))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -200,6 +203,7 @@ test('select with aggregate sum and spread', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(channels(id.sum(), ...channel_details(details)))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -264,6 +268,7 @@ test('select with aggregate sum and spread on nested relation', async () => {
     .select(
       'username, messages(channels(id.sum(), ...channel_details(details_sum:id.sum(), details)))'
     )
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -369,6 +374,8 @@ test('select spread on many relation', async () => {
   const res = await postgrest
     .from('channels')
     .select('channel_id:id, ...messages(id, message)')
+    .order('id', { referencedTable: 'messages' })
+    .order('id')
     .limit(1)
     .single()
   expect(res).toMatchInlineSnapshot(`

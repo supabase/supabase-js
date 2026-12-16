@@ -9,7 +9,11 @@ type MessageRow = SupabaseDatabase['public']['Tables']['messages']['Row']
 
 test('embedded select', async () => {
   // By default postgrest will omit computed field from "star" selector
-  const res = await postgrest.from('users').select('messages(*)').order('username')
+  const res = await postgrest
+    .from('users')
+    .select('messages(*)')
+    .order('username')
+    .order('id', { referencedTable: 'messages' })
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -45,14 +49,14 @@ test('embedded select', async () => {
             {
               "channel_id": 3,
               "data": null,
-              "id": 4,
+              "id": 3,
               "message": "Some message on channel without details",
               "username": "supabot",
             },
             {
               "channel_id": 3,
               "data": null,
-              "id": 3,
+              "id": 4,
               "message": "Some message on channel without details",
               "username": "supabot",
             },
@@ -86,7 +90,11 @@ test('embedded select', async () => {
 
 test('embedded select with computed field explicit selection', async () => {
   // If the computed field is explicitely requested on top of the star selector, it should be present in the result
-  const res = await postgrest.from('users').select('messages(*, blurb_message)').order('username')
+  const res = await postgrest
+    .from('users')
+    .select('messages(*, blurb_message)')
+    .order('username')
+    .order('id', { referencedTable: 'messages' })
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -125,7 +133,7 @@ test('embedded select with computed field explicit selection', async () => {
               "blurb_message": "Som",
               "channel_id": 3,
               "data": null,
-              "id": 4,
+              "id": 3,
               "message": "Some message on channel without details",
               "username": "supabot",
             },
@@ -133,7 +141,7 @@ test('embedded select with computed field explicit selection', async () => {
               "blurb_message": "Som",
               "channel_id": 3,
               "data": null,
-              "id": 3,
+              "id": 4,
               "message": "Some message on channel without details",
               "username": "supabot",
             },
@@ -240,6 +248,7 @@ describe('embedded filters', () => {
       .from('users')
       .select('messages(*)')
       .order('username')
+      .order('id', { referencedTable: 'messages' })
       .or('channel_id.eq.2,message.eq.Hello World 👋', { referencedTable: 'messages' })
     expect(res).toMatchInlineSnapshot(`
       {
@@ -305,6 +314,7 @@ describe('embedded filters', () => {
       .from('users')
       .select('messages(*)')
       .order('username')
+      .order('id', { referencedTable: 'messages' })
       .or('channel_id.eq.2,and(message.eq.Hello World 👋,username.eq.supabot)', {
         referencedTable: 'messages',
       })
@@ -376,6 +386,7 @@ describe('embedded transforms', () => {
       .select('messages(*)')
       .order('username')
       .order('channel_id' as any, { referencedTable: 'messages', ascending: false })
+      .order('id', { referencedTable: 'messages' })
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
@@ -397,14 +408,14 @@ describe('embedded transforms', () => {
               {
                 "channel_id": 3,
                 "data": null,
-                "id": 4,
+                "id": 3,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
               {
                 "channel_id": 3,
                 "data": null,
-                "id": 3,
+                "id": 4,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
@@ -457,6 +468,7 @@ describe('embedded transforms', () => {
       .order('username')
       .order('channel_id' as any, { referencedTable: 'messages', ascending: false })
       .order('username', { referencedTable: 'messages', ascending: false })
+      .order('id', { referencedTable: 'messages' })
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
@@ -478,14 +490,14 @@ describe('embedded transforms', () => {
               {
                 "channel_id": 3,
                 "data": null,
-                "id": 4,
+                "id": 3,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
               {
                 "channel_id": 3,
                 "data": null,
-                "id": 3,
+                "id": 4,
                 "message": "Some message on channel without details",
                 "username": "supabot",
               },
@@ -537,6 +549,7 @@ describe('embedded transforms', () => {
       .select('messages(*)')
       .order('username')
       .limit(1, { referencedTable: 'messages' })
+      .order('id', { referencedTable: 'messages' })
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
@@ -595,6 +608,7 @@ describe('embedded transforms', () => {
       .from('users')
       .select('messages(*)')
       .order('username')
+      .order('id', { referencedTable: 'messages' })
       .range(1, 1, { referencedTable: 'messages' })
     expect(res).toMatchInlineSnapshot(`
       {

@@ -9,7 +9,10 @@ type MessagesRow = SupabaseDatabase['public']['Tables']['messages']['Row']
 
 describe('embeded functions select', () => {
   test('embeded_setof_function - function returning a setof embeded table', async () => {
-    const res = await postgrest.from('channels').select('id, all_channels_messages:get_messages(*)')
+    const res = await postgrest
+      .from('channels')
+      .select('id, all_channels_messages:get_messages(*)')
+      .order('id')
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
@@ -92,6 +95,7 @@ describe('embeded functions select', () => {
     const res = await postgrest
       .from('channels')
       .select('id, all_channels_messages:get_messages(id,message)')
+      .order('id')
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,
@@ -622,6 +626,7 @@ describe('embeded functions select', () => {
     const res = await postgrest
       .from('channels')
       .select('id, all_channels_messages:get_messages(id,message,channels(id,slug))')
+      .order('id')
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,

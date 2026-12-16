@@ -83,6 +83,7 @@ test('order on multiple columns', async () => {
     .select()
     .order('channel_id', { ascending: false })
     .order('username', { ascending: false })
+    .order('id')
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -90,14 +91,14 @@ test('order on multiple columns', async () => {
         {
           "channel_id": 3,
           "data": null,
-          "id": 4,
+          "id": 3,
           "message": "Some message on channel without details",
           "username": "supabot",
         },
         {
           "channel_id": 3,
           "data": null,
-          "id": 3,
+          "id": 4,
           "message": "Some message on channel without details",
           "username": "supabot",
         },

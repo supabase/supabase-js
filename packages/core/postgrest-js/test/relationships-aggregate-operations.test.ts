@@ -313,6 +313,7 @@ test('select with aggregate sum function on nested relation', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(channels(id.sum()))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()

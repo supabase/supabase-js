@@ -97,7 +97,7 @@ test('!inner relationship', async () => {
 })
 
 test('!inner relationship on nullable relation', async () => {
-  const res = await postgrest.from('booking').select('id, hotel!inner(id, name)')
+  const res = await postgrest.from('booking').select('id, hotel!inner(id, name)').order('id')
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -167,7 +167,12 @@ test('!inner relationship on nullable relation', async () => {
 })
 
 test('!left oneToOne', async () => {
-  const res = await postgrest.from('channel_details').select('channels!left(*)').limit(1).single()
+  const res = await postgrest
+    .from('channel_details')
+    .select('channels!left(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -198,6 +203,7 @@ test('!left oneToMany', async () => {
   const res = await postgrest
     .from('users')
     .select('messages!left(*)')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -223,14 +229,14 @@ test('!left oneToMany', async () => {
           {
             "channel_id": 3,
             "data": null,
-            "id": 4,
+            "id": 3,
             "message": "Some message on channel without details",
             "username": "supabot",
           },
           {
             "channel_id": 3,
             "data": null,
-            "id": 3,
+            "id": 4,
             "message": "Some message on channel without details",
             "username": "supabot",
           },
@@ -253,7 +259,12 @@ test('!left oneToMany', async () => {
 })
 
 test('!left zeroToOne', async () => {
-  const res = await postgrest.from('user_profiles').select('users!left(*)').limit(1).single()
+  const res = await postgrest
+    .from('user_profiles')
+    .select('users!left(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -291,6 +302,7 @@ test('join over a 1-1 relation with both nullables and non-nullables fields usin
     .select(
       'first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*)'
     )
+    .order('id')
     .limit(1)
     .single()
   expect(res).toMatchInlineSnapshot(`
@@ -347,6 +359,7 @@ test('join over a 1-M relation with both nullables and non-nullables fields usin
         second_friend_of:best_friends!best_friends_second_user_fkey(*),
         third_wheel_of:best_friends!best_friends_third_wheel_fkey(*)`
     )
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -398,6 +411,7 @@ test('join on 1-M relation', async () => {
         third_wheel_of:best_friends_third_wheel_fkey(*)`
     )
     .eq('username', 'supabot')
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -501,6 +515,7 @@ test('join over a 1-1 relation with both nullablesand non-nullables fields with 
     .select(
       'first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*)'
     )
+    .order('id')
     .limit(1)
     .single()
   expect(res).toMatchInlineSnapshot(`
@@ -556,6 +571,7 @@ test('join over a 1-M relation with both nullables and non-nullables fields usin
     .select(
       'first_friend_of:best_friends!first_user(*), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)'
     )
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -604,6 +620,7 @@ test('join over a 1-M relation with both nullables and non-nullables fields usin
     .select(
       'first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)'
     )
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -854,6 +871,7 @@ test('join on 1-M relation with selective fk hinting', async () => {
         second_friend_of:best_friends_second_user_fkey(*),
         third_wheel_of:best_friends_third_wheel_fkey(*)`
     )
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -894,7 +912,12 @@ test('join on 1-M relation with selective fk hinting', async () => {
 })
 
 test('join select via column', async () => {
-  const res = await postgrest.from('user_profiles').select('username(*)').limit(1).single()
+  const res = await postgrest
+    .from('user_profiles')
+    .select('username(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -926,7 +949,12 @@ test('join select via column', async () => {
 })
 
 test('join select via column selective', async () => {
-  const res = await postgrest.from('user_profiles').select('username(status)').limit(1).single()
+  const res = await postgrest
+    .from('user_profiles')
+    .select('username(status)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -952,7 +980,12 @@ test('join select via column selective', async () => {
 })
 
 test('join select via column and alias', async () => {
-  const res = await postgrest.from('user_profiles').select('user:username(*)').limit(1).single()
+  const res = await postgrest
+    .from('user_profiles')
+    .select('user:username(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -984,7 +1017,7 @@ test('join select via column and alias', async () => {
 })
 
 test('join select via unique table relationship', async () => {
-  const res = await postgrest.from('user_profiles').select('users(*)').limit(1).single()
+  const res = await postgrest.from('user_profiles').select('users(*)').order('id').limit(1).single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -1016,7 +1049,12 @@ test('join select via unique table relationship', async () => {
 })
 
 test('join select via view name relationship', async () => {
-  const res = await postgrest.from('user_profiles').select('updatable_view(*)').limit(1).single()
+  const res = await postgrest
+    .from('user_profiles')
+    .select('updatable_view(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -1079,7 +1117,12 @@ test('join select via column with string templating', async () => {
 })
 
 test('join with column hinting', async () => {
-  const res = await postgrest.from('best_friends').select('users!first_user(*)').limit(1).single()
+  const res = await postgrest
+    .from('best_friends')
+    .select('users!first_user(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -1114,6 +1157,8 @@ test('inner join on many relation', async () => {
   const res = await postgrest
     .from('channels')
     .select('id, messages!channel_id!inner(id, username)')
+    .order('id', { referencedTable: 'messages' })
+    .order('id')
     .limit(1)
     .single()
   expect(res).toMatchInlineSnapshot(`

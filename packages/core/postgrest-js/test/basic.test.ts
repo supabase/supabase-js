@@ -1842,7 +1842,12 @@ test('update with no match - return=representation', async () => {
 })
 
 test('!left join on one to one relation', async () => {
-  const res = await postgrest.from('channel_details').select('channels!left(id)').limit(1).single()
+  const res = await postgrest
+    .from('channel_details')
+    .select('channels!left(id)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(Array.isArray(res.data?.channels)).toBe(false)
   // TODO: This should not be nullable
   expect(res.data?.channels?.id).not.toBeNull()
@@ -2013,6 +2018,7 @@ test('join on 1-M relation', async () => {
       third_wheel_of:best_friends_third_wheel_fkey(*)`
     )
     .eq('username', 'supabot')
+    .order('id', { referencedTable: 'first_friend_of' })
     .order('username', { ascending: false })
     .limit(1)
     .single()

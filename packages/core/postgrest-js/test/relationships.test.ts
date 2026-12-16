@@ -25,6 +25,7 @@ test('nested query with selective fields', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(id, message)')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -42,11 +43,11 @@ test('nested query with selective fields', async () => {
             "message": "Perfection is attained, not when there is nothing more to add, but when there is nothing left to take away.",
           },
           {
-            "id": 4,
+            "id": 3,
             "message": "Some message on channel without details",
           },
           {
-            "id": 3,
+            "id": 4,
             "message": "Some message on channel without details",
           },
         ],
@@ -77,6 +78,7 @@ test('nested query with multiple levels and selective fields', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(id, message, channels(id, slug))')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -106,7 +108,7 @@ test('nested query with multiple levels and selective fields', async () => {
               "id": 3,
               "slug": "other",
             },
-            "id": 4,
+            "id": 3,
             "message": "Some message on channel without details",
           },
           {
@@ -114,7 +116,7 @@ test('nested query with multiple levels and selective fields', async () => {
               "id": 3,
               "slug": "other",
             },
-            "id": 3,
+            "id": 4,
             "message": "Some message on channel without details",
           },
         ],
@@ -149,6 +151,7 @@ test('query with multiple one-to-many relationships', async () => {
   const res = await postgrest
     .from('users')
     .select('username, messages(id), user_profiles(id)')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -164,10 +167,10 @@ test('query with multiple one-to-many relationships', async () => {
             "id": 2,
           },
           {
-            "id": 4,
+            "id": 3,
           },
           {
-            "id": 3,
+            "id": 4,
           },
         ],
         "user_profiles": [
@@ -227,6 +230,7 @@ test('one-to-many relationship', async () => {
   const res = await postgrest
     .from('users')
     .select('messages(*)')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -252,14 +256,14 @@ test('one-to-many relationship', async () => {
           {
             "channel_id": 3,
             "data": null,
-            "id": 4,
+            "id": 3,
             "message": "Some message on channel without details",
             "username": "supabot",
           },
           {
             "channel_id": 3,
             "data": null,
-            "id": 3,
+            "id": 4,
             "message": "Some message on channel without details",
             "username": "supabot",
           },
@@ -292,6 +296,7 @@ test('one-to-many relationship with selective columns', async () => {
   const res = await postgrest
     .from('users')
     .select('messages(data)')
+    .order('id', { referencedTable: 'messages' })
     .order('username', { ascending: false })
     .limit(1)
     .single()
@@ -330,7 +335,12 @@ test('one-to-many relationship with selective columns', async () => {
 })
 
 test('one-to-one relationship', async () => {
-  const res = await postgrest.from('channels').select('channel_details(*)').limit(1).single()
+  const res = await postgrest
+    .from('channels')
+    .select('channel_details(*)')
+    .order('id')
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -356,7 +366,7 @@ test('one-to-one relationship', async () => {
 })
 
 test('select with type casting query', async () => {
-  const res = await postgrest.from('best_friends').select('id::text').limit(1).single()
+  const res = await postgrest.from('best_friends').select('id::text').order('id').limit(1).single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -377,7 +387,7 @@ test('select with type casting query', async () => {
 })
 
 test('multiple times the same column in selection', async () => {
-  const res = await postgrest.from('channels').select('id, id, id').limit(1).single()
+  const res = await postgrest.from('channels').select('id, id, id').order('id').limit(1).single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -462,7 +472,13 @@ test('select JSON accessor', async () => {
 })
 
 test('self reference relation', async () => {
-  const res = await postgrest.from('collections').select('*, collections(*)').limit(1).single()
+  const res = await postgrest
+    .from('collections')
+    .select('*, collections(*)')
+    .order('id')
+    .order('id', { referencedTable: 'collections' })
+    .limit(1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
@@ -605,6 +621,7 @@ test('self reference relation via hint matching column name', async () => {
     .from('collections')
     .select('*, collections!parent_id(*)')
     .eq('id', 1)
+    .order('id', { referencedTable: 'collections' })
     .limit(1)
     .single()
   expect(res).toMatchInlineSnapshot(`
@@ -683,7 +700,12 @@ test('self reference relation via hint matching fk constraint name fails at runt
 })
 
 test('many-to-many with join table', async () => {
-  const res = await postgrest.from('products').select('*, categories(*)').eq('id', 1).single()
+  const res = await postgrest
+    .from('products')
+    .select('*, categories(*)')
+    .order('id', { referencedTable: 'categories' })
+    .eq('id', 1)
+    .single()
   expect(res).toMatchInlineSnapshot(`
     {
       "count": null,
