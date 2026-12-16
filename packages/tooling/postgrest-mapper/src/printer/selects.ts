@@ -673,7 +673,7 @@ class ShapePrinter {
    * or another view, need not satisfy that query: the same stored column is no evidence of the view.
    */
   private declarableBy(exposed: ColumnRef, traced: TracedColumn): ColumnRef[] {
-    const through = traced.via !== undefined && columnTypeKey(traced.via) === columnTypeKey(exposed)
+    const through = traced.via !== undefined && columnKey(traced.via) === columnKey(exposed)
     return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
   }
 

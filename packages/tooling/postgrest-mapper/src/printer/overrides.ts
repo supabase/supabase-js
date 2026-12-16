@@ -446,9 +446,9 @@ export class PrintedOverrides {
     const via = embed.relationship?.constraint
     if (!via) return
     this.pending?.proofs.push({
-      origin: `${origin.schema}.${origin.name}`,
+      origin: relationKey(origin.schema, origin.name),
       via,
-      target: `${embed.target.schema}.${embed.target.name}`,
+      target: relationKey(embed.target.schema, embed.target.name),
       basis,
     })
   }
