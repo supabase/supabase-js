@@ -49,6 +49,13 @@ function entryOf(text: string, key: string): string {
   return shortened(text.slice(start, text.indexOf('\n    }', start)))
 }
 
+/** The operand entry `key` (`select key|operand`) of a relation in `SupabaseOperands`: one line */
+function operandOf(text: string, key: string): string {
+  const start = text.indexOf(`\n    '${key}': `)
+  expect(start).toBeGreaterThanOrEqual(0)
+  return shortened(text.slice(start + 1, text.indexOf('\n', start + 1)).trim())
+}
+
 /** The entry of `name` in `SupabaseDatabase['public']['Functions']`, as printed */
 function functionEntry(text: string, name: string): string {
   const schema = text.indexOf('\n    public: {\n      Tables: {')
@@ -597,7 +604,10 @@ supabase.from('fc_projects').select('id, fc_orgs(id, fc_org_label)')
 supabase.from('fc_orgs').select('fc_org_label.max()')
 supabase.from('fc_orgs').select('plan:fc_org_profile->>plan')
 supabase.from('fc_orgs').select('fc_org_profile->seats')
+supabase.from('fc_orgs').select('id, fc_org_label').eq('fc_org_label', 'A')
+supabase.from('fc_orgs').select('plan:fc_org_profile->>plan').eq('fc_org_profile->>plan', 'free')
 `
+  const OPERAND = 'r|public|fc_orgs|id, fc_org_label|fc_org_label'
   const claims = (label: string, profile: string): string =>
     declare(
       `    '${LABEL}': { returns: { ${label} }, reason: 'a label is there' },\n    '${PROFILE}': { returns: { ${profile} }, reason: 'the profile has a plan' },`
@@ -626,6 +636,10 @@ supabase.from('fc_orgs').select('fc_org_profile->seats')
     expect(entryOf(r.text, 'r|public|fc_orgs|id, fc_org_label')).toContain(
       `fc_org_label: ${claimOf(LABEL, 'returns', 'value')} | null }>`
     )
+    // a filter compares against the value: its null is not a value to compare with
+    expect(operandOf(r.text, OPERAND)).toBe(
+      `'${OPERAND}': { type: ${claimOf(LABEL, 'returns', 'value')} }`
+    )
   }, 180_000)
 
   it('removes the null from a field that has no declared value', async () => {
@@ -633,7 +647,28 @@ supabase.from('fc_orgs').select('fc_org_profile->seats')
     expect(entryOf(r.text, 'r|public|fc_orgs|id, fc_org_label')).toContain(
       'fc_org_label: string }>'
     )
+    expect(operandOf(r.text, OPERAND)).toBe(`'${OPERAND}': { type: string }`)
   }, 180_000)
+
+  it('gives a filter on the field the value a select of it returns', () => {
+    expect(operandOf(generated.text, OPERAND)).toBe(
+      `'${OPERAND}': { type: ${claimOf(LABEL, 'returns', 'value')} }`
+    )
+  })
+
+  it('walks the declared value in a filter on a JSON path over the field', () => {
+    const key = 'r|public|fc_orgs|plan:fc_org_profile->>plan|fc_org_profile->>plan'
+    expect(operandOf(generated.text, key)).toBe(
+      `'${key}': { type: PgrstJsonText<${claimOf(PROFILE, 'returns', 'value')} | null, [{ op: '->>'; key: 'plan' }]> }`
+    )
+  })
+
+  it('records the declaration as applied where a filter read it', () => {
+    const claim = manifestOf(generated).claims.find(
+      (c: { routine?: string }) => c.routine === LABEL
+    )
+    expect(claim.applied).toContain(`operand ${OPERAND}`)
+  })
 
   it('walks the declared value in a JSON path over the field', () => {
     const profile = claimOf(PROFILE, 'returns', 'value')
@@ -678,8 +713,10 @@ supabase.from('fc_orgs').select('fc_org_profile->seats')
 describe('function overrides: a JSON path or an aggregate over a column of the rows of a function', () => {
   // `users_payload_and_name()` returns `RETURNS TABLE(payload jsonb, name text)`, the stored `users.data` and `users.username`
   const ROUTINE = 'public.users_payload_and_name()'
-  const SOURCE = `supabase.rpc('users_payload_and_name').select('kind:payload->>kind, name.max()')\n`
+  const SOURCE = `supabase.rpc('users_payload_and_name').select('kind:payload->>kind, name.max()')
+supabase.rpc('users_payload_and_name').select('payload, name').eq('payload->>kind', 'a')\n`
   const KEY = 'f|public|users_payload_and_name|kind:payload->>kind, name.max()'
+  const OPERAND = 'f|public|users_payload_and_name|payload, name|payload->>kind'
   const fields = (body: string): string =>
     declare(`    '${ROUTINE}': { returns: { fields: { ${body} } }, reason: 'r' },`)
   let untraced: AcquiredSchema
@@ -706,6 +743,10 @@ describe('function overrides: a JSON path or an aggregate over a column of the r
       `kind: PgrstJsonText<${claimOf(ROUTINE, 'returns', 'fields', 'payload', 'value')} | null, [{ op: '->>'; key: 'kind' }]>`
     )
     expect(entry).toContain(`max: ${claimOf(ROUTINE, 'returns', 'fields', 'name', 'value')} | null`)
+    // a filter on the path compares against the same walked value
+    expect(entryOf(r.text, OPERAND)).toContain(
+      `type: PgrstJsonText<${claimOf(ROUTINE, 'returns', 'fields', 'payload', 'value')} | null, [{ op: '->>'; key: 'kind' }]>`
+    )
   }, 180_000)
 
   it('walks the value of the column of the stored table when the function declares nothing of it', async () => {
@@ -720,6 +761,9 @@ describe('function overrides: a JSON path or an aggregate over a column of the r
     const entry = entryOf(r.text, KEY)
     expect(entry).toContain(
       `PgrstJsonText<${"OV.Overrides['columns']['public.users.data']['read']['value']"} | null, [{ op: '->>'; key: 'kind' }]>`
+    )
+    expect(entryOf(r.text, OPERAND)).toContain(
+      "PgrstJsonText<OV.Overrides['columns']['public.users.data']['read']['value'] | null,"
     )
     expect(entry).toContain(
       "max: OV.Overrides['columns']['public.users.username']['read']['value'] | null"
@@ -739,6 +783,8 @@ describe('function overrides: a JSON path or an aggregate over a column of the r
     const entry = entryOf(r.text, KEY)
     expect(entry).toContain('kind: string | null')
     expect(entry).not.toContain('unknown')
+    // a filter on a path nothing is known of is not typed as a value: it compares with anything
+    expect(entryOf(r.text, OPERAND)).toContain('type: unknown')
   }, 180_000)
 })
 

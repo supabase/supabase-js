@@ -628,13 +628,17 @@ describe('the check file, for the declarations of a function', () => {
   // rows of the function have the type the check gives it, whose own value is what the declaration is asserted against
   it('accepts a value that fits the JSON Schema of a stored column a function passes through, and rejects one that does not', async () => {
     const accepted = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(accepted.output).toBe('')
     project.remove()
     const rejected = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(rejected.errors).toHaveLength(1)
@@ -797,5 +801,62 @@ export const several = supabase.from('messages').select('id, channel:channels(id
       .flatMap((c) => c.applied)
       .filter((site) => site.startsWith('operand '))
     expect(applied.length).toBeGreaterThanOrEqual(3)
+  }, 180_000)
+})
+
+describe('the operand of a filter on a function the file declares', () => {
+  const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+declare const supabase: PostgrestClient
+`
+  // a function read as a field of a table, a column of the rows of a computed relationship the body passes through, and
+  // a JSON document of a field: a filter compares against what a select of the same field returns
+  const DECLARED = `export type Overrides = {
+  columns: {
+    'public.messages.message': { read: { nullable: false, value: 'a' | 'b' }, reason: 'message is one of two words' },
+  }
+  functions: {
+    'public.fc_org_label(public.fc_orgs)': { returns: { value: 'A' | 'B', nullable: false }, reason: 'a label is A or B' },
+    'public.fc_org_profile(public.fc_orgs)': { returns: { value: { plan: 'free' | 'pro' } }, reason: 'two plans' },
+  }
+}
+`
+  const ACCEPTED = `${PRELUDE}
+export const label = supabase.from('fc_orgs').select('id, fc_org_label').eq('fc_org_label', 'A')
+export const plan = supabase.from('fc_orgs').select('id, fc_org_profile').eq('fc_org_profile->>plan', 'pro')
+export const rows = supabase.from('users').select('username, get_messages(id, message)').eq('get_messages.message', 'b')
+`
+  const REJECTED = `${PRELUDE}
+// @ts-expect-error not one of the two labels
+export const label = supabase.from('fc_orgs').select('id, fc_org_label').eq('fc_org_label', 'C')
+// @ts-expect-error not one of the two plans
+export const plan = supabase.from('fc_orgs').select('id, fc_org_profile').eq('fc_org_profile->>plan', 'gold')
+// @ts-expect-error not one of the two words
+export const rows = supabase.from('users').select('username, get_messages(id, message)').eq('get_messages.message', 'c')
+`
+
+  async function errorsOf(overrides: string, app: string): Promise<string[]> {
+    await setup(overrides, app)
+    expect(await generate()).toMatchObject({ code: 0, stderr: '' })
+    const checked = typecheckConsumer({
+      files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('accepts the values the declarations allow', async () => {
+    expect(await errorsOf(DECLARED, ACCEPTED)).toEqual([])
+  }, 180_000)
+
+  it('rejects any other value', async () => {
+    expect(await errorsOf(DECLARED, REJECTED)).toEqual([])
+  }, 180_000)
+
+  it('takes any value of the database type where nothing is declared', async () => {
+    // the same calls: the rejections are unused directives, one per filter
+    const errors = await errorsOf(declare(''), REJECTED)
+    expect(errors).toHaveLength(3)
+    expect(errors.every((e) => /TS2578/.test(e))).toBe(true)
   }, 180_000)
 })

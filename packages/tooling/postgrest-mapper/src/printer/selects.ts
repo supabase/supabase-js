@@ -1,4 +1,5 @@
 import type {
+  ColumnFilter,
   FieldProvenance,
   PlannerError,
   QualifiedName,
@@ -524,7 +525,11 @@ class ShapePrinter {
   // Leaves
   // -------------------------------------------------------------------------------------------------------------
 
-  private leaf(field: ShapeField, rows: FunctionRows | undefined): string {
+  /**
+   * The type of a field. `valueOnly` is the value alone, without the NULL the field can be (what a filter compares
+   * against): the same resolution, so a filter on a column sees what a select of it returns.
+   */
+  private leaf(field: ShapeField, rows: FunctionRows | undefined, valueOnly = false): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
       // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
@@ -535,15 +540,21 @@ class ShapePrinter {
     if (prov.kind === 'plain' && prov.functionRows !== true) {
       const k = this.columnOf(prov.source)
       const column = this.derived(k.column, field.pgType)
-      return this.context.overrides.type(prov.source, 'read', column, k.nullable ?? field.nullable)
+      return this.context.overrides.type(
+        prov.source,
+        'read',
+        column,
+        !valueOnly && (k.nullable ?? field.nullable),
+        valueOnly
+      )
     }
     if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
-      const value = this.functionColumn(prov, field.pgType, field.nullable, rows)
+      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly)
       if (value !== undefined) return value
     }
     if (prov.kind === 'computed') {
       const declared = this.computed(prov, field.nullable)
-      if (declared) return declared.nullable ? orNull(declared.value) : declared.value
+      if (declared) return declared.nullable && !valueOnly ? orNull(declared.value) : declared.value
     }
     if (prov.kind === 'jsonPath') {
       const path = this.jsonPath(prov, rows)
@@ -579,7 +590,44 @@ class ShapePrinter {
     }
     // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
     const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-    return field.nullable ? orNull(ty) : ty
+    return field.nullable && !valueOnly ? orNull(ty) : ty
+  }
+
+  /**
+   * The value a filter on `filter` compares against: what a select of the same column returns, without its NULL. The
+   * rows are those of the node of the shape the filter is under (`filter.embed`). `undefined` for a JSON path nothing is
+   * known of.
+   */
+  operand(filter: ColumnFilter, shape: ResultShape | null): string | undefined {
+    const rows = this.rowsAt(shape, filter.embed)
+    const field: ShapeField = {
+      name: filter.column,
+      pgType: filter.pgType,
+      nullable: filter.nullable,
+      ...(filter.baseType === undefined ? {} : { baseType: filter.baseType }),
+      provenance: filter.provenance,
+      ...(filter.reason === undefined ? {} : { reason: filter.reason }),
+    }
+    this.learnDomain(field)
+    if (filter.jsonPath.length === 0) return this.leaf(field, rows, true)
+    return this.jsonPath({ kind: 'jsonPath', of: filter.provenance, path: filter.jsonPath }, rows)
+  }
+
+  /** The trace of the function the rows of the node at `path` of `shape` come from: the root's, or a computed relationship's */
+  private rowsAt(shape: ResultShape | null, path: readonly string[]): FunctionRows | undefined {
+    let rows = this.rootRows
+    let node = shape
+    for (let i = 1; i <= path.length; i++) {
+      const embed = node?.embeds.find((e) => e.path.join('\0') === path.slice(0, i).join('\0'))
+      if (!node || !embed) return undefined
+      // upstream finds the computed relationships of a node by (request schema, relation name)
+      rows =
+        node.relation.schema === this.requestSchema
+          ? computedRowsOf(this.context, embed, node.relation)
+          : undefined
+      node = embed.shape
+    }
+    return rows
   }
 
   /**
@@ -788,6 +836,26 @@ class ShapePrinter {
     // the path walks the shape the overrides file declares for the column, when it declares one
     return walk(this.context.overrides.type(base.source, 'read', columnType, nullable))
   }
+}
+
+/**
+ * The value type a filter on a column compares against (design v5 section 4.2): resolved as a select of the column is,
+ * through the traces, the declared claims of the column or of the function whose rows it is, and the JSON path walked.
+ * `undefined` for a JSON path nothing is known of.
+ */
+export function operandValueOf(
+  context: SelectsContext,
+  filter: ColumnFilter,
+  shape: ResultShape | null,
+  degraded: readonly string[],
+  rows: FunctionRows | undefined,
+  requestSchema: string | undefined,
+  functionRoot: boolean
+): string | undefined {
+  return new ShapePrinter(context, degraded, rows, requestSchema, functionRoot).operand(
+    filter,
+    shape
+  )
 }
 
 /** The row, sources and embeds of a shape. Throws `EntryError` for a shape that cannot be typed. */
