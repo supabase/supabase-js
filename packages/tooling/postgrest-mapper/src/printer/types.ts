@@ -1,6 +1,7 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import type { Supplementary } from '../schema'
 import type { TracedColumn } from '../tracer'
+import type { ColumnOverrides } from './column-overrides'
 import type { RoutineDescriptors } from './routines'
 
 export interface PrintDiagnostic {
@@ -26,6 +27,8 @@ export interface PrintDatabaseInput {
   routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
   jsonSchemas: ReadonlyMap<string, string>
+  /** What the overrides file declares about columns. Default: nothing */
+  overrides?: ColumnOverrides
 }
 
 export interface PrintModuleInput {

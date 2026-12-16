@@ -22,6 +22,26 @@ export const DiagnosticCode = {
   UnresolvedCall: 2007,
   /** An expression statement drops a builder whose type the operation was meant to widen */
   DiscardedWidening: 2008,
+  /** The overrides file cannot be read */
+  OverridesUnreadable: 3001,
+  /** The overrides file has a syntax error, no `Overrides` type, or a member that is not of the agreed form */
+  OverridesInvalid: 3002,
+  /** A declaration of a kind the overrides file does not support yet (`embeds`, `functions`) */
+  OverridesUnsupported: 3003,
+  /** A schema, relation or column the database does not have, or the API does not expose */
+  OverridesUnknownTarget: 3004,
+  /** A declaration without a reason */
+  OverridesMissingReason: 3005,
+  /** A write declared on a column or a relation the database does not let the statement write */
+  OverridesNotWritable: 3006,
+  /** An insert requirement the database imposes, declared away */
+  OverridesRemovesRequirement: 3007,
+  /** A declaration twice, or one that contradicts what the database proves */
+  OverridesConflict: 3008,
+  /** A read value declared for a column of a database enum, which has no values but its labels */
+  OverridesNarrowsEnum: 3009,
+  /** A declaration that changes nothing the database does not already say (a warning) */
+  OverridesRedundant: 3010,
 } as const
 
 /** Where the upstream schema dump comes from (design v3 §4.2). */
@@ -55,6 +75,12 @@ export interface PostgrestMapperOptions {
    * `/`-separated) is reported as a warning instead of failing the run. `reason` says why it is safe.
    */
   unresolved?: UnresolvedDisposition[]
+  /**
+   * The overrides file, relative to the tsconfig's directory: what the project declares about columns the database
+   * cannot prove. Absent, `supabase.overrides.ts` next to the tsconfig when it exists (no file there: no declarations,
+   * no check file, no manifest); a named file that does not exist is an error.
+   */
+  overrides?: string
 }
 
 export interface UnresolvedDisposition {
@@ -124,7 +150,16 @@ export function validateOptions(raw: unknown): OptionsValidation {
 
   unknownKeys(
     raw,
-    ['postgrest', 'defaultSchema', 'schema', 'scan', 'unplanned', 'importFrom', 'unresolved'],
+    [
+      'postgrest',
+      'defaultSchema',
+      'schema',
+      'scan',
+      'unplanned',
+      'importFrom',
+      'unresolved',
+      'overrides',
+    ],
     []
   )
 
@@ -169,6 +204,17 @@ export function validateOptions(raw: unknown): OptionsValidation {
       ['importFrom'],
       DiagnosticCode.InvalidOption,
       "Option 'importFrom' must be a non-empty module specifier."
+    )
+  }
+
+  if (
+    'overrides' in raw &&
+    (typeof raw.overrides !== 'string' || !/\.[mc]?ts$/.test(raw.overrides))
+  ) {
+    report(
+      ['overrides'],
+      DiagnosticCode.InvalidOption,
+      "Option 'overrides' must be the path of a TypeScript file (.ts, .mts or .cts), relative to the tsconfig."
     )
   }
 
