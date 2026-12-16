@@ -1,6 +1,8 @@
 import PostgrestFilterBuilder from './PostgrestFilterBuilder'
 import type { Fetch } from './types/common/common'
 import { normalizeSelect } from './normalizeSelect'
+import { serializeColumns } from './selectColumns'
+import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
 import type { Descs, InsertOf, MS, Q0, RB, UpdateOf, WB } from './types/planner/lookup'
 import type { MutM, MutOptions, ReadMethod, SelCount, SelectOptions } from './types/planner/options'
@@ -911,11 +913,45 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
     {},
     MS<ReadMethod<O>, true, 'many', 'default', 'json', false, SelCount<O>>
   >
-  select(columns?: string, options?: SelectOptions): any {
+  /**
+   * With a list of columns, the rows hold the columns the list names (`select(['id', 'name'] as const)`): a tuple
+   * gives exactly those, a union of tuples one row type per tuple, and an array that is not a tuple (`readonly
+   * C[]`) every one of them optional. The list names plain columns of the table or view; a name PostgREST would
+   * take for something else (a comma, a parenthesis, a colon, a dot, `->`, whitespace) is double-quoted, so it is
+   * still one column's name. An embed, an alias, a cast and a JSON path need the select string.
+   */
+  select<
+    const Cols extends readonly ColumnName<RB<DB, S, R, Q0>>[],
+    const O extends SelectOptions | undefined = {},
+  >(
+    ...args: [columns: ListArg<Cols>] | [columns: ListArg<Cols>, options: O]
+  ): PostgrestFilterBuilder<
+    RB<DB, S, R, Q0>,
+    ListDesc<RB<DB, S, R, Q0>, Cols>,
+    {},
+    MS<ReadMethod<O>, true, 'many', 'default', 'json', false, SelCount<O>>
+  >
+  // declared last so that a rejected select string reports its own error (TypeScript shows the last overload's)
+  // while the first one stays the string select that a failed call recovers with
+  select<const Q extends string | undefined = '*', const O extends SelectOptions | undefined = {}>(
+    // rest tuples: an optional parameter would drop `undefined` from the inferred `Q` and `O`, and a select string or
+    // an option bag that may be absent is one more possible request
+    ...args:
+      | []
+      | [columns: ColumnsArg<RB<DB, S, R, Q0>, Q>]
+      | [columns: ColumnsArg<RB<DB, S, R, Q0>, Q>, options: O]
+  ): PostgrestFilterBuilder<
+    RB<DB, S, R, Selected<Q>>,
+    Descs<RB<DB, S, R, Q0>, Selected<Q>>,
+    {},
+    MS<ReadMethod<O>, true, 'many', 'default', 'json', false, SelCount<O>>
+  >
+  select(columns?: string | readonly string[], options?: SelectOptions): any {
     const { head = false, count } = options ?? {}
 
     const method = head ? 'HEAD' : 'GET'
-    const cleanedColumns = normalizeSelect(columns ?? '*')
+    const cleanedColumns =
+      typeof columns === 'object' ? serializeColumns(columns) : normalizeSelect(columns ?? '*')
 
     const { url, headers } = this.cloneRequestState()
     url.searchParams.set('select', cleanedColumns)
