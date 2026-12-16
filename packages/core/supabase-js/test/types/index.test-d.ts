@@ -138,7 +138,7 @@ type GenTypes = {
 {
   const typed = createClient<GenTypes>(URL, KEY)
 
-  const { data: rows } = await typed.from('todos').select('id, title, label:title, tags(id)')
+  const { data: rows } = await typed.from('todos').select('id, title, done, label:title, tags(id)')
   const row = rows![0]
   expectType<number>(row.id)
   expectType<string>(row.title)
@@ -164,7 +164,7 @@ type GenTypes = {
   const { data: first } = await typed.rpc('list_todos', { owner: 'me' }).single()
   expectType<{ id: number; title: string } | null>(first)
   const { data: nothing } = await typed.rpc('no_args')
-  expectType<undefined | null>(nothing)
+  expectType<null>(nothing)
   expectError(typed.rpc('count_todos', { done_only: 'yes' }))
   expectError(typed.rpc('no_such_function'))
 }
