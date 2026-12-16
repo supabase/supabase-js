@@ -457,7 +457,11 @@ class ShapePrinter {
       const nullable = traced
         ? this.rowNullable(traced, rows)
         : functionRows || (k.nullable ?? field.nullable)
-      return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${nullable ? ' | null' : ''}`
+      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
+      // the rows of a function are not the table's: a declaration about the table's column does not reach them
+      return functionRows
+        ? `${column}${nullable ? ' | null' : ''}`
+        : this.context.overrides.type(prov.source, 'read', column, nullable)
     }
     if (prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
       // the rows of a function the trace of its body covers: a traced stored column keeps its identity
@@ -490,7 +494,11 @@ class ShapePrinter {
         const k = this.columnOf(prov.of.source, traced?.source)
         const bypass = functionRows && (traced?.source === undefined || !this.isJson(field.pgType))
         const derived = this.derived(k.column, field.pgType, bypass)
-        return `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>${field.nullable ? ' | null' : ''}`
+        const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
+        // the value is the column's, whether it is null is the planner's to say
+        return functionRows
+          ? `${column}${field.nullable ? ' | null' : ''}`
+          : this.context.overrides.type(prov.of.source, 'read', column, field.nullable, true)
       }
       const origin = this.tracedOf(prov.of, rows)?.source
       if (origin) {
@@ -590,11 +598,14 @@ class ShapePrinter {
     const nullable = traced
       ? this.rowNullable(traced, rows)
       : functionRows || (k.nullable ?? column?.nullable ?? true)
-    return jsonValueType(
-      this.context.importFrom,
-      nullable ? `${columnType} | null` : columnType,
-      prov.path
-    )
+    // the path walks the shape the overrides file declares for the column, when it declares one
+    const walked =
+      base.kind === 'plain' && !functionRows
+        ? this.context.overrides.type(source, 'read', columnType, nullable)
+        : nullable
+          ? `${columnType} | null`
+          : columnType
+    return jsonValueType(this.context.importFrom, walked, prov.path)
   }
 }
 
@@ -650,7 +661,9 @@ function printEntry(key: string, body: string): string {
 function printPlanned(context: SelectsContext, entry: PlannedEntry): string | EntryError {
   let printed: PrintedShape
   try {
-    printed = printResultShape(context, entry.shape, entry.degraded ?? [])
+    printed = context.overrides.within(`select ${entry.key}`, () =>
+      printResultShape(context, entry.shape, entry.degraded ?? [])
+    )
   } catch (error) {
     if (error instanceof EntryError) return error
     throw error

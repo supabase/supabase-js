@@ -1,7 +1,15 @@
-import type { ShapeField } from '@supabase/postgrest-planner'
-import type { Supplementary, SupplementaryRelation } from '../schema'
-import type { TracedColumn } from '../tracer'
-import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import type { Supplementary } from '../schema'
+import { relationKey, type ColumnRef } from '../keys'
+import {
+  catalogType,
+  printedRelations,
+  readFact,
+  writableOf,
+  writeFacts,
+  type Placement,
+  type PrintedRelation,
+} from './column-facts'
+import { ColumnOverrides, type Dimension } from './column-overrides'
 import { memberName as key, quote } from './literal'
 import { classifyType, tsTypeOf, type TypeContext } from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
@@ -122,39 +130,14 @@ function readDump(text: string): DumpFacts {
 // Printing
 // ---------------------------------------------------------------------------------------------------------------
 
-type Placement = 'Tables' | 'Views'
-
-const placementOf = (r: SupplementaryRelation): Placement =>
-  r.kind === 'r' || r.kind === 'p' ? 'Tables' : 'Views'
-/** Tables and foreign tables carry their own NOT NULL, a view's nullability is traced */
-const isTraced = (r: SupplementaryRelation): boolean => r.kind === 'v' || r.kind === 'm'
-
-/** What `printDatabase` knows about one printed relation. */
-interface PrintedRelation {
-  relation: SupplementaryRelation
-  placement: Placement
-  fields: readonly ShapeField[]
-  traces: ReadonlyMap<string, TracedColumn> | undefined
-}
-
 /** The members of `interface SupabaseDatabase { ... }`, indented for `declare global { ... }` (4 spaces). */
 export function printDatabase(input: PrintDatabaseInput): string {
   const supplementary: Supplementary = input.supplementary
   const dump = readDump(input.dump)
 
   // The relations that are printed: exposed, and in the schema cache (they have a plan)
-  const printed = new Map<string, PrintedRelation>()
-  for (const relation of supplementary.relations) {
-    const k = relationKey(relation.schema, relation.name)
-    const fields = input.plans.get(k)
-    if (!fields) continue
-    printed.set(k, {
-      relation,
-      placement: placementOf(relation),
-      fields,
-      traces: isTraced(relation) ? input.traces.get(k) : undefined,
-    })
-  }
+  const printed = printedRelations(input)
+  const overrides = input.overrides ?? new ColumnOverrides('', [])
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
   const { types: ctx, routines } = createSelectsContext(input)
@@ -167,58 +150,40 @@ export function printDatabase(input: PrintDatabaseInput): string {
   for (const c of supplementary.composites) schemaNames.add(c.schema)
 
   // ---- column values
-  /** `SupabaseColumnType<'s.r.c', Derived>` with the column's own nullability outside the wrapper */
-  const value = (column: ColumnRef, pgType: string | null, nullable: boolean): string => {
-    const derived =
-      input.jsonSchemas.get(columnKey(column)) ??
-      (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
-    return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derived}>${nullable ? ' | null' : ''}`
-  }
-
-  /** The column a column goes by: the base column a view column passes through from, else its own */
-  const columnOf = (
-    p: PrintedRelation,
-    column: string
-  ): { column: ColumnRef; nullable?: boolean } => {
-    const own = { schema: p.relation.schema, relation: p.relation.name, column }
-    const traced = p.traces?.get(column)
-    return traced ? { column: traced.source ?? own, nullable: traced.nullable } : { column: own }
-  }
+  /**
+   * `SupabaseColumnType<'s.r.c', Derived>` with the column's own nullability outside the wrapper, or what the overrides
+   * file declares for `own` in this `dimension`
+   */
+  const value = (
+    own: ColumnRef,
+    dimension: Dimension,
+    column: ColumnRef,
+    pgType: string | null,
+    nullable: boolean
+  ): string =>
+    overrides.type(own, dimension, catalogType(column, pgType, ctx, input.jsonSchemas), nullable)
 
   const rowMembers = (p: PrintedRelation): Member[] =>
     p.fields.map((f) => {
-      const prov = f.provenance
-      if (prov.kind !== 'plain') {
+      const fact = readFact(p, f)
+      if (!fact) {
         // `select=*` yields plain columns only; anything else carries no source to override
         const derived = f.pgType === null ? 'unknown' : tsTypeOf(f.pgType, ctx)
         return { name: f.name, type: `${derived}${f.nullable ? ' | null' : ''}` }
       }
-      const k = columnOf(p, f.name)
-      return { name: f.name, type: value(k.column, f.pgType, k.nullable ?? f.nullable) }
+      return {
+        name: f.name,
+        type: value(fact.own, 'read', fact.base, fact.pgType, fact.nullable),
+      }
     })
 
   /** Insert / Update members from the catalog's columns */
-  const writeMembers = (p: PrintedRelation, mode: 'insert' | 'update'): Member[] => {
-    const members: Member[] = []
-    const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
-    for (const c of columns) {
-      if (c.generated !== null || c.identity === 'always') continue
-      const k = columnOf(p, c.name)
-      const nullable = k.nullable ?? !c.notNull
-      const required =
-        mode === 'insert' &&
-        !isTraced(p.relation) &&
-        c.notNull &&
-        !c.hasDefault &&
-        c.identity === null
-      members.push({
-        name: c.name,
-        optional: !required,
-        type: value(k.column, c.type, nullable),
-      })
-    }
-    return members
-  }
+  const writeMembers = (p: PrintedRelation, mode: 'insert' | 'update'): Member[] =>
+    writeFacts(p, mode).map((fact) => ({
+      name: fact.name,
+      optional: overrides.optional(fact.own, mode, !fact.required),
+      type: value(fact.own, mode, fact.base, fact.pgType, fact.nullable),
+    }))
 
   /** Columns whose returned value is the stored value (design v5 §6.3) */
   const factColumns = (p: PrintedRelation): string => {
@@ -248,17 +213,22 @@ export function printDatabase(input: PrintDatabaseInput): string {
 
   const printRelation = (p: PrintedRelation, indent: string): string => {
     const inner = indent + '  '
-    const lines = [`${inner}Row: ${object(rowMembers(p), inner)}`]
-    const updatable =
-      p.placement === 'Views' ? p.relation.updatable : { insert: true, update: true, delete: true }
-    if (updatable.insert) {
+    const name = `${p.relation.schema}.${p.relation.name}`
+    const member = (
+      section: 'Row' | 'Insert' | 'Update',
+      members: () => Member[],
+      empty?: string
+    ) => object(overrides.within(`database ${name} ${section}`, members), inner, empty)
+    const lines = [`${inner}Row: ${member('Row', () => rowMembers(p))}`]
+    const writable = writableOf(p)
+    if (writable.insert) {
       lines.push(
-        `${inner}Insert: ${object(writeMembers(p, 'insert'), inner, 'Record<string, never>')}`
+        `${inner}Insert: ${member('Insert', () => writeMembers(p, 'insert'), 'Record<string, never>')}`
       )
     }
-    if (updatable.update) {
+    if (writable.update) {
       lines.push(
-        `${inner}Update: ${object(writeMembers(p, 'update'), inner, 'Record<string, never>')}`
+        `${inner}Update: ${member('Update', () => writeMembers(p, 'update'), 'Record<string, never>')}`
       )
     }
     lines.push(`${inner}FactColumns: ${factColumns(p)}`)
