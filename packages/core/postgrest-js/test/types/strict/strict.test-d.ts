@@ -139,3 +139,16 @@ supabase.rpc('get_status', { name_param: undefined })
 // a scalar rpc has `source: never`: no column a plain filter could name
 // @ts-expect-error not indexed by @supabase/postgrest-mapper: no operand entry for this column in this select. Check the scanner resolved t
 supabase.rpc('get_status', { name_param: 'x' }).eq('username', 'x')
+
+// 4. rpc by signature: an argument object whose requests can't all be dispatched is an error, never a silent `any`
+// a key outside the signature that may be sent
+declare const strayKey: { id: number; a?: number; stray?: number }
+// @ts-expect-error not indexed by @supabase/postgrest-mapper: no planned call matches this rpc name, argument key set and method
+supabase.rpc('sig_fn', strayKey)
+// keys that can't be listed
+declare const unlisted: { id: number; [key: string]: number | undefined }
+// @ts-expect-error cannot tell which planned call this rpc takes
+supabase.rpc('sig_fn', unlisted)
+// a signature call needs no key set to be planned: a subset the project never calls is fine
+const sg = supabase.rpc('sig_fn', { id: 1, g: 2, v: 'x' })
+type _4s = Expect<Equal<Data<typeof sg>, 'post'>>

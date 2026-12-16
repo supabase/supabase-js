@@ -126,10 +126,14 @@ declare global {
         poly_err:
           | { Args: { a: string }; Returns: { a_id: number }[] }
           | { Args: { b: number }; Returns: { b_name: string }[] }
-        // an optional argument: the runtime drops it when undefined, so both key sets are possible
-        find_messages: { Args: { cid: number; search?: string }; Returns: MessageRow[] }
+        // two overloads, told apart by the key set: the call a key set takes depends on which of them it fits
+        find_messages:
+          | { Args: { cid: number }; Returns: MessageRow[] }
+          | { Args: { cid: number; search: string }; Returns: MessageRow[] }
+        // one overload with an optional argument: the runtime drops it when undefined, so both key sets are possible
+
         find_partial: { Args: { cid: number; search?: string }; Returns: MessageRow[] }
-        // seven optional arguments: 128 key sets, past the planner's cap of 64
+        // seven optional arguments: 128 key sets, one signature call
         many_optional: {
           Args: {
             a?: number
@@ -141,6 +145,21 @@ declare global {
             g?: number
           }
           Returns: MessageRow[]
+        }
+        // one overload with a required key and eight optional ones of different types: its signature is checked, not the subsets
+        sig_fn: {
+          Args: {
+            id: number
+            a?: number
+            b?: string
+            c?: boolean
+            d?: number
+            e?: number
+            f?: number
+            g?: number
+            v?: JsonIn
+          }
+          Returns: string
         }
         ping: { Args: { n: number }; Returns: undefined }
         get_status: { Args: { name_param: string }; Returns: Status | null }
@@ -156,7 +175,9 @@ declare global {
           | { Args: { b: number }; Returns: { shared: string }[] }
         // GET / HEAD refuse operator-looking strings and reserved keys (JSON values, reserved keys)
         probe: { Args: { v: JsonIn }; Returns: string }
-        probe_opt: { Args: { a: number; v?: JsonIn }; Returns: string }
+        probe_opt:
+          | { Args: { a: number }; Returns: string }
+          | { Args: { a: number; v: JsonIn }; Returns: string }
         polymorphic_function_with_unnamed_jsonb: { Args: { '': JsonIn }; Returns: string }
         paged: { Args: { limit: number }; Returns: string }
         dotted: { Args: { 'x.order': number }; Returns: string }
@@ -833,12 +854,61 @@ declare global {
       ]
     }
     // the unnamed jsonb parameter: every method planned, so only the argument check can refuse an operator-looking string under HEAD.
-    // The planner chose the body overload for the POST, so the mapper prints that call last with `keys: string`: any key set
+    // The only overload takes the whole POST body, so the mapper prints that call as a signature that allows any key
     'f|public|polymorphic_function_with_unnamed_jsonb|*': {
       calls: [
         { keys: ''; method: 'GET'; form: 'single-scalar'; row: 'get'; source: never },
         { keys: ''; method: 'HEAD'; form: 'single-scalar'; row: 'head'; source: never },
-        { keys: string; method: 'POST'; form: 'single-scalar'; row: 'post'; source: never },
+        {
+          required: never
+          allowed: string
+          method: 'POST'
+          form: 'single-scalar'
+          row: 'post'
+          source: never
+        },
+      ]
+    }
+    // seven optional keys: the one call of the signature stands for every subset of them
+    'f|public|many_optional|*': {
+      calls: [
+        {
+          required: never
+          allowed: 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number }>
+          source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+      ]
+    }
+    // one call per method stands for every subset of the optional keys of the signature
+    'f|public|sig_fn|*': {
+      calls: [
+        {
+          required: 'id'
+          allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
+          method: 'GET'
+          form: 'single-scalar'
+          row: 'get'
+          source: never
+        },
+        {
+          required: 'id'
+          allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
+          method: 'HEAD'
+          form: 'single-scalar'
+          row: 'head'
+          source: never
+        },
+        {
+          required: 'id'
+          allowed: 'id' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'v'
+          method: 'POST'
+          form: 'single-scalar'
+          row: 'post'
+          source: never
+        },
       ]
     }
     // reserved keys: planned for every method, the argument check refuses them under GET and HEAD

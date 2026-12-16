@@ -1,15 +1,20 @@
-import type { Strict, UnplannedOperandMessage, UnplannedSelectMessage } from './globals'
+import type {
+  DynamicRpcMessage,
+  Strict,
+  UnplannedOperandMessage,
+  UnplannedSelectMessage,
+} from './globals'
 import type { HasRef, HitsRoot, OutMap, RefTables } from './facts'
 import type { ComputedOf, FallbackRow } from './fallback'
-import type { InferFns, RelDefs, SchemaOf } from './rpc'
+import type { InferFns, KeySetsOf, RelDefs, SchemaOf } from './rpc'
 
 // ---------------------------------------------------------------- state
 export type Kind = 'r' | 'w' | 'f'
 // static context of a chain: kind, schema, relation (or function), the relation's Row, the descriptor `*` selects
 // (the Row plus identity sources over the relation's FactColumns; for rpc, the function's `Returns` in the Database,
-// which a call with no entry answers with), current select, and for rpc the possible (serialized key set, method)
-// pairs: the key set is wrapped in a tuple so a union stays a set of sets, and the method depends on the argument
-// union member, so the two travel together
+// which a call with no entry answers with), current select, and for rpc the possible requests: per member of the
+// argument union and method, the keys certainly serialized and the keys possibly serialized (`[[sure, maybe], method]`),
+// which travel together because the method depends on the member
 export type BState = {
   k: Kind
   s: string
@@ -17,7 +22,7 @@ export type BState = {
   row: unknown
   st: unknown
   q: string
-  km: [[string], string]
+  km: [[string, string], string]
 }
 export type BS<
   k extends Kind,
@@ -26,7 +31,7 @@ export type BS<
   row,
   st,
   q extends string,
-  km extends [[string], string],
+  km extends [[string, string], string],
 > = { k: k; s: s; r: r; row: row; st: st; q: q; km: km }
 
 // response state
@@ -131,10 +136,8 @@ export type StoredOp<T extends string> = T extends keyof SupabaseOperands
   ? SupabaseOperands[T]
   : Unplanned
 
-// The call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`. A call
-// printed with `keys: string` is the planner's answer for any key set: the overload it chose takes the whole POST body
-// (a lone unnamed json or jsonb parameter), whatever keys the body has. The generator prints it after the calls of
-// named key sets, so a call that names its keys is found first.
+// The call whose `keys` equals the key set `K` exactly (mutual extends, no sorting) and whose method is `Mth`: what the
+// planner answered for that key set of a function with several overloads, or one no overload takes
 export type PickCall<
   Cs extends readonly unknown[],
   K extends string,
@@ -146,29 +149,61 @@ export type PickCall<
         ? [HM] extends [Mth]
           ? H
           : PickCall<T, K, Mth>
-        : string extends HK
-          ? [HM] extends [Mth]
-            ? H
-            : PickCall<T, K, Mth>
-          : PickCall<T, K, Mth>
+        : PickCall<T, K, Mth>
       : PickCall<T, K, Mth>
     : PickCall<T, K, Mth>
   : Unplanned
 
-// one call per possible (key set, method) pair
-export type PickAll<Cs extends readonly unknown[], KM> = KM extends [
-  [infer K extends string],
+// The call of a signature (`required`, `allowed`: the keys of the function's only overload) that every request the
+// member can send fits: the keys it always sends include the required ones and the keys it may send are all allowed,
+// so the planner answered the same for each of them. A call that allows `string` takes the whole POST body.
+export type PickSig<
+  Cs extends readonly unknown[],
+  S extends string,
+  P extends string,
+  Mth extends string,
+> = Cs extends readonly [infer H, ...infer T]
+  ? H extends {
+      required: infer R extends string
+      allowed: infer L extends string
+      method: infer HM
+    }
+    ? [R] extends [S]
+      ? [S | P] extends [L]
+        ? [HM] extends [Mth]
+          ? H
+          : PickSig<T, S, P, Mth>
+        : PickSig<T, S, P, Mth>
+      : PickSig<T, S, P, Mth>
+    : PickSig<T, S, P, Mth>
+  : never
+
+// one call per possible request: the signature's, or else the one of each key set the member can serialize to. A member
+// whose key sets can't be listed (an index signature, or too many maybe-keys) is dynamic: lenient, or an error when
+// the policy holds the unplanned to be errors
+export type PickAll<Cs extends readonly unknown[], KM, Sx extends boolean> = KM extends [
+  [infer S extends string, infer P extends string],
   infer Mth extends string,
 ]
-  ? PickCall<Cs, K, Mth>
+  ? [PickSig<Cs, S, P, Mth>] extends [never]
+    ? KeySetsOf<S, P> extends infer KS
+      ? [string] extends KS
+        ? Sx extends true
+          ? { error: DynamicRpcMessage }
+          : Dynamic
+        : KS extends [infer K extends string]
+          ? PickCall<Cs, K, Mth>
+          : never
+      : never
+    : PickSig<Cs, S, P, Mth>
   : never
 
 // an rpc entry is `{ calls }`: dispatch it on what the runtime will send
 export type Resolve<B extends BState, En> = B['k'] extends 'f'
-  ? [string] extends B['km'][0]
-    ? Dynamic
-    : En extends { calls: infer Cs extends readonly unknown[] }
-      ? PickAll<Cs, B['km']>
+  ? En extends { calls: infer Cs extends readonly unknown[] }
+    ? PickAll<Cs, B['km'], StrictB<B>>
+    : string extends B['km'][0][0] | B['km'][0][1]
+      ? Dynamic
       : En
   : En
 

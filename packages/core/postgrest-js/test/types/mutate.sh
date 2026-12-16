@@ -5,13 +5,23 @@
 cd "${0:A:h}/../.." || exit 1
 T=$PWD/node_modules/.bin/tsc
 P=src/types/planner
+typeset -A base
+# the type tests also hold `expect(...).type.toRaiseError` checks, which only tstyche reads: tsc reports those as errors
+# on the untouched code too. A mutation is detected when it changes what tsc reports, so the baseline is kept per config
+baseline() { # mode
+  rm -rf .mut && mkdir -p .mut/test && cp -r src .mut/ && cp -r test/types .mut/test/
+  base[$1]=$($T --noEmit -p ".mut/test/types/tsconfig.$1.json" 2>&1)
+}
 mut() { # file, sed-expr, mode, label
   rm -rf .mut && mkdir -p .mut/test && cp -r src .mut/ && cp -r test/types .mut/test/
   sed -i '' "$2" ".mut/$1"
   if cmp -s "$1" ".mut/$1"; then echo "NO-OP (sed matched nothing): $4"; rc=1; return; fi
-  if $T --noEmit -p ".mut/test/types/tsconfig.$3.json" >/dev/null 2>&1; then echo "NOT DETECTED: $4"; rc=1; else echo "detected:     $4"; fi
+  out=$($T --noEmit -p ".mut/test/types/tsconfig.$3.json" 2>&1)
+  if [[ "$out" == "${base[$3]}" ]]; then echo "NOT DETECTED: $4"; rc=1; else echo "detected:     $4"; fi
 }
 rc=0
+baseline loose
+baseline strict
 mut test/types/common/4-facts.test-d.ts "s/status: 'ONLINE' }\[\]>>$/status: Status | null }[]>>/;1,12s/{ username: string; status: 'ONLINE' }/{ username: string; status: Status | null }/" loose "eq narrowing expectation flipped"
 mut test/types/common/5-embeds.test-d.ts "s/_5b = Expect<Equal<Data<typeof w>, { id: number; channels: { id: number } | null }/_5b = Expect<Equal<Data<typeof w>, { id: number; channels: { id: number } }/" loose "embed widening expectation flipped"
 mut test/types/common/1-union.test-d.ts "s#// @ts-expect-error#// ok#" loose "rejection no longer expected"
@@ -21,7 +31,7 @@ mut src/PostgrestFilterBuilder.ts "s/F \& Gate<B, OpFacts<B, C> \& EqFact<B, C, 
 mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? Widening<X> : X/export type Gate<B extends BState, X> = X/" loose "facts applied on mutations"
 mut $P/lookup.ts "s/? \[HM\] extends \[Mth\]/? [HM] extends [string]/" loose "rpc dispatch ignores the method"
 mut $P/rpc.ts "s/^export type KeyMethods<A, O> = A extends unknown\$/export type KeyMethods<A, O> = [A] extends [unknown]/" loose "rpc key sets stop distributing over argument unions"
-mut $P/rpc.ts "s/? \[SureKeys<A> | X\]/? [SureKeys<A>]/" loose "rpc maybe-keys dropped from the key set"
+mut $P/rpc.ts "s/\[\[SureKeys<A>, MaybeKeys<A>\], M\]/[[SureKeys<A>, never], M]/" loose "rpc maybe-keys dropped from the possible keys"
 mut $P/facts.ts "s/^  ? Spread extends true\$/  ? Spread extends 0/" loose "spread .not narrows like an ordinary embed"
 mut test/types/common/13-spread.test-d.ts "s/channel_key: number | null }\[\]>>/channel_key: number }[]>>/" loose "spread widening expectation flipped"
 mut $P/rpc.ts "/-?: K extends NeverKeys<A>$/{n;s/? never/? K/;}" loose "never-keys treated as maybe-keys"
@@ -47,6 +57,13 @@ mut src/PostgrestBuilder.ts "s/^  declare readonly '~facts'?: (facts: F) => F\$/
 mut test/types/common/43-filter-state.test-d.ts "s/Equal<Elem<typeof data>\['channels'\], { id: number } | null>>\$/Equal<Elem<typeof data>['channels'], { id: number }>>/" loose "ternary and union expectations flipped"
 mut test/types/common/43-filter-state.test-d.ts "s/^type Wide = { id: number; channels: { id: number } | null }\[\]\$/type Wide = { id: number; channels: { id: number } }[]/" loose "wide expectation of an embed filter flipped"
 mut $P/facts.ts "s/export type Gate<B extends BState, X> = B\['k'\] extends 'w' ? Widening<X> : X/export type Gate<B extends BState, X> = B['k'] extends 'w' ? {} : X/" loose "a mutation drops the widening of an embed filter"
+mut $P/lookup.ts "s/^  ? \[PickSig<Cs, S, P, Mth>\] extends \[never\]\$/  ? [never] extends [never]/" loose "a function with one overload is no longer dispatched by its signature"
+mut $P/lookup.ts "s/^      ? \[S | P\] extends \[L\]\$/      ? [S | P] extends [string]/" strict "a signature call is taken by a member that may send a key outside the signature"
+mut $P/lookup.ts "s/? { error: DynamicRpcMessage }/? Dynamic/" strict "an argument object whose keys can't be listed is not an error in strict"
+mut $P/rpc.ts "s/^            ? \[SentUnder<A, S | P>\] extends \[Ce\]\$/            ? [A] extends [unknown]/" loose "the values of an argument object are not checked against the one overload it fits"
+mut $P/rpc.ts "s/^    ? \[S\] extends \[ParamNames<X>\]\$/    ? [string] extends [string]/" loose "an overload is possible for a member that sends a key it doesn't have"
+mut test/types/common/46-rpc-signature.test-d.ts "s/type _46a = Expect<Equal<Data<typeof s1>, 'post'>>/type _46a = Expect<Equal<Data<typeof s1>, 'get'>>/" loose "signature call expectation flipped"
+mut test/types/common/46-rpc-signature.test-d.ts "s#// @ts-expect-error#// ok#" strict "signature rejections no longer expected"
 mut $P/json.ts "/S extends { readonly key: infer K extends string }\$/{n;s/M extends readonly unknown\[\]/M extends never/;}" loose "a key reads the element of an array: ->'0' on an array is no longer NULL"
 mut $P/json.ts "s/^  ? K extends OwnKeys<M>\$/  ? K extends keyof M/" loose "a member only an index signature matches is no longer optional"
 mut $P/json.ts "s/^  : number extends M\['length'\]\$/  : number extends never/" loose "an array element past what the type knows is no longer missing"

@@ -50,7 +50,7 @@ const o5 = supabase.rpc('find_messages', { cid: 1, search: text })
 type _12k = Expect<Equal<Data<typeof o5>, ({ id: number } | { id: number; rank: number })[]>>
 // a key set with no planned call follows the policy (loose.ts: rows Record<string, unknown>, strict.ts: TS2345)
 
-// more than 6 maybe-keys: dynamic, data unknown, args accepted
+// more than 6 maybe-keys: the function has one overload, so its signature is the one call all 128 key sets take
 declare const many: {
   a?: number
   b?: number
@@ -61,7 +61,7 @@ declare const many: {
   g?: number
 }
 const dyn = supabase.rpc('many_optional', many)
-type _12l = Expect<Equal<Data<typeof dyn>, unknown>>
+type _12l = Expect<Equal<Data<typeof dyn>, { id: number }[]>>
 
 // methods: `{ head: true }` sends HEAD, data null
 const hp = supabase.rpc('ping', { n: 1 }, { head: true })

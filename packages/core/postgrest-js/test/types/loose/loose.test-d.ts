@@ -67,3 +67,11 @@ supabase.rpc('find_messages', { cid: 1 }).eq('channels.nope', 1)
 // a scalar rpc has `source: never`: no plain column to type, the operand is unknown and the data is untouched
 const scl = supabase.rpc('get_status', { name_param: 'x' }).eq('username', 1)
 type _15l = Expect<Equal<Data<typeof scl>, Status | null>>
+
+// 4. rpc by signature: an argument object whose requests can't all be dispatched is accepted, its rows unknown
+declare const strayKey: { id: number; a?: number; stray?: number }
+const ls = supabase.rpc('sig_fn', strayKey)
+type _4l1 = Expect<Equal<Data<typeof ls>, string>>
+declare const unlisted: { id: number; [key: string]: number | undefined }
+const lu = supabase.rpc('sig_fn', unlisted)
+type _4l2 = Expect<Equal<Data<typeof lu>, unknown>>

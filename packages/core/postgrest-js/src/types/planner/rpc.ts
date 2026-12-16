@@ -28,16 +28,23 @@ export type NeverKeys<A> = {
       : never
     : never
 }[keyof A & string]
-export type MaybeKeys<A> = {
-  [K in keyof A & string]-?: K extends NeverKeys<A>
-    ? never
-    : {} extends Pick<A, K>
-      ? K
-      : undefined extends A[K]
-        ? K
-        : never
-}[keyof A & string]
-export type SureKeys<A> = Exclude<keyof A & string, MaybeKeys<A> | NeverKeys<A>>
+// (an object none of whose values can be undefined has only sure keys, which is most calls)
+export type MaybeKeys<A> = undefined extends A[keyof A & string]
+  ? {
+      [K in keyof A & string]-?: K extends NeverKeys<A>
+        ? never
+        : {} extends Pick<A, K>
+          ? K
+          : undefined extends A[K]
+            ? K
+            : never
+    }[keyof A & string]
+  : never
+export type SureKeys<A> = string extends keyof A
+  ? never
+  : undefined extends A[keyof A & string]
+    ? Exclude<keyof A & string, MaybeKeys<A> | NeverKeys<A>>
+    : keyof A & string
 // the argument object as sent: the never-keys are gone
 export type Sent<A> = A extends unknown
   ? { [K in keyof A as K extends NeverKeys<A> ? never : K]: A[K] }
@@ -112,31 +119,28 @@ export type PowerSet<T extends readonly string[]> = T extends readonly [
     : never
   : [never]
 export type TooMany = [unknown, unknown, unknown, unknown, unknown, unknown, unknown, ...unknown[]]
-// the possible serialized key sets of one argument object; more than 6 maybe-keys (or an index signature) is dynamic
-export type KeySetsOf<A> = string extends keyof A
+// The key sets the sure keys and the maybe-keys can serialize to, each wrapped in a tuple so a union stays a set of
+// sets: every subset of the maybe-keys added to the sure ones. This is the dispatch of a function with several
+// overloads, whose answer depends on the key set; a function with one overload is matched by its signature instead
+// (`PickSig`) and never enumerates. More than 6 maybe-keys (or an index signature) can't be listed: `[string]`.
+export type KeySetsOf<S extends string, P extends string> = string extends S | P
   ? [string]
-  : undefined extends A[keyof A & string]
-    ? KeySetsSlow<A>
-    : [keyof A & string]
-type KeySetsSlow<A> =
-  ToTuple<MaybeKeys<A>> extends infer T extends string[]
-    ? T extends TooMany
-      ? [string]
-      : PowerSet<T> extends infer P
-        ? P extends [infer X extends string]
-          ? [SureKeys<A> | X]
+  : [P] extends [never]
+    ? [S]
+    : ToTuple<P> extends infer T extends string[]
+      ? T extends TooMany
+        ? [string]
+        : PowerSet<T> extends infer PS
+          ? PS extends [infer X extends string]
+            ? [S | X]
+            : never
           : never
-        : never
-    : never
+      : never
 // A distributes: each member of an argument union is dispatched on its own, with the methods the options ask for
 export type KeyMethods<A, O> = A extends unknown
-  ? KeySetsOf<A> extends infer KS
-    ? KS extends [string]
-      ? RequestedOf<O> extends infer M extends string
-        ? M extends unknown
-          ? [KS, M]
-          : never
-        : never
+  ? RequestedOf<O> extends infer M extends string
+    ? M extends unknown
+      ? [[SureKeys<A>, MaybeKeys<A>], M]
       : never
     : never
   : never
@@ -218,9 +222,7 @@ export type FitSet<K extends string, Defs> = Defs extends { Args: infer X }
   : never
 // no overload fits (a key set the planner placed some other way, such as the unnamed parameter): every overload
 export type ArgsForSet<K extends string, Defs> = [FitSet<K, Defs>] extends [never]
-  ? Defs extends { Args: infer X }
-    ? X
-    : never
+  ? AllArgs<Defs>
   : FitSet<K, Defs>
 // the values sent under the key set `K` of `A`: a maybe-sent key that is in the set was sent, so it isn't undefined
 export type SentUnder<A, K extends string> = {
@@ -249,6 +251,24 @@ type TakesBody<Defs, O> = [RequestedOf<O>] extends ['POST']
     ? true
     : false
   : false
+// The overloads PostgREST can pick for a member of the argument union, by the names of its keys. `S` are the keys it
+// certainly serializes, `P` those it may: a request has `S` and some of `P`. An overload FITS a request that has every
+// required name and no name it doesn't have; it is POSSIBLE when some request fits it, and CERTAIN when every request does.
+type PossibleArgs<Defs, S extends string, P extends string> = Defs extends { Args: infer X }
+  ? [RequiredNames<X>] extends [S | P]
+    ? [S] extends [ParamNames<X>]
+      ? X
+      : never
+    : never
+  : never
+type CertainArgs<Defs, S extends string, P extends string> = Defs extends { Args: infer X }
+  ? [RequiredNames<X>] extends [S]
+    ? [S | P] extends [ParamNames<X>]
+      ? X
+      : never
+    : never
+  : never
+type AllArgs<Defs> = Defs extends { Args: infer X } ? X : never
 // the argument object checked against the overloads that fit each key set it can serialize to, as PostgREST picks
 // one per request: the expected Args of every set whose values fit none of them. `Body`: a set no named overload fits
 // is the body of the unnamed one
@@ -269,22 +289,40 @@ type FitArgs<A, Defs> = Defs extends { Args: infer X }
       : never
     : never
   : never
-type ArgsFor<A, Defs> = [FitArgs<A, Defs>] extends [never]
-  ? Defs extends { Args: infer X }
-    ? X
+type ArgsFor<A, Defs> = [FitArgs<A, Defs>] extends [never] ? AllArgs<Defs> : FitArgs<A, Defs>
+// one member of an argument union, in the order of what is cheapest to decide:
+// - the keys can't be listed: the sure keys pick the overloads (`FitArgs`);
+// - a POST no named overload can take is the body of the unnamed one, which takes whatever it is sent;
+// - one overload is certain and no other is possible: every request fits it, and the values are checked against it
+//   whatever the number of optional keys;
+// - no overload is possible: every request is refused, and what is expected is every overload;
+// - otherwise the requests pick different overloads, and each key set is checked against its own (`SetMismatch`).
+type MemberMismatch<A, Defs, O, S extends string, P extends string> = string extends S | P
+  ? [Sent<A>] extends [ArgsFor<A, Defs>]
+    ? never
+    : TakesBody<Defs, O> extends true
+      ? [FitArgs<A, Defs>] extends [never]
+        ? never
+        : ArgsFor<A, Defs>
+      : ArgsFor<A, Defs>
+  : PossibleArgs<Defs, S, P> extends infer Po
+    ? [Po] extends [never]
+      ? TakesBody<Defs, O> extends true
+        ? never
+        : AllArgs<Defs>
+      : CertainArgs<Defs, S, P> extends infer Ce
+        ? [Ce] extends [never]
+          ? SetMismatch<A, Defs, KeySetsOf<S, P>, TakesBody<Defs, O>>
+          : [Po] extends [Ce]
+            ? [SentUnder<A, S | P>] extends [Ce]
+              ? never
+              : Ce
+            : SetMismatch<A, Defs, KeySetsOf<S, P>, TakesBody<Defs, O>>
+        : never
     : never
-  : FitArgs<A, Defs>
 // per member of an argument union: its own expected Args when its sent values don't fit them
 export type ArgsMismatch<A, Defs, O = {}> = A extends unknown
-  ? [string] extends KeySetsOf<A>
-    ? [Sent<A>] extends [ArgsFor<A, Defs>]
-      ? never
-      : TakesBody<Defs, O> extends true
-        ? [FitArgs<A, Defs>] extends [never]
-          ? never
-          : ArgsFor<A, Defs>
-        : ArgsFor<A, Defs>
-    : SetMismatch<A, Defs, KeySetsOf<A>, TakesBody<Defs, O>>
+  ? MemberMismatch<A, Defs, O, SureKeys<A>, MaybeKeys<A>>
   : never
 // Zero argument names (omitted, or `{}`): PostgREST picks the overload that takes none, so one of them has to, or the
 // unnamed json parameter takes the empty body of a POST. Held against the Database's overloads like the named key sets
