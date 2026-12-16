@@ -1,20 +1,27 @@
 import { DiagnosticCode } from '../content-mapper/options'
+import { relationKey } from '../keys'
+import { catalogType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import {
   attributesOf,
+  canonicalType,
+  classifyType,
   isJsonType,
   tsTypeOf,
   type CompositeAttribute,
   type TypeContext,
 } from '../printer/pg-types'
 import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
+import { routineName, signatureName } from '../schema/routines'
 import type { Supplementary } from '../schema'
-import type {
-  DeclaredArgs,
-  DeclaredFunction,
-  DeclaredMember,
-  DeclaredReturns,
-  OverrideFinding,
+import type { TracedColumn, TracedFunction } from '../tracer'
+import {
+  restates,
+  type DeclaredArgs,
+  type DeclaredFunction,
+  type DeclaredMember,
+  type DeclaredReturns,
+  type OverrideFinding,
 } from './read'
 
 /** What the database says, as far as a function declaration is checked against it. */
@@ -22,6 +29,10 @@ export interface FunctionFacts {
   routines: RoutineDescriptors
   types: TypeContext
   composites: Supplementary['composites']
+  /** The JSON Schema type of a stored column by `columnKey`, which the printer gives it wherever the column is read unchanged */
+  jsonSchemas: ReadonlyMap<string, string>
+  /** What the tracer proved of the rows of each `LANGUAGE sql` function, by `relationKey(schema, name)` */
+  traced: ReadonlyMap<string, readonly TracedFunction[]>
 }
 
 /** A declared `value`, asserted in the check file against what the database gives that place. */
@@ -75,9 +86,10 @@ export function validateFunctions(
   const byName = new Map<string, RoutineDescriptor[]>()
   for (const overloads of facts.routines.values()) {
     for (const r of overloads) {
-      if (!r.exposed) continue
+      // a call, or a computed field or relationship, which the API reads without a name for its argument
+      if (!r.exposed && !r.computed) continue
       served.set(r.signature.id, r)
-      const name = `${r.signature.schema}.${r.signature.name}`
+      const name = routineName(r.signature.schema, r.signature.name)
       byName.set(name, [...(byName.get(name) ?? []), r])
     }
   }
@@ -90,7 +102,7 @@ export function validateFunctions(
     seen.add(fn.key)
     const routine = served.get(fn.key)
     if (!routine) {
-      const name = fn.key.split('(')[0]!
+      const name = signatureName(fn.key)
       const offered = byName.get(name)
       report(
         DiagnosticCode.OverridesUnknownRoutine,
@@ -101,7 +113,7 @@ export function validateFunctions(
       )
       continue
     }
-    if (fn.reason === undefined || fn.reason.value.trim() === '') {
+    if (!fn.reasonRejected && (fn.reason === undefined || fn.reason.value.trim() === '')) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `'${fn.key}' needs a reason: say why the database cannot prove what it declares`,
@@ -110,27 +122,50 @@ export function validateFunctions(
     }
     const claim: FunctionClaim = { key: fn.key }
     const declares: Record<FunctionDimension, string[]> = { args: [], returns: [] }
+    let told = 0
     const sink: Sink = {
       checks: [],
       declares,
       effective: new Set(),
-      warn: (dimension, message, at) =>
+      warn: (dimension, message, at) => {
+        told++
         report(
           DiagnosticCode.OverridesRedundant,
           `'${fn.key}' (${dimension}): ${message}`,
           at,
           'warning'
-        ),
-      refuse: (code, message, at) => report(code, `'${fn.key}': ${message}`, at),
+        )
+      },
+      refuse: (code, message, at) => {
+        told++
+        report(code, `'${fn.key}': ${message}`, at)
+      },
     }
 
+    // a dimension that is declared and says nothing is told, unless something was already said of it
+    const nothing = (dimension: FunctionDimension, at: number, before: number): void => {
+      if (told === before && declares[dimension].length === 0) {
+        sink.warn(dimension, 'declares nothing', at)
+      }
+    }
     if (fn.returns) {
+      const before = told
       const returns = validateReturns(fn.returns, routine, facts, sink)
       if (returns) claim.returns = returns
+      else if (!fn.returns.rejected) nothing('returns', fn.returns.at, before)
     }
-    if (fn.args) {
+    if (fn.args && !routine.exposed) {
+      // `Args` is printed for the functions a call reaches: a computed field or relationship has none to declare
+      sink.refuse(
+        DiagnosticCode.OverridesUnknownMember,
+        `'${routine.signature.id}' is served as a computed field or relationship, not as a call, so it has no arguments to declare`,
+        fn.args.at
+      )
+    } else if (fn.args) {
+      const before = told
       const args = validateArgs(fn.args, routine, argTypes, sink)
       if (args) claim.args = args
+      else if (!fn.args.rejected) nothing('args', fn.args.at, before)
     }
     if (!fn.returns && !fn.args) {
       report(DiagnosticCode.OverridesRedundant, `'${fn.key}' declares nothing`, fn.at, 'warning')
@@ -214,7 +249,7 @@ function validateReturns(
         )
         continue
       }
-      const field = validateField(member, column, routine, facts.types, sink)
+      const field = validateField(member, column, routine, facts, sink)
       if (field) fields.set(member.name, field)
     }
     return fields.size > 0 ? { value: false, nonNull: false, fields } : undefined
@@ -229,19 +264,47 @@ function validateReturns(
       declared.fieldsAt
     )
   }
-  if (declared.value !== undefined) {
+  if (declared.value !== undefined && classifyType(result.type, facts.types).kind === 'enum') {
+    refuse(
+      DiagnosticCode.OverridesNarrowsEnum,
+      `'returns.value': '${result.type}' is a database enum, which a call returns with every label: its value cannot be declared`,
+      declared.value
+    )
+  } else if (declared.value !== undefined) {
     value = true
-    sink.effective.add('returns')
     declares.returns.push('value')
+    const base = resultRowType(result, facts.types)
+    if (restates(declared.valueText, base)) {
+      sink.warn(
+        'returns',
+        `value: ${declared.valueText} says what the database already says`,
+        declared.value
+      )
+    } else sink.effective.add('returns')
     checks.push({
       name,
       path: ['returns', 'value'],
-      base: resultRowType(result, facts.types),
+      base,
       json: isJsonType(result.type, facts.types),
       read: true,
     })
   }
-  if (declared.nullable) {
+  if (declared.nullable?.value === true) {
+    // never a claim: a call that can return NULL says so already, and a proof is not for the file to contradict
+    if (!result.nullable) {
+      refuse(
+        DiagnosticCode.OverridesConflict,
+        `nullable: true contradicts the generator, which proves a call never returns NULL${routine.proof?.nonNull ? ` (${routine.proof.basis})` : ''}`,
+        declared.nullable.at
+      )
+    } else {
+      sink.warn(
+        'returns',
+        'nullable: true acknowledges that a call can return NULL, which the generator already says',
+        declared.nullable.at
+      )
+    }
+  } else if (declared.nullable) {
     if (result.nullable) sink.effective.add('returns')
     else {
       sink.warn(
@@ -256,28 +319,78 @@ function validateReturns(
   return value || nonNull ? { value, nonNull, fields: new Map() } : undefined
 }
 
+/**
+ * What the printer gives a column of the rows of a function before any declaration: the JSON Schema type of the stored
+ * column the trace of the body found it is unchanged, else the type of its Postgres type.
+ */
+function fieldBase(
+  column: CompositeAttribute,
+  routine: RoutineDescriptor,
+  { types, jsonSchemas, traced }: FunctionFacts
+): string {
+  const origin = tracedOf(routine, traced)?.get(column.name)?.source
+  return origin !== undefined && isJsonType(column.type, types)
+    ? catalogType(origin, column.type, types, jsonSchemas)
+    : tsTypeOf(column.type, types)
+}
+
+/** The verdicts of the trace of the overload's body per output column, found as the printer finds them: by argument names, then types. */
+function tracedOf(
+  routine: RoutineDescriptor,
+  traced: FunctionFacts['traced']
+): ReadonlyMap<string, TracedColumn> | undefined {
+  const { schema, name } = routine.signature
+  const found = (traced.get(relationKey(schema, name)) ?? []).filter(
+    (f) =>
+      f.argNames.length === routine.args.length &&
+      f.argNames.every((n, i) => n === routine.args[i]!.name) &&
+      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(routine.args[i]!.type))
+  )
+  return found.length === 1 ? new Map(found[0]!.columns) : undefined
+}
+
 /** One column of the rows: its value, and that it is never NULL, which holds only for a set of rows. */
 function validateField(
   member: DeclaredMember,
   column: CompositeAttribute,
   routine: RoutineDescriptor,
-  types: TypeContext,
-  { warn, checks, declares, effective }: Sink
+  facts: FunctionFacts,
+  { warn, refuse, checks, declares, effective }: Sink
 ): FieldClaim | undefined {
+  const { types } = facts
   const field: FieldClaim = { value: false, nonNull: false }
-  if (member.value !== undefined) {
+  if (member.value !== undefined && classifyType(column.type, types).kind === 'enum') {
+    refuse(
+      DiagnosticCode.OverridesNarrowsEnum,
+      `'returns.fields.${member.name}': '${member.name}' is a database enum, which a read returns with every label: its value cannot be declared`,
+      member.value
+    )
+  } else if (member.value !== undefined) {
     field.value = true
-    effective.add('returns')
     declares.returns.push(`fields.${member.name}.value`)
+    const base = fieldBase(column, routine, facts)
+    if (restates(member.valueText, base)) {
+      warn(
+        'returns',
+        `value: ${member.valueText} for '${member.name}' says what the database already says`,
+        member.value
+      )
+    } else effective.add('returns')
     checks.push({
       name: `${routine.signature.id} (returns.fields.${member.name})`,
       path: ['returns', 'fields', member.name, 'value'],
-      base: tsTypeOf(column.type, types),
+      base,
       json: isJsonType(column.type, types),
       read: true,
     })
   }
-  if (member.nullable) {
+  if (member.nullable?.value === true) {
+    warn(
+      'returns',
+      `nullable: true for '${member.name}' acknowledges that the column can be null, which the generator already says`,
+      member.nullable.at
+    )
+  } else if (member.nullable) {
     if (routine.result.setof) {
       field.nonNull = true
       effective.add('returns')
@@ -329,12 +442,19 @@ function validateArgs(
       continue
     }
     values.add(member.name)
-    effective.add('args')
     declares.args.push(`fields.${member.name}.value`)
+    const base = tsTypeOf(arg.type, types)
+    if (restates(member.valueText, base)) {
+      warn(
+        'args',
+        `value: ${member.valueText} for '${member.name}' says what the database already says`,
+        member.value
+      )
+    } else effective.add('args')
     checks.push({
       name: `${routine.signature.id} (args.fields.${member.name})`,
       path: ['args', 'fields', member.name, 'value'],
-      base: tsTypeOf(arg.type, types),
+      base,
       json: isJsonType(arg.type, types),
       read: false,
     })

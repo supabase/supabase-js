@@ -7,6 +7,7 @@ import {
   writeSnapshot,
   type AcquiredSchema,
 } from '../src'
+import { DiagnosticCode } from '../src/content-mapper/options'
 import { nodeGeneratorFs } from '../src/generate'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { countingDeps } from './support/counting-deps'
@@ -595,6 +596,40 @@ describe('caching and identity', () => {
       ])
       expect(broken.text).toBe(complete.text)
       expect(broken.identity).not.toBe(complete.identity)
+    } finally {
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('serves the last valid module while the overrides file has an error, and the unclaimed one before any', async () => {
+    const declared = (reason: string) =>
+      `export type Overrides = {\n  columns: {\n    'public.users.data': { read: { nullable: false }, ${reason} },\n  }\n}\n`
+    const p = await project({
+      'src/app.ts': `supabase.from('users').select('username, data')`,
+      'src/supabase.overrides.ts': declared(''),
+    })
+    const generate = createProjectGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    const params = {
+      configFileName: p.configFileName,
+      projectHandle: 'a',
+      options: optionsOf(p, { overrides: 'src/supabase.overrides.ts' }) as never,
+      compilerOptions: {},
+    }
+    try {
+      // no reason: the declaration is not applied, and there is no module to keep yet
+      const first = await generate(params)
+      expect(first.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
+
+      p.write('src/supabase.overrides.ts', declared(`reason: 'every user has data'`))
+      const valid = await generate(params)
+      expect(valid.diagnostics).toEqual([])
+      // the declaration changes what is printed, and the one with an error did not
+      expect(valid.text).not.toBe(first.text)
+
+      p.write('src/supabase.overrides.ts', declared(''))
+      const broken = await generate(params)
+      expect(broken.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
+      expect(broken.text).toBe(valid.text)
     } finally {
       await generate.close()
     }

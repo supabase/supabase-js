@@ -1,7 +1,8 @@
 import { DiagnosticCode } from '../content-mapper/options'
-import { columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { declaredColumnKey, joinKey, relationKey, splitKey, type ColumnRef } from '../keys'
 import {
   catalogType,
+  derivedColumnType,
   readFact,
   writableOf,
   writeFacts,
@@ -11,7 +12,13 @@ import type { ColumnClaim, Dimension } from '../printer/overrides'
 import { classifyType, isJsonType, type TypeContext } from '../printer/pg-types'
 import { validateEmbeds, type EmbedFacts, type ValidEmbedClaim } from './embeds'
 import { validateFunctions, type FunctionFacts, type ValidFunctionClaim } from './functions'
-import type { DeclaredColumn, DeclaredDimension, DeclaredOverrides, OverrideFinding } from './read'
+import {
+  restates,
+  type DeclaredColumn,
+  type DeclaredDimension,
+  type DeclaredOverrides,
+  type OverrideFinding,
+} from './read'
 
 /** What a declared `value` is asserted against in the check file. */
 export interface ClaimCheck {
@@ -35,26 +42,26 @@ export interface ValidClaim {
 }
 
 /** What the database says, as far as a declaration is checked against it. */
-export interface OverrideFacts extends EmbedFacts, FunctionFacts {
-  jsonSchemas: ReadonlyMap<string, string>
-}
+export interface OverrideFacts extends EmbedFacts, FunctionFacts {}
 
 interface Target {
   p: PrintedRelation
   column: string
 }
 
-/** Every column of a printed relation by the spelling a declaration key uses (`columnTypeKey`). */
-function indexColumns(printed: ReadonlyMap<string, PrintedRelation>): Map<string, Target[]> {
-  const index = new Map<string, Target[]>()
+/** Every column of a printed relation by the spelling a declaration key uses (`declaredColumnKey`). */
+function indexColumns(printed: ReadonlyMap<string, PrintedRelation>): Map<string, Target> {
+  const index = new Map<string, Target>()
   for (const p of printed.values()) {
     const names = new Set([
       ...p.relation.columns.map((c) => c.name),
       ...p.fields.map((f) => f.name),
     ])
     for (const column of names) {
-      const key = columnTypeKey({ schema: p.relation.schema, relation: p.relation.name, column })
-      index.set(key, [...(index.get(key) ?? []), { p, column }])
+      index.set(
+        declaredColumnKey({ schema: p.relation.schema, relation: p.relation.name, column }),
+        { p, column }
+      )
     }
   }
   return index
@@ -92,11 +99,22 @@ export function validateOverrides(
     seen.add(column.key)
     const target = resolve(column, index, facts, report)
     if (!target) continue
-    if (column.reason === undefined || column.reason.value.trim() === '') {
+    if (
+      !column.reasonRejected &&
+      (column.reason === undefined || column.reason.value.trim() === '')
+    ) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `'${column.key}' needs a reason: say why the database cannot prove what it declares`,
         column.reason?.at ?? column.at
+      )
+    }
+    if (column.dimensions.length === 0 && !column.rejected) {
+      report(
+        DiagnosticCode.OverridesRedundant,
+        `'${column.key}' declares nothing`,
+        column.at,
+        'warning'
       )
     }
     const dimensions = new Set<Dimension>()
@@ -118,7 +136,7 @@ export function validateOverrides(
 /** The relation and column a key names, or a finding saying which part of it the database does not have. */
 function resolve(
   column: DeclaredColumn,
-  index: ReadonlyMap<string, Target[]>,
+  index: ReadonlyMap<string, Target>,
   facts: OverrideFacts,
   report: (code: number, message: string, at: number) => void
 ): Target | undefined {
@@ -126,13 +144,14 @@ function resolve(
     report(DiagnosticCode.OverridesUnknownTarget, message, column.at)
     return undefined
   }
-  const hits = index.get(column.key) ?? []
-  if (hits.length === 1) return hits[0]
-  if (hits.length > 1) return unknown(`'${column.key}' names more than one column`)
-  const parts = column.key.split('.')
-  if (parts.length !== 3 || parts.some((part) => part === '')) {
-    return unknown(`'${column.key}' is not a column: expected 'schema.relation.column'`)
+  const parts = splitKey(column.key)
+  if (parts?.length !== 3 || parts.some((part) => part === '')) {
+    return unknown(
+      `'${column.key}' is not a column: expected 'schema.relation.column', where a dot or a backslash inside a name is escaped with a backslash`
+    )
   }
+  const hit = index.get(joinKey(...parts))
+  if (hit) return hit
   const [schema, relation, name] = parts as [string, string, string]
   if (!facts.schemas.has(schema)) {
     return unknown(`'${column.key}': the API does not serve a schema named '${schema}'`)
@@ -197,7 +216,13 @@ function validateDimension(
       report(
         catalog ? DiagnosticCode.OverridesNotWritable : DiagnosticCode.OverridesUnknownTarget,
         catalog
-          ? `${where}: '${name}' is ${catalog.generated !== null ? 'a generated column' : 'an identity ALWAYS column'}: the database does not let a statement write it`
+          ? `${where}: '${name}' is ${
+              catalog.generated !== null
+                ? 'a generated column'
+                : catalog.identity === 'always'
+                  ? 'an identity ALWAYS column'
+                  : 'a column of a view that is not a plain reference to a column of an updatable table'
+            }: the database does not let a statement write it`
           : `${where}: ${relation} has no column '${name}'`,
         declaration.at
       )
@@ -221,7 +246,19 @@ function validateDimension(
     } else {
       claim.value = true
       declares.push('value')
-      effective = true
+      if (
+        restates(
+          declaration.valueText,
+          derivedColumnType(base, pgType, facts.types, facts.jsonSchemas)
+        )
+      ) {
+        report(
+          DiagnosticCode.OverridesRedundant,
+          `${where}: value: ${declaration.valueText} says what the database already says`,
+          declaration.value,
+          'warning'
+        )
+      } else effective = true
       check = {
         base: catalogType(base, pgType, facts.types, facts.jsonSchemas),
         json: pgType !== null && isJsonType(pgType, facts.types),
@@ -279,7 +316,12 @@ function validateDimension(
   }
 
   if (declares.length === 0) {
-    if (!declaration.value && !declaration.nullable && !declaration.required) {
+    if (
+      !declaration.rejected &&
+      !declaration.value &&
+      !declaration.nullable &&
+      !declaration.required
+    ) {
       report(
         DiagnosticCode.OverridesRedundant,
         `${where} declares nothing`,

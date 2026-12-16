@@ -282,7 +282,8 @@
             "identity": "always",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -291,7 +292,8 @@
             "identity": null,
             "name": "name",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -300,7 +302,8 @@
             "identity": null,
             "name": "email",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -309,7 +312,8 @@
             "identity": null,
             "name": "bio",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -318,7 +322,8 @@
             "identity": null,
             "name": "socials",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -344,7 +349,8 @@
             "identity": "always",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -353,7 +359,8 @@
             "identity": null,
             "name": "post_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -362,7 +369,8 @@
             "identity": null,
             "name": "commenter",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -371,7 +379,8 @@
             "identity": null,
             "name": "body",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -380,7 +389,8 @@
             "identity": null,
             "name": "likes",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 6,
@@ -389,7 +399,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           }
         ],
         "insteadRules": false,
@@ -415,7 +426,8 @@
             "identity": null,
             "name": "id",
             "notNull": false,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": false
           },
           {
             "attnum": 2,
@@ -424,7 +436,8 @@
             "identity": null,
             "name": "title",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 3,
@@ -433,7 +446,8 @@
             "identity": null,
             "name": "slug",
             "notNull": false,
-            "type": "public.slug"
+            "type": "public.slug",
+            "updatable": false
           },
           {
             "attnum": 4,
@@ -442,7 +456,8 @@
             "identity": null,
             "name": "status",
             "notNull": false,
-            "type": "public.post_status"
+            "type": "public.post_status",
+            "updatable": false
           },
           {
             "attnum": 5,
@@ -451,7 +466,8 @@
             "identity": null,
             "name": "views",
             "notNull": false,
-            "type": "integer"
+            "type": "integer",
+            "updatable": false
           },
           {
             "attnum": 6,
@@ -460,7 +476,8 @@
             "identity": null,
             "name": "author_name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           },
           {
             "attnum": 7,
@@ -469,7 +486,8 @@
             "identity": null,
             "name": "editor_name",
             "notNull": false,
-            "type": "text"
+            "type": "text",
+            "updatable": false
           }
         ],
         "insteadRules": false,
@@ -495,7 +513,8 @@
             "identity": "always",
             "name": "id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 2,
@@ -504,7 +523,8 @@
             "identity": null,
             "name": "author_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 3,
@@ -513,7 +533,8 @@
             "identity": null,
             "name": "editor_id",
             "notNull": true,
-            "type": "bigint"
+            "type": "bigint",
+            "updatable": true
           },
           {
             "attnum": 4,
@@ -522,7 +543,8 @@
             "identity": null,
             "name": "title",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 5,
@@ -531,7 +553,8 @@
             "identity": null,
             "name": "slug",
             "notNull": true,
-            "type": "public.slug"
+            "type": "public.slug",
+            "updatable": true
           },
           {
             "attnum": 6,
@@ -540,7 +563,8 @@
             "identity": null,
             "name": "body",
             "notNull": true,
-            "type": "text"
+            "type": "text",
+            "updatable": true
           },
           {
             "attnum": 7,
@@ -549,7 +573,8 @@
             "identity": null,
             "name": "status",
             "notNull": true,
-            "type": "public.post_status"
+            "type": "public.post_status",
+            "updatable": true
           },
           {
             "attnum": 8,
@@ -558,7 +583,8 @@
             "identity": null,
             "name": "views",
             "notNull": true,
-            "type": "integer"
+            "type": "integer",
+            "updatable": true
           },
           {
             "attnum": 9,
@@ -567,7 +593,8 @@
             "identity": null,
             "name": "rating",
             "notNull": false,
-            "type": "numeric(3,1)"
+            "type": "numeric(3,1)",
+            "updatable": true
           },
           {
             "attnum": 10,
@@ -576,7 +603,8 @@
             "identity": null,
             "name": "metadata",
             "notNull": false,
-            "type": "jsonb"
+            "type": "jsonb",
+            "updatable": true
           },
           {
             "attnum": 11,
@@ -585,7 +613,8 @@
             "identity": null,
             "name": "published_at",
             "notNull": false,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           },
           {
             "attnum": 12,
@@ -594,7 +623,8 @@
             "identity": null,
             "name": "created_at",
             "notNull": true,
-            "type": "timestamp with time zone"
+            "type": "timestamp with time zone",
+            "updatable": true
           }
         ],
         "insteadRules": false,

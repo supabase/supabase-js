@@ -18,6 +18,10 @@ export interface DeclaredDimension {
   at: number
   /** The offset of `value`: its type is not evaluated, only that it is declared */
   value?: number
+  /** `value` as it is written, to tell one that only restates the database's type */
+  valueText?: string
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   nullable?: { value: boolean; at: number }
   required?: { value: boolean; at: number }
 }
@@ -27,6 +31,10 @@ export interface DeclaredColumn {
   key: string
   at: number
   reason?: { value: string; at: number }
+  /** The reader reported the `reason`: that there is none is not reported again */
+  reasonRejected?: true
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   dimensions: DeclaredDimension[]
 }
 
@@ -62,7 +70,8 @@ export interface DeclaredMember {
   name: string
   at: number
   value?: number
-  nullable?: { at: number }
+  valueText?: string
+  nullable?: { value: boolean; at: number }
   /** The reader rejected a field of it, which is reported: that it then declares nothing is not */
   rejected?: true
 }
@@ -71,7 +80,10 @@ export interface DeclaredMember {
 export interface DeclaredReturns {
   at: number
   value?: number
-  nullable?: { at: number }
+  valueText?: string
+  nullable?: { value: boolean; at: number }
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   fields: DeclaredMember[]
   /** Where `fields` is, when the declaration has it */
   fieldsAt?: number
@@ -80,6 +92,8 @@ export interface DeclaredReturns {
 /** What a function declaration says of the arguments: the type of some, and which key sets a call may carry. */
 export interface DeclaredArgs {
   at: number
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   fields: DeclaredMember[]
   /** `variants`: each tuple lists the keys a call carries of the ones the tuples name */
   variants?: { at: number; sets: { at: number; keys: DeclaredString[] }[] }
@@ -91,6 +105,8 @@ export interface DeclaredFunction {
   key: string
   at: number
   reason?: { value: string; at: number }
+  /** The reader reported the `reason`: that there is none is not reported again */
+  reasonRejected?: true
   returns?: DeclaredReturns
   args?: DeclaredArgs
 }
@@ -99,6 +115,15 @@ export interface DeclaredOverrides {
   columns: DeclaredColumn[]
   embeds: DeclaredEmbed[]
   functions: DeclaredFunction[]
+}
+
+/**
+ * Whether a declared `value`, as written, is the type the database already gives the place: it spells the same, so it
+ * changes nothing. A type that merely means the same (`Array<string>` for `string[]`) is not told.
+ */
+export function restates(written: string | undefined, derived: string): boolean {
+  const spell = (type: string): string => type.replaceAll(/\s+/g, '')
+  return written !== undefined && spell(written) === spell(derived)
 }
 
 const DIMENSIONS: readonly Dimension[] = ['read', 'insert', 'update']
@@ -122,10 +147,14 @@ export function readOverrides(
 ): { declared: DeclaredOverrides; findings: OverrideFinding[] } {
   const declared: DeclaredOverrides = { columns: [], embeds: [], functions: [] }
   const findings: OverrideFinding[] = []
+  /** Findings so far: a declaration the count grew over has a member that was reported */
+  let problems = 0
   const invalid = (message: string, at: number): void => {
+    problems++
     findings.push({ severity: 'error', code: DiagnosticCode.OverridesInvalid, message, at })
   }
   const duplicate = (what: string, at: number): void => {
+    problems++
     findings.push({
       severity: 'error',
       code: DiagnosticCode.OverridesConflict,
@@ -173,6 +202,10 @@ export function readOverrides(
   const nameOf = (member: Node): string =>
     String(member.key.type === 'Identifier' ? member.key.name : member.key.value)
   const typeOf = (member: Node): Node => member.typeAnnotation.typeAnnotation
+  const textOf = (member: Node): string => {
+    const type = typeOf(member)
+    return sourceText.slice(type.start, type.end)
+  }
 
   /** The value of a `true` / `false` literal type. */
   const booleanOf = (member: Node): boolean | undefined => {
@@ -221,6 +254,7 @@ export function readOverrides(
   const readDimension = (dimension: Dimension, member: Node): DeclaredDimension => {
     const out: DeclaredDimension = { dimension, at: member.start }
     const seen = new Set<string>()
+    const before = problems
     for (const [name, field] of membersOf(typeOf(member), `'${dimension}'`, member.start)) {
       if (!FIELDS[dimension].includes(name)) {
         invalid(
@@ -231,26 +265,31 @@ export function readOverrides(
       }
       if (seen.has(name)) duplicate(`'${dimension}.${name}'`, field.start)
       seen.add(name)
-      if (name === 'value') out.value = field.start
-      else {
+      if (name === 'value') {
+        out.value = field.start
+        out.valueText = textOf(field)
+      } else {
         const value = booleanOf(field)
         if (value === undefined) continue
         if (name === 'nullable') out.nullable = { value, at: field.start }
         else out.required = { value, at: field.start }
       }
     }
+    if (problems > before) out.rejected = true
     return out
   }
 
   const readColumn = (key: string, member: Node): DeclaredColumn => {
     const out: DeclaredColumn = { key, at: member.start, dimensions: [] }
     const seen = new Set<string>()
+    const before = problems
     for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start)) {
       if (seen.has(name)) duplicate(`'${key}' ${name}`, entry.start)
       seen.add(name)
       if (name === 'reason') {
         const value = stringOf(entry)
         if (value !== undefined) out.reason = { value, at: entry.start }
+        else out.reasonRejected = true
       } else if ((DIMENSIONS as readonly string[]).includes(name)) {
         out.dimensions.push(readDimension(name as Dimension, entry))
       } else {
@@ -260,6 +299,7 @@ export function readOverrides(
         )
       }
     }
+    if (problems > before) out.rejected = true
     return out
   }
 
@@ -339,11 +379,12 @@ export function readOverrides(
       }
       if (seen.has(field)) duplicate(`'${field}' of '${name}'`, entry.start)
       seen.add(field)
-      if (field === 'value') out.value = entry.start
-      else if (
-        neverNull(entry, "'nullable' must be false: a declaration says a column is never null")
-      ) {
-        out.nullable = { at: entry.start }
+      if (field === 'value') {
+        out.value = entry.start
+        out.valueText = textOf(entry)
+      } else {
+        const value = booleanOf(entry)
+        if (value !== undefined) out.nullable = { value, at: entry.start }
       }
     }
     return out
@@ -361,16 +402,16 @@ export function readOverrides(
   const readReturns = (member: Node): DeclaredReturns => {
     const out: DeclaredReturns = { at: member.start, fields: [] }
     const seen = new Set<string>()
+    const before = problems
     for (const [name, entry] of membersOf(typeOf(member), "'returns'", member.start)) {
       if (seen.has(name)) duplicate(`'returns' ${name}`, entry.start)
       seen.add(name)
-      if (name === 'value') out.value = entry.start
-      else if (name === 'nullable') {
-        if (
-          neverNull(entry, "'nullable' must be false: a declaration says a result is never null")
-        ) {
-          out.nullable = { at: entry.start }
-        }
+      if (name === 'value') {
+        out.value = entry.start
+        out.valueText = textOf(entry)
+      } else if (name === 'nullable') {
+        const value = booleanOf(entry)
+        if (value !== undefined) out.nullable = { value, at: entry.start }
       } else if (name === 'fields') {
         out.fieldsAt = entry.start
         out.fields = readMembers(entry, 'an output column', ['value', 'nullable'])
@@ -378,12 +419,14 @@ export function readOverrides(
         invalid(`'${name}' is not a field of 'returns' (value, nullable, fields)`, entry.start)
       }
     }
+    if (problems > before) out.rejected = true
     return out
   }
 
   const readArgs = (member: Node): DeclaredArgs => {
     const out: DeclaredArgs = { at: member.start, fields: [] }
     const seen = new Set<string>()
+    const before = problems
     for (const [name, entry] of membersOf(typeOf(member), "'args'", member.start)) {
       if (seen.has(name)) duplicate(`'args' ${name}`, entry.start)
       seen.add(name)
@@ -405,6 +448,7 @@ export function readOverrides(
         invalid(`'${name}' is not a field of 'args' (fields, variants)`, entry.start)
       }
     }
+    if (problems > before) out.rejected = true
     return out
   }
 
@@ -417,6 +461,7 @@ export function readOverrides(
       if (name === 'reason') {
         const value = stringOf(entry)
         if (value !== undefined) out.reason = { value, at: entry.start }
+        else out.reasonRejected = true
       } else if (name === 'returns') out.returns = readReturns(entry)
       else if (name === 'args') out.args = readArgs(entry)
       else {
@@ -445,8 +490,14 @@ export function readOverrides(
   const keys = new Set<string>()
   const relationships = new Set<string>()
   const functions = new Set<string>()
+  const sections = new Set<string>()
   let declares = false
   for (const [name, member] of membersOf(alias.typeAnnotation, "'Overrides'", alias.start)) {
+    if (sections.has(name)) {
+      duplicate(`'${name}' of 'Overrides'`, member.start)
+      continue // its members are not read: the section is one, once
+    }
+    if (name === 'columns' || name === 'embeds' || name === 'functions') sections.add(name)
     if (name === 'columns') {
       declares = true
       for (const [key, column] of membersOf(typeOf(member), "'columns'", member.start)) {

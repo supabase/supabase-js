@@ -143,6 +143,7 @@ describe('catalog builders', () => {
     hasDefault: false,
     identity: null,
     generated: null,
+    updatable: true,
   })
   const relation = (
     schema: string,

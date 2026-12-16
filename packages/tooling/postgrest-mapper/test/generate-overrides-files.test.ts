@@ -5,6 +5,7 @@ import type { AcquiredSchema } from '../src'
 import { runCli } from '../src/cli'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
+import { withThemeCheck } from './support/declarations'
 import { createTempProject, type TempProject } from './support/project'
 
 let acquired: AcquiredSchema
@@ -48,8 +49,8 @@ const declareFunctions = (functions: string): string =>
 const NOTE = (value: string, reason = 'note holds one of two words') =>
   declare(`    'public.inference_cases.note': { read: { value: ${value} }, reason: '${reason}' },`)
 
-async function setup(overrides: string, app = APP): Promise<TempProject> {
-  project = await createTempProject(acquired, { 'src/app.ts': app, [OVERRIDES]: overrides })
+async function setup(overrides: string, app = APP, schema = acquired): Promise<TempProject> {
+  project = await createTempProject(schema, { 'src/app.ts': app, [OVERRIDES]: overrides })
   project.write('tsconfig.json', TSCONFIG)
   return project
 }
@@ -532,6 +533,51 @@ export type Overrides = {
       `'public.users.data': { read: { value: { run: () => void } }, reason: 'r' }`,
       /not a JSON document \(function\)/,
     ],
+    [
+      'an any for a text column',
+      `'public.inference_cases.note': { read: { value: any }, reason: 'r' }`,
+      /public\.inference_cases\.note \(read\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an any for a text column, in an insert',
+      `'public.inference_cases.note': { insert: { value: any }, reason: 'r' }`,
+      /public\.inference_cases\.note \(insert\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an array of any for a text array column',
+      `'public.inference_cases.tags': { read: { value: any[] }, reason: 'r' }`,
+      /public\.inference_cases\.tags \(read\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an object for a JSON column, in an update',
+      `'public.users.data': { update: { value: object }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(object\)/,
+    ],
+    [
+      'an empty object type for a JSON column, in an insert',
+      `'public.users.data': { insert: { value: {} }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(object\)/,
+    ],
+    [
+      'an array of undefined for a JSON column, in an insert',
+      `'public.users.data': { insert: { value: undefined[] }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(undefined\)/,
+    ],
+    [
+      'an undefined as the value of a JSON read',
+      `'public.users.data': { read: { value: { a: string } | undefined }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(undefined\)/,
+    ],
+    [
+      'a Date as the value of a JSON update',
+      `'public.users.data': { update: { value: Date }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(function\)/,
+    ],
+    [
+      'an any below the depth the check inspects, which it cannot vouch for',
+      `'public.users.data': { read: { value: ${'{ a: '.repeat(14)}any${' }'.repeat(14)} }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(nested too deep to inspect\)/,
+    ],
   ])(
     'reports %s as an error of the check file',
     async (_name, declaration, message) => {
@@ -547,12 +593,31 @@ export type Overrides = {
 })
 
 describe('the check file, for the declarations of a function', () => {
-  async function checked(overrides: string) {
-    await setup(overrides)
+  async function checked(overrides: string, schema = acquired) {
+    await setup(overrides, APP, schema)
     expect((await generate()).code).toBe(0)
     const result = typecheckConsumer({ files: consumer() })
     return { errors: result.byFile.get(CHECK) ?? [], all: result.byFile, output: result.output }
   }
+
+  // `users.data` has a JSON Schema CHECK here, and the body of the function passes the column through unchanged: the
+  // rows of the function have the type the check gives it, whose own value is what the declaration is asserted against
+  it('accepts a value that fits the JSON Schema of a stored column a function passes through, and rejects one that does not', async () => {
+    const accepted = await checked(
+      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`),
+      withThemeCheck(acquired)
+    )
+    expect(accepted.output).toBe('')
+    project.remove()
+    const rejected = await checked(
+      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`),
+      withThemeCheck(acquired)
+    )
+    expect(rejected.errors).toHaveLength(1)
+    expect(rejected.errors[0]).toMatch(
+      /public\.function_returning_set_of_rows\(\) \(returns\.fields\.data\): the declared value is not assignable/
+    )
+  }, 180_000)
 
   it('accepts a shape for a JSON result, a narrower type for an argument and for a column of a result', async () => {
     const result = await checked(
@@ -562,7 +627,7 @@ describe('the check file, for the declarations of a function', () => {
       reason: 'r',
     },
     'public.get_username_and_status(text)': {
-      returns: { fields: { status: { value: 'ONLINE' | 'OFFLINE', nullable: false } } },
+      returns: { fields: { username: { value: 'ada' | 'bob', nullable: false } } },
       reason: 'r',
     },
     'public.result_form_record()': { returns: { value: { a: number; b: string } }, reason: 'r' },
@@ -584,9 +649,9 @@ describe('the check file, for the declarations of a function', () => {
       /public\.fc_settings\(text\) \(returns\): the declared value is not a JSON document \(function\)/,
     ],
     [
-      'a column value outside the enum the column has',
-      `'public.get_username_and_status(text)': { returns: { fields: { status: { value: 'ONLINE' | 'GONE' } } }, reason: 'r' }`,
-      /public\.get_username_and_status\(text\) \(returns\.fields\.status\): the declared value is not assignable/,
+      'a column value that is not the text the column has, for a column the body passes through',
+      `'public.get_username_and_status(text)': { returns: { fields: { username: { value: number } } }, reason: 'r' }`,
+      /public\.get_username_and_status\(text\) \(returns\.fields\.username\): the declared value is not assignable/,
     ],
     [
       'a column value that is not the text the column has',
@@ -597,6 +662,21 @@ describe('the check file, for the declarations of a function', () => {
       'a record value that is not an object',
       `'public.result_form_record()': { returns: { value: string }, reason: 'r' }`,
       /public\.result_form_record\(\) \(returns\): the declared value is not assignable/,
+    ],
+    [
+      'an any in a function result',
+      `'public.fc_settings(text)': { returns: { value: { a: any } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(returns\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in the column of a function result',
+      `'public.fc_addresses()': { returns: { fields: { city: { value: any } } }, reason: 'r' }`,
+      /public\.fc_addresses\(\) \(returns\.fields\.city\): the declared value is not a type the check accepts \(any\)/,
+    ],
+    [
+      'an any for the argument of a function',
+      `'public.fc_settings(text)': { args: { fields: { owner_name: { value: any } } }, reason: 'r' }`,
+      /public\.fc_settings\(text\) \(args\.fields\.owner_name\): the declared value is not a type the check accepts \(any\)/,
     ],
   ])(
     'reports %s as an error of the check file',

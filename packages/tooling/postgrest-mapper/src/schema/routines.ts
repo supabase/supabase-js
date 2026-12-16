@@ -45,11 +45,32 @@ const VOLATILITY = { i: 'immutable', s: 'stable', v: 'volatile' } as const
 const identifier = (name: string): string =>
   /^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`
 
-/** The canonical signature of a function (`RoutineOverload.signature`). */
+/** The name of a function as `regprocedure` writes it, without its arguments: `schema.name`, each part quoted where it needs it. */
+export const routineName = (schema: string, name: string): string =>
+  `${identifier(schema)}.${identifier(name)}`
+
+/**
+ * The canonical signature of a function (`RoutineOverload.signature`): its name and its argument types, as `regprocedure`
+ * writes them. Every place that names a function, a declaration included, goes through here.
+ */
 export function routineSignature(
   fn: Pick<SupplementaryFunction, 'schema' | 'name' | 'argTypes'>
 ): string {
-  return `${identifier(fn.schema)}.${identifier(fn.name)}(${fn.argTypes.join(',')})`
+  return `${routineName(fn.schema, fn.name)}(${fn.argTypes.join(',')})`
+}
+
+/**
+ * The name part of a signature, up to the parenthesis that opens its arguments: a name that is quoted may hold one
+ * (`public."a(b"(text)` is the function `a(b`). The whole text when there is no argument list.
+ */
+export function signatureName(signature: string): string {
+  let quoted = false
+  for (let i = 0; i < signature.length; i++) {
+    const char = signature[i]
+    if (char === '"') quoted = !quoted
+    else if (char === '(' && !quoted) return signature.slice(0, i)
+  }
+  return signature
 }
 
 /** The descriptor of one function: its arguments, result, volatility, strictness, language and body. */

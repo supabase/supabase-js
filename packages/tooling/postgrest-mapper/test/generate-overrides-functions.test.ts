@@ -72,8 +72,8 @@ describe('function overrides: what a declaration emits', () => {
       reason: 'the settings document of a user is one of two shapes',
     },
     'public.get_username_and_status(text)': {
-      returns: { fields: { status: { value: 'ONLINE' | 'OFFLINE', nullable: false } } },
-      reason: 'the user is there, with a status',
+      returns: { fields: { username: { value: 'ada' | 'bob', nullable: false } } },
+      reason: 'the users of the fixture are two',
     },
     'public.fc_addresses()': {
       returns: { fields: { street: { nullable: false }, city: { value: 'Lisbon' | 'Porto' } } },
@@ -97,7 +97,7 @@ describe('function overrides: what a declaration emits', () => {
 supabase.rpc('get_status', { name_param: 'x' })
 supabase.rpc('fc_settings', { owner_name: 'ada' })
 supabase.rpc('get_username_and_status', { name_param: 'x' })
-supabase.rpc('get_username_and_status', { name_param: 'x' }).select('status')
+supabase.rpc('get_username_and_status', { name_param: 'x' }).select('username')
 supabase.rpc('fc_addresses')
 supabase.rpc('fc_find_messages', { search_username: 'x' })
 supabase.rpc('result_form_record')
@@ -134,32 +134,32 @@ supabase.from('users').select('username, get_messages(id, message)')
   })
 
   it('declares the columns of RETURNS TABLE: the value, and the null of a column the body makes', () => {
-    const status = claimOf(
+    const username = claimOf(
       'public.get_username_and_status(text)',
       'returns',
       'fields',
-      'status',
+      'username',
       'value'
     )
     const returns = functionEntry(generated.text, 'get_username_and_status')
-    // `status` is a stored column the body passes through, `username` is left as it was
-    expect(returns).toContain(`status: ${status}\n`)
-    expect(returns).toContain('username: string')
+    // `username` is a stored column the body passes through, `status` is left as it was
+    expect(returns).toContain(`username: ${username}\n`)
+    expect(returns).toContain("status: SupabaseDatabase['public']['Enums']['user_status']")
     expect(entryOf(generated.text, 'f|public|get_username_and_status|*')).toContain(
-      `status: ${status} }>`
+      `username: ${username}`
     )
   })
 
   it('applies a declared column to an rpc `.select()` projection too', () => {
-    const status = claimOf(
+    const username = claimOf(
       'public.get_username_and_status(text)',
       'returns',
       'fields',
-      'status',
+      'username',
       'value'
     )
-    expect(entryOf(generated.text, 'f|public|get_username_and_status|status')).toContain(
-      `row: PgrstObject<{ status: ${status} }>`
+    expect(entryOf(generated.text, 'f|public|get_username_and_status|username')).toContain(
+      `row: PgrstObject<{ username: ${username} }>`
     )
   })
 
@@ -334,6 +334,21 @@ describe('function overrides: a declaration that does not hold', () => {
       /names no overload the API serves of 'public\.get_status': 'public\.get_status\(text\)'/,
     ],
     [
+      'a value for a result that is a database enum',
+      fn('public.get_status(text)', "returns: { value: 'ONLINE' }, reason: 'r'"),
+      DiagnosticCode.OverridesNarrowsEnum,
+      /'public\.get_status\(text\)': 'returns\.value': 'public\.user_status' is a database enum/,
+    ],
+    [
+      'a value for a column that is a database enum',
+      fn(
+        'public.get_username_and_status(text)',
+        "returns: { fields: { status: { value: 'ONLINE' } } }, reason: 'r'"
+      ),
+      DiagnosticCode.OverridesNarrowsEnum,
+      /'public\.get_username_and_status\(text\)': 'returns\.fields\.status': 'status' is a database enum/,
+    ],
+    [
       'an argument the function does not take',
       fn('public.fc_settings(text)', "args: { fields: { nope: { value: string } } }, reason: 'r'"),
       DiagnosticCode.OverridesUnknownMember,
@@ -407,12 +422,6 @@ describe('function overrides: a declaration that does not hold', () => {
       fn('public.get_status(text)', 'returns: { nullable: false }'),
       DiagnosticCode.OverridesMissingReason,
       /'public\.get_status\(text\)' needs a reason/,
-    ],
-    [
-      'nullable: true, which no declaration can say',
-      fn('public.get_status(text)', "returns: { nullable: true }, reason: 'r'"),
-      DiagnosticCode.OverridesInvalid,
-      /'nullable' must be false: a declaration says a result is never null/,
     ],
     [
       'a field that is not one of returns',
@@ -766,5 +775,88 @@ describe('function overrides: the run the cache and the watchers key on', () => 
     } finally {
       p.remove()
     }
+  }, 180_000)
+})
+
+describe('function overrides: a computed field or relationship whose argument has no name', () => {
+  // `s15_orgs_subscriptions(s15_orgs)` and `s15_orgs_label(s15_orgs)` take their row by position: PostgREST offers no
+  // call of them, and reads them as the relationship and the field of `s15_orgs`
+  const SOURCE = `
+supabase.from('s15_orgs').select('id, s15_orgs_label, s15_orgs_subscriptions(id, plan)')
+`
+  const RELATIONSHIP = 'public.s15_orgs_subscriptions(public.s15_orgs)'
+  const FIELD = 'public.s15_orgs_label(public.s15_orgs)'
+
+  it('applies the columns it declares to the rows of the relationship, and a value to the field', async () => {
+    const r = await run(
+      declare(`    '${RELATIONSHIP}': {
+      returns: { fields: { plan: { value: 'free' | 'pro' } } },
+      reason: 'a subscription is on one of two plans',
+    },
+    '${FIELD}': {
+      returns: { value: 'ACME' | 'GLOBEX', nullable: false },
+      reason: 'the two orgs there are',
+    },`),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const select = entryOf(
+      r.text,
+      'r|public|s15_orgs|id, s15_orgs_label, s15_orgs_subscriptions(id, plan)'
+    )
+    expect(select).toContain(`plan: ${claimOf(RELATIONSHIP, 'returns', 'fields', 'plan', 'value')}`)
+    expect(select).toContain(`s15_orgs_label: ${claimOf(FIELD, 'returns', 'value')}`)
+    expect(manifestOf(r).claims.every((c: { redundant: boolean }) => !c.redundant)).toBe(true)
+  }, 180_000)
+
+  it.each([RELATIONSHIP, FIELD])(
+    'rejects an args declaration of %s: it is not a call',
+    async (key) => {
+      const r = await run(
+        declare(`    '${key}': { args: { variants: [[]] }, reason: 'r' },`),
+        SOURCE
+      )
+      expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownMember])
+      expect(String(r.diagnostics[0]!.messageText)).toMatch(
+        /is served as a computed field or relationship, not as a call, so it has no arguments to declare/
+      )
+    },
+    180_000
+  )
+
+  it('still names no function the API serves for one that is neither', async () => {
+    const r = await run(
+      declare(
+        `    'public.s15_orgs_nope(public.s15_orgs)': { returns: { nullable: false }, reason: 'r' },`
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
+  }, 180_000)
+})
+
+describe('function overrides: a function whose name is quoted', () => {
+  const SOURCE = `
+supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
+`
+  const QUOTED = 'public."s15_OrgPlans"(public.s15_orgs)'
+
+  it('is named by the signature the catalog writes', async () => {
+    const r = await run(
+      declare(
+        `    '${QUOTED}': { returns: { fields: { plan: { value: 'free' | 'pro' } } }, reason: 'two plans' },`
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+  }, 180_000)
+
+  it('offers the overloads of a quoted name when the arguments are not any of them', async () => {
+    const r = await run(
+      declare(`    'public."s15_OrgPlans"(text)': { returns: { nullable: false }, reason: 'r' },`),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
+    expect(String(r.diagnostics[0]!.messageText)).toContain(`'${QUOTED}'`)
   }, 180_000)
 })

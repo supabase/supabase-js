@@ -1,3 +1,5 @@
+import { routineName, routineSignature } from './routines'
+
 /** A relation by schema and name. */
 export interface RelationName {
   schema: string
@@ -30,7 +32,11 @@ export interface DumpRelationship {
  * function takes one argument, the row of the relation the relationship hangs from.
  */
 export const computedVia = (fn: RelationName, from: RelationName): string =>
-  `${fn.schema}.${fn.name}(${from.schema}.${from.name})`
+  routineSignature({
+    schema: fn.schema,
+    name: fn.name,
+    argTypes: [routineName(from.schema, from.name)],
+  })
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

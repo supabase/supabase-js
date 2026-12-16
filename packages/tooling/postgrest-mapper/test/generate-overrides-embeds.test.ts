@@ -28,6 +28,7 @@ const embed = (origin: string, via: string, target: string, extra = '', reason =
 const declare = (...embeds: string[]): string =>
   `export type Overrides = {\n  embeds: [\n    ${embeds.join(',\n    ')},\n  ]\n}\n`
 
+const VIA_FKEY = 'vo_branches_project_id_fkey'
 const VIEW_TARGET = embed('public.vo_branches', 'vo_branches_project_id_fkey', 'public.vo_projects')
 const NULLABLE_KEY = embed('public.best_friends', 'best_friends_third_wheel_fkey', 'public.users')
 const NESTED_INNER = embed(
@@ -644,6 +645,28 @@ export type Keyed = Expect<Equal<Data<typeof keyed>, { id: number; project: { id
   }, 180_000)
 })
 
+describe('embed overrides: a declaration with an error is applied nowhere', () => {
+  it.each([
+    ['a queries entry that is no planned select', `queries: ['r|public|vo_branches|nope'], `],
+    [
+      'one that is and one that is not',
+      `queries: ['r|public|vo_branches|id, project:vo_projects(name)', 'r|public|vo_branches|nope'], `,
+    ],
+  ])(
+    'leaves the embed null for %s',
+    async (_name, extra) => {
+      const r = await run(
+        declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', extra))
+      )
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnmatchedQuery])
+      // neither restricted to the select that exists, nor unrestricted: the printed types say nothing of it
+      expect(r.text).toBe((await run('export type Overrides = {\n  embeds: []\n}\n')).text)
+      expect(r.overrides).toBeUndefined()
+    },
+    180_000
+  )
+})
+
 describe('embed overrides: the run the cache and the watchers key on', () => {
   it('changes the identity of a run when an embed declaration changes, by its reason alone as well', async () => {
     const source = `${PRELUDE}
@@ -704,5 +727,59 @@ export const k = supabase.from('best_friends').select('id, third:users!third_whe
     } finally {
       p.remove()
     }
+  }, 180_000)
+})
+
+describe('embed overrides: a relationship named by a function whose name is quoted', () => {
+  // `public."s15_OrgPlans"(org public.s15_orgs)` returns one subscription: a to-one computed relationship whose
+  // signature `regprocedure` writes with the quotes
+  const QUOTED = 'public."s15_OrgPlans"(public.s15_orgs)'
+  const SELECTS = `
+const plans = supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
+`
+  const SOURCE = `${PRELUDE}${SELECTS}`
+
+  it('is named by the signature the catalog writes, for the embed and for the select it is about', async () => {
+    const r = await run(
+      declare(
+        embed(
+          'public.s15_orgs',
+          QUOTED,
+          'public.s15_subscriptions',
+          `queries: ['r|public|s15_orgs|id, s15_OrgPlans(id, plan)'], `
+        )
+      ),
+      SOURCE
+    )
+    // the query is found only where the planned embed's hop is the signature the declaration names
+    expect(r.diagnostics).toEqual([])
+    expect(manifestOf(r).claims.filter((c: { kind: string }) => c.kind === 'embed')).toMatchObject([
+      { origin: 'public.s15_orgs', via: QUOTED, target: 'public.s15_subscriptions' },
+    ])
+  }, 180_000)
+
+  it('is not named by the signature spelled without its quotes', async () => {
+    const r = await run(
+      declare(
+        embed('public.s15_orgs', 'public.s15_OrgPlans(public.s15_orgs)', 'public.s15_subscriptions')
+      ),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+    expect(messagesOf(r)[0]).toMatch(/named 'public\.s15_OrgPlans\(public\.s15_orgs\)'/)
+  }, 180_000)
+
+  it('names the relations that carry a dot in a name by their escaped spelling', async () => {
+    const r = await run(declare(embed('public.s15_a.b', 'nope_fkey', 'public.s15_a')), SOURCE)
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+    expect(messagesOf(r)[0]).toMatch(/'origin' must be a relation as 'schema\.relation'/)
+    const escaped = await run(
+      declare(embed('public.s15_a\\\\.b', 'nope_fkey', 'public.s15_a')),
+      SOURCE
+    )
+    // both relations resolve: what is wrong is the key, which no relationship carries
+    expect(messagesOf(escaped)[0]).toMatch(
+      /no relation the API serves has a foreign key or a computed relationship named 'nope_fkey'/
+    )
   }, 180_000)
 })

@@ -94,12 +94,15 @@ export interface WriteFact {
   required: boolean
 }
 
-/** The columns a write can set: a generated column or an identity `ALWAYS` one cannot be written. */
+/**
+ * The columns a write can set: a generated column, an identity `ALWAYS` one and a view column that is not a plain
+ * reference to a column of an updatable table cannot be written.
+ */
 export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): WriteFact[] {
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
   for (const c of columns) {
-    if (c.generated !== null || c.identity === 'always') continue
+    if (c.generated !== null || c.identity === 'always' || !c.updatable) continue
     const k = columnOf(p, c.name)
     facts.push({
       name: c.name,
@@ -128,7 +131,15 @@ export function catalogType(
   ctx: TypeContext,
   jsonSchemas: ReadonlyMap<string, string>
 ): string {
-  const derived =
-    jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
-  return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derived}>`
+  return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derivedColumnType(column, pgType, ctx, jsonSchemas)}>`
+}
+
+/** The type inside `catalogType`: the JSON Schema type of the column when it has one, else the type of its Postgres type. */
+export function derivedColumnType(
+  column: ColumnRef,
+  pgType: string | null,
+  ctx: TypeContext,
+  jsonSchemas: ReadonlyMap<string, string>
+): string {
+  return jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
 }

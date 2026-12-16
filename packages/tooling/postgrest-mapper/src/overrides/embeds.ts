@@ -1,6 +1,6 @@
 import type { ResultShape, ShapeEmbed } from '@supabase/postgrest-planner'
 import { DiagnosticCode } from '../content-mapper/options'
-import { relationKey } from '../keys'
+import { relationKey, splitKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
 import { hopOf, type EmbedClaim, type EmbedRequirement } from '../printer/overrides'
 import type { DumpRelationship, RelationName } from '../schema/relationships'
@@ -40,8 +40,12 @@ type Report = (
 export const embedLabel = (embed: DeclaredEmbed): string =>
   `embed '${embed.origin?.value}' to '${embed.target?.value}' via '${embed.via?.value}'`
 
-const spelled = (name: RelationName): string => `${name.schema}.${name.name}`
 const keyOf = (name: RelationName): string => relationKey(name.schema, name.name)
+/** A relation spelled as a declaration writes it, as `keyOf` writes it; the text itself when it is not a spelling */
+const canonicalRelation = (text: string): string => {
+  const parts = splitKey(text)
+  return parts?.length === 2 ? relationKey(parts[0]!, parts[1]!) : text
+}
 const idOf = (origin: string, via: string, target: string): string =>
   JSON.stringify([origin, via, target])
 
@@ -67,11 +71,6 @@ export function validateEmbeds(
   facts: EmbedFacts,
   report: Report
 ): ValidEmbedClaim[] {
-  const relations = new Map<string, RelationName[]>()
-  for (const { relation } of facts.printed.values()) {
-    const name = spelled({ schema: relation.schema, name: relation.name })
-    relations.set(name, [...(relations.get(name) ?? []), relation])
-  }
   const offered = new Map<string, DumpRelationship[]>()
   for (const r of facts.relationships) {
     const id = idOf(keyOf(r.origin), r.via, keyOf(r.target))
@@ -79,18 +78,19 @@ export function validateEmbeds(
   }
 
   const resolve = (name: DeclaredString, what: string, where: string): RelationName | undefined => {
-    const hits = relations.get(name.value) ?? []
-    if (hits.length === 1) return hits[0]
     const unknown = (message: string): undefined => {
       report(DiagnosticCode.OverridesUnknownTarget, `${where}: ${message}`, name.at)
       return undefined
     }
-    if (hits.length > 1) return unknown(`'${name.value}' names more than one relation`)
-    const parts = name.value.split('.')
-    if (parts.length !== 2 || parts.some((part) => part === '')) {
-      return unknown(`'${what}' must be a relation as 'schema.relation', not '${name.value}'`)
+    const parts = splitKey(name.value)
+    if (parts?.length !== 2 || parts.some((part) => part === '')) {
+      return unknown(
+        `'${what}' must be a relation as 'schema.relation', where a dot or a backslash inside a name is escaped with a backslash, not '${name.value}'`
+      )
     }
     const [schema, relation] = parts as [string, string]
+    const hit = facts.printed.get(relationKey(schema, relation))
+    if (hit) return hit.relation
     return facts.schemas.has(schema)
       ? unknown(`'${schema}' has no table or view '${relation}' the API serves`)
       : unknown(`the API does not serve a schema named '${schema}'`)
@@ -118,7 +118,7 @@ export function validateEmbeds(
       const relates = [
         ...new Set(
           (named.some((r) => !r.derived) ? named.filter((r) => !r.derived) : named).map((r) =>
-            [spelled(r.origin), spelled(r.target)].sort().join(' and ')
+            [keyOf(r.origin), keyOf(r.target)].sort().join(' and ')
           )
         ),
       ]
@@ -186,7 +186,7 @@ export function validateEmbeds(
             (k) =>
               k.join === 'inner' &&
               hopOf(p.shape.relation, k) === r.via!.value &&
-              spelled(k.target) === r.target!.value
+              keyOf(k.target) === canonicalRelation(r.target!.value)
           )
         )
         const first = kids[0]

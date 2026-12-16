@@ -7,6 +7,7 @@ import {
   canonicalType,
   catalogTypeFacts,
   classifyType,
+  normalizeType,
   tsTypeOf,
   type TypeContext,
 } from './pg-types'
@@ -24,6 +25,12 @@ export interface RoutineDescriptor {
    * cache drops (`isCallable`)
    */
   exposed: boolean
+  /**
+   * Whether PostgREST can read it as a computed field or relationship of a relation: its first argument is the row type
+   * of a relation exposed by the API and the others, if any, have defaults. It does not need a name for the argument,
+   * so a function that is `computed` is not always `exposed`: it is a field or an embed, never a call
+   */
+  computed: boolean
   /** The input arguments in order: `Args` keys the call may carry, by name (`''` for an unnamed one) */
   args: readonly RoutineArg[]
   /** The names a call must pass, each once, in argument order */
@@ -108,6 +115,20 @@ function isCallable(argNames: readonly string[] | null, argTypes: readonly strin
   return argTypes.length < 2 && (argTypes.length === 0 || BODY_TYPES.has(argTypes[0]!))
 }
 
+/** The rule of the acquisition query for the functions of a search path: one argument that is not defaulted, the row type of a relation. */
+function isComputed(
+  fn: { argTypes: readonly string[]; defaults: number },
+  rowTypes: ReadonlySet<string>
+): boolean {
+  if (fn.argTypes.length === 0 || fn.argTypes.length - fn.defaults > 1) return false
+  const first = normalizeType(fn.argTypes[0]!)
+  return (
+    first.dims === 0 &&
+    first.schema !== undefined &&
+    rowTypes.has(relationKey(first.schema, first.name))
+  )
+}
+
 /** Every overload of every function by `relationKey(schema, function)`, in the catalog's order. */
 export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[]>
 
@@ -116,7 +137,7 @@ export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[
  * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result.
  */
 export function buildRoutineDescriptors(
-  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes'>,
+  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes' | 'relations'>,
   proofs: ReadonlyMap<string, ProofResult> = new Map()
 ): RoutineDescriptors {
   const { domains, arrays } = catalogTypeFacts([
@@ -130,6 +151,7 @@ export function buildRoutineDescriptors(
     domains,
     arrays,
   }
+  const rowTypes = new Set(supplementary.relations.map((r) => relationKey(r.schema, r.name)))
   const out = new Map<string, RoutineDescriptor[]>()
   for (const fn of supplementary.functions) {
     const overload = routineOverload(fn)
@@ -208,6 +230,7 @@ export function buildRoutineDescriptors(
         argTypes: fn.argTypes,
       },
       exposed: !trigger(type) && isCallable(fn.argNames, fn.argTypes),
+      computed: isComputed(fn, rowTypes),
       args,
       requiredKeys: required,
       allowedKeys: allowed,
@@ -225,13 +248,22 @@ export function buildRoutineDescriptors(
   return out
 }
 
+/** Every overload of the function `schema.name`, in the catalog's order. */
+export function routinesOf(
+  routines: RoutineDescriptors,
+  schema: string,
+  name: string
+): readonly RoutineDescriptor[] {
+  return routines.get(relationKey(schema, name)) ?? []
+}
+
 /** The overloads PostgREST can call of the function `schema.name`, in the catalog's order. */
 export function exposedRoutines(
   routines: RoutineDescriptors,
   schema: string,
   name: string
 ): RoutineDescriptor[] {
-  return (routines.get(relationKey(schema, name)) ?? []).filter((r) => r.exposed)
+  return routinesOf(routines, schema, name).filter((r) => r.exposed)
 }
 
 /**

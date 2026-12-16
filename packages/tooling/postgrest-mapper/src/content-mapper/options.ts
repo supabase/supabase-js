@@ -60,6 +60,9 @@ export const DiagnosticCode = {
   OverridesVoidResult: 3019,
 } as const
 
+/** A diagnostic about the overrides file (3xxx): the declarations it holds are not applied */
+export const isOverridesCode = (code: number): boolean => code >= 3000 && code < 4000
+
 /** Where the upstream schema dump comes from (design v3 §4.2). */
 export type SchemaSourceOptions =
   | { source: 'supabase-local'; pollIntervalMs?: number | false }
