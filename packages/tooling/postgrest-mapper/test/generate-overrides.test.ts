@@ -320,10 +320,11 @@ describe('column overrides: what a declaration may not do', () => {
     'rejects %s',
     async (_name, columns, code, message) => {
       const r = await run(declare(columns))
-      expect(codesOf(r)).toContain(code)
-      expect(messagesOf(r).join('\n')).toMatch(message)
+      // one diagnostic for one mistake
+      expect(codesOf(r)).toEqual([code])
+      expect(messagesOf(r)[0]).toMatch(message)
       // the message points at the declaration
-      expect(messagesOf(r).join('\n')).toMatch(/src\/supabase\.overrides\.ts:\d+:\d+ /)
+      expect(messagesOf(r)[0]).toMatch(/src\/supabase\.overrides\.ts:\d+:\d+ /)
     },
     180_000
   )

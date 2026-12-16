@@ -2,6 +2,7 @@ import { DiagnosticCode } from '../content-mapper/options'
 import { columnTypeKey, relationKey, type ColumnRef } from '../keys'
 import {
   catalogType,
+  derivedColumnType,
   readFact,
   writableOf,
   writeFacts,
@@ -11,7 +12,13 @@ import type { ColumnClaim, Dimension } from '../printer/overrides'
 import { classifyType, isJsonType, type TypeContext } from '../printer/pg-types'
 import { validateEmbeds, type EmbedFacts, type ValidEmbedClaim } from './embeds'
 import { validateFunctions, type FunctionFacts, type ValidFunctionClaim } from './functions'
-import type { DeclaredColumn, DeclaredDimension, DeclaredOverrides, OverrideFinding } from './read'
+import {
+  restates,
+  type DeclaredColumn,
+  type DeclaredDimension,
+  type DeclaredOverrides,
+  type OverrideFinding,
+} from './read'
 
 /** What a declared `value` is asserted against in the check file. */
 export interface ClaimCheck {
@@ -90,11 +97,19 @@ export function validateOverrides(
     seen.add(column.key)
     const target = resolve(column, index, facts, report)
     if (!target) continue
-    if (column.reason === undefined || column.reason.value.trim() === '') {
+    if (!column.reasonRejected && (column.reason === undefined || column.reason.value.trim() === '')) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `'${column.key}' needs a reason: say why the database cannot prove what it declares`,
         column.reason?.at ?? column.at
+      )
+    }
+    if (column.dimensions.length === 0 && !column.rejected) {
+      report(
+        DiagnosticCode.OverridesRedundant,
+        `'${column.key}' declares nothing`,
+        column.at,
+        'warning'
       )
     }
     const dimensions = new Set<Dimension>()
@@ -219,7 +234,14 @@ function validateDimension(
     } else {
       claim.value = true
       declares.push('value')
-      effective = true
+      if (restates(declaration.valueText, derivedColumnType(base, pgType, facts.types, facts.jsonSchemas))) {
+        report(
+          DiagnosticCode.OverridesRedundant,
+          `${where}: value: ${declaration.valueText} says what the database already says`,
+          declaration.value,
+          'warning'
+        )
+      } else effective = true
       check = {
         base: catalogType(base, pgType, facts.types, facts.jsonSchemas),
         json: pgType !== null && isJsonType(pgType, facts.types),
@@ -277,7 +299,7 @@ function validateDimension(
   }
 
   if (declares.length === 0) {
-    if (!declaration.value && !declaration.nullable && !declaration.required) {
+    if (!declaration.rejected && !declaration.value && !declaration.nullable && !declaration.required) {
       report(
         DiagnosticCode.OverridesRedundant,
         `${where} declares nothing`,

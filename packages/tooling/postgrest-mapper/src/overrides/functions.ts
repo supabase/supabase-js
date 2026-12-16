@@ -14,12 +14,13 @@ import {
 import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import type {
-  DeclaredArgs,
-  DeclaredFunction,
-  DeclaredMember,
-  DeclaredReturns,
-  OverrideFinding,
+import {
+  restates,
+  type DeclaredArgs,
+  type DeclaredFunction,
+  type DeclaredMember,
+  type DeclaredReturns,
+  type OverrideFinding,
 } from './read'
 
 /** What the database says, as far as a function declaration is checked against it. */
@@ -110,7 +111,7 @@ export function validateFunctions(
       )
       continue
     }
-    if (fn.reason === undefined || fn.reason.value.trim() === '') {
+    if (!fn.reasonRejected && (fn.reason === undefined || fn.reason.value.trim() === '')) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `'${fn.key}' needs a reason: say why the database cannot prove what it declares`,
@@ -119,27 +120,43 @@ export function validateFunctions(
     }
     const claim: FunctionClaim = { key: fn.key }
     const declares: Record<FunctionDimension, string[]> = { args: [], returns: [] }
+    let told = 0
     const sink: Sink = {
       checks: [],
       declares,
       effective: new Set(),
-      warn: (dimension, message, at) =>
+      warn: (dimension, message, at) => {
+        told++
         report(
           DiagnosticCode.OverridesRedundant,
           `'${fn.key}' (${dimension}): ${message}`,
           at,
           'warning'
-        ),
-      refuse: (code, message, at) => report(code, `'${fn.key}': ${message}`, at),
+        )
+      },
+      refuse: (code, message, at) => {
+        told++
+        report(code, `'${fn.key}': ${message}`, at)
+      },
     }
 
+    // a dimension that is declared and says nothing is told, unless something was already said of it
+    const nothing = (dimension: FunctionDimension, at: number, before: number): void => {
+      if (told === before && declares[dimension].length === 0) {
+        sink.warn(dimension, 'declares nothing', at)
+      }
+    }
     if (fn.returns) {
+      const before = told
       const returns = validateReturns(fn.returns, routine, facts, sink)
       if (returns) claim.returns = returns
+      else if (!fn.returns.rejected) nothing('returns', fn.returns.at, before)
     }
     if (fn.args) {
+      const before = told
       const args = validateArgs(fn.args, routine, argTypes, sink)
       if (args) claim.args = args
+      else if (!fn.args.rejected) nothing('args', fn.args.at, before)
     }
     if (!fn.returns && !fn.args) {
       report(DiagnosticCode.OverridesRedundant, `'${fn.key}' declares nothing`, fn.at, 'warning')
@@ -246,17 +263,39 @@ function validateReturns(
     )
   } else if (declared.value !== undefined) {
     value = true
-    sink.effective.add('returns')
     declares.returns.push('value')
+    const base = resultRowType(result, facts.types)
+    if (restates(declared.valueText, base)) {
+      sink.warn(
+        'returns',
+        `value: ${declared.valueText} says what the database already says`,
+        declared.value
+      )
+    } else sink.effective.add('returns')
     checks.push({
       name,
       path: ['returns', 'value'],
-      base: resultRowType(result, facts.types),
+      base,
       json: isJsonType(result.type, facts.types),
       read: true,
     })
   }
-  if (declared.nullable) {
+  if (declared.nullable?.value === true) {
+    // never a claim: a call that can return NULL says so already, and a proof is not for the file to contradict
+    if (!result.nullable) {
+      refuse(
+        DiagnosticCode.OverridesConflict,
+        `nullable: true contradicts the generator, which proves a call never returns NULL${routine.proof?.nonNull ? ` (${routine.proof.basis})` : ''}`,
+        declared.nullable.at
+      )
+    } else {
+      sink.warn(
+        'returns',
+        'nullable: true acknowledges that a call can return NULL, which the generator already says',
+        declared.nullable.at
+      )
+    }
+  } else if (declared.nullable) {
     if (result.nullable) sink.effective.add('returns')
     else {
       sink.warn(
@@ -319,17 +358,30 @@ function validateField(
     )
   } else if (member.value !== undefined) {
     field.value = true
-    effective.add('returns')
     declares.returns.push(`fields.${member.name}.value`)
+    const base = fieldBase(column, routine, facts)
+    if (restates(member.valueText, base)) {
+      warn(
+        'returns',
+        `value: ${member.valueText} for '${member.name}' says what the database already says`,
+        member.value
+      )
+    } else effective.add('returns')
     checks.push({
       name: `${routine.signature.id} (returns.fields.${member.name})`,
       path: ['returns', 'fields', member.name, 'value'],
-      base: fieldBase(column, routine, facts),
+      base,
       json: isJsonType(column.type, types),
       read: true,
     })
   }
-  if (member.nullable) {
+  if (member.nullable?.value === true) {
+    warn(
+      'returns',
+      `nullable: true for '${member.name}' acknowledges that the column can be null, which the generator already says`,
+      member.nullable.at
+    )
+  } else if (member.nullable) {
     if (routine.result.setof) {
       field.nonNull = true
       effective.add('returns')
@@ -381,12 +433,19 @@ function validateArgs(
       continue
     }
     values.add(member.name)
-    effective.add('args')
     declares.args.push(`fields.${member.name}.value`)
+    const base = tsTypeOf(arg.type, types)
+    if (restates(member.valueText, base)) {
+      warn(
+        'args',
+        `value: ${member.valueText} for '${member.name}' says what the database already says`,
+        member.value
+      )
+    } else effective.add('args')
     checks.push({
       name: `${routine.signature.id} (args.fields.${member.name})`,
       path: ['args', 'fields', member.name, 'value'],
-      base: tsTypeOf(arg.type, types),
+      base,
       json: isJsonType(arg.type, types),
       read: false,
     })

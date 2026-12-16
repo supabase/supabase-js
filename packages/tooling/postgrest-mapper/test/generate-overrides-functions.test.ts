@@ -424,12 +424,6 @@ describe('function overrides: a declaration that does not hold', () => {
       /'public\.get_status\(text\)' needs a reason/,
     ],
     [
-      'nullable: true, which no declaration can say',
-      fn('public.get_status(text)', "returns: { nullable: true }, reason: 'r'"),
-      DiagnosticCode.OverridesInvalid,
-      /'nullable' must be false: a declaration says a result is never null/,
-    ],
-    [
       'a field that is not one of returns',
       fn('public.get_status(text)', "returns: { nope: 1 }, reason: 'r'"),
       DiagnosticCode.OverridesInvalid,

@@ -128,7 +128,15 @@ export function catalogType(
   ctx: TypeContext,
   jsonSchemas: ReadonlyMap<string, string>
 ): string {
-  const derived =
-    jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
-  return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derived}>`
+  return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derivedColumnType(column, pgType, ctx, jsonSchemas)}>`
+}
+
+/** The type inside `catalogType`: the JSON Schema type of the column when it has one, else the type of its Postgres type. */
+export function derivedColumnType(
+  column: ColumnRef,
+  pgType: string | null,
+  ctx: TypeContext,
+  jsonSchemas: ReadonlyMap<string, string>
+): string {
+  return jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
 }
