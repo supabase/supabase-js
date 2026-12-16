@@ -426,6 +426,14 @@ declare global {
         editor: { path: ['editor']; rels: ['authors']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'r|public|posts|title, editor:authors!editor_id(name, email)': {
+      row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; editor: PgrstObject<{ name: SupabaseColumnType<'public.authors.name', string>; email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'] }> }>
+      base: 'inherit'
+      sources: { title: 'title' }
+      embeds: {
+        editor: { path: ['editor']; rels: ['authors']; outputs: [['editor']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     'r|public|posts|title, excerpt': {
       row: PgrstObject<{ title: SupabaseColumnType<'public.posts.title', string>; excerpt: string | null }>
       base: 'inherit'

@@ -61,5 +61,12 @@ export async function overrides() {
   supabase.from('comments').insert({ post_id: 1, commenter: 'x', body: 'y' })
   supabase.from('comments').update({ body: 'edited' })
 
-  return { socials, cast, dynamic, email, declared }
+  // HOVER `editor`. `posts.editor_id` has a NOT VALID foreign key, so the planner types an editor embed as nullable (see
+  // `embeds` in select.ts, which stays so). `supabase.overrides.ts` declares the editor present for this select only
+  // (`queries`): `editor` is `{ name: string; email: ... }`, with no null.
+  const { data: editor } = await supabase
+    .from('posts')
+    .select('title, editor:authors!editor_id(name, email)')
+
+  return { socials, cast, dynamic, email, declared, editor }
 }
