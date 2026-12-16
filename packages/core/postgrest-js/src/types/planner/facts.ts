@@ -73,9 +73,17 @@ export type Narrowable<T> =
 export type ColFact<B extends BState, C extends string, T> = C extends keyof B['row']
   ? { cols: { [P in C]: T } }
   : {}
+// the value an enum member stands for: `E.A & 'a'` is `never` (two unit types), so the member narrows as its literal
+type Literal<V> = V extends string
+  ? `${V}`
+  : V extends number
+    ? `${V}` extends `${infer N extends number}`
+      ? N
+      : V
+    : V
 export type EqFact<B extends BState, C extends string, V> = C extends keyof B['row']
   ? Narrowable<B['row'][C]> extends true
-    ? { cols: { [P in C]: V } }
+    ? { cols: { [P in C]: Literal<V> } }
     : {}
   : {}
 
