@@ -35,10 +35,8 @@ directVar = other
 const otherVar: typeof other = direct
 // ... and a re-select to that select string is the same builder as the select
 const reselectedOther = supabase.from('users').select('status').select('username, status')
-declare let otherVar2: typeof other
-declare let reselectedOtherVar: typeof reselectedOther
-otherVar2 = reselectedOther
-reselectedOtherVar = other
+const otherVar2: typeof other = reselectedOther
+const reselectedOtherVar: typeof reselectedOther = other
 // @ts-expect-error Type 'PostgrestFilterBuilder<Reselect<
 reselectedVar = reselectedOther
 // an rpc is not a relation read

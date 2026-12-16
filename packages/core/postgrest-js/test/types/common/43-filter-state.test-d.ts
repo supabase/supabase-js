@@ -92,9 +92,8 @@ type _43e4 = Expect<Equal<Data<typeof viaOr>, Wide>>
 slot = viaOr
 // a null test on the embed: the embed is non-null, and the builder is another one
 const viaNotNull = plain.not('channels', 'is', null)
-declare let nnSlot: typeof viaNotNull
 // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
-nnSlot = plain
+const nnSlot: typeof viaNotNull = plain
 // a nested embed under an inner join: the filter on the inner embed's column removes its row from the lateral join,
 // which nulls the embed above it
 const innerPlain = supabase.from('messages').select('id, channels(id, channel_details!inner(id))')
@@ -105,18 +104,16 @@ type _43f = Expect<
     { id: number; channels: { id: number; channel_details: { id: number } } | null }[]
   >
 >
-declare let innerSlot: typeof innerPlain
 // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
-innerSlot = inner
+const innerSlot: typeof innerPlain = inner
 // a spread of a to-many embed: the filtered to-one beneath it is null inside the array
 const spreadPlain = supabase.from('users').select('username, ...messages(channels(id))')
 const spread = spreadPlain.eq('messages.channels.id', -1)
 type _43g = Expect<
   Equal<Data<typeof spread>, { username: string; channels: ({ id: number } | null)[] }[]>
 >
-declare let spreadSlot: typeof spreadPlain
 // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
-spreadSlot = spread
+const spreadSlot: typeof spreadPlain = spread
 
 // ---- F5: a filter that records no fact leaves the builder what it was: reassigning it is accepted
 async function noFacts() {
@@ -138,9 +135,8 @@ type _43i = Expect<Equal<Data<typeof online>, { username: string; status: 'ONLIN
 const onlineOrdered = online.order('username').limit(1)
 type _43i2 = Expect<Equal<Data<typeof onlineOrdered>, { username: string; status: 'ONLINE' }[]>>
 // it is a fact of the builder: a variable of the unfiltered builder doesn't take it, one of the filtered builder does
-declare let usersSlot: typeof users
 // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
-usersSlot = online
+const usersSlot: typeof users = online
 declare let onlineSlot: typeof online
 onlineSlot = onlineOrdered
 // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
@@ -160,14 +156,12 @@ type _43j2 = Expect<
 const written = supabase.from('messages').update({ message: 'x' }).select('id, channels(id)')
 const writtenFiltered = written.eq('channels.id', 1)
 type _43k = Expect<Equal<Data<typeof writtenFiltered>, Wide>>
-declare let writtenSlot: typeof written
 // @ts-expect-error Type 'PostgrestFilterBuilder<Reselect<WB<
-writtenSlot = writtenFiltered
+const writtenSlot: typeof written = writtenFiltered
 const status = supabase.from('users').update({ username: 'x' }).select('status')
 const statusFiltered = status.eq('status', 'ONLINE')
 type _43l = Expect<Equal<Data<typeof statusFiltered>, { status: 'ONLINE' | 'OFFLINE' | null }[]>>
-declare let statusSlot: typeof status
-statusSlot = statusFiltered
+const statusSlot: typeof status = statusFiltered
 
 // ---- F8: a second occurrence of the same operand key. The key `channels.id` of this select is indexed once, whichever
 // builder meets it.
@@ -181,8 +175,8 @@ async function secondOccurrence() {
   let fresh = supabase.from('messages').select('id, channels(id)')
   // @ts-expect-error Type 'PostgrestFilterBuilder<RB<
   if (x) fresh = fresh.eq('channels.id', 1)
+  void fresh
 }
 const twice = plain.eq('channels.id', 1).eq('channels.id', 2)
 type _43n = Expect<Equal<Data<typeof twice>, Wide>>
-declare let onceSlot: typeof viaEq
-onceSlot = twice
+const onceSlot: typeof viaEq = twice
