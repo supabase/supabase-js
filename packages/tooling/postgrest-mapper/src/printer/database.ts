@@ -11,7 +11,7 @@ import {
   type PrintedRelation,
 } from './column-facts'
 import { PrintedOverrides, type Dimension } from './overrides'
-import { declarableBy, routineRowsOf, rowFloor } from './function-rows'
+import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
 import {
   attributesOf,
@@ -257,18 +257,13 @@ export function printDatabase(input: PrintDatabaseInput): string {
           ? { schema: classified.schema ?? DEFAULT_SCHEMA, relation: classified.name, column: name }
           : undefined
       const refs = traced ? declarableBy(exposed, traced) : []
-      const declared = overrides.declaredRow(
-        refs,
-        ts,
-        true,
-        traced ? rowFloor(overrides, refs, traced, rows) : false,
-        { routine, column: name }
-      )
+      const { nullable, floor } = rowNulls(overrides, refs, traced, rows)
+      const declared = overrides.declaredRow(refs, ts, nullable, floor, { routine, column: name })
       // `declared`: not what the catalog says of the type, so the columns print one by one
       return {
         name,
-        type: declared ?? `${ts} | null`,
-        declared: declared !== undefined || ts !== plain,
+        type: declared ?? `${ts}${nullable ? ' | null' : ''}`,
+        declared: declared !== undefined || ts !== plain || !nullable,
       }
     }
     let row: string

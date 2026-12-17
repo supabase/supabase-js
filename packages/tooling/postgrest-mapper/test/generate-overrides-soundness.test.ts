@@ -1,4 +1,5 @@
 import { generateDeclarations, type AcquiredSchema } from '../src'
+import { DiagnosticCode } from '../src/content-mapper/options'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { createTempProject } from './support/project'
@@ -160,11 +161,10 @@ export type Table = Expect<Equal<Data<typeof table>[number]['channel'], Details>
 })
 
 describe('soundness: a function field claim respects the null a join of its body adds', () => {
-  // the same declaration about `message` for three bodies: one that outer joins the column's table, one that does not
-  // and one nothing is known of
-  const OVERRIDES_TEXT = `export type Overrides = {
+  // the same declaration about `message` for three bodies: one that outer joins the column's table (refused: the query
+  // makes that null), one that does not and one nothing is known of (both kept)
+  const KEPT_TEXT = `export type Overrides = {
   functions: {
-    'public.claim_joined_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
     'public.get_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
     'public.claim_untraced_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
   }
@@ -180,34 +180,50 @@ export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untrace
 type Returned = SupabaseDatabase['public']['Functions']['claim_joined_messages']['Returns'][number]
 export type JoinedReturns = Expect<Equal<Returned['message'], string | null>>
 `
-  it('keeps the null of an outer join and removes the one nothing proves', async () => {
-    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so,
-    // and why
-    const warned = [
-      "src/supabase.overrides.ts:3:5 'public.claim_joined_messages(public.users)' (returns) changes nothing: no generated type or call is affected by it",
-      "src/supabase.overrides.ts:3:85 nullable: false for 'message' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove",
-    ]
-    expect(await rejected(OVERRIDES_TEXT, APP, warned)).toEqual([])
+  it('removes the null nothing proves, and keeps the null of an outer join', async () => {
+    expect(await rejected(KEPT_TEXT, APP)).toEqual([])
   }, 180_000)
 
-  it('tells the file the null it asked for is kept, though another part of the declaration applies', async () => {
-    // `value` changes the column, so the declaration does something and is not reported as doing nothing: the null of
-    // the outer join that stays would otherwise go unsaid
-    const overrides = `export type Overrides = {
+  it.each([
+    ['nullable only', '{ nullable: false }'],
+    ['a value as well', "{ value: 'a' | 'b', nullable: false }"],
+  ])(
+    'refuses nullable: false over the null the outer join makes (%s)',
+    async (_name, field) => {
+      const overrides = `export type Overrides = {
   functions: {
-    'public.claim_joined_messages(public.users)': { returns: { fields: { message: { value: 'a' | 'b', nullable: false } } }, reason: 'r' },
+    'public.claim_joined_messages(public.users)': { returns: { fields: { message: ${field} } }, reason: 'r' },
   }
 }
 `
-    const app = `
-const joined = supabase.from('users').select('username, claim_joined_messages(id, message)')
-export type Joined = Expect<Equal<Data<typeof joined>[number]['claim_joined_messages'][number]['message'], 'a' | 'b' | null>>
-`
-    const warned = [
-      "src/supabase.overrides.ts:3:103 nullable: false for 'message' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove",
-    ]
-    expect(await rejected(overrides, app, warned)).toEqual([])
-  }, 180_000)
+      const p = await createTempProject(acquired, { 'src/app.ts': PRELUDE, [OVERRIDES]: overrides })
+      let result
+      try {
+        result = await generateDeclarations({
+          configFileName: p.configFileName,
+          options: {
+            ...p.options,
+            defaultSchema: 'public',
+            unplanned: 'error',
+            overrides: OVERRIDES,
+          },
+          deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+        })
+      } finally {
+        p.remove()
+      }
+      const conflicts = result.diagnostics.filter(
+        (d) => d.code === DiagnosticCode.OverridesConflict
+      )
+      expect(conflicts.map((d) => String(d.messageText))).toEqual([
+        expect.stringMatching(
+          /'message' NULL whatever the data holds \(nullable side of a LEFT JOIN\)/
+        ),
+      ])
+      expect(result.diagnostics).toHaveLength(1)
+    },
+    180_000
+  )
 })
 
 describe('soundness: the response of a write to a view is not what the view reads', () => {

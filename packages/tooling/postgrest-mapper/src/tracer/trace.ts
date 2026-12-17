@@ -105,13 +105,16 @@ interface Ctx {
 
 /** What the GROUP BY of the SELECT an expression belongs to says about it */
 interface Grouping {
-  /** GROUPING SETS, ROLLUP or CUBE: a grouped column can be NULL for the rows of a set that leaves it out */
-  sets: boolean
+  /**
+   * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`groupingKey`) that every set keeps, and those that a set
+   * leaves out, which are NULL in its rows
+   */
+  sets?: { every: ReadonlySet<string>; omitted: ReadonlySet<string> }
   /** A plain GROUP BY on an input column: the query has no group without a row */
   nonEmpty: boolean
 }
 
-const NO_GROUPING: Grouping = { sets: false, nonEmpty: false }
+const NO_GROUPING: Grouping = { nonEmpty: false }
 
 type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull'>
 
@@ -673,7 +676,7 @@ class Run {
     // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
-    const sets = groupClause.some((n: Node) => n.GroupingSet)
+    const sets = groupClause.some((n: Node) => n.GroupingSet) ? groupingSets(stmt) : undefined
     const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
     const out: Col[] = []
     for (const target of stmt.targetList ?? []) {
@@ -681,15 +684,9 @@ class Run {
       const fields: Node[] | undefined = rt.val?.ColumnRef?.fields
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
+          // which set leaves a column of `*` out is not told by its position, so it is no more than nullable
           out.push(
-            grouping.sets
-              ? {
-                  ...c,
-                  nullable: true,
-                  reason: c.reason ?? GROUPING_REASON,
-                  queryNull: GROUPING_REASON,
-                }
-              : c
+            grouping.sets ? { ...c, nullable: true, reason: c.reason ?? GROUPING_REASON } : c
           )
         }
         continue
@@ -1059,27 +1056,31 @@ class Run {
   private async expr(node: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
     const kind = Object.keys(node ?? {})[0]
     const n = node?.[kind]
-    // Under grouping sets an expression that is itself a grouping expression is replaced by NULL in the rows of a set
-    // that leaves it out (a CASE, a cast or an operator over the grouped columns, a COALESCE of one), whatever it proves.
-    if (grouping.sets && GROUPING_SETS_WITHHELD.includes(kind)) return queryNull(GROUPING_REASON)
-    switch (kind) {
-      case 'ColumnRef': {
-        const verdict = this.columnRef(n, scope, ctx)
-        return grouping.sets
-          ? {
-              ...verdict,
-              nullable: true,
-              reason: verdict.reason ?? GROUPING_REASON,
-              queryNull: GROUPING_REASON,
-            }
-          : verdict
+    if (grouping.sets) {
+      // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of
+      // the others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
+      const key = groupingKey(node)
+      const here = { ...grouping, sets: undefined }
+      if (grouping.sets.every.has(key)) return this.expr(node, scope, ctx, here)
+      const omitted = grouping.sets.omitted.has(key)
+      // The rest is no grouping expression, or one that was written another way (or by its alias): a column or an expression
+      // that proves non-null whatever it reads may be replaced by NULL, so it is no more than nullable
+      if (omitted || kind === 'ColumnRef' || GROUPING_SETS_WITHHELD.includes(kind)) {
+        const verdict = await this.expr(node, scope, ctx, here)
+        return {
+          ...verdict,
+          nullable: true,
+          reason: verdict.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
+          ...(omitted ? { queryNull: GROUPING_REASON } : {}),
+        }
       }
+    }
+    switch (kind) {
+      case 'ColumnRef':
+        return this.columnRef(n, scope, ctx)
       case 'A_Const': {
         if (n.isnull) return { ...queryNull('NULL constant'), type: UNKNOWN }
         const type = literalType(n)
-        // A constant is a grouping expression too (`group by rollup (1, 2)` over `select 2026 as year, ...`)
-        if (grouping.sets)
-          return { ...queryNull(GROUPING_REASON), ...(type === undefined ? {} : { type }) }
         return type === undefined ? NON_NULL : { nullable: false, type }
       }
       case 'TypeCast': {
@@ -1268,12 +1269,19 @@ class Run {
     for (const operand of [expr.lexpr, expr.rexpr]) {
       if (operand) verdicts.push(await this.expr(operand, scope, ctx, grouping))
     }
-    const bad = verdicts.find((v) => v.nullable)
-    if (bad) return nullable(bad.reason ?? `operand of ${op} is nullable`)
     const types = verdicts.map((v) => v.type)
     const type = types.every((t) => t !== undefined)
       ? operatorType(op, types as string[])
       : undefined
+    const bad = verdicts.find((v) => v.nullable)
+    if (bad) {
+      // The operators of `operatorType` return NULL for a NULL operand: one the query makes NULL makes the result NULL
+      const own = type === undefined ? undefined : verdicts.find((v) => v.queryNull)?.queryNull
+      return {
+        ...nullable(bad.reason ?? `operand of ${op} is nullable`),
+        ...(own ? { queryNull: own } : {}),
+      }
+    }
     return type === undefined
       ? nullable(`operator ${op} over operands that are not known to be of one built-in type`)
       : { nullable: false, type }
@@ -1441,17 +1449,66 @@ class Run {
 }
 
 const GROUPING_REASON = 'grouping column under GROUPING SETS, ROLLUP or CUBE'
-/** The expressions whose proofs a grouping expression of GROUPING SETS, ROLLUP or CUBE can lose (`count` is not among them; a constant is handled where it is read, to keep its type) */
+const GROUPING_UNKNOWN = 'expression of grouping columns under GROUPING SETS, ROLLUP or CUBE'
+/**
+ * The expressions that prove non-null whatever their operands are, which a grouping expression of GROUPING SETS,
+ * ROLLUP or CUBE the key does not match could lose. An operator or a cast of a column is nullable through the column.
+ */
 const GROUPING_SETS_WITHHELD = [
-  'TypeCast',
   'CoalesceExpr',
   'CaseExpr',
   'BoolExpr',
   'NullTest',
   'BooleanTest',
-  'A_Expr',
   'SubLink',
 ]
+
+/** A grouping expression, to be matched with the expressions of the target list: its parse tree, without positions */
+const groupingKey = (node: Node): string =>
+  JSON.stringify(node, (k, v) => (k === 'location' ? undefined : v))
+
+/**
+ * The grouping expressions of a SELECT with GROUPING SETS, ROLLUP or CUBE that every set keeps, and those some set
+ * leaves out. A plain item belongs to every set; `ROLLUP` and `CUBE` have the empty set; the items of `SETS` are the
+ * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names.
+ */
+function groupingSets(stmt: Node): NonNullable<Grouping['sets']> {
+  type Keys = { all: Set<string>; some: Set<string> }
+  const targets: Node[] = (stmt.targetList ?? []).map((t: Node) => t.ResTarget?.val)
+  const keyOf = (item: Node): string => {
+    const ordinal = item?.A_Const?.ival?.ival
+    return groupingKey(typeof ordinal === 'number' ? (targets[ordinal - 1] ?? item) : item)
+  }
+  const keys = (item: Node): Keys => {
+    const set = item?.GroupingSet
+    if (!set) {
+      const own = new Set([keyOf(item)])
+      return { all: own, some: own }
+    }
+    // `(a, b)` inside a grouping set is one set of both
+    const parts = ((set.content ?? []) as Node[]).map((c): Keys => {
+      if (!c.RowExpr) return keys(c)
+      const own = new Set<string>((c.RowExpr.args ?? []).map(keyOf))
+      return { all: own, some: own }
+    })
+    const some = new Set(parts.flatMap((p) => [...p.some]))
+    // ROLLUP and CUBE have the empty set; SETS keeps what each of its sets keeps
+    const all = new Set(
+      set.kind === 'GROUPING_SET_SETS' && parts.length > 0
+        ? [...parts[0].all].filter((k) => parts.every((p) => p.all.has(k)))
+        : []
+    )
+    return { all, some }
+  }
+  const every = new Set<string>()
+  const some = new Set<string>()
+  for (const item of (stmt.groupClause ?? []) as Node[]) {
+    const k = keys(item)
+    k.all.forEach((key) => every.add(key))
+    k.some.forEach((key) => some.add(key))
+  }
+  return { every, omitted: new Set([...some].filter((k) => !every.has(k))) }
+}
 
 function fallback(input: TraceInput, error: string): TraceResult {
   return { columns: input.columns.map(() => ({ nullable: true, reason: error })), error }
@@ -1554,7 +1611,12 @@ export async function proveRoutineResult(
     })
     if (cols.length !== 1) return unproven(`the query returns ${cols.length} columns, expected 1`)
     const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
-    if (column.nullable) return unproven(column.reason ?? 'not proven non-null')
+    if (column.nullable) {
+      return {
+        ...unproven(column.reason ?? 'not proven non-null'),
+        ...(column.queryNull ? { queryNull: column.queryNull } : {}),
+      }
+    }
     const target = select.valuesLists?.length
       ? select.valuesLists[0].List?.items?.[0]
       : select.targetList?.[0]?.ResTarget?.val

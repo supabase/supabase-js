@@ -206,6 +206,12 @@ export interface ProofResult {
    * a row), or the reason nothing was proven. Names the first unproven part, so it is no complete list.
    */
   basis: string
+  /**
+   * Set on a result that is not proven non-null when the query itself makes the value NULL, with why (a CASE with no
+   * ELSE, a NULL constant, the nullable side of an outer join: `TracedColumn.queryNull`). A declaration that the result
+   * is never NULL contradicts that NULL, where it only removes the NULL of a call that finds no row or of the data.
+   */
+  queryNull?: string
 }
 
 export interface Tracer {
