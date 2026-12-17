@@ -609,14 +609,25 @@ describe('function overrides: variants of a STRICT function declared never NULL'
   const NEVER_NULL = 'returns: { nullable: false }'
 
   it('refuses a variant that leaves out an argument that defaults to NULL', async () => {
-    const r = await run(
-      mixed(`${NEVER_NULL}, args: { variants: [['b', 'd'], []] }`),
-      SOURCE
-    )
+    const r = await run(mixed(`${NEVER_NULL}, args: { variants: [['b', 'd'], []] }`), SOURCE)
     expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalidVariant])
     expect(String(r.diagnostics[0]!.messageText)).toMatch(
       /'b', 'd' are required arguments that another variant lists/
     )
+  }, 180_000)
+
+  it('reports a misspelt key alone: the variant after it is not missing an argument the misspelt one lists', async () => {
+    const r = await run(
+      mixed(`${NEVER_NULL}, args: { variants: [['b', 'misspelled'], []] }`),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalidVariant])
+    expect(String(r.diagnostics[0]!.messageText)).toMatch(/a variant names 'misspelled'/)
+    // the same variants with the key spelt right: `b` is listed by a variant, so the empty one leaves it out
+    const spelt = await run(mixed(`${NEVER_NULL}, args: { variants: [['b', 'd'], []] }`), SOURCE)
+    expect(spelt.diagnostics.map((d) => String(d.messageText))).toEqual([
+      expect.stringMatching(/'b', 'd' are required arguments that another variant lists/),
+    ])
   }, 180_000)
 
   it('accepts the same variants where the result is not declared never NULL, or the argument has a value default', async () => {

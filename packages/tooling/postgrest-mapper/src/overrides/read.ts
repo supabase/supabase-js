@@ -117,6 +117,8 @@ export interface DeclaredFunction {
   reason?: { value: string; at: number }
   /** The reader reported the `reason`: that there is none is not reported again */
   reasonRejected?: true
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   returns?: DeclaredReturns
   args?: DeclaredArgs
 }
@@ -514,6 +516,7 @@ export function readOverrides(
   const readFunction = (key: string, member: Node): DeclaredFunction => {
     const out: DeclaredFunction = { key, at: member.start }
     const seen = new Set<string>()
+    const before = problems
     const refused = new Set<string>()
     for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start, refused)) {
       if (seen.has(name)) duplicate(`'${key}' ${name}`, entry.start)
@@ -529,6 +532,7 @@ export function readOverrides(
       }
     }
     if (refused.has('reason')) out.reasonRejected = true
+    if (problems > before) out.rejected = true
     return out
   }
 
