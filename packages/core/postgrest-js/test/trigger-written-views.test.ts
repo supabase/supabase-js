@@ -12,6 +12,9 @@ const ITEMS = [9301, 9302, 9303]
 const CHAINED = [9204, 9205, 9206]
 const BELOW = [9401, 9402, 9403, 9404, 9405, 9406]
 const LAYERED = [9501, 9502, 9503, 9504, 9505, 9506]
+// the rows of migration 40: `s40_things` holds a negative id too, which its marker leaves out of a read
+const FILTERED = [9601, -9601, 9602]
+const PRIVATE_LAYERED = [9611, 9612, 9613, 9614]
 
 const release = async () => {
   const results = [
@@ -24,6 +27,8 @@ const release = async () => {
     await postgrest.from('s32_things').delete().in('id', BELOW),
     await postgrest.from('s32_checked_rows').delete().in('id', BELOW),
     await postgrest.from('s38_things').delete().in('id', LAYERED),
+    await postgrest.from('s40_things').delete().in('id', FILTERED),
+    await postgrest.from('s40_layered').delete().in('id', PRIVATE_LAYERED),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -547,5 +552,128 @@ describe('a view whose only tie to a trigger view is a predicate', () => {
       .update({ label: null })
       .eq('id', 9505)
     expect(nulled.error?.code).toBe('23502')
+  })
+})
+
+// A read of a view over a trigger view applies its predicate; only the row a write answers with does not. The `marker` of
+// `s40_trigger_things` is NULL for a row whose id is not positive, and `s40_unchecked_things` keeps the rows that have
+// one. `s40_nested_things` selects from it.
+describe('the predicate of a view over a trigger view with a marker that can be NULL', () => {
+  test('is applied by a read, and is not looked at in the row the trigger returns', async () => {
+    const seeded = await postgrest.from('s40_things').insert([
+      { id: 9601, label: 'positive' },
+      { id: -9601, label: 'negative' },
+    ])
+    expect(seeded.error).toBeNull()
+
+    // the row of a negative id has no marker, and the predicate leaves it out
+    const read = await postgrest
+      .from('s40_unchecked_things')
+      .select('id, label, marker')
+      .in('id', [9601, -9601])
+    expect(read.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof read.data, null>, { id: number; label: string; marker: number }[]>
+    >(true)
+    expect(read.data).toEqual([{ id: 9601, label: 'positive', marker: 1 }])
+
+    const nested = await postgrest
+      .from('s40_nested_things')
+      .select('id, label, marker')
+      .in('id', [9601, -9601])
+    expectType<
+      TypeEqual<Exclude<typeof nested.data, null>, { id: number; label: string; marker: number }[]>
+    >(true)
+    expect(nested.data).toEqual([{ id: 9601, label: 'positive', marker: 1 }])
+
+    // the control: the view below the predicate reads the NULL of its CASE
+    const below = await postgrest
+      .from('s40_trigger_things')
+      .select('id, marker')
+      .in('id', [9601, -9601])
+      .order('id')
+    expectType<
+      TypeEqual<Exclude<typeof below.data, null>, { id: number; marker: number | null }[]>
+    >(true)
+    expect(below.data).toEqual([
+      { id: -9601, marker: null },
+      { id: 9601, marker: 1 },
+    ])
+
+    // the trigger returns NEW, in which `marker` is NULL, and no CHECK OPTION refuses the row
+    const inserted = await postgrest
+      .from('s40_unchecked_things')
+      .insert({ id: 9602, label: 'written' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9602, label: 'written', marker: null }])
+  })
+})
+
+// A write to a view is rewritten through every layer down to the trigger view: a layer that computes a column does not
+// hand it on, whichever schema the layer is in. `s40_outer_display` selects from `s40_private.display_things`, which adds
+// `upper(label)` to the trigger view; `s40_outer_passthrough` selects from a private layer that adds nothing.
+describe('a layer of a schema PostgREST does not expose between a view and a trigger view', () => {
+  test('takes the columns that pass through it, and no expression it computes', async () => {
+    const inserted = await postgrest
+      .from('s40_outer_display')
+      .insert({ id: 9611, label: 'layered' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9611, label: 'layered', marker: null }])
+
+    const insertedExpression = await postgrest
+      .from('s40_outer_display')
+      // @ts-expect-error `display` is an expression of the private view below: no layer on the way passes it to the trigger
+      .insert({ id: 9612, label: 'layered', display: 'LAYERED' })
+    expect(insertedExpression.error?.code).toBe('0A000')
+    expect(insertedExpression.error?.message).toMatch(
+      /cannot insert into column "display" of view "display_things"/
+    )
+
+    const updatedExpression = await postgrest
+      .from('s40_outer_display')
+      // @ts-expect-error `display` is an expression of the private view below
+      .update({ display: 'LAYERED' })
+      .eq('id', 9611)
+    expect(updatedExpression.error?.code).toBe('0A000')
+    expect(updatedExpression.error?.message).toMatch(
+      /cannot update column "display" of view "display_things"/
+    )
+  })
+
+  test('hands every column on when the private layer passes them all through', async () => {
+    const inserted = await postgrest
+      .from('s40_outer_passthrough')
+      .insert({ id: 9613, label: 'passed', marker: null })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9613, label: 'passed', marker: null }])
+
+    const updated = await postgrest
+      .from('s40_outer_passthrough')
+      .update({ label: 'again', marker: null })
+      .eq('id', 9613)
+      .select('id, label')
+    expect(updated.error).toBeNull()
+    expect(updated.data).toEqual([{ id: 9613, label: 'again' }])
   })
 })
