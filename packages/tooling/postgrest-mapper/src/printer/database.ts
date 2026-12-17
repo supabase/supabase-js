@@ -30,6 +30,8 @@ import type { PrintDatabaseInput } from './types'
 const EMPTY_OBJECT = '{ [_ in never]: never }'
 /** A printed argument type that takes NULL already: a union with `null`, and `JsonIn`, which holds it */
 const NULLABLE_TYPE = /(^| \| )(null|JsonIn)( \| |$)/
+/** A printed argument type that holds NULL without saying so: the above, and `unknown` (`inet`, `xml`) */
+const HOLDS_NULL = /(^| \| )(null|JsonIn|unknown)( \| |$)/
 
 interface Member {
   name: string
@@ -341,8 +343,9 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const seen = new Set<string>()
     const members: Member[] = []
     // An argument a call sends takes NULL (omitting it selects the default, an explicit NULL is a value), unless its
-    // type excludes it (a NOT NULL domain), it is the body of the request, or the file declares the result of a STRICT
-    // function never NULL, which holds only of a call that sends none.
+    // type excludes it (a NOT NULL domain), or the file declares the result of a STRICT function never NULL, which holds
+    // only of a call that sends none. The body of the request is neither: it is whatever the request holds. A type
+    // that holds NULL itself (`unknown`, `JsonIn`) has it taken out of the top level, not of a JSON document's members.
     const strictNeverNull =
       r.strict &&
       r.result.nullable &&
@@ -353,16 +356,17 @@ export function printDatabase(input: PrintDatabaseInput): string {
       seen.add(arg.name)
       const listed = variant?.includes(arg.name) ?? false
       const absent = variant !== undefined && !listed && affected.has(arg.name)
-      const takesNull =
-        !strictNeverNull && r.transport.body === null && !r.nonNullArgs.includes(arg.name)
+      const isNamed = r.transport.body === null
+      const refusesNull = isNamed && (strictNeverNull || r.nonNullArgs.includes(arg.name))
       let type = 'never'
       if (!absent) {
         const base = tsTypeOf(arg.type, argCtx)
         const declared = overrides.argType(r.signature.id, arg.name, base)
-        type =
-          takesNull && (declared !== base || !NULLABLE_TYPE.test(base))
-            ? `${declared} | null`
-            : declared
+        if (isNamed && !refusesNull && (declared !== base || !NULLABLE_TYPE.test(base)))
+          type = `${declared} | null`
+        else if (refusesNull && (declared !== base || HOLDS_NULL.test(base)))
+          type = `NonNullable<${declared}>`
+        else type = declared
       }
       members.push({
         name: arg.name,

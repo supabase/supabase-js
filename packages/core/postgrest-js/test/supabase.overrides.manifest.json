@@ -1,9 +1,9 @@
 {
   "generator": 33,
-  "schemaInputFingerprint": "4844f69c9796c9c8b4c8271a7ac2d1931fb037cf95e0bccebe87491b2b6c8f41",
+  "schemaInputFingerprint": "6b51c1e390ffe822241a8e628059276fa132fa89852b02e361e4d8ef5955a281",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "997f98a6b6408abc8e0057817761930c63623d14f7230e445468064611451414"
+    "fingerprint": "1c14ffed9c03f148800034e4606a4e898df41a0b39e3f9e562fef7f4c29ec0ee"
   },
   "proofs": {
     "columns": [
@@ -262,6 +262,62 @@
       {
         "column": "public.s29_catalog_probe.id",
         "basis": "view trace: passes through s29_integrations.s29_connections.id"
+      },
+      {
+        "column": "public.s31_catalog_probe.id",
+        "basis": "view trace: passes through s31_parts.s31_conns.id"
+      },
+      {
+        "column": "public.s32_checked_normalized_things.id",
+        "basis": "view trace: passes through public.s32_checked_rows.id"
+      },
+      {
+        "column": "public.s32_checked_normalized_things.label",
+        "basis": "view trace: passes through public.s32_checked_rows.label"
+      },
+      {
+        "column": "public.s32_checked_normalized_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s32_display_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s32_display_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s32_display_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s32_normalized_things.id",
+        "basis": "view trace: passes through public.s32_checked_rows.id"
+      },
+      {
+        "column": "public.s32_normalized_things.label",
+        "basis": "view trace: passes through public.s32_checked_rows.label"
+      },
+      {
+        "column": "public.s32_normalized_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s32_outer_private_things.id",
+        "basis": "view trace: passes through public.s32_things.id"
+      },
+      {
+        "column": "public.s32_outer_private_things.label",
+        "basis": "view trace: passes through public.s32_things.label"
+      },
+      {
+        "column": "public.s32_outer_private_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s32_thing_summary.n",
+        "basis": "view trace: an expression that is never null"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -594,6 +650,14 @@
       {
         "routine": "public.result_form_ints()",
         "basis": "non-null expression; every element is the value of a returned row"
+      },
+      {
+        "routine": "public.s33_plain_ip(inet)",
+        "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s33_plain_json(jsonb)",
+        "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -676,14 +740,44 @@
         "database public.s24_strict_double(integer) Returns",
         "select f|public|s24_strict_double|* @ calls[allowed: 'n'; method: 'POST']"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s33_strict_ip(inet)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s33_strict_ip(inet) Args",
+        "database public.s33_strict_ip(inet) Returns",
+        "select f|public|s33_strict_ip|* @ calls[allowed: 'p'; method: 'POST']"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s33_strict_json(jsonb)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s33_strict_json(jsonb) Args",
+        "database public.s33_strict_json(jsonb) Returns",
+        "select f|public|s33_strict_json|* @ calls[allowed: 'j'; method: 'POST']"
+      ]
     }
   ],
   "coverage": {
-    "relations": 118,
-    "proofs": 142,
-    "claims": 3,
+    "relations": 126,
+    "proofs": 158,
+    "claims": 5,
     "redundant": 0,
-    "applications": 43,
+    "applications": 49,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

@@ -19,7 +19,8 @@ import type { RequestedOf } from './options'
 // ---------------------------------------------------------------- rpc key sets
 // The runtime drops undefined from both the query string and the JSON body, so a key is
 // - never sent (NeverKeys): its value type is exactly undefined;
-// - maybe sent (MaybeKeys): optional, or its value type includes undefined without being only undefined;
+// - maybe sent (MaybeKeys): optional, or its value type includes undefined without being only undefined; an index
+//   signature stands for any key, which the object may or may not have, whatever its value type;
 // - always sent (SureKeys): the rest.
 export type NeverKeys<A> = {
   [K in keyof A & string]-?: [A[K]] extends [undefined]
@@ -29,17 +30,21 @@ export type NeverKeys<A> = {
     : never
 }[keyof A & string]
 // (an object none of whose values can be undefined has only sure keys, which is most calls)
-export type MaybeKeys<A> = undefined extends A[keyof A & string]
-  ? {
-      [K in keyof A & string]-?: K extends NeverKeys<A>
-        ? never
-        : {} extends Pick<A, K>
-          ? K
-          : undefined extends A[K]
+export type MaybeKeys<A> = string extends keyof A
+  ? string extends NeverKeys<A>
+    ? never
+    : string
+  : undefined extends A[keyof A & string]
+    ? {
+        [K in keyof A & string]-?: K extends NeverKeys<A>
+          ? never
+          : {} extends Pick<A, K>
             ? K
-            : never
-    }[keyof A & string]
-  : never
+            : undefined extends A[K]
+              ? K
+              : never
+      }[keyof A & string]
+    : never
 export type SureKeys<A> = string extends keyof A
   ? never
   : undefined extends A[keyof A & string]
@@ -58,7 +63,8 @@ export type Sent<A> = A extends unknown
 // - a reserved key: `select`, `columns`, `on_conflict`, or one whose last `.`-separated segment is `order`, `limit`,
 //   `offset`, `and` or `or` (`x.limit` is, `color` isn't). Only literal keys.
 // - a value whose type holds `null`: the query string has no NULL, `String(null)` is the text 'null'. The runtime sends
-//   it as it is, so this is the types' alone (a `Json` value, which holds `null`, is refused as well).
+//   it as it is, so this is the types' alone (a `Json` value, which holds `null`, is refused as well). An index
+//   signature is checked on its value type: whatever key it turns out to have, that is the value it sends.
 // Maybe-keys are checked too, on the value type without `undefined`: whenever one is sent the runtime refuses.
 export type All<T> = [T] extends [never] ? false : false extends T ? false : true
 export type OpName =
@@ -87,18 +93,20 @@ export type IsReserved<K extends string> = string extends K
       ? true
       : false
 type HoldsNull<V> = null extends V ? true : false
+type NullRefusal<A, K extends keyof A & string> =
+  HoldsNull<Exclude<A[K], undefined>> extends true
+    ? `GET and HEAD cannot send NULL for ${string extends K ? 'a key of the index signature' : `'${K}'`}: the query string has none`
+    : never
 // one message per offending key, so the rejection names it
 export type KeyRefusal<A, K> = K extends keyof A & string
   ? string extends K
-    ? never
+    ? NullRefusal<A, K>
     :
         | (IsReserved<K> extends true ? `GET and HEAD refuse the reserved key '${K}'` : never)
         | (All<IsOp<Exclude<A[K], undefined>>> extends true
             ? `GET and HEAD refuse a value read as a filter for '${K}'`
             : never)
-        | (HoldsNull<Exclude<A[K], undefined>> extends true
-            ? `GET and HEAD cannot send NULL for '${K}': the query string has none`
-            : never)
+        | NullRefusal<A, K>
   : never
 // per member of the argument union, when the call can send GET or HEAD
 export type ReadRefusal<A, O> = [Extract<RequestedOf<O>, 'GET' | 'HEAD'>] extends [never]
