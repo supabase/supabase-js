@@ -29,7 +29,8 @@
   },
   "scripts": {
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json",
-    "test": "jest"
+    "test": "jest",
+    "fuzz:grouping": "node test/fuzz/run.cjs"
   },
   "repository": {
     "type": "git",
@@ -46,6 +47,7 @@
     "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "^8.23.1",
+    "fast-check": "^4.11.0",
     "jest": "catalog:",
     "ts-jest": "catalog:",
     "typescript": "catalog:",
