@@ -8849,7 +8849,7 @@ declare global {
         s54_case_else_varchar: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean | null
+            missing: boolean
             n: number
           }[]
           SetofOptions: {
@@ -8912,7 +8912,7 @@ declare global {
         s54_coalesce_text_first: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9051,7 +9051,7 @@ declare global {
         s54_owned_name_catalog_first: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9064,7 +9064,7 @@ declare global {
         s54_owned_name_implicit: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9090,7 +9090,7 @@ declare global {
         s54_string_agg_domain_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string | null
+            label: string
             n: number
           }[]
           SetofOptions: {
@@ -9164,7 +9164,7 @@ declare global {
         s54_values_varchar_first: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean | null
+            missing: boolean
             n: number
           }[]
           SetofOptions: {
