@@ -134,7 +134,7 @@ declare global {
         message_ids: {
           Args: Record<string, never>
           Returns: {
-            id: number | null
+            id: number
           }[]
           SetofOptions: {
             from: '*'
@@ -1047,6 +1047,22 @@ declare global {
           FactColumns: 'id'
           Relationships: []
         }
+        order: {
+          Row: {
+            id: number
+            owner: string
+          }
+          Insert: {
+            id: number
+            owner: string
+          }
+          Update: {
+            id?: number
+            owner?: string
+          }
+          FactColumns: 'id' | 'owner'
+          Relationships: []
+        }
         out_domain_users: {
           Row: {
             id: number | null
@@ -1443,8 +1459,38 @@ declare global {
               isOneToOne: false
               referencedRelation: 's20_visible_accounts'
               referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's21_account_labels'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's21_account_rollup'
+              referencedColumns: ['id']
             }
           ]
+        }
+        s22_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
         }
         shops: {
           Row: {
@@ -1997,6 +2043,62 @@ declare global {
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
         }
+        s21_account_labels: {
+          Row: {
+            id: number
+            label: string | null
+            secret_label: string | null
+            safe_label: string
+          }
+          FactColumns: 'id' | 'label' | 'safe_label' | 'secret_label'
+          Relationships: []
+        }
+        s21_account_rollup: {
+          Row: {
+            id: number
+            secret: string | null
+            name: string | null
+            n: number
+          }
+          FactColumns: 'id' | 'n' | 'name' | 'secret'
+          Relationships: []
+        }
+        s22_plain_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          Insert: {
+            id?: number
+            label?: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s22_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          Insert: {
+            id?: number
+            label?: string
+            marker?: number
+          }
+          Update: {
+            id?: number
+            label?: string
+            marker?: number
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -2361,7 +2463,7 @@ declare global {
         count_mood_plain: {
           Args: Record<string, never>
           Returns: {
-            n: number | null
+            n: number
           }[]
           SetofOptions: {
             from: '*'
@@ -2455,7 +2557,11 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            price_intervals: Json | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'fc_billing_subscriptions'
@@ -2467,7 +2573,11 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            price_intervals: Json | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'fc_billing_subscriptions'
@@ -2481,7 +2591,13 @@ declare global {
             search?: string
             in_channel?: number
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'messages'
@@ -2520,7 +2636,7 @@ declare global {
         function_returning_set_of_rows: {
           Args: Record<string, never>
           Returns: {
-            username: string | null
+            username: string
             data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
             age_range: unknown | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2549,7 +2665,10 @@ declare global {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
-          Returns: { id: number | null; username: string | null }[]
+          Returns: {
+            id: number
+            username: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'user_profiles'
@@ -2579,7 +2698,13 @@ declare global {
           Args: {
             active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'messages'
@@ -2592,7 +2717,13 @@ declare global {
             Args: {
               channel_row: { id: number | null; data: JsonIn | null; slug: string | null }
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -2604,7 +2735,13 @@ declare global {
             Args: {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -2616,7 +2753,13 @@ declare global {
           Args: {
             search_username: string
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'messages'
@@ -2627,7 +2770,7 @@ declare global {
         get_personal_users: {
           Args: Record<string, never>
           Returns: {
-            username: string | null
+            username: string
             data: import('./supabase.overrides.js').Overrides['columns']['personal.users.data']['read']['value'] | null
             age_range: unknown | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2643,7 +2786,13 @@ declare global {
           Args: {
             search_username: string
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'recent_messages'
@@ -2671,7 +2820,13 @@ declare global {
           Args: {
             active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'recent_messages'
@@ -2683,7 +2838,13 @@ declare global {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
-          Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            message: string | null
+            username: string
+            channel_id: number
+          }[]
           SetofOptions: {
             from: '*'
             to: 'messages'
@@ -2701,7 +2862,10 @@ declare global {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
           }
-          Returns: { id: number | null; username: string | null }[]
+          Returns: {
+            id: number
+            username: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'user_profiles'
@@ -2714,7 +2878,13 @@ declare global {
             Args: {
               active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'recent_messages'
@@ -2726,7 +2896,13 @@ declare global {
             Args: {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'recent_messages'
@@ -2749,7 +2925,7 @@ declare global {
             name_param: string
           }
           Returns: {
-            username: string | null
+            username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }[]
           SetofOptions: {
@@ -2781,7 +2957,11 @@ declare global {
           Args: {
             message_row: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
           }
-          Returns: { id: number | null; data: Json | null; slug: string | null }[]
+          Returns: {
+            id: number
+            data: Json | null
+            slug: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'channels'
@@ -2852,7 +3032,7 @@ declare global {
         output_same_domain: {
           Args: Record<string, never>
           Returns: {
-            b: number | null
+            b: number
           }[]
           SetofOptions: {
             from: '*'
@@ -2864,8 +3044,8 @@ declare global {
         output_text_and_bigint_from_varchar_and_integer: {
           Args: Record<string, never>
           Returns: {
-            label: string | null
-            total: number | null
+            label: string
+            total: number
           }[]
           SetofOptions: {
             from: '*'
@@ -2890,7 +3070,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             t: string | null
-            n: number | null
+            n: number
           }[]
           SetofOptions: {
             from: '*'
@@ -3003,7 +3183,10 @@ declare global {
             Args: {
               profile_id: number
             }
-            Returns: { id: number | null; username: string | null }[]
+            Returns: {
+              id: number
+              username: string | null
+            }[]
             SetofOptions: {
               from: '*'
               to: 'user_profiles'
@@ -3016,7 +3199,13 @@ declare global {
               cid: number
               search?: string
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -3034,7 +3223,13 @@ declare global {
             Args: {
               user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -3188,7 +3383,7 @@ declare global {
         s14_active_bypassing_view: {
           Args: Record<string, never>
           Returns: {
-            username: string | null
+            username: string
             data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
             age_range: unknown | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -3204,7 +3399,7 @@ declare global {
         s14_active_through_view: {
           Args: Record<string, never>
           Returns: {
-            username: string | null
+            username: string
             data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
             age_range: unknown | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -3221,7 +3416,11 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            price_intervals: Json | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_subscriptions'
@@ -3233,7 +3432,11 @@ declare global {
           Args: {
             p: { id: number | null }
           }
-          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          Returns: {
+            id: number
+            parent_id: number
+            tier: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_things_view'
@@ -3245,7 +3448,11 @@ declare global {
           Args: {
             p: { id: number | null }
           }
-          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          Returns: {
+            id: number
+            parent_id: number
+            tier: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_things_view'
@@ -3257,7 +3464,11 @@ declare global {
           Args: {
             p: { id: number | null }
           }
-          Returns: { id: number | null; parent_id: number | null; tier: string | null }[]
+          Returns: {
+            id: number
+            parent_id: number
+            tier: string
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_things_view'
@@ -3269,7 +3480,11 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            price_intervals: Json | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_subscriptions'
@@ -3293,7 +3508,11 @@ declare global {
           Args: {
             org: { id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; price_intervals: Json | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            price_intervals: Json | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's14_subscriptions'
@@ -3316,7 +3535,12 @@ declare global {
         }
         s18_all_subscriptions: {
           Args: Record<string, never>
-          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            tier: string | null
+            note: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's18_subscriptions'
@@ -3328,7 +3552,12 @@ declare global {
           Args: {
             org: { id: number | null; account_id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            tier: string | null
+            note: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's18_subscriptions'
@@ -3340,7 +3569,12 @@ declare global {
           Args: {
             org: { id: number | null; account_id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            tier: string | null
+            note: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's18_subscriptions'
@@ -3352,7 +3586,12 @@ declare global {
           Args: {
             org: { id: number | null; account_id: number | null; name: string | null }
           }
-          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          Returns: {
+            id: number
+            org_id: number
+            tier: string | null
+            note: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 's18_subscriptions'
@@ -3396,7 +3635,81 @@ declare global {
             Args: {
               p: string
             }
-            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
+        s21_account_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            constant_null: string | null
+            joined_body: string | null
+            secret: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s21_first_account_name: {
+          Args: Record<string, never>
+          Returns: string | null
+        }
+        s23_owner: {
+          Args: {
+            o: { id: number | null; owner: string | null }
+          }
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }
+        }
+        s23_rows: 
+          | {
+            Args: {
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
+          | {
+            Args: {
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            }
+            Returns: {
+              id: number
+              data: Json | null
+              message: string | null
+              username: string
+              channel_id: number
+            }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -3478,7 +3791,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             payload: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
-            name: string | null
+            name: string
           }[]
           SetofOptions: {
             from: '*'
