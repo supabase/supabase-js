@@ -23,9 +23,12 @@ const CHECKED_NOTED = [9801, 9802, 9803, 9804, 9805]
 // the rows of migration 47, in `s43_notes` as well, and the users it writes
 const CHAINED_NOTED = [9811, 9812, 9813, 9814, 9815, 9816, 9817, 9818, 9819, 9820]
 const S47_USERS = ['s47_user_a', 's47_user_b', 's47_user_c']
-// the rows of migration 49, in `s43_notes` as well (the ids 9950 to 9999 are reserved for it), and its users
+// the rows of migration 49, in `s43_notes` as well (the ids 9950 to 9959 are reserved for it), and its users
 const RULED_NOTED = [9950, 9951, 9952, 9953, 9954, 9955, 9956, 9957, 9958]
 const S49_USERS = ['s49_user_1', 's49_user_2', 's49_user_3', 's49_user_4']
+// the rows of migration 51, in `s43_notes` as well (the ids 9960 to 9999 are reserved for it): the wrappers of the
+// interception tests stop at 9970, so the ids 9990 and above are ones their option refuses
+const INTERCEPTED_NOTED = [9960, 9961, 9962, 9963, 9964, 9965, 9966, 9967, 9968, 9969, 9990, 9991]
 
 const release = async () => {
   const results = [
@@ -44,7 +47,13 @@ const release = async () => {
     await postgrest
       .from('s43_notes')
       .delete()
-      .in('id', [...NOTED, ...CHECKED_NOTED, ...CHAINED_NOTED, ...RULED_NOTED]),
+      .in('id', [
+        ...NOTED,
+        ...CHECKED_NOTED,
+        ...CHAINED_NOTED,
+        ...RULED_NOTED,
+        ...INTERCEPTED_NOTED,
+      ]),
     await postgrest
       .from('users')
       .delete()
@@ -1250,5 +1259,187 @@ describe('a CHECK OPTION over a view without a predicate', () => {
       >
     >(true)
     expect(inserted.data).toEqual([{ username: 's49_user_4', status: 'ONLINE' }])
+  })
+})
+
+// A statement is rewritten through every layer its own event does not find a trigger at (`view_has_instead_trigger` asks for
+// the event), so a trigger for one statement says nothing of the other (migration 51). `s51_update_intercepted` has an
+// UPDATE trigger over the view with the INSERT rule (`s47_ruled`): an INSERT through the CASCADED option above it reaches
+// the rule, which drops the option and stores the note as written, and an UPDATE is taken by the trigger, whose row the
+// option checks. The same over an UPDATE rule and an INSERT trigger is the other way round.
+describe('a layer an INSTEAD OF trigger takes one statement at, over an INSTEAD rule', () => {
+  const CHECK_OPTION_VIOLATION = '44000'
+
+  test('an UPDATE trigger over an INSERT rule: the INSERT answers with the rule, the UPDATE with the row the option checks', async () => {
+    const inserted = await postgrest
+      .from('s51_checked_over_update_intercepted')
+      .insert({ id: 9960, note: null })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9960, note: null }])
+
+    const stored = await postgrest.from('s43_notes').insert({ id: 9961, note: 'kept' })
+    expect(stored.error).toBeNull()
+    const refused = await postgrest
+      .from('s51_checked_over_update_intercepted')
+      .update({ note: null })
+      .eq('id', 9961)
+    expect(refused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const updated = await postgrest
+      .from('s51_checked_over_update_intercepted')
+      .update({ note: 'changed' })
+      .eq('id', 9961)
+      .select('id, note')
+    expect(updated.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof updated.data, null>, { id: number | null; note: string }[]>
+    >(true)
+    expect(updated.data).toEqual([{ id: 9961, note: 'changed' }])
+  })
+
+  test('an INSERT trigger over an UPDATE rule: the INSERT is checked, the UPDATE answers with the rule', async () => {
+    const refused = await postgrest
+      .from('s51_checked_over_insert_intercepted')
+      .insert({ id: 9962, note: null })
+    expect(refused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const inserted = await postgrest
+      .from('s51_checked_over_insert_intercepted')
+      .insert({ id: 9962, note: 'kept' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number | null; note: string }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9962, note: 'kept' }])
+
+    const updated = await postgrest
+      .from('s51_checked_over_insert_intercepted')
+      .update({ note: null })
+      .eq('id', 9962)
+      .select('id, note')
+    expect(updated.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof updated.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(updated.data).toEqual([{ id: 9962, note: null }])
+  })
+
+  test('the controls: a trigger for both statements checks both, a rule for both drops the option from both', async () => {
+    const triggerRefused = await postgrest
+      .from('s51_checked_over_both_intercepted')
+      .insert({ id: 9964, note: null })
+    expect(triggerRefused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+    const triggerStored = await postgrest.from('s43_notes').insert({ id: 9963, note: 'kept' })
+    expect(triggerStored.error).toBeNull()
+    const triggerUpdateRefused = await postgrest
+      .from('s51_checked_over_both_intercepted')
+      .update({ note: null })
+      .eq('id', 9963)
+    expect(triggerUpdateRefused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+    const triggered = await postgrest
+      .from('s51_checked_over_both_intercepted')
+      .update({ note: 'changed' })
+      .eq('id', 9963)
+      .select('id, note')
+    expectType<
+      TypeEqual<Exclude<typeof triggered.data, null>, { id: number | null; note: string }[]>
+    >(true)
+    expect(triggered.data).toEqual([{ id: 9963, note: 'changed' }])
+
+    const ruledInserted = await postgrest
+      .from('s51_checked_over_both_ruled')
+      .insert({ id: 9965, note: null })
+      .select()
+    expect(ruledInserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof ruledInserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(ruledInserted.data).toEqual([{ id: 9965, note: null }])
+    const ruledStored = await postgrest.from('s43_notes').insert({ id: 9966, note: 'kept' })
+    expect(ruledStored.error).toBeNull()
+    const ruledUpdated = await postgrest
+      .from('s51_checked_over_both_ruled')
+      .update({ note: null })
+      .eq('id', 9966)
+      .select('id, note')
+    expect(ruledUpdated.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof ruledUpdated.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(ruledUpdated.data).toEqual([{ id: 9966, note: null }])
+  })
+
+  test('the control with no interception: the option enforces the predicate of the chain for both statements', async () => {
+    const refused = await postgrest
+      .from('s51_checked_over_plain')
+      // @ts-expect-error the cascade reaches `s43_noted`
+      .insert({ id: 9967, note: null })
+    expect(refused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+    const stored = await postgrest.from('s43_notes').insert({ id: 9968, note: 'kept' })
+    expect(stored.error).toBeNull()
+    const updateRefused = await postgrest
+      .from('s51_checked_over_plain')
+      // @ts-expect-error the cascade reaches `s43_noted`
+      .update({ note: null })
+      .eq('id', 9968)
+    expect(updateRefused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const inserted = await postgrest
+      .from('s51_checked_over_plain')
+      .insert({ id: 9967, note: 'kept' })
+      .select()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9967, note: 'kept' }])
+  })
+})
+
+// The CASCADED wrappers of migration 49 stop at an id of 100000, which no test row reaches: they cannot tell an option the
+// rule voided from one that was checked and passed. The wrappers of migration 51 stop at 9970, so a row above it is one
+// their option refuses: the rule drops the option, and the row the trigger returns is checked against it.
+describe('the option above a layer an INSTEAD rule or trigger takes', () => {
+  const CHECK_OPTION_VIOLATION = '44000'
+
+  test('a row the option refuses is stored by the rule, which dropped the option, and refused above the trigger', async () => {
+    const ruled = await postgrest
+      .from('s51_ruled_wrapper')
+      .insert({ id: 9990, note: null })
+      .select()
+    expect(ruled.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof ruled.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(ruled.data).toEqual([{ id: 9990, note: null }])
+
+    const triggered = await postgrest
+      .from('s51_triggered_wrapper')
+      .insert({ id: 9991, note: 'kept' })
+    expect(triggered.error?.code).toBe(CHECK_OPTION_VIOLATION)
+    // the statement is refused as a whole: the trigger's insert did not stay
+    const stored = await postgrest.from('s43_notes').select('id').eq('id', 9991)
+    expect(stored.data).toEqual([])
+  })
+
+  test('the controls: a row the option accepts is stored through both', async () => {
+    const ruled = await postgrest
+      .from('s51_ruled_wrapper')
+      .insert({ id: 9969, note: null })
+      .select()
+    expect(ruled.error).toBeNull()
+    expect(ruled.data).toEqual([{ id: 9969, note: null }])
+
+    const triggered = await postgrest
+      .from('s51_triggered_wrapper')
+      .insert({ id: 9968, note: null })
+      .select('id, note')
+    expect(triggered.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof triggered.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(triggered.data).toEqual([{ id: 9968, note: null }])
   })
 })
