@@ -2,7 +2,7 @@ import assert from 'assert'
 import { describe, expect, test, vi } from 'vitest'
 import { WebSocket as MockWebSocket } from 'mock-socket'
 import { DEFAULT_VERSION } from '../src/lib/constants'
-import { setupRealtimeTest } from './helpers/setup'
+import { DEFAULT_API_KEY, setupRealtimeTest } from './helpers/setup'
 import { utils, authHelpers as testHelpers } from './helpers/auth'
 
 describe('token setting and updates', () => {
@@ -150,6 +150,88 @@ describe('token setting and updates', () => {
       access_token: null,
       version: DEFAULT_VERSION,
     })
+
+    testSetup.cleanup()
+  })
+
+  test('pushes the API key to joined channels when the access token callback returns null', async () => {
+    const token = utils.generateJWT('3h')
+    let currentToken: string | null = token
+    const testSetup = setupRealtimeTest({
+      accessToken: () => Promise.resolve(currentToken),
+    })
+    const {
+      channels: [, notJoined],
+    } = await testHelpers.setupAuthTestChannels(testSetup.client)
+
+    await vi.waitFor(() => expect(testSetup.client.accessTokenValue).toBe(token))
+    testSetup.emitters.message.mockClear()
+
+    currentToken = null
+    await testSetup.client.setAuth()
+
+    expect(testSetup.client.accessTokenValue).toBeNull()
+    // The server keeps the old token on a null value, so the joined channels get the API key.
+    await testHelpers.assertPushes(DEFAULT_API_KEY, testSetup.emitters.message, [
+      'test-topic1',
+      'test-topic3',
+    ])
+    expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+      expect.any(String),
+      'access_token',
+      { access_token: null }
+    )
+    // A channel that has not joined needs no message: its join will carry no token.
+    expect(notJoined.joinPush.payload()).toMatchObject({ access_token: null })
+
+    testSetup.cleanup()
+  })
+
+  test('sends nothing when the callback returns null and no token is stored', async () => {
+    const testSetup = setupRealtimeTest({
+      accessToken: () => Promise.resolve(null),
+    })
+    await testHelpers.setupAuthTestChannel(testSetup.client)
+    testSetup.emitters.message.mockClear()
+
+    await testSetup.client.setAuth()
+    await testSetup.client.setAuth()
+
+    expect(testSetup.client.accessTokenValue).toBeNull()
+    expect(testSetup.emitters.message).not.toHaveBeenCalledWith(
+      expect.any(String),
+      'access_token',
+      expect.anything()
+    )
+
+    testSetup.cleanup()
+  })
+
+  test('pushes the next token after a cleared one', async () => {
+    const firstToken = utils.generateJWT('3h')
+    const secondToken = utils.generateJWT('4h')
+    let currentToken: string | null = firstToken
+    const testSetup = setupRealtimeTest({
+      accessToken: () => Promise.resolve(currentToken),
+    })
+    await testHelpers.setupAuthTestChannel(testSetup.client)
+    await vi.waitFor(() => expect(testSetup.client.accessTokenValue).toBe(firstToken))
+
+    currentToken = null
+    await testSetup.client.setAuth()
+    await vi.waitFor(() =>
+      expect(testSetup.emitters.message).toHaveBeenCalledWith(
+        'realtime:test-topic',
+        'access_token',
+        { access_token: DEFAULT_API_KEY }
+      )
+    )
+    testSetup.emitters.message.mockClear()
+
+    currentToken = secondToken
+    await testSetup.client.setAuth()
+
+    await testHelpers.assertPushes(secondToken, testSetup.emitters.message, ['test-topic'])
 
     testSetup.cleanup()
   })
