@@ -36,6 +36,9 @@ const columns = (body: string): string =>
 const functions = (body: string): string =>
   `export type Overrides = {\n  functions: {\n${body}\n  }\n}\n`
 
+const embeds = (body: string): string =>
+  `export type Overrides = {\n  embeds: [\n    ${body},\n  ]\n}\n`
+
 const manifestOf = (r: GenerateDeclarationsResult) => JSON.parse(r.overrides!.manifest.text)
 
 /** What a malformed declaration is told: the errors by code, and the warnings, nothing else. */
@@ -141,6 +144,42 @@ const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp
   [
     'variants that are not a tuple',
     functions(`    'public.fc_settings(text)': { args: { variants: string }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an embed whose origin is not a literal',
+    embeds(
+      `{ origin: string, via: 'messages_username_fkey', target: 'public.users', nullable: false, reason: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a requires entry whose via is not a literal',
+    embeds(
+      `{ origin: 'public.messages', via: 'messages_channel_id_fkey', target: 'public.channels', nullable: false, requires: [{ via: string, target: 'public.channel_details' }], reason: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an embed without a via, which is not malformed but absent',
+    embeds(`{ origin: 'public.messages', target: 'public.users', nullable: false, reason: 'r' }`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a variant that is not a tuple',
+    functions(`    'public.fc_settings(text)': { args: { variants: [string] }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a variant that holds a key that is not a literal',
+    functions(
+      `    'public.fc_settings(text)': { args: { variants: [['owner_name', string]] }, reason: 'r' },`
+    ),
     [DiagnosticCode.OverridesInvalid],
     [],
   ],

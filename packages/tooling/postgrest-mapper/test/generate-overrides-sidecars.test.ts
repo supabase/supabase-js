@@ -25,8 +25,11 @@ const NOTE = `export type Overrides = {
 }
 `
 
-/** The project's tsconfig: the overrides option names a file, or is left out for the default one next to it */
-const tsconfig = (overrides?: string): string =>
+/**
+ * The project's tsconfig: the overrides option names a file, or is left out for the default one next to it, and the
+ * `scan` option narrows the files the queries are read from
+ */
+const tsconfig = (overrides?: string, scan?: string[]): string =>
   JSON.stringify({
     compilerOptions: { strict: true, noEmit: true },
     include: ['src'],
@@ -39,6 +42,7 @@ const tsconfig = (overrides?: string): string =>
           defaultSchema: 'public',
           schema: { source: 'snapshot', path: 'schema.snapshot.json' },
           ...(overrides !== undefined ? { overrides } : {}),
+          ...(scan !== undefined ? { scan } : {}),
         },
       },
     ],
@@ -159,6 +163,50 @@ describe('the files of an overrides file that is gone', () => {
     expect(exists('src/old.overrides.manifest.json')).toBe(false)
     expect(exists('src/model/new.overrides.check.ts')).toBe(true)
     expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+  }, 240_000)
+
+  it('are found among the files of the program, whatever the explicit scan reads', async () => {
+    const SCAN = ['src/queries/**/*.ts']
+    const p = await setup(
+      { 'src/queries/app.ts': APP, 'src/old.overrides.ts': NOTE },
+      'src/old.overrides.ts'
+    )
+    p.write('tsconfig.json', tsconfig('src/old.overrides.ts', SCAN))
+    expect((await generate()).code).toBe(0)
+    expect(exists('src/old.overrides.check.ts')).toBe(true)
+
+    // the file moves into a directory of its own and the option follows: the scan reads `src/queries` only, so the
+    // old check file is not one of the scanned files, though it is still one of the program's
+    rmSync(join(p.dir, 'src/old.overrides.ts'))
+    p.write('src/model/new.overrides.ts', NOTE)
+    p.write('tsconfig.json', tsconfig('src/model/new.overrides.ts', SCAN))
+    const check = await generate('--check')
+    expect(check.code).toBe(1)
+    expect(check.stderr).toContain('src/old.overrides.check.ts was generated for an overrides file')
+
+    const written = await generate()
+    expect(written.code).toBe(0)
+    expect(exists('src/old.overrides.check.ts')).toBe(false)
+    expect(exists('src/old.overrides.manifest.json')).toBe(false)
+    expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+  }, 240_000)
+
+  it('are left where the program does not include them, with an explicit scan', async () => {
+    // positive control: a check file outside the tsconfig's `include` is not the program's, scan or not
+    const p = await setup(
+      { 'src/queries/app.ts': APP, 'other/old.overrides.ts': NOTE },
+      'other/old.overrides.ts'
+    )
+    p.write('tsconfig.json', tsconfig('other/old.overrides.ts', ['src/queries/**/*.ts']))
+    expect((await generate()).code).toBe(0)
+    expect(exists('other/old.overrides.check.ts')).toBe(true)
+
+    rmSync(join(p.dir, 'other/old.overrides.ts'))
+    p.write('src/model/new.overrides.ts', NOTE)
+    p.write('tsconfig.json', tsconfig('src/model/new.overrides.ts', ['src/queries/**/*.ts']))
+    expect((await generate('--check')).code).toBe(1) // the new files are missing
+    expect((await generate()).code).toBe(0)
+    expect(exists('other/old.overrides.check.ts')).toBe(true)
   }, 240_000)
 
   it('are not removed when the new overrides file shares their path: a.mts renamed to a.ts keeps the new manifest', async () => {

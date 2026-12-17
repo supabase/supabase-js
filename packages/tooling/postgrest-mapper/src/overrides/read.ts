@@ -100,7 +100,11 @@ export interface DeclaredArgs {
   rejected?: true
   fields: DeclaredMember[]
   /** `variants`: each tuple lists the keys a call carries of the ones the tuples name */
-  variants?: { at: number; sets: { at: number; keys: DeclaredString[] }[] }
+  variants?: {
+    at: number
+    /** `rejected`: the reader reported it, and what it holds of its keys is not the key set that was meant */
+    sets: { at: number; keys: DeclaredString[]; rejected?: true }[]
+  }
 }
 
 /** One declaration about an overload of a function, by the signature as written. */
@@ -323,7 +327,10 @@ export function readOverrides(
           invalid(`'${name}' is not a field of ${what} (via, target, requires)`, entry.start)
         }
       }
-      if (!out.via || !out.target) invalid(`${what} needs a 'via' and a 'target'`, element.start)
+      // a member that is there and malformed was reported where it was read: it is not also missing
+      if (!(out.via || seen.has('via')) || !(out.target || seen.has('target'))) {
+        invalid(`${what} needs a 'via' and a 'target'`, element.start)
+      }
       return out
     })
 
@@ -375,7 +382,12 @@ export function readOverrides(
         )
       }
     }
-    if (!out.origin || !out.via || !out.target) {
+    // a member that is there and malformed was reported where it was read: it is not also missing
+    if (
+      !(out.origin || seen.has('origin')) ||
+      !(out.via || seen.has('via')) ||
+      !(out.target || seen.has('target'))
+    ) {
       invalid("an embed declaration needs an 'origin', a 'via' and a 'target'", element.start)
     }
     if (problems > before) out.rejected = true
@@ -456,14 +468,15 @@ export function readOverrides(
       } else if (name === 'variants') {
         out.variants = {
           at: entry.start,
-          sets: elementsOf(typeOf(entry), "'variants'").map((set) => ({
-            at: set.start,
-            keys: elementsOf(set, 'a variant').flatMap((key) => {
+          sets: elementsOf(typeOf(entry), "'variants'").map((set) => {
+            const first = problems
+            const keys = elementsOf(set, 'a variant').flatMap((key) => {
               const value = stringLiteral(key)
               if (value === undefined) invalid('a variant can only hold string literals', key.start)
               return value === undefined ? [] : [{ value, at: key.start }]
-            }),
-          })),
+            })
+            return { at: set.start, keys, ...(problems > first ? { rejected: true as const } : {}) }
+          }),
         }
       } else {
         invalid(`'${name}' is not a field of 'args' (fields, variants)`, entry.start)

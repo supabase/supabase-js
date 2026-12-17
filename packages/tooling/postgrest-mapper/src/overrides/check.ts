@@ -17,8 +17,10 @@ import type { ValidClaim } from './validate'
  *   says no more than the database does), and is not one in an insert or an update, where the value is stored and has
  *   to be assignable to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would
  *   refuse.
- *   Each position of a tuple, and each member an object declares beside an index signature, is inspected on its own: the
- *   element type and the index signature type are unions that can absorb a member (`unknown` absorbs everything).
+ *   Each position of a tuple (an optional one as the required position it is: `Required<T>`), and each member an object
+ *   declares beside an index signature (a template-pattern one, `` [key: `x_${string}`]: V ``, included: it absorbs
+ *   the keys it matches from `keyof T`), is inspected on its own: the element type and the index signature type are
+ *   unions that can absorb a member (`unknown` absorbs everything).
  * - A recursive type (a `Json` alias, a tree) is inspected once: a type met again inside itself is one the check is
  *   already inspecting, so it adds nothing to see. Apart from that, a value nested more than twelve levels is not
  *   inspected, and is rejected: a check that cannot see all of a value cannot vouch for it.
@@ -29,8 +31,9 @@ import type { ValidClaim } from './validate'
  * Cost: the file is part of every program that includes it, so declaring the helpers has to stay free. A template
  * literal placeholder whose type is a generic application (`${OverrideProblem<V, M>}`) makes the checker expand the
  * alias to its constraint when `OverrideResult` is declared, and that costs several times the rest of a typical
- * project, whatever the claims are. Each placeholder is therefore `X extends infer P extends string ? P : never`,
- * which defers the application until `V` is known. Keep it so when a message is added, and measure
+ * project, whatever the claims are. Each placeholder is therefore `X extends infer P ? (P extends string ? P : 'unsupported') : never`,
+ * which defers the application until `V` is known, and keeps a failed assertion from becoming `never` (which satisfies
+ * `OverrideAssert`) when a diagnostic is not a string. Keep it so when a message is added, and measure
  * (`tsc --extendedDiagnostics`) a check file with no checks: it must add no instantiations to the project.
  */
 const HELPERS = `type OverrideSeen<T, S extends unknown[]> = S extends [infer H, ...infer R]
@@ -64,7 +67,7 @@ type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknow
         : D['length'] extends 12
           ? 'nested too deep to inspect'
           : T extends readonly unknown[]
-            ? { [I in keyof T]: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
+            ? OverrideElements<number extends T['length'] ? T : Required<T>, Mode, D, S>
             : T extends object
               ? [keyof T] extends [never]
                 ? Mode extends 'plain'
@@ -76,12 +79,15 @@ type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknow
                 ? never
                 : 'unsupported'
 
+type OverrideElements<T extends readonly unknown[], Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
+  { [I in keyof T]-?: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
+
 type OverrideDeclared<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
-  number extends keyof T
-    ? { [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> } extends infer M
+  [keyof { [K in keyof T as {} extends Record<K, 1> ? K : never]: 1 }] extends [never]
+    ? never
+    : { [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> } extends infer M
       ? M[keyof M]
       : never
-    : never
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
@@ -90,12 +96,12 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read ext
       : [V] extends [B]
         ? true
         : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a JSON document (\${OverrideProblem<V, Read extends true ? 'read' : 'write'> extends infer P extends string ? P : never})\`
+    : \`\${Claim}: the declared value is not a JSON document (\${OverrideProblem<V, Read extends true ? 'read' : 'write'> extends infer P ? (P extends string ? P : 'unsupported') : never})\`
   : [OverrideProblem<V, 'plain'>] extends [never]
     ? [V] extends [B]
       ? true
       : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a type the check accepts (\${OverrideProblem<V, 'plain'> extends infer P extends string ? P : never})\`
+    : \`\${Claim}: the declared value is not a type the check accepts (\${OverrideProblem<V, 'plain'> extends infer P ? (P extends string ? P : 'unsupported') : never})\`
 
 type OverrideAssert<T extends true> = T`
 
@@ -133,9 +139,7 @@ export const checkFileHeader = (source: string): string =>
  * declaration file is not checked under `skipLibCheck`, and the assertions are only worth anything when they are.
  */
 export function printCheckFile(body: string, importFrom: string, source: string): string {
-  const names = ['Json', 'JsonIn'].filter((name) =>
-    new RegExp(`\\b${name}\\b`).test(body)
-  )
+  const names = ['Json', 'JsonIn'].filter((name) => new RegExp(`\\b${name}\\b`).test(body))
   return [
     checkFileHeader(source),
     `// Type-only: it asserts that each declared value fits the column. Include it in the tsconfig of the project, or`,
