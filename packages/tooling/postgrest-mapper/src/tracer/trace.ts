@@ -1104,7 +1104,9 @@ class Run {
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
-            ...(own && !sure && (l.conditional || r.conditional) ? { conditional: true as const } : {}),
+            ...(own && !sure && (l.conditional || r.conditional)
+              ? { conditional: true as const }
+              : {}),
             ...(sure ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
@@ -2499,9 +2501,7 @@ function together(parts: readonly Likeness[]): Likeness {
  */
 const RESULT = Symbol('result')
 const resultOf = (tree: unknown): ExactType | undefined =>
-  typeof tree === 'object' && tree !== null
-    ? (tree as { [RESULT]?: ExactType })[RESULT]
-    : undefined
+  typeof tree === 'object' && tree !== null ? (tree as { [RESULT]?: ExactType })[RESULT] : undefined
 
 interface CastTree {
   arg: unknown

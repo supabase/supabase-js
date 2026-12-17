@@ -10,9 +10,18 @@ import { createTracer, type CatalogRelation, type TraceCatalog, type Tracer } fr
  */
 // the names of the types of `pg_catalog` that the tests below name (the inventory `Supplementary.catalogTypes` is on a server)
 const CATALOG_TYPES = [
-  ...['xid8', 'pg_node_tree', 'int8', 'int4', 'int2', 'regtype', 'text', 'numeric', 'float8', 'bytea'].flatMap(
-    (name) => [name, `_${name}`]
-  ),
+  ...[
+    'xid8',
+    'pg_node_tree',
+    'int8',
+    'int4',
+    'int2',
+    'regtype',
+    'text',
+    'numeric',
+    'float8',
+    'bytea',
+  ].flatMap((name) => [name, `_${name}`]),
 ]
 // `items` has the primary key `id`, so the statements below are the ones PostgreSQL accepts
 const col = (name: string, type: string, notNull = false) => ({ name, notNull, type })
@@ -1862,15 +1871,15 @@ describe('an aggregate family belongs to a pg_catalog type, and array_agg has th
 
   it('is no built-in family for a type of an application named like one (F1)', async () => {
     // `public.bytea` is an enum: `string_agg` over it is the text overload, so the cast to bytea converts
-    expect(await missing("string_agg('a'::public.bytea, ',')", 'x::pg_catalog.bytea is null')).toEqual(
-      ['missing:null', 'n:nn']
-    )
-    expect(await missing("string_agg('a', ','::public.bytea)", 'x::pg_catalog.bytea is null')).toEqual(
-      ['missing:null', 'n:nn']
-    )
-    expect(await missing("string_agg('a'::public.text, ',')", 'x::pg_catalog.text is null')).toEqual(
-      ['missing:null', 'n:nn']
-    )
+    expect(
+      await missing("string_agg('a'::public.bytea, ',')", 'x::pg_catalog.bytea is null')
+    ).toEqual(['missing:null', 'n:nn'])
+    expect(
+      await missing("string_agg('a', ','::public.bytea)", 'x::pg_catalog.bytea is null')
+    ).toEqual(['missing:null', 'n:nn'])
+    expect(
+      await missing("string_agg('a'::public.text, ',')", 'x::pg_catalog.text is null')
+    ).toEqual(['missing:null', 'n:nn'])
   })
 
   it('is the built-in family for the built-in types, so the cast to it is the identity (F1)', async () => {
@@ -2071,13 +2080,13 @@ describe('an INTERSECT is as null as either arm (c21a: F7)', () => {
       'k:nn',
     ])
     // an UNION keeps both arms' rows, and the arm of constants is a row with neither
-    expect(await arms('select null::text, null::text', `select ${both} from items`, 'union')).toEqual(
-      ['k:null!']
-    )
+    expect(
+      await arms('select null::text, null::text', `select ${both} from items`, 'union')
+    ).toEqual(['k:null!'])
     // EXCEPT is as the left arm
-    expect(await arms(`select ${both} from items`, 'select null::text, null::text', 'except')).toEqual([
-      'k:null',
-    ])
+    expect(
+      await arms(`select ${both} from items`, 'select null::text, null::text', 'except')
+    ).toEqual(['k:null'])
   })
 })
 

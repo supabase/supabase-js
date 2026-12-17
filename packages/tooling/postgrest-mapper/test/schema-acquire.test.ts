@@ -569,7 +569,9 @@ describe('schema acquisition from the supabase-local stack', () => {
       const path = join(dir, 'format-11.json')
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
       // the inventory the acquisition read: the types of pg_catalog, `int8` and its array type `_int8` among them
-      expect(good.supplementary.catalogTypes).toEqual(expect.arrayContaining(['int8', '_int8', 'void']))
+      expect(good.supplementary.catalogTypes).toEqual(
+        expect.arrayContaining(['int8', '_int8', 'void'])
+      )
       require('node:fs').writeFileSync(path, JSON.stringify({ ...good, format: 11 }))
       await expect(readSnapshot(path)).rejects.toThrow(
         /unsupported snapshot format 11 \(this version reads format 12\); re-acquire the snapshot/
