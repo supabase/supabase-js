@@ -27,6 +27,8 @@ import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
 
 const EMPTY_OBJECT = '{ [_ in never]: never }'
+/** A printed argument type that takes NULL already: a union with `null`, and `JsonIn`, which holds it */
+const NULLABLE_TYPE = /(^| \| )(null|JsonIn)( \| |$)/
 
 interface Member {
   name: string
@@ -204,17 +206,32 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const row = member('Row', () => rowMembers(p))
     const lines = [`${inner}Row: ${row}`]
     // a write to a view that does not enforce its query answers with a row the query rejects: the row of a read, minus
-    // what the file declares of what the view reads, when there is any. One an INSTEAD OF trigger takes answers with the
-    // row the trigger returns: the columns' own types, each NULL
+    // what the file declares of what the view reads, when there is any
     const key = relationKey(p.relation.schema, p.relation.name)
     if (unenforcedViews.has(key)) {
       const written = object(
         overrides.within(`database ${name} WriteRow`, () =>
-          overrides.withoutReadClaims(key, () => rowMembers(p, triggerViews.has(key)))
+          overrides.withoutReadClaims(key, () => rowMembers(p))
         ),
         inner
       )
       if (written !== row) lines.push(`${inner}WriteRow: ${written}`)
+    }
+    // a statement an INSTEAD OF trigger takes answers with the row the trigger returns instead: the columns' own types,
+    // each NULL. `InsteadOf` lists the statements that does, the others answer with `WriteRow`
+    if (triggerViews.has(key)) {
+      const taken = (['insert', 'update'] as const).filter(
+        (mode) => p.relation.insteadTriggers[mode]
+      )
+      lines.push(
+        `${inner}TriggerRow: ${object(
+          overrides.within(`database ${name} TriggerRow`, () =>
+            overrides.withoutReadClaims(key, () => rowMembers(p, true))
+          ),
+          inner
+        )}`,
+        `${inner}InsteadOf: ${taken.map(quote).join(' | ')}`
+      )
     }
     const writable = writableOf(p)
     if (writable.insert) {
@@ -322,17 +339,34 @@ export function printDatabase(input: PrintDatabaseInput): string {
     if (r.args.length === 0) return 'Record<string, never>'
     const seen = new Set<string>()
     const members: Member[] = []
+    // An argument a call sends takes NULL (omitting it selects the default, an explicit NULL is a value), unless its
+    // type excludes it (a NOT NULL domain), it is the body of the request, or the file declares the result of a STRICT
+    // function never NULL, which holds only of a call that sends none.
+    const strictNeverNull =
+      r.strict &&
+      r.result.nullable &&
+      !r.result.setof &&
+      overrides.declaresNeverNull(r.signature.id)
     for (const arg of r.args) {
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
       const listed = variant?.includes(arg.name) ?? false
       const absent = variant !== undefined && !listed && affected.has(arg.name)
+      const takesNull =
+        !strictNeverNull && r.transport.body === null && !r.nonNullArgs.includes(arg.name)
+      let type = 'never'
+      if (!absent) {
+        const base = tsTypeOf(arg.type, argCtx)
+        const declared = overrides.argType(r.signature.id, arg.name, base)
+        type =
+          takesNull && (declared !== base || !NULLABLE_TYPE.test(base))
+            ? `${declared} | null`
+            : declared
+      }
       members.push({
         name: arg.name,
         optional: absent || (!listed && !r.requiredKeys.includes(arg.name)),
-        type: absent
-          ? 'never'
-          : overrides.argType(r.signature.id, arg.name, tsTypeOf(arg.type, argCtx)),
+        type,
       })
     }
     return object(members, indent)

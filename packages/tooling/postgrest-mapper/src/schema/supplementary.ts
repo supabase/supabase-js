@@ -292,6 +292,7 @@ select jsonb_build_object(
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', t.typname, 'kind', t.typtype,
       'base', case when t.typtype = 'd' then format_type(t.typbasetype, t.typtypmod) end,
+      'notNull', t.typnotnull,
       'element', case when el.oid is not null then format_type(el.oid, null) end
     ) order by n.nspname, t.typname)
     from pg_type t join pg_namespace n on n.oid = t.typnamespace
@@ -353,6 +354,7 @@ select jsonb_build_object(
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', t.typname, 'kind', t.typtype,
       'base', case when t.typtype = 'd' then format_type(t.typbasetype, t.typtypmod) end,
+      'notNull', t.typnotnull,
       'element', case when el.oid is not null then format_type(el.oid, null) end
     ) order by n.nspname, t.typname)
     from pg_type t join pg_namespace n on n.oid = t.typnamespace

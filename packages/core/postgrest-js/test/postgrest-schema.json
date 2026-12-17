@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "postgrest": {
     "release": "16.8"
   },
@@ -4207,6 +4207,541 @@
           "in"
         ],
         "argNames": [
+          "t"
+        ],
+        "argTypes": [
+          "text"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_base_arg",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT t;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "a",
+          "b"
+        ],
+        "argTypes": [
+          "integer",
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s24_default_arg",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT coalesce(b, -1) + a;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "d"
+        ],
+        "argTypes": [
+          "public.s24_required_text"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_domain_arg",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT d::text;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "d"
+        ],
+        "argTypes": [
+          "public.s24_required_slug"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_domain_chain_arg",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT d::text;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_strict_double",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT n * 2;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_strict_rows",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT generate_series(1, n);\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s24_strict_triple",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT n * 3;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s24_write_item",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_checked_label",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT CASE WHEN n < 0 THEN NULL ELSE 'ok' END;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_flag_rows",
+        "outColumns": [
+          {
+            "name": "flagged",
+            "type": "boolean"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT (secret IS DISTINCT FROM 'alpha') AS flagged, count(*) AS n\n  FROM public.s20_accounts\n  GROUP BY ROLLUP (flagged);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_identity_rows",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT a.id, count(*) AS n FROM public.s20_accounts a GROUP BY GROUPING SETS ((a.id, a.name), (id));\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_label_rows",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "label",
+            "type": "text"
+          },
+          {
+            "name": "lacks_first",
+            "type": "boolean"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT a.id, n.body || '!' || '?', NOT (n.body <> 'first')\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_marker_rows",
+        "outColumns": [
+          {
+            "name": "marker",
+            "type": "integer"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT 1 AS marker, count(*) AS n FROM public.s20_accounts GROUP BY ROLLUP (marker);\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_noted_rows",
+        "outColumns": [
+          {
+            "name": "body",
+            "type": "text"
+          },
+          {
+            "name": "shout",
+            "type": "text"
+          },
+          {
+            "name": "other",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT n.body, n.body || '!', m.body\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id\n  LEFT JOIN public.s20_notes m ON m.account_id = a.id + 1\n  WHERE n.id IS NOT NULL;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s26_plain_label",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT 'n' || n::text;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "s27_personal.jsonb"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s27_f",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s27_items"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.s27_items;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "jsonb"
+        ],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s27_f",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s27_items"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "jsonb"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s27_g",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s27_items"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.s27_items;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s27_last_id",
+        "outColumns": [
+          {
+            "name": "last_id",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT max(id) FROM public.s27_items;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s27_notes",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "note_label",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT id, note || '!' FROM public.s27_items;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s27_one",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s27_items"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.s27_items ORDER BY id LIMIT 1;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
           "name_param"
         ],
         "argTypes": [
@@ -4932,6 +5467,7 @@
         "element": null,
         "kind": "d",
         "name": "d",
+        "notNull": false,
         "schema": "cast_b"
       },
       {
@@ -4939,6 +5475,7 @@
         "element": null,
         "kind": "d",
         "name": "int4",
+        "notNull": false,
         "schema": "cast_c"
       }
     ],
@@ -8892,6 +9429,276 @@
             "hasDefault": false,
             "identity": null,
             "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s24_insert_only_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s24_items t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "visible",
+            "notNull": true,
+            "type": "boolean",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s24_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s24_update_only_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s24_items t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "lacks_first",
+            "notNull": false,
+            "type": "boolean",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "safe_label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s26_account_labels",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT a.id,\n    ((n.body || '!'::text) || '?'::text) AS label,\n    (NOT (n.body = 'first'::text)) AS lacks_first,\n    ((COALESCE(n.body, 'none'::text) || '!'::text) || '?'::text) AS safe_label\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s27_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
             "notNull": true,
             "type": "integer",
             "updatable": true
@@ -10532,6 +11339,7 @@
         "element": "extensions.box2d",
         "kind": "b",
         "name": "_box2d",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10539,6 +11347,7 @@
         "element": "extensions.box2df",
         "kind": "b",
         "name": "_box2df",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10546,6 +11355,7 @@
         "element": "extensions.box3d",
         "kind": "b",
         "name": "_box3d",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10553,6 +11363,7 @@
         "element": "extensions.geography",
         "kind": "b",
         "name": "_geography",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10560,6 +11371,7 @@
         "element": "extensions.geography_columns",
         "kind": "b",
         "name": "_geography_columns",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10567,6 +11379,7 @@
         "element": "extensions.geometry",
         "kind": "b",
         "name": "_geometry",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10574,6 +11387,7 @@
         "element": "extensions.geometry_columns",
         "kind": "b",
         "name": "_geometry_columns",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10581,6 +11395,7 @@
         "element": "extensions.geometry_dump",
         "kind": "b",
         "name": "_geometry_dump",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10588,6 +11403,7 @@
         "element": "extensions.gidx",
         "kind": "b",
         "name": "_gidx",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10595,6 +11411,7 @@
         "element": "extensions.int4",
         "kind": "b",
         "name": "_int4",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10602,6 +11419,7 @@
         "element": "extensions.pg_stat_statements",
         "kind": "b",
         "name": "_pg_stat_statements",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10609,6 +11427,7 @@
         "element": "extensions.pg_stat_statements_info",
         "kind": "b",
         "name": "_pg_stat_statements_info",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10616,6 +11435,7 @@
         "element": "extensions.spatial_ref_sys",
         "kind": "b",
         "name": "_spatial_ref_sys",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10623,6 +11443,7 @@
         "element": "extensions.spheroid",
         "kind": "b",
         "name": "_spheroid",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10630,6 +11451,7 @@
         "element": "extensions.valid_detail",
         "kind": "b",
         "name": "_valid_detail",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10637,6 +11459,7 @@
         "element": null,
         "kind": "b",
         "name": "box2d",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10644,6 +11467,7 @@
         "element": null,
         "kind": "b",
         "name": "box2df",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10651,6 +11475,7 @@
         "element": null,
         "kind": "b",
         "name": "box3d",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10658,6 +11483,7 @@
         "element": null,
         "kind": "b",
         "name": "geography",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10665,6 +11491,7 @@
         "element": null,
         "kind": "c",
         "name": "geography_columns",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10672,6 +11499,7 @@
         "element": null,
         "kind": "b",
         "name": "geometry",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10679,6 +11507,7 @@
         "element": null,
         "kind": "c",
         "name": "geometry_columns",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10686,6 +11515,7 @@
         "element": null,
         "kind": "c",
         "name": "geometry_dump",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10693,6 +11523,7 @@
         "element": null,
         "kind": "b",
         "name": "gidx",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10700,6 +11531,7 @@
         "element": null,
         "kind": "e",
         "name": "int4",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10707,6 +11539,7 @@
         "element": null,
         "kind": "c",
         "name": "pg_stat_statements",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10714,6 +11547,7 @@
         "element": null,
         "kind": "c",
         "name": "pg_stat_statements_info",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10721,6 +11555,7 @@
         "element": null,
         "kind": "c",
         "name": "spatial_ref_sys",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10728,6 +11563,7 @@
         "element": null,
         "kind": "b",
         "name": "spheroid",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10735,6 +11571,7 @@
         "element": null,
         "kind": "c",
         "name": "valid_detail",
+        "notNull": false,
         "schema": "extensions"
       },
       {
@@ -10742,6 +11579,7 @@
         "element": "personal.user_notes",
         "kind": "b",
         "name": "_user_notes",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10749,6 +11587,7 @@
         "element": "personal.user_status",
         "kind": "b",
         "name": "_user_status",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10756,6 +11595,7 @@
         "element": "personal.users",
         "kind": "b",
         "name": "_users",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10763,6 +11603,7 @@
         "element": null,
         "kind": "c",
         "name": "user_notes",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10770,6 +11611,7 @@
         "element": null,
         "kind": "e",
         "name": "user_status",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10777,6 +11619,7 @@
         "element": null,
         "kind": "c",
         "name": "users",
+        "notNull": false,
         "schema": "personal"
       },
       {
@@ -10784,6 +11627,7 @@
         "element": null,
         "kind": "d",
         "name": "Amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10791,6 +11635,7 @@
         "element": "public.\"Amount\"",
         "kind": "b",
         "name": "_Amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10798,6 +11643,7 @@
         "element": "public._integer",
         "kind": "b",
         "name": "__integer",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10805,6 +11651,7 @@
         "element": "public._void",
         "kind": "b",
         "name": "__void",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10812,6 +11659,7 @@
         "element": "public.active_users",
         "kind": "b",
         "name": "_active_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10819,6 +11667,7 @@
         "element": "public.address",
         "kind": "b",
         "name": "_address",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10826,6 +11675,7 @@
         "element": "public.aggregate_types",
         "kind": "b",
         "name": "_aggregate_types",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10833,6 +11683,7 @@
         "element": "public.arity_children",
         "kind": "b",
         "name": "_arity_children",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10840,6 +11691,7 @@
         "element": "public.arity_parents",
         "kind": "b",
         "name": "_arity_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10847,6 +11699,7 @@
         "element": "public.best_friends",
         "kind": "b",
         "name": "_best_friends",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10854,6 +11707,7 @@
         "element": "public.booking",
         "kind": "b",
         "name": "_booking",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10861,6 +11715,7 @@
         "element": "public.builtin_named_enum_cases",
         "kind": "b",
         "name": "_builtin_named_enum_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10868,6 +11723,7 @@
         "element": "public.cast_cases",
         "kind": "b",
         "name": "_cast_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10875,6 +11731,7 @@
         "element": "public.cast_mood",
         "kind": "b",
         "name": "_cast_mood",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10882,6 +11739,7 @@
         "element": "public.cast_mood_dom",
         "kind": "b",
         "name": "_cast_mood_dom",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10889,6 +11747,7 @@
         "element": "public.categories",
         "kind": "b",
         "name": "_categories",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10896,6 +11755,7 @@
         "element": "public.channel_details",
         "kind": "b",
         "name": "_channel_details",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10903,6 +11763,7 @@
         "element": "public.channels",
         "kind": "b",
         "name": "_channels",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10910,6 +11771,7 @@
         "element": "public.collections",
         "kind": "b",
         "name": "_collections",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10917,6 +11779,7 @@
         "element": "public.computed_children",
         "kind": "b",
         "name": "_computed_children",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10924,6 +11787,7 @@
         "element": "public.computed_parents",
         "kind": "b",
         "name": "_computed_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10931,6 +11795,7 @@
         "element": "public.cornercase",
         "kind": "b",
         "name": "_cornercase",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10938,6 +11803,7 @@
         "element": "public.default_arg_cases",
         "kind": "b",
         "name": "_default_arg_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10945,6 +11811,7 @@
         "element": "public.domain_items",
         "kind": "b",
         "name": "_domain_items",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10952,6 +11819,7 @@
         "element": "public.empty_select_cpk",
         "kind": "b",
         "name": "_empty_select_cpk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10959,6 +11827,7 @@
         "element": "public.empty_select_nopk",
         "kind": "b",
         "name": "_empty_select_nopk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10966,6 +11835,7 @@
         "element": "public.empty_select_pk",
         "kind": "b",
         "name": "_empty_select_pk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10973,6 +11843,7 @@
         "element": "public.events",
         "kind": "b",
         "name": "_events",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10980,6 +11851,7 @@
         "element": "public.events_2024",
         "kind": "b",
         "name": "_events_2024",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10987,6 +11859,7 @@
         "element": "public.events_2025",
         "kind": "b",
         "name": "_events_2025",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -10994,6 +11867,7 @@
         "element": "public.ext_label_cases",
         "kind": "b",
         "name": "_ext_label_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11001,6 +11875,7 @@
         "element": "public.fc_billing_subscriptions",
         "kind": "b",
         "name": "_fc_billing_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11008,6 +11883,7 @@
         "element": "public.fc_orgs",
         "kind": "b",
         "name": "_fc_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11015,6 +11891,7 @@
         "element": "public.fc_projects",
         "kind": "b",
         "name": "_fc_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11022,6 +11899,7 @@
         "element": "public.hotel",
         "kind": "b",
         "name": "_hotel",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11029,6 +11907,7 @@
         "element": "public.inference_cases",
         "kind": "b",
         "name": "_inference_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11036,6 +11915,7 @@
         "element": "public.inh_all_projects",
         "kind": "b",
         "name": "_inh_all_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11043,6 +11923,7 @@
         "element": "public.inh_archived_projects",
         "kind": "b",
         "name": "_inh_archived_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11050,6 +11931,7 @@
         "element": "public.inh_orgs",
         "kind": "b",
         "name": "_inh_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11057,6 +11939,7 @@
         "element": "public.inh_part_projects",
         "kind": "b",
         "name": "_inh_part_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11064,6 +11947,7 @@
         "element": "public.inh_part_projects_low",
         "kind": "b",
         "name": "_inh_part_projects_low",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11071,6 +11955,7 @@
         "element": "public.inh_private_projects",
         "kind": "b",
         "name": "_inh_private_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11078,6 +11963,7 @@
         "element": "public.inh_projects",
         "kind": "b",
         "name": "_inh_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11085,6 +11971,7 @@
         "element": null,
         "kind": "d",
         "name": "_integer",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11092,6 +11979,7 @@
         "element": "public.item_amount",
         "kind": "b",
         "name": "_item_amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11099,6 +11987,7 @@
         "element": "public.lab",
         "kind": "b",
         "name": "_lab",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11106,6 +11995,7 @@
         "element": "public.messages",
         "kind": "b",
         "name": "_messages",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11113,6 +12003,7 @@
         "element": "public.non_updatable_view",
         "kind": "b",
         "name": "_non_updatable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11120,6 +12011,7 @@
         "element": "public.orb_invoices",
         "kind": "b",
         "name": "_orb_invoices",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11127,6 +12019,7 @@
         "element": "public.orb_invoices_raw",
         "kind": "b",
         "name": "_orb_invoices_raw",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11134,6 +12027,7 @@
         "element": "public.\"order\"",
         "kind": "b",
         "name": "_order",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11141,6 +12035,7 @@
         "element": "public.out_domain_row",
         "kind": "b",
         "name": "_out_domain_row",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11148,6 +12043,7 @@
         "element": "public.out_domain_users",
         "kind": "b",
         "name": "_out_domain_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11155,6 +12051,7 @@
         "element": "public.product_categories",
         "kind": "b",
         "name": "_product_categories",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11162,6 +12059,7 @@
         "element": "public.products",
         "kind": "b",
         "name": "_products",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11169,6 +12067,7 @@
         "element": "public.quoted_amounts",
         "kind": "b",
         "name": "_quoted_amounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11176,6 +12075,7 @@
         "element": "public.recent_messages",
         "kind": "b",
         "name": "_recent_messages",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11183,6 +12083,7 @@
         "element": "public.remote_users",
         "kind": "b",
         "name": "_remote_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11190,6 +12091,7 @@
         "element": "public.return_only_amount",
         "kind": "b",
         "name": "_return_only_amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11197,6 +12099,7 @@
         "element": "public.s14_orgs",
         "kind": "b",
         "name": "_s14_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11204,6 +12107,7 @@
         "element": "public.s14_parents",
         "kind": "b",
         "name": "_s14_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11211,6 +12115,7 @@
         "element": "public.s14_subscriptions",
         "kind": "b",
         "name": "_s14_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11218,6 +12123,7 @@
         "element": "public.s14_things",
         "kind": "b",
         "name": "_s14_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11225,6 +12131,7 @@
         "element": "public.s14_things_view",
         "kind": "b",
         "name": "_s14_things_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11232,6 +12139,7 @@
         "element": "public.s15_a",
         "kind": "b",
         "name": "_s15_a",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11239,6 +12147,7 @@
         "element": "public.\"s15_a.b\"",
         "kind": "b",
         "name": "_s15_a.b",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11246,6 +12155,7 @@
         "element": "public.s15_orgs",
         "kind": "b",
         "name": "_s15_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11253,6 +12163,7 @@
         "element": "public.s15_subscriptions",
         "kind": "b",
         "name": "_s15_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11260,6 +12171,7 @@
         "element": "public.s18_accounts",
         "kind": "b",
         "name": "_s18_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11267,6 +12179,7 @@
         "element": "public.s18_invoices",
         "kind": "b",
         "name": "_s18_invoices",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11274,6 +12187,7 @@
         "element": "public.s18_orgs",
         "kind": "b",
         "name": "_s18_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11281,6 +12195,7 @@
         "element": "public.s18_plans",
         "kind": "b",
         "name": "_s18_plans",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11288,6 +12203,7 @@
         "element": "public.s18_subscriptions",
         "kind": "b",
         "name": "_s18_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11295,6 +12211,7 @@
         "element": "public.s20_accounts",
         "kind": "b",
         "name": "_s20_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11302,6 +12219,7 @@
         "element": "public.s20_accounts_notes",
         "kind": "b",
         "name": "_s20_accounts_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11309,6 +12227,7 @@
         "element": "public.s20_column_nulls",
         "kind": "b",
         "name": "_s20_column_nulls",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11316,6 +12235,7 @@
         "element": "public.s20_notes",
         "kind": "b",
         "name": "_s20_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11323,6 +12243,7 @@
         "element": "public.s20_untriggered_accounts",
         "kind": "b",
         "name": "_s20_untriggered_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11330,6 +12251,7 @@
         "element": "public.s20_update_only_accounts",
         "kind": "b",
         "name": "_s20_update_only_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11337,6 +12259,7 @@
         "element": "public.s20_visible_accounts",
         "kind": "b",
         "name": "_s20_visible_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11344,6 +12267,7 @@
         "element": "public.s21_account_labels",
         "kind": "b",
         "name": "_s21_account_labels",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11351,6 +12275,7 @@
         "element": "public.s21_account_rollup",
         "kind": "b",
         "name": "_s21_account_rollup",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11358,6 +12283,7 @@
         "element": "public.s22_plain_things",
         "kind": "b",
         "name": "_s22_plain_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11365,6 +12291,7 @@
         "element": "public.s22_things",
         "kind": "b",
         "name": "_s22_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11372,6 +12299,63 @@
         "element": "public.s22_trigger_things",
         "kind": "b",
         "name": "_s22_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_insert_only_items",
+        "kind": "b",
+        "name": "_s24_insert_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_items",
+        "kind": "b",
+        "name": "_s24_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_required_slug",
+        "kind": "b",
+        "name": "_s24_required_slug",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_required_text",
+        "kind": "b",
+        "name": "_s24_required_text",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_update_only_items",
+        "kind": "b",
+        "name": "_s24_update_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s26_account_labels",
+        "kind": "b",
+        "name": "_s26_account_labels",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s27_items",
+        "kind": "b",
+        "name": "_s27_items",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11379,6 +12363,7 @@
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11386,6 +12371,7 @@
         "element": "public.trigger_writable_view",
         "kind": "b",
         "name": "_trigger_writable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11393,6 +12379,7 @@
         "element": "public.updatable_view",
         "kind": "b",
         "name": "_updatable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11400,6 +12387,7 @@
         "element": "public.update_only_trigger_view",
         "kind": "b",
         "name": "_update_only_trigger_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11407,6 +12395,7 @@
         "element": "public.user_profiles",
         "kind": "b",
         "name": "_user_profiles",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11414,6 +12403,7 @@
         "element": "public.user_status",
         "kind": "b",
         "name": "_user_status",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11421,6 +12411,7 @@
         "element": "public.user_status_counts",
         "kind": "b",
         "name": "_user_status_counts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11428,6 +12419,7 @@
         "element": "public.users",
         "kind": "b",
         "name": "_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11435,6 +12427,7 @@
         "element": "public.users_audit",
         "kind": "b",
         "name": "_users_audit",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11442,6 +12435,7 @@
         "element": "public.vo_branches",
         "kind": "b",
         "name": "_vo_branches",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11449,6 +12443,7 @@
         "element": "public.vo_checked_projects",
         "kind": "b",
         "name": "_vo_checked_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11456,6 +12451,7 @@
         "element": "public.vo_members",
         "kind": "b",
         "name": "_vo_members",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11463,6 +12459,7 @@
         "element": "public.vo_orgs",
         "kind": "b",
         "name": "_vo_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11470,6 +12467,7 @@
         "element": "public.vo_orgs_view",
         "kind": "b",
         "name": "_vo_orgs_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11477,6 +12475,7 @@
         "element": "public.vo_pair_projects",
         "kind": "b",
         "name": "_vo_pair_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11484,6 +12483,7 @@
         "element": "public.vo_pair_transitions",
         "kind": "b",
         "name": "_vo_pair_transitions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11491,6 +12491,7 @@
         "element": "public.vo_pairs",
         "kind": "b",
         "name": "_vo_pairs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11498,6 +12499,7 @@
         "element": "public.vo_projects",
         "kind": "b",
         "name": "_vo_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11505,6 +12507,7 @@
         "element": "public.vo_projects_mat",
         "kind": "b",
         "name": "_vo_projects_mat",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11512,6 +12515,7 @@
         "element": null,
         "kind": "d",
         "name": "_void",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11519,6 +12523,7 @@
         "element": "public.vw_checked_notes",
         "kind": "b",
         "name": "_vw_checked_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11526,6 +12531,7 @@
         "element": "public.vw_checked_rule_notes",
         "kind": "b",
         "name": "_vw_checked_rule_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11533,6 +12539,7 @@
         "element": "public.vw_checked_trigger_notes",
         "kind": "b",
         "name": "_vw_checked_trigger_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11540,6 +12547,7 @@
         "element": "public.vw_notes",
         "kind": "b",
         "name": "_vw_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11547,6 +12555,7 @@
         "element": "public.vw_outer_checked_notes",
         "kind": "b",
         "name": "_vw_outer_checked_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11554,6 +12563,7 @@
         "element": "public.vw_outer_checked_rule_notes",
         "kind": "b",
         "name": "_vw_outer_checked_rule_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11561,6 +12571,7 @@
         "element": "public.vw_outer_checked_trigger_notes",
         "kind": "b",
         "name": "_vw_outer_checked_trigger_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11568,6 +12579,7 @@
         "element": null,
         "kind": "c",
         "name": "active_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11575,6 +12587,7 @@
         "element": null,
         "kind": "c",
         "name": "address",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11582,6 +12595,7 @@
         "element": null,
         "kind": "c",
         "name": "aggregate_types",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11589,6 +12603,7 @@
         "element": null,
         "kind": "c",
         "name": "arity_children",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11596,6 +12611,7 @@
         "element": null,
         "kind": "c",
         "name": "arity_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11603,6 +12619,7 @@
         "element": null,
         "kind": "c",
         "name": "best_friends",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11610,6 +12627,7 @@
         "element": null,
         "kind": "c",
         "name": "booking",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11617,6 +12635,7 @@
         "element": null,
         "kind": "c",
         "name": "builtin_named_enum_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11624,6 +12643,7 @@
         "element": null,
         "kind": "c",
         "name": "cast_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11631,6 +12651,7 @@
         "element": null,
         "kind": "e",
         "name": "cast_mood",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11638,6 +12659,7 @@
         "element": null,
         "kind": "d",
         "name": "cast_mood_dom",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11645,6 +12667,7 @@
         "element": null,
         "kind": "c",
         "name": "categories",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11652,6 +12675,7 @@
         "element": null,
         "kind": "c",
         "name": "channel_details",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11659,6 +12683,7 @@
         "element": null,
         "kind": "c",
         "name": "channels",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11666,6 +12691,7 @@
         "element": null,
         "kind": "c",
         "name": "collections",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11673,6 +12699,7 @@
         "element": null,
         "kind": "c",
         "name": "computed_children",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11680,6 +12707,7 @@
         "element": null,
         "kind": "c",
         "name": "computed_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11687,6 +12715,7 @@
         "element": null,
         "kind": "c",
         "name": "cornercase",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11694,6 +12723,7 @@
         "element": null,
         "kind": "c",
         "name": "default_arg_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11701,6 +12731,7 @@
         "element": null,
         "kind": "c",
         "name": "domain_items",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11708,6 +12739,7 @@
         "element": null,
         "kind": "c",
         "name": "empty_select_cpk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11715,6 +12747,7 @@
         "element": null,
         "kind": "c",
         "name": "empty_select_nopk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11722,6 +12755,7 @@
         "element": null,
         "kind": "c",
         "name": "empty_select_pk",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11729,6 +12763,7 @@
         "element": null,
         "kind": "c",
         "name": "events",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11736,6 +12771,7 @@
         "element": null,
         "kind": "c",
         "name": "events_2024",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11743,6 +12779,7 @@
         "element": null,
         "kind": "c",
         "name": "events_2025",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11750,6 +12787,7 @@
         "element": null,
         "kind": "c",
         "name": "ext_label_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11757,6 +12795,7 @@
         "element": null,
         "kind": "c",
         "name": "fc_billing_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11764,6 +12803,7 @@
         "element": null,
         "kind": "c",
         "name": "fc_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11771,6 +12811,7 @@
         "element": null,
         "kind": "c",
         "name": "fc_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11778,6 +12819,7 @@
         "element": null,
         "kind": "c",
         "name": "hotel",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11785,6 +12827,7 @@
         "element": null,
         "kind": "c",
         "name": "inference_cases",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11792,6 +12835,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_all_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11799,6 +12843,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_archived_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11806,6 +12851,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11813,6 +12859,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_part_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11820,6 +12867,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_part_projects_low",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11827,6 +12875,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_private_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11834,6 +12883,7 @@
         "element": null,
         "kind": "c",
         "name": "inh_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11841,6 +12891,7 @@
         "element": null,
         "kind": "d",
         "name": "item_amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11848,6 +12899,7 @@
         "element": null,
         "kind": "c",
         "name": "lab",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11855,6 +12907,7 @@
         "element": null,
         "kind": "c",
         "name": "messages",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11862,6 +12915,7 @@
         "element": null,
         "kind": "c",
         "name": "non_updatable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11869,6 +12923,7 @@
         "element": null,
         "kind": "c",
         "name": "orb_invoices",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11876,6 +12931,7 @@
         "element": null,
         "kind": "c",
         "name": "orb_invoices_raw",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11883,6 +12939,7 @@
         "element": null,
         "kind": "c",
         "name": "order",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11890,6 +12947,7 @@
         "element": null,
         "kind": "d",
         "name": "out_domain_row",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11897,6 +12955,7 @@
         "element": null,
         "kind": "c",
         "name": "out_domain_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11904,6 +12963,7 @@
         "element": null,
         "kind": "c",
         "name": "product_categories",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11911,6 +12971,7 @@
         "element": null,
         "kind": "c",
         "name": "products",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11918,6 +12979,7 @@
         "element": null,
         "kind": "c",
         "name": "quoted_amounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11925,6 +12987,7 @@
         "element": null,
         "kind": "c",
         "name": "recent_messages",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11932,6 +12995,7 @@
         "element": null,
         "kind": "c",
         "name": "remote_users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11939,6 +13003,7 @@
         "element": null,
         "kind": "d",
         "name": "return_only_amount",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11946,6 +13011,7 @@
         "element": null,
         "kind": "c",
         "name": "s14_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11953,6 +13019,7 @@
         "element": null,
         "kind": "c",
         "name": "s14_parents",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11960,6 +13027,7 @@
         "element": null,
         "kind": "c",
         "name": "s14_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11967,6 +13035,7 @@
         "element": null,
         "kind": "c",
         "name": "s14_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11974,6 +13043,7 @@
         "element": null,
         "kind": "c",
         "name": "s14_things_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11981,6 +13051,7 @@
         "element": null,
         "kind": "c",
         "name": "s15_a",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11988,6 +13059,7 @@
         "element": null,
         "kind": "c",
         "name": "s15_a.b",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -11995,6 +13067,7 @@
         "element": null,
         "kind": "c",
         "name": "s15_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12002,6 +13075,7 @@
         "element": null,
         "kind": "c",
         "name": "s15_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12009,6 +13083,7 @@
         "element": null,
         "kind": "c",
         "name": "s18_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12016,6 +13091,7 @@
         "element": null,
         "kind": "c",
         "name": "s18_invoices",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12023,6 +13099,7 @@
         "element": null,
         "kind": "c",
         "name": "s18_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12030,6 +13107,7 @@
         "element": null,
         "kind": "c",
         "name": "s18_plans",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12037,6 +13115,7 @@
         "element": null,
         "kind": "c",
         "name": "s18_subscriptions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12044,6 +13123,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12051,6 +13131,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_accounts_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12058,6 +13139,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_column_nulls",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12065,6 +13147,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12072,6 +13155,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_untriggered_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12079,6 +13163,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_update_only_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12086,6 +13171,7 @@
         "element": null,
         "kind": "c",
         "name": "s20_visible_accounts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12093,6 +13179,7 @@
         "element": null,
         "kind": "c",
         "name": "s21_account_labels",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12100,6 +13187,7 @@
         "element": null,
         "kind": "c",
         "name": "s21_account_rollup",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12107,6 +13195,7 @@
         "element": null,
         "kind": "c",
         "name": "s22_plain_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12114,6 +13203,7 @@
         "element": null,
         "kind": "c",
         "name": "s22_things",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12121,6 +13211,63 @@
         "element": null,
         "kind": "c",
         "name": "s22_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_insert_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s24_required_text",
+        "element": null,
+        "kind": "d",
+        "name": "s24_required_slug",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "s24_required_text",
+        "notNull": true,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_update_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s26_account_labels",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s27_items",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12128,6 +13275,7 @@
         "element": null,
         "kind": "c",
         "name": "shops",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12135,6 +13283,7 @@
         "element": null,
         "kind": "c",
         "name": "trigger_writable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12142,6 +13291,7 @@
         "element": null,
         "kind": "c",
         "name": "updatable_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12149,6 +13299,7 @@
         "element": null,
         "kind": "c",
         "name": "update_only_trigger_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12156,6 +13307,7 @@
         "element": null,
         "kind": "c",
         "name": "user_profiles",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12163,6 +13315,7 @@
         "element": null,
         "kind": "e",
         "name": "user_status",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12170,6 +13323,7 @@
         "element": null,
         "kind": "c",
         "name": "user_status_counts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12177,6 +13331,7 @@
         "element": null,
         "kind": "c",
         "name": "users",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12184,6 +13339,7 @@
         "element": null,
         "kind": "c",
         "name": "users_audit",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12191,6 +13347,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_branches",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12198,6 +13355,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_checked_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12205,6 +13363,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_members",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12212,6 +13371,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_orgs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12219,6 +13379,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_orgs_view",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12226,6 +13387,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_pair_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12233,6 +13395,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_pair_transitions",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12240,6 +13403,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_pairs",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12247,6 +13411,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_projects",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12254,6 +13419,7 @@
         "element": null,
         "kind": "c",
         "name": "vo_projects_mat",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12261,6 +13427,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_checked_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12268,6 +13435,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_checked_rule_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12275,6 +13443,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_checked_trigger_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12282,6 +13451,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12289,6 +13459,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_outer_checked_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12296,6 +13467,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_outer_checked_rule_notes",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -12303,6 +13475,7 @@
         "element": null,
         "kind": "c",
         "name": "vw_outer_checked_trigger_notes",
+        "notNull": false,
         "schema": "public"
       }
     ],
@@ -12726,6 +13899,30 @@
             "relFTableIsView": true,
             "relForeignTable": {
               "qiName": "s21_account_rollup",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s26_account_labels",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -15443,6 +16640,41 @@
             },
             "relToOne": false,
             "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s26_account_labels",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s26_account_labels",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
           }
         ]
       ],
@@ -18563,6 +19795,73 @@
       ],
       [
         {
+          "qiName": "s26_checked_label",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_checked_label",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s26_marker_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_marker_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_personal_users",
           "qiSchema": "public"
         },
@@ -19279,6 +20578,37 @@
       ],
       [
         {
+          "qiName": "s27_one",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s27_one",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s27_items",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "return_only_amounts",
           "qiSchema": "public"
         },
@@ -19302,6 +20632,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s24_strict_triple",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_strict_triple",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
           }
         ]
       ],
@@ -19408,6 +20774,37 @@
                 "tag": "Composite"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s27_notes",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s27_notes",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -19756,6 +21153,49 @@
       ],
       [
         {
+          "qiName": "s24_default_arg",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_default_arg",
+            "pdParams": [
+              {
+                "ppName": "a",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "b",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_user_recent_messages",
           "qiSchema": "public"
         },
@@ -19981,6 +21421,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s24_domain_arg",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_domain_arg",
+            "pdParams": [
+              {
+                "ppName": "d",
+                "ppReq": true,
+                "ppType": "public.s24_required_text",
+                "ppTypeMaxLength": "public.s24_required_text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -20531,6 +22007,42 @@
       ],
       [
         {
+          "qiName": "s26_plain_label",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_plain_label",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "result_form_records",
           "qiSchema": "public"
         },
@@ -20787,6 +22299,78 @@
       ],
       [
         {
+          "qiName": "s24_strict_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_strict_rows",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s24_base_arg",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_base_arg",
+            "pdParams": [
+              {
+                "ppName": "t",
+                "ppReq": true,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_grouped_count",
           "qiSchema": "public"
         },
@@ -20879,6 +22463,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s27_last_id",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s27_last_id",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -21102,6 +22717,37 @@
       ],
       [
         {
+          "qiName": "s26_label_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_label_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s16_orgs_tag",
           "qiSchema": "public"
         },
@@ -21196,6 +22842,45 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s27_f",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s27_f",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": true,
+                "ppType": "jsonb",
+                "ppTypeMaxLength": "jsonb",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s27_items",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -21743,6 +23428,42 @@
       ],
       [
         {
+          "qiName": "s24_strict_double",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_strict_double",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "result_form_ints",
           "qiSchema": "public"
         },
@@ -21931,6 +23652,76 @@
       ],
       [
         {
+          "qiName": "s27_g",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s27_g",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": true,
+                "ppType": "jsonb",
+                "ppTypeMaxLength": "jsonb",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s27_items",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s26_noted_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_noted_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s14_through_and_bypassing_view",
           "qiSchema": "public"
         },
@@ -21962,6 +23753,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s24_domain_chain_arg",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s24_domain_chain_arg",
+            "pdParams": [
+              {
+                "ppName": "d",
+                "ppReq": true,
+                "ppType": "public.s24_required_slug",
+                "ppTypeMaxLength": "public.s24_required_slug",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -22876,6 +24703,37 @@
       ],
       [
         {
+          "qiName": "s26_identity_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_identity_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "postgrest_unresolvable_function",
           "qiSchema": "public"
         },
@@ -22955,6 +24813,37 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s26_flag_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s26_flag_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -23412,6 +25301,56 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "inh_private_projects",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s24_update_only_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s24_update_only_items",
           "tablePKCols": [
             "id"
           ],
@@ -24167,6 +26106,66 @@
       ],
       [
         {
+          "qiName": "s24_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "visible": {
+              "colDefault": "true",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "visible",
+              "colNominalType": "boolean",
+              "colNullable": false,
+              "colType": "boolean"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s24_items",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "shops",
           "qiSchema": "public"
         },
@@ -24868,6 +26867,66 @@
       ],
       [
         {
+          "qiName": "s26_account_labels",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "lacks_first": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "lacks_first",
+              "colNominalType": "boolean",
+              "colNullable": true,
+              "colType": "boolean"
+            },
+            "safe_label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "safe_label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s26_account_labels",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "users_audit",
           "qiSchema": "public"
         },
@@ -25029,6 +27088,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "cornercase",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s27_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s27_items",
           "tablePKCols": [
             "id"
           ],
@@ -27290,6 +29399,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s15_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s24_insert_only_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s24_insert_only_items",
           "tablePKCols": [
             "id"
           ],

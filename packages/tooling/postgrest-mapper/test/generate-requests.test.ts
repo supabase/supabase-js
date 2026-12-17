@@ -5,7 +5,9 @@ import { normalizeSelect, planKeysOf, planRequestOf, scanSource } from '../src'
 import { operandRequestOf, planOperandsOf, planRpcOf, variantsOf } from '../src/generate/requests'
 
 const keysOf = (source: string, exposedSchemas?: string[]) =>
-  planKeysOf(scanSource('a.ts', source, exposedSchemas ? { exposedSchemas } : {})).map((k) => k.key)
+  planKeysOf(scanSource('a.ts', source, exposedSchemas ? { exposedSchemas } : {}), new Set()).map(
+    (k) => k.key
+  )
 
 /** The client's own function, compiled from its source (the mapper has no dependency on the client package). */
 function loadClientNormalizeSelect(): (select: string) => string {
@@ -60,6 +62,24 @@ describe('plan keys', () => {
     ])
   })
 
+  it('plans the write of a view an INSTEAD OF trigger takes for both answers, and no other', () => {
+    const scan = scanSource(
+      'a.ts',
+      `
+      supabase.from('v').update({ a: 1 }).select('id')
+      supabase.from('v').select('id')
+      supabase.from('users').update({ a: 1 }).select('id')
+      `,
+      { exposedSchemas: ['public'] }
+    )
+    expect(planKeysOf(scan, new Set(['public.v'])).map((k) => k.key)).toEqual([
+      'r|public|v|id',
+      't|public|v|id',
+      'w|public|users|id',
+      'w|public|v|id',
+    ])
+  })
+
   it('leaves out bare stars, rpc calls and unresolved schemas', () => {
     const keys = keysOf(
       `
@@ -76,7 +96,7 @@ describe('plan keys', () => {
     const scan = scanSource('a.ts', `supabase.from('users').select('username')`, {
       exposedSchemas: ['personal', 'public'],
     })
-    const keys = planKeysOf(scan)
+    const keys = planKeysOf(scan, new Set())
     expect(keys.map((k) => [k.key, k.schemaCount, k.speculative])).toEqual([
       ['r|personal|users|username', 2, false],
       ['r|public|users|username', 2, false],
@@ -86,7 +106,8 @@ describe('plan keys', () => {
         'a.ts',
         `const s = 'id, channels(id)'\nsupabase.from('users')\nsupabase.from('messages')\nfoo(s)`,
         { exposedSchemas: ['public'] }
-      )
+      ),
+      new Set()
     )
     for (const k of guessed) expect(k.speculative).toBe(true)
   })

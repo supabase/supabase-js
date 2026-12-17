@@ -59,12 +59,8 @@ describe('the subsets of the defaults of a function', () => {
     )
     expect(omittedGet.data).toBe(1 + DEFAULTS)
 
-    // the parameter is an integer: the signature does not take null, and the database answers null for it
-    const sent = await postgrest.rpc(
-      'ten_default_args',
-      // @ts-expect-error PGRST202: null is no integer
-      { id: 1, d0: null }
-    )
+    // an explicit NULL is sent, not omitted: the parameter takes it, and the database answers NULL for it
+    const sent = await postgrest.rpc('ten_default_args', { id: 1, d0: null })
     expect(sent.data).toBeNull()
   })
 })

@@ -11,8 +11,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * has none, and would read as a catalog in which no column of a view can be written, so it is refused, not read.
  * Format 3 made `insteadTriggers` of a relation one fact per statement (`{ insert, update }`, a boolean before): a
  * snapshot of format 2 would read as a catalog without any trigger, which proves a view's predicates it cannot.
+ * Format 4 added `notNull` to every type: a snapshot of format 3 would read as a catalog in which no domain refuses NULL,
+ * and an rpc argument of such a domain would take a NULL the database rejects.
  */
-export const SNAPSHOT_FORMAT = 3
+export const SNAPSHOT_FORMAT = 4
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -201,6 +203,11 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
         if (index >= 0) bad(`supplementary.${key}[${index}]`, 'an object')
         else if (key === 'relations' || key === 'referencedRelations') {
           list.forEach((item, i) => checkWriteFacts(item, `supplementary.${key}[${i}]`, bad))
+        } else if (key === 'types' || key === 'referencedTypes') {
+          list.forEach((item, i) => {
+            if (typeof item.notNull !== 'boolean')
+              bad(`supplementary.${key}[${i}].notNull`, 'a boolean')
+          })
         }
       }
     }

@@ -102,7 +102,7 @@ const o3g = supabase.rpc('probe', members, { get: true })
 type _18l2 = Expect<Equal<Data<typeof o3g>, 'get'>>
 const o3 = supabase.rpc('probe', members)
 type _18l = Expect<Equal<Data<typeof o3>, 'post'>>
-// numbers, booleans, null, arrays of those, strings, Json-like unions
+// numbers, booleans, arrays of those, strings, Json-like unions
 const s1 = supabase.rpc('probe', { v: num }, { get: true })
 type _18m = Expect<Equal<Data<typeof s1>, 'get'>>
 const s2 = supabase.rpc('probe', { v: nums }, { get: true })
@@ -111,8 +111,11 @@ const s3 = supabase.rpc('probe', { v: strs }, { get: true })
 type _18o = Expect<Equal<Data<typeof s3>, 'get'>>
 const s4 = supabase.rpc('probe', { v: anyJson }, { get: true })
 type _18p = Expect<Equal<Data<typeof s4>, 'get'>>
-const s5 = supabase.rpc('probe', { v: null }, { get: true })
-type _18q = Expect<Equal<Data<typeof s5>, 'get'>>
+// a NULL has no form in a query string: GET and HEAD refuse it, whatever the parameter takes (a POST sends it)
+// @ts-expect-error GET and HEAD cannot send NULL for 'v'
+supabase.rpc('probe', { v: null }, { get: true })
+const s5 = supabase.rpc('probe', { v: null })
+type _18q = Expect<Equal<Data<typeof s5>, 'post'>>
 const s6 = supabase.rpc('probe', { v: true }, { get: true })
 type _18r = Expect<Equal<Data<typeof s6>, 'get'>>
 const s7 = supabase.rpc('probe', { v: [1, 2] }, { get: true })

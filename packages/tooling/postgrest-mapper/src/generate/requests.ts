@@ -23,7 +23,8 @@ export function normalizeSelect(select: string): string {
 export interface PlanKey {
   /** `${kind}|${schema}|${relation}|${select}`, the select as written (not normalised) */
   key: string
-  kind: 'r' | 'w'
+  /** `t` is a write an INSTEAD OF trigger takes: the same request as `w`, answered with the row the trigger returns */
+  kind: 'r' | 'w' | 't'
   schema: string
   relation: string
   /** The raw cooked select string */
@@ -38,13 +39,14 @@ export interface PlanKey {
 }
 
 /**
- * Every select key of a relation the scan asks for, sorted and deduplicated. A bare `*` select has no entry (the
+ * Every select key of a relation the scan asks for, sorted and deduplicated. `triggerViews` are the
+ * `relationKey(schema, name)` of the views an INSTEAD OF trigger takes a statement of. A bare `*` select has no entry (the
  * consumer derives it from `SupabaseDatabase`). RPC chains and operands have their own keys (`planRpcOf`,
  * `planOperandsOf`).
  */
-export function planKeysOf(scan: ScanResult): PlanKey[] {
+export function planKeysOf(scan: ScanResult, triggerViews: ReadonlySet<string>): PlanKey[] {
   const keys = new Map<string, PlanKey>()
-  const add = (entry: PlanKey): void => {
+  const put = (entry: PlanKey): void => {
     const known = keys.get(entry.key)
     if (!known) {
       keys.set(entry.key, entry)
@@ -52,6 +54,13 @@ export function planKeysOf(scan: ScanResult): PlanKey[] {
     }
     known.schemaCount = Math.max(known.schemaCount, entry.schemaCount)
     known.speculative = known.speculative && entry.speculative
+  }
+  // the scan does not tell the statement of a write, so a view an INSTEAD OF trigger takes a statement of is planned twice:
+  // as `w` for the statements PostgreSQL writes itself, and as `t` for the ones the trigger takes
+  const add = (entry: PlanKey): void => {
+    put(entry)
+    if (entry.kind !== 'w' || !triggerViews.has(relationKey(entry.schema, entry.relation))) return
+    put({ ...entry, key: `t${entry.key.slice(1)}`, kind: 't' })
   }
   for (const request of scan.selects) {
     const { target, select } = request

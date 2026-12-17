@@ -15,8 +15,8 @@ declare global {
       Functions: {
         graphql: {
           Args: {
-            operationName?: string
-            query?: string
+            operationName?: string | null
+            query?: string | null
             variables?: JsonIn
             extensions?: JsonIn
           }
@@ -127,7 +127,7 @@ declare global {
       Functions: {
         get_status: {
           Args: {
-            name_param: string
+            name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
         }
@@ -149,7 +149,7 @@ declare global {
         }
         username_label: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
         }
@@ -1473,6 +1473,13 @@ declare global {
               isOneToOne: false
               referencedRelation: 's21_account_rollup'
               referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's26_account_labels'
+              referencedColumns: ['id']
             }
           ]
         }
@@ -1490,6 +1497,47 @@ declare global {
             label?: string
           }
           FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s24_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+            visible: boolean
+          }
+          Insert: {
+            id: number
+            name: string
+            secret?: string | null
+            visible?: boolean
+          }
+          Update: {
+            id?: number
+            name?: string
+            secret?: string | null
+            visible?: boolean
+          }
+          FactColumns: 'id' | 'name' | 'secret' | 'visible'
+          Relationships: []
+        }
+        s27_items: {
+          Row: {
+            id: number
+            label: string
+            note: string | null
+          }
+          Insert: {
+            id: number
+            label: string
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            label?: string
+            note?: string | null
+          }
+          FactColumns: 'id' | 'label' | 'note'
           Relationships: []
         }
         shops: {
@@ -2012,11 +2060,12 @@ declare global {
             name: string
             secret: string | null
           }
-          WriteRow: {
+          TriggerRow: {
             id: number | null
             name: string | null
             secret: string | null
           }
+          InsteadOf: 'update'
           Insert: {
             id?: number
             name?: string
@@ -2035,11 +2084,12 @@ declare global {
             name: string
             secret: string | null
           }
-          WriteRow: {
+          TriggerRow: {
             id: number | null
             name: string | null
             secret: string | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
             id?: number | null
             name?: string | null
@@ -2096,11 +2146,12 @@ declare global {
             label: string
             marker: number
           }
-          WriteRow: {
+          TriggerRow: {
             id: number | null
             label: string | null
             marker: number | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
             id?: number | null
             label?: string | null
@@ -2114,15 +2165,74 @@ declare global {
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
         }
+        s24_insert_only_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s24_update_only_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s26_account_labels: {
+          Row: {
+            id: number
+            label: string | null
+            lacks_first: boolean | null
+            safe_label: string
+          }
+          FactColumns: 'id' | 'label' | 'lacks_first' | 'safe_label'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
-          WriteRow: {
+          TriggerRow: {
             username: string | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
             username?: string | null
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2153,10 +2263,11 @@ declare global {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
-          WriteRow: {
+          TriggerRow: {
             username: string | null
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
+          InsteadOf: 'update'
           Update: {
             username?: string | null
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
@@ -2379,10 +2490,11 @@ declare global {
             id: number
             note: string | null
           }
-          WriteRow: {
+          TriggerRow: {
             id: number | null
             note: string | null
           }
+          InsteadOf: 'insert'
           Insert: {
             id?: number | null
             note?: string | null
@@ -2446,20 +2558,20 @@ declare global {
       Functions: {
         amount: {
           Args: {
-            item: { id: number | null; qty: number | null }
+            item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
         }
         arity_child: {
           Args: {
-            p: { id: number | null }
-            n: number
+            p: { id: number | null } | null
+            n: number | null
           }
           Returns: { id: number | null; parent_id: number | null }
         }
         claim_joined_messages: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
           SetofOptions: {
@@ -2471,7 +2583,7 @@ declare global {
         }
         claim_untraced_messages: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
           SetofOptions: {
@@ -2483,7 +2595,7 @@ declare global {
         }
         computed_child: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: { id: number | null; parent_id: number | null }
         }
@@ -2513,54 +2625,54 @@ declare global {
         }
         da_default_first: {
           Args: {
-            '': { id: number | null }
-            n?: number
+            '': { id: number | null } | null
+            n?: number | null
           }
           Returns: string
         }
         da_partial: {
           Args: {
-            '': { id: number | null }
-            n: number
-            m?: number
+            '': { id: number | null } | null
+            n: number | null
+            m?: number | null
           }
           Returns: string
         }
         da_required: {
           Args: {
-            '': { id: number | null }
-            n: number
+            '': { id: number | null } | null
+            n: number | null
           }
           Returns: string
         }
         da_same_schema: {
           Args: {
-            '': { id: number | null }
-            n?: number
+            '': { id: number | null } | null
+            n?: number | null
           }
           Returns: string
         }
         describe_remote_user: {
           Args: {
-            remote_row: { username: string | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+            remote_row: { username: string | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
         }
         describe_status_count: {
           Args: {
-            count_row: { status: SupabaseDatabase['public']['Enums']['user_status'] | null; total: number | null }
+            count_row: { status: SupabaseDatabase['public']['Enums']['user_status'] | null; total: number | null } | null
           }
           Returns: string | null
         }
         echo_address: {
           Args: {
-            address: SupabaseDatabase['public']['CompositeTypes']['address']
+            address: SupabaseDatabase['public']['CompositeTypes']['address'] | null
           }
           Returns: SupabaseDatabase['public']['CompositeTypes']['address']
         }
         echo_bigint_as_text: {
           Args: {
-            bigint_param: number
+            bigint_param: number | null
           }
           Returns: string | null
         }
@@ -2582,7 +2694,7 @@ declare global {
         }
         fc_billing_subscriptions: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -2598,7 +2710,7 @@ declare global {
         }
         fc_computed_subscriptions: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -2614,9 +2726,9 @@ declare global {
         }
         fc_find_messages: {
           Args: {
-            search_username: string
-            search?: string
-            in_channel?: number
+            search_username: string | null
+            search?: string | null
+            in_channel?: number | null
           }
           Returns: {
             id: number
@@ -2634,19 +2746,19 @@ declare global {
         }
         fc_org_label: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: string | null
         }
         fc_org_profile: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: Json | null
         }
         fc_settings: {
           Args: {
-            owner_name: string
+            owner_name: string | null
           }
           Returns: Json | null
         }
@@ -2678,7 +2790,7 @@ declare global {
         }
         function_returning_single_row: {
           Args: {
-            messages: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
+            messages: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null } | null
           }
           Returns: {
             username: string | null
@@ -2690,7 +2802,7 @@ declare global {
         }
         function_using_setof_rows_one: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: {
             id: number
@@ -2705,25 +2817,25 @@ declare global {
         }
         function_using_table_returns: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: { id: number | null; username: string | null }
         }
         function_with_array_param: {
           Args: {
-            param: string[]
+            param: string[] | null
           }
           Returns: undefined
         }
         function_with_optional_param: {
           Args: {
-            param?: string
+            param?: string | null
           }
           Returns: string | null
         }
         get_active_user_messages: {
           Args: {
-            active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: {
             id: number
@@ -2742,7 +2854,7 @@ declare global {
         get_messages: 
           | {
             Args: {
-              channel_row: { id: number | null; data: JsonIn | null; slug: string | null }
+              channel_row: { id: number | null; data: JsonIn | null; slug: string | null } | null
             }
             Returns: {
               id: number
@@ -2760,7 +2872,7 @@ declare global {
           }
           | {
             Args: {
-              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
             }
             Returns: {
               id: number
@@ -2778,7 +2890,7 @@ declare global {
           }
         get_messages_by_username: {
           Args: {
-            search_username: string
+            search_username: string | null
           }
           Returns: {
             id: number
@@ -2811,7 +2923,7 @@ declare global {
         }
         get_recent_messages_by_username: {
           Args: {
-            search_username: string
+            search_username: string | null
           }
           Returns: {
             id: number
@@ -2839,13 +2951,13 @@ declare global {
         }
         get_status: {
           Args: {
-            name_param: string
+            name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
         }
         get_user_first_message: {
           Args: {
-            active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: {
             id: number
@@ -2863,7 +2975,7 @@ declare global {
         }
         get_user_messages: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: {
             id: number
@@ -2881,13 +2993,13 @@ declare global {
         }
         get_user_profile: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: { id: number | null; username: string | null }
         }
         get_user_profile_non_nullable: {
           Args: {
-            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+            user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
           }
           Returns: {
             id: number
@@ -2903,7 +3015,7 @@ declare global {
         get_user_recent_messages: 
           | {
             Args: {
-              active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+              active_user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
             }
             Returns: {
               id: number
@@ -2921,7 +3033,7 @@ declare global {
           }
           | {
             Args: {
-              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
             }
             Returns: {
               id: number
@@ -2949,7 +3061,7 @@ declare global {
         }
         get_username_and_status: {
           Args: {
-            name_param: string
+            name_param: string | null
           }
           Returns: {
             username: string
@@ -2964,13 +3076,13 @@ declare global {
         }
         inference_case_label: {
           Args: {
-            inference_row: { id: number | null; sequence_id: number | null; price: number | null; quantity: number | null; total: number | null; note: string | null; required_payload: JsonIn | null; optional_payload: JsonIn | null; tags: string[] | null; scores: number[] | null; shipping_address: SupabaseDatabase['public']['CompositeTypes']['address'] | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+            inference_row: { id: number | null; sequence_id: number | null; price: number | null; quantity: number | null; total: number | null; note: string | null; required_payload: JsonIn | null; optional_payload: JsonIn | null; tags: string[] | null; scores: number[] | null; shipping_address: SupabaseDatabase['public']['CompositeTypes']['address'] | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
         }
         int_array_upto: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: number[] | null
           SetofOptions: {
@@ -2982,7 +3094,7 @@ declare global {
         }
         message_channel: {
           Args: {
-            message_row: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null }
+            message_row: { id: number | null; data: JsonIn | null; message: string | null; username: string | null; channel_id: number | null } | null
           }
           Returns: {
             id: number
@@ -3002,7 +3114,7 @@ declare global {
         }
         offline_user: {
           Args: {
-            name_param: string
+            name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
         }
@@ -3016,7 +3128,7 @@ declare global {
         }
         out_inout: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: {
             n: number | null
@@ -3024,7 +3136,7 @@ declare global {
         }
         out_single: {
           Args: {
-            a: number
+            a: number | null
           }
           Returns: {
             doubled: number | null
@@ -3032,7 +3144,7 @@ declare global {
         }
         out_table_one_column: {
           Args: {
-            a: number
+            a: number | null
           }
           Returns: {
             doubled: number | null
@@ -3115,7 +3227,7 @@ declare global {
         polymorphic_function_with_named_and_unnamed_jsonb: 
           | {
             Args: {
-              n: number
+              n: number | null
             }
             Returns: string
           }
@@ -3208,7 +3320,7 @@ declare global {
           }
           | {
             Args: {
-              profile_id: number
+              profile_id: number | null
             }
             Returns: {
               id: number
@@ -3223,8 +3335,8 @@ declare global {
           }
           | {
             Args: {
-              cid: number
-              search?: string
+              cid: number | null
+              search?: string | null
             }
             Returns: {
               id: number
@@ -3242,13 +3354,13 @@ declare global {
           }
           | {
             Args: {
-              b: number
+              b: number | null
             }
             Returns: string
           }
           | {
             Args: {
-              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+              user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
             }
             Returns: {
               id: number
@@ -3266,7 +3378,7 @@ declare global {
           }
           | {
             Args: {
-              a: string
+              a: string | null
             }
             Returns: number
           }
@@ -3277,31 +3389,31 @@ declare global {
           }
           | {
             Args: {
-              a: number
+              a: number | null
             }
             Returns: string
           }
           | {
             Args: {
-              a: string
+              a: string | null
             }
             Returns: number
           }
         proof_coalesce_default: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: number
         }
         proof_count_messages: {
           Args: {
-            search_username: string
+            search_username: string | null
           }
           Returns: number
         }
         proof_exists_and_flag: {
           Args: {
-            flag: boolean
+            flag: boolean | null
           }
           Returns: boolean | null
         }
@@ -3319,7 +3431,7 @@ declare global {
         }
         proof_is_not_three: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: boolean
         }
@@ -3353,13 +3465,13 @@ declare global {
         }
         proof_size_label: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: string
         }
         proof_strict_count: {
           Args: {
-            n: number
+            n: number | null
           }
           Returns: number | null
         }
@@ -3389,7 +3501,7 @@ declare global {
         }
         return_only: {
           Args: {
-            item: { id: number | null; qty: number | null }
+            item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
         }
@@ -3441,7 +3553,7 @@ declare global {
         }
         s14_bypassing_view: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3457,7 +3569,7 @@ declare global {
         }
         s14_thing_bypassing_view: {
           Args: {
-            p: { id: number | null }
+            p: { id: number | null } | null
           }
           Returns: {
             id: number
@@ -3473,7 +3585,7 @@ declare global {
         }
         s14_thing_via_view: {
           Args: {
-            p: { id: number | null }
+            p: { id: number | null } | null
           }
           Returns: {
             id: number
@@ -3489,7 +3601,7 @@ declare global {
         }
         s14_thing_via_view_coalesced: {
           Args: {
-            p: { id: number | null }
+            p: { id: number | null } | null
           }
           Returns: {
             id: number
@@ -3505,7 +3617,7 @@ declare global {
         }
         s14_through_and_bypassing_view: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3521,7 +3633,7 @@ declare global {
         }
         s14_untraced_messages: {
           Args: {
-            search_username: string
+            search_username: string | null
           }
           Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
           SetofOptions: {
@@ -3533,7 +3645,7 @@ declare global {
         }
         s14_via_view: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3549,14 +3661,14 @@ declare global {
         }
         s15_OrgPlans: {
           Args: {
-            org: { id: number | null; name: string | null }
+            org: { id: number | null; name: string | null } | null
           }
           Returns: { id: number | null; org_id: number | null; plan: string | null }
         }
         s16_orgs_tag: {
           Args: {
-            org: { id: number | null; name: string | null }
-            prefix?: string
+            org: { id: number | null; name: string | null } | null
+            prefix?: string | null
           }
           Returns: string | null
         }
@@ -3577,7 +3689,7 @@ declare global {
         }
         s18_orgs_bypassing_view: {
           Args: {
-            org: { id: number | null; account_id: number | null; name: string | null }
+            org: { id: number | null; account_id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3594,7 +3706,7 @@ declare global {
         }
         s18_orgs_latest: {
           Args: {
-            org: { id: number | null; account_id: number | null; name: string | null }
+            org: { id: number | null; account_id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3611,7 +3723,7 @@ declare global {
         }
         s18_orgs_subscriptions: {
           Args: {
-            org: { id: number | null; account_id: number | null; name: string | null }
+            org: { id: number | null; account_id: number | null; name: string | null } | null
           }
           Returns: {
             id: number
@@ -3628,7 +3740,7 @@ declare global {
         }
         s18_orgs_unmatched: {
           Args: {
-            org: { id: number | null; account_id: number | null; name: string | null }
+            org: { id: number | null; account_id: number | null; name: string | null } | null
           }
           Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
           SetofOptions: {
@@ -3648,7 +3760,7 @@ declare global {
         s19_overloaded: 
           | {
             Args: {
-              p: number
+              p: number | null
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
             SetofOptions: {
@@ -3660,7 +3772,7 @@ declare global {
           }
           | {
             Args: {
-              p: string
+              p: string | null
             }
             Returns: {
               id: number
@@ -3697,7 +3809,7 @@ declare global {
         }
         s23_owner: {
           Args: {
-            o: { id: number | null; owner: string | null }
+            o: { id: number | null; owner: string | null } | null
           }
           Returns: {
             username: string | null
@@ -3710,7 +3822,7 @@ declare global {
         s23_rows: 
           | {
             Args: {
-              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
             SetofOptions: {
@@ -3722,7 +3834,7 @@ declare global {
           }
           | {
             Args: {
-              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null } | null
             }
             Returns: {
               id: number
@@ -3738,9 +3850,198 @@ declare global {
               isSetofReturn: true
             }
           }
+        s24_base_arg: {
+          Args: {
+            t: string | null
+          }
+          Returns: string | null
+        }
+        s24_default_arg: {
+          Args: {
+            a: number | null
+            b?: number | null
+          }
+          Returns: number | null
+        }
+        s24_domain_arg: {
+          Args: {
+            d: string
+          }
+          Returns: string | null
+        }
+        s24_domain_chain_arg: {
+          Args: {
+            d: string
+          }
+          Returns: string | null
+        }
+        s24_strict_double: {
+          Args: {
+            n: number
+          }
+          Returns: number
+        }
+        s24_strict_rows: {
+          Args: {
+            n: number | null
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s24_strict_triple: {
+          Args: {
+            n: number | null
+          }
+          Returns: number | null
+        }
+        s26_checked_label: {
+          Args: {
+            n: number | null
+          }
+          Returns: string | null
+        }
+        s26_flag_rows: {
+          Args: Record<string, never>
+          Returns: {
+            flagged: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_identity_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_label_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            label: string | null
+            lacks_first: boolean | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_marker_rows: {
+          Args: Record<string, never>
+          Returns: {
+            marker: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_noted_rows: {
+          Args: Record<string, never>
+          Returns: {
+            body: string | null
+            shout: string | null
+            other: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_plain_label: {
+          Args: {
+            n: number | null
+          }
+          Returns: string | null
+        }
+        s27_f: {
+          Args: {
+            '': JsonIn
+          }
+          Returns: {
+            id: number
+            label: string
+            note: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's27_items'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_g: {
+          Args: {
+            '': JsonIn
+          }
+          Returns: {
+            id: number
+            label: string
+            note: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's27_items'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_last_id: {
+          Args: Record<string, never>
+          Returns: {
+            last_id: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_notes: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            note_label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_one: {
+          Args: Record<string, never>
+          Returns: { id: number | null; label: string | null; note: string | null }
+        }
         set_users_offline: {
           Args: {
-            name_param: string
+            name_param: string | null
           }
           Returns: { username: string | null; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }[]
           SetofOptions: {
@@ -3758,30 +4059,30 @@ declare global {
         }
         sum_scores: {
           Args: {
-            scores: number[]
-            offset_by?: number
+            scores: number[] | null
+            offset_by?: number | null
           }
           Returns: number | null
         }
         ten_default_args: {
           Args: {
-            id: number
-            d0?: number
-            d1?: string
-            d2?: boolean
-            d3?: number
-            d4?: string
-            d5?: boolean
-            d6?: number
-            d7?: string
-            d8?: boolean
-            d9?: number
+            id: number | null
+            d0?: number | null
+            d1?: string | null
+            d2?: boolean | null
+            d3?: number | null
+            d4?: string | null
+            d5?: boolean | null
+            d6?: number | null
+            d7?: string | null
+            d8?: boolean | null
+            d9?: number | null
           }
           Returns: number | null
         }
         unnamed_out: {
           Args: {
-            a: number
+            a: number | null
           }
           Returns: {
             column1: number | null
@@ -4579,6 +4880,83 @@ declare global {
       ]
     }
     'f|public|proof_strict_count|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_base_arg|*': {
+      calls: [
+        {
+          allowed: 't'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_default_arg|*': {
+      calls: [
+        {
+          allowed: 'a' | 'b'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_domain_arg|*': {
+      calls: [
+        {
+          allowed: 'd'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_domain_chain_arg|*': {
+      calls: [
+        {
+          allowed: 'd'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_strict_double|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_strict_rows|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'rows'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s24_strict_triple|*': {
       calls: [
         {
           allowed: 'n'
@@ -5684,6 +6062,48 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s20_update_only_accounts|secret': {
+      row: PgrstObject<{ secret: string | null }>
+      base: 'inherit'
+      sources: { secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s20_visible_accounts|id, secret': {
+      row: PgrstObject<{ id: number | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s22_trigger_things|id': {
+      row: PgrstObject<{ id: number | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    't|public|s22_trigger_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s24_insert_only_items|id, name': {
+      row: PgrstObject<{ id: number | null; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|s24_update_only_items|id, name': {
+      row: PgrstObject<{ id: number | null; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|vw_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'w|public|collections|id, parent:parent_id(id)': {
       row: PgrstObject<{ id: number; parent: PgrstObject<{ id: number }> | null }>
       base: 'inherit'
@@ -5762,7 +6182,7 @@ declare global {
       embeds: {}
     }
     'w|public|s20_visible_accounts|id, secret': {
-      row: PgrstObject<{ id: number | null; secret: string | null }>
+      row: PgrstObject<{ id: number; secret: string | null }>
       base: 'inherit'
       sources: { id: 'id'; secret: 'secret' }
       embeds: {}
@@ -5780,15 +6200,27 @@ declare global {
       embeds: {}
     }
     'w|public|s22_trigger_things|id': {
-      row: PgrstObject<{ id: number | null }>
+      row: PgrstObject<{ id: number }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {}
     }
     'w|public|s22_trigger_things|id, label, marker': {
-      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s24_insert_only_items|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|s24_update_only_items|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
       embeds: {}
     }
     'w|public|users|status': {
@@ -5833,7 +6265,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number | null; note: string | null }>
+      row: PgrstObject<{ id: number; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}

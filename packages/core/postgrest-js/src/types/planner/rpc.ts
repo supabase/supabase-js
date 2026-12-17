@@ -57,6 +57,8 @@ export type Sent<A> = A extends unknown
 //   in `src/rpcReadRefusal.ts`, which is the runtime's source of truth with the reserved keys; keep them in sync;
 // - a reserved key: `select`, `columns`, `on_conflict`, or one whose last `.`-separated segment is `order`, `limit`,
 //   `offset`, `and` or `or` (`x.limit` is, `color` isn't). Only literal keys.
+// - a value whose type holds `null`: the query string has no NULL, `String(null)` is the text 'null'. The runtime sends
+//   it as it is, so this is the types' alone (a `Json` value, which holds `null`, is refused as well).
 // Maybe-keys are checked too, on the value type without `undefined`: whenever one is sent the runtime refuses.
 export type All<T> = [T] extends [never] ? false : false extends T ? false : true
 export type OpName =
@@ -84,6 +86,7 @@ export type IsReserved<K extends string> = string extends K
     : LastSegment<K> extends 'order' | 'limit' | 'offset' | 'and' | 'or'
       ? true
       : false
+type HoldsNull<V> = null extends V ? true : false
 // one message per offending key, so the rejection names it
 export type KeyRefusal<A, K> = K extends keyof A & string
   ? string extends K
@@ -92,6 +95,9 @@ export type KeyRefusal<A, K> = K extends keyof A & string
         | (IsReserved<K> extends true ? `GET and HEAD refuse the reserved key '${K}'` : never)
         | (All<IsOp<Exclude<A[K], undefined>>> extends true
             ? `GET and HEAD refuse a value read as a filter for '${K}'`
+            : never)
+        | (HoldsNull<Exclude<A[K], undefined>> extends true
+            ? `GET and HEAD cannot send NULL for '${K}': the query string has none`
             : never)
   : never
 // per member of the argument union, when the call can send GET or HEAD

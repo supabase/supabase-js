@@ -1,5 +1,5 @@
 export { printDatabase } from './database'
-export { printedRelations, readFact, writableOf, writeFacts } from './column-facts'
+export { printedRelations, readFact, triggerViewsOf, writableOf, writeFacts } from './column-facts'
 export type { Placement, PrintedRelation, ReadFact, WriteFact } from './column-facts'
 export { PrintedOverrides } from './overrides'
 export type { ClaimApplication, ColumnClaim, Dimension } from './overrides'

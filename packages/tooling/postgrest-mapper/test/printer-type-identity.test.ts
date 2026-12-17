@@ -67,7 +67,7 @@ export type Declared = Expect<Equal<SupabaseDatabase['a.b']['Enums']['mood'], 'x
 export type Other = Expect<Equal<SupabaseDatabase['a']['Enums']['b.mood'], 'z'>>
 export type ColumnM = Expect<Equal<P['Tables']['t']['Row']['m'], 'x' | 'y'>>
 export type ColumnN = Expect<Equal<P['Tables']['t']['Row']['n'], 'z'>>
-export type ArgM = Expect<Equal<P['Functions']['echo_m']['Args'], { v: 'x' | 'y' }>>
+export type ArgM = Expect<Equal<P['Functions']['echo_m']['Args'], { v: 'x' | 'y' | null }>>
 export type ReturnN = Expect<Equal<P['Functions']['echo_n']['Returns'], 'z' | null>>
 `
     )

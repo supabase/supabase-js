@@ -28,3 +28,8 @@ type _2f = Expect<Equal<Data<typeof m>, unknown[]>>
 // a dynamic select after an rpc has no entry to look up either: the rows of the function's `Returns` are unknown
 const r = supabase.rpc('get_user_messages', { user_name: 'x' }).select(cols)
 type _2g = Expect<Equal<Data<typeof r>, unknown[]>>
+
+// nothing is known of an `any` value: it is no NULL the types can refuse under GET and HEAD, which refuse the ones they
+// can see (common/18)
+declare const anything: any
+supabase.rpc('probe', { v: anything }, { get: true })

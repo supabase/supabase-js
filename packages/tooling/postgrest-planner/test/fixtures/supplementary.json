@@ -987,6 +987,55 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s24_insert_only_items",
+            "schema": "public",
+            "element": "public.s24_insert_only_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s24_items",
+            "schema": "public",
+            "element": "public.s24_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s24_required_slug",
+            "schema": "public",
+            "element": "public.s24_required_slug"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s24_required_text",
+            "schema": "public",
+            "element": "public.s24_required_text"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s24_update_only_items",
+            "schema": "public",
+            "element": "public.s24_update_only_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s26_account_labels",
+            "schema": "public",
+            "element": "public.s26_account_labels"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s27_items",
+            "schema": "public",
+            "element": "public.s27_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -1730,6 +1779,55 @@
             "base": null,
             "kind": "c",
             "name": "s22_trigger_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s24_insert_only_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s24_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s24_required_text",
+            "kind": "d",
+            "name": "s24_required_slug",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "s24_required_text",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s24_update_only_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s26_account_labels",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s27_items",
             "schema": "public",
             "element": null
         },
@@ -4403,6 +4501,380 @@
             "volatility": "s"
         },
         {
+            "name": "s24_base_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s24_default_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer",
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s24_domain_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s24_required_text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s24_domain_chain_arg",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s24_required_slug"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s24_strict_double",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s24_strict_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s24_strict_triple",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s24_write_item",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s26_checked_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s26_flag_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "flagged",
+                    "type": "boolean"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s26_identity_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s26_label_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "lacks_first",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s26_marker_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "marker",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s26_noted_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "body",
+                    "type": "text"
+                },
+                {
+                    "name": "shout",
+                    "type": "text"
+                },
+                {
+                    "name": "other",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s26_plain_label",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s27_f",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s27_items",
+                "setof": true
+            },
+            "argTypes": [
+                "s27_personal.jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s27_f",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s27_items",
+                "setof": true
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s27_g",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s27_items",
+                "setof": true
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s27_last_id",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "last_id",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s27_notes",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "note_label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s27_one",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s27_items",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -6092,6 +6564,109 @@
                 },
                 {
                     "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s24_insert_only_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s24_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                },
+                {
+                    "name": "visible",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s24_update_only_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s26_account_labels",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "lacks_first",
+                    "attnum": 3
+                },
+                {
+                    "name": "safe_label",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s27_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "note",
                     "attnum": 3
                 }
             ]

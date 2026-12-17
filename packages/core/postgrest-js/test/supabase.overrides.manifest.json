@@ -1,9 +1,9 @@
 {
   "generator": 30,
-  "schemaInputFingerprint": "d66afc17287dc79425fd184f25feffc017951355298ede47f8aaac12bd209402",
+  "schemaInputFingerprint": "399f2839d3d6c7f8963f67251509936fde69ab4ac38a39ae98107d4e357d5ae8",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "2e6430941b9ac19b2869665b4e59d3fc2a6a00d2281e39671f82193d92f2eae7"
+    "fingerprint": "997f98a6b6408abc8e0057817761930c63623d14f7230e445468064611451414"
   },
   "proofs": {
     "columns": [
@@ -153,6 +153,30 @@
       },
       {
         "column": "public.s22_trigger_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s24_insert_only_items.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s24_insert_only_items.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
+        "column": "public.s24_update_only_items.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s24_update_only_items.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
+        "column": "public.s26_account_labels.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s26_account_labels.safe_label",
         "basis": "view trace: an expression that is never null"
       },
       {
@@ -553,14 +577,29 @@
         "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ r",
         "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ t"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s24_strict_double(integer)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s24_strict_double(integer) Args",
+        "database public.s24_strict_double(integer) Returns",
+        "select f|public|s24_strict_double|* @ calls[allowed: 'n'; method: 'POST']"
+      ]
     }
   ],
   "coverage": {
-    "relations": 98,
-    "proofs": 115,
-    "claims": 2,
+    "relations": 103,
+    "proofs": 121,
+    "claims": 3,
     "redundant": 0,
-    "applications": 40,
+    "applications": 43,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

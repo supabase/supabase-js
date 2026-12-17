@@ -39,7 +39,7 @@ describe('a function whose result is proven never NULL', () => {
     expect(data).toBe(7)
 
     // the type takes no null: the database reads the JSON null as NULL
-    const sent = await postgrest.rpc('proof_coalesce_default', { n: null as unknown as number })
+    const sent = await postgrest.rpc('proof_coalesce_default', { n: null })
     expect(sent.data).toBe(0)
   })
 
@@ -50,7 +50,7 @@ describe('a function whose result is proven never NULL', () => {
     expectType<TypeEqual<Fns['proof_size_label']['Returns'], string>>(true)
     expect(data).toBe('large')
 
-    const sent = await postgrest.rpc('proof_size_label', { n: null as unknown as number })
+    const sent = await postgrest.rpc('proof_size_label', { n: null })
     expect(sent.data).toBe('small')
   })
 
@@ -61,7 +61,7 @@ describe('a function whose result is proven never NULL', () => {
     expectType<TypeEqual<Fns['proof_is_not_three']['Returns'], boolean>>(true)
     expect(data).toBe(true)
 
-    const sent = await postgrest.rpc('proof_is_not_three', { n: null as unknown as number })
+    const sent = await postgrest.rpc('proof_is_not_three', { n: null })
     expect(sent.data).toBe(true)
   })
 
@@ -83,7 +83,7 @@ describe('a function whose result is not proven stays nullable', () => {
     expectType<TypeEqual<Fns['proof_strict_count']['Returns'], number | null>>(true)
     expect(typeof data).toBe('number')
 
-    const sent = await postgrest.rpc('proof_strict_count', { n: null as unknown as number })
+    const sent = await postgrest.rpc('proof_strict_count', { n: null })
     expect(sent.data).toBeNull()
   })
 
@@ -120,7 +120,7 @@ describe('a function whose result is not proven stays nullable', () => {
     expectType<TypeEqual<Fns['proof_exists_and_flag']['Returns'], boolean | null>>(true)
     expect(data).toBe(true)
 
-    const sent = await postgrest.rpc('proof_exists_and_flag', { flag: null as unknown as boolean })
+    const sent = await postgrest.rpc('proof_exists_and_flag', { flag: null })
     expect(sent.data).toBeNull()
   })
 

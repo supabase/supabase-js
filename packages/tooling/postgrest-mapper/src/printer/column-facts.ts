@@ -110,12 +110,16 @@ export function readFact(
 }
 
 /**
- * Whether an INSTEAD OF trigger takes the insert or the update of the relation. What a write to such a view answers with
- * is the row the trigger returns, which one `WriteRow` and a `w|` select entry are shared by every statement for: the
- * relation is triggered for both when it is for either.
+ * Whether an INSTEAD OF trigger takes the insert or the update of the relation. What a statement it takes answers with
+ * is the row the trigger returns (`TriggerRow`, and the `t|` select entries); the statements it does not take keep what
+ * the view proves.
  */
 export const triggerWritten = (r: SupplementaryRelation): boolean =>
   r.insteadTriggers.insert || r.insteadTriggers.update
+
+/** `relationKey(schema, name)` of every view an INSTEAD OF trigger takes a statement of. */
+export const triggerViewsOf = (relations: readonly SupplementaryRelation[]): Set<string> =>
+  new Set(relations.filter(triggerWritten).map((r) => relationKey(r.schema, r.name)))
 
 /** A column of `Insert` or `Update`, from the catalog. */
 export interface WriteFact {

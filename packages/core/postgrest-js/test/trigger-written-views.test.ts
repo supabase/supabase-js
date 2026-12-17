@@ -8,10 +8,12 @@ const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
 // file.
 const ACCOUNTS = [9001, 9002, 9003]
 const THINGS = [9201, 9202, 9203]
+const ITEMS = [9301, 9302, 9303]
 
 const release = async () => {
   await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS)
   await postgrest.from('s22_things').delete().in('id', THINGS)
+  await postgrest.from('s24_items').delete().in('id', ITEMS)
 }
 beforeEach(release)
 afterEach(release)
@@ -131,5 +133,69 @@ describe('the row an INSTEAD OF trigger returns', () => {
       .from('s22_plain_things')
       // @ts-expect-error `label` is NOT NULL: nothing between the view and the table can make it NULL
       .update({ label: null })
+  })
+})
+
+// A view an INSTEAD OF trigger takes one statement of: PostgreSQL still writes the statements the trigger does not take
+// by itself, so only the answer of the statement the trigger takes is the row the trigger returns. `s24_insert_only_items`
+// has a trigger for the insert, `s24_update_only_items` for the update; neither has one for the delete.
+describe('the statements of a view that no INSTEAD OF trigger takes', () => {
+  type Proven = { id: number; name: string }[]
+  type Wire = { id: number | null; name: string | null }[]
+
+  test('are the view\'s own when the trigger takes the insert, which answers with the wire type', async () => {
+    const inserted = await postgrest
+      .from('s24_insert_only_items')
+      .insert({ id: 9301, name: 'first' })
+      .select('id, name')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Wire>>(true)
+    expect(inserted.data).toEqual([{ id: 9301, name: 'first' }])
+
+    const updated = await postgrest
+      .from('s24_insert_only_items')
+      .update({ name: 'second' })
+      .eq('id', 9301)
+      .select('id, name')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, Proven>>(true)
+    expect(updated.data).toEqual([{ id: 9301, name: 'second' }])
+
+    const deleted = await postgrest
+      .from('s24_insert_only_items')
+      .delete()
+      .eq('id', 9301)
+      .select('id, name')
+    expect(deleted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deleted.data, null>, Proven>>(true)
+    expect(deleted.data).toEqual([{ id: 9301, name: 'second' }])
+  })
+
+  test('are the view\'s own when the trigger takes the update, which answers with the wire type', async () => {
+    const inserted = await postgrest
+      .from('s24_update_only_items')
+      .insert({ id: 9302, name: 'third' })
+      .select('id, name')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Proven>>(true)
+    expect(inserted.data).toEqual([{ id: 9302, name: 'third' }])
+
+    const updated = await postgrest
+      .from('s24_update_only_items')
+      .update({ name: 'fourth' })
+      .eq('id', 9302)
+      .select('id, name')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, Wire>>(true)
+    expect(updated.data).toEqual([{ id: 9302, name: 'fourth' }])
+
+    const deleted = await postgrest
+      .from('s24_update_only_items')
+      .delete()
+      .eq('id', 9302)
+      .select('id, name')
+    expect(deleted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deleted.data, null>, Proven>>(true)
+    expect(deleted.data).toEqual([{ id: 9302, name: 'fourth' }])
   })
 })

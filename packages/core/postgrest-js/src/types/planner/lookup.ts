@@ -9,7 +9,9 @@ import type { ComputedOf, FallbackRow } from './fallback'
 import type { InferFns, KeySetsOf, RelDefs, SchemaOf } from './rpc'
 
 // ---------------------------------------------------------------- state
-export type Kind = 'r' | 'w' | 'f'
+// `w` is a write answered by the row of the view or table, `t` a write whose statement an INSTEAD OF trigger takes: the
+// trigger answers with the row it returns, of which the view proves nothing (`WB`)
+export type Kind = 'r' | 'w' | 't' | 'f'
 // static context of a chain: kind, schema, relation (or function), the relation's Row, the descriptor `*` selects
 // (the Row plus identity sources over the relation's FactColumns; for rpc, the function's `Returns` in the Database,
 // which a call with no entry answers with), current select, and for rpc the possible requests: per member of the
@@ -75,7 +77,14 @@ export type SetM<M extends MState, P> = {
 
 // ---------------------------------------------------------------- §4.3 lookup
 export type Key<B extends BState, Q extends string> = `${B['k']}|${B['s']}|${B['r']}|${Q}`
-export type OKey<B extends BState, Q extends string, C extends string> = `${Key<B, Q>}|${C}`
+// a filter tests the rows before the statement, so the operands of a write are planned once, as `w`, whichever statement
+// it is and whoever answers it
+type OperandKind<B extends BState> = B['k'] extends 't' ? 'w' : B['k']
+export type OKey<
+  B extends BState,
+  Q extends string,
+  C extends string,
+> = `${OperandKind<B>}|${B['s']}|${B['r']}|${Q}|${C}`
 // the key of an `.order()` column: it starts with `order|`, a select key with its kind, so the two never meet. The
 // column of an order through a single literal `referencedTable` belongs to that embed, whose key starts with
 // `order@${table}|` instead: no root key can be one of these whatever the table or the column is called
@@ -614,19 +623,40 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
   q: Q
   km: never
 }
-// the relation a write answers with: a view that does not enforce its own query can hand back a row the query rejects,
-// so the Database lists the row of its writes apart (`WriteRow`) where it differs from the row of its reads
-type WriteRel<Rel> = Rel extends { WriteRow: infer W }
-  ? { [K in keyof Rel]: K extends 'Row' ? W : Rel[K] }
-  : Rel
-export type WB<DB, S extends string, R extends string> = {
-  k: 'w'
+// the relation a write answers with: a view that does not enforce its own query can hand back a row the query rejects, so
+// the Database lists the row of its writes apart (`WriteRow`) where it differs from the row of its reads. A statement an
+// INSTEAD OF trigger takes (`InsteadOf`) answers with the row the trigger returns instead (`TriggerRow`): the other
+// statements of the same view are PostgreSQL's own and keep `WriteRow`
+type Answering<Rel, Row> = { [K in keyof Rel]: K extends 'Row' ? Row : Rel[K] }
+type WriteRel<Rel> = Rel extends { WriteRow: infer W } ? Answering<Rel, W> : Rel
+type TakenBy<Rel, St extends string> = Rel extends { InsteadOf: infer I }
+  ? St extends I
+    ? true
+    : false
+  : false
+type AnswerRel<Rel, St extends string> = Rel extends unknown
+  ? true extends TakenBy<Rel, St>
+    ? Rel extends { TriggerRow: infer T }
+      ? Answering<Rel, T>
+      : Rel
+    : WriteRel<Rel>
+  : never
+// `St` is the statement of the builder, or the statements an upsert may be (`insert` or `update`): taken when any of them is.
+// A relation union of which any member has a trigger for it is looked up as `t`: the entries are absent for the members
+// that have none, so an unplanned select answers with the wire type, never a proof
+export type WB<
+  DB,
+  S extends string,
+  R extends string,
+  St extends 'insert' | 'update' | 'delete',
+> = {
+  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'
   s: SchemaOf<DB, S>
   r: R
-  row: RowOf<WriteRel<RelOf<DB, S, R>>>
+  row: RowOf<AnswerRel<RelOf<DB, S, R>, St>>
   // a filter tests the rows before the write, so its operands are the row of the reads
   opRow: RowOf<RelOf<DB, S, R>>
-  st: StarOf<WriteRel<RelOf<DB, S, R>>, InferFns<DB, S>>
+  st: StarOf<AnswerRel<RelOf<DB, S, R>, St>, InferFns<DB, S>>
   q: Q0
   km: never
 }

@@ -100,7 +100,19 @@ declare global {
           Relationships: []
         }
       }
-      Views: {}
+      Views: {
+        // an INSTEAD OF trigger takes the update only: PostgreSQL inserts and deletes through the view by itself, so those
+        // statements answer with the row of the view and the update with the row the trigger returns
+        trig_things: {
+          Row: { id: number; name: string }
+          TriggerRow: { id: number | null; name: string | null }
+          InsteadOf: 'update'
+          Insert: { id?: number; name?: string }
+          Update: { id?: number | null; name?: string | null }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+      }
       Functions: {
         // Database-only: no generated entry, so a chain on them reads the Database types
         db_only_count: { Args: { n: number }; Returns: number }
@@ -132,6 +144,12 @@ declare global {
         find_messages:
           | { Args: { cid: number }; Returns: MessageRow[] }
           | { Args: { cid: number; search: string }; Returns: MessageRow[] }
+        // the arguments take NULL: `p: T | null` is required, `p?: T | null` optional, and a NULL a call sends is a key it
+        // sends (omitting the argument selects the default)
+        null_search:
+          | { Args: { cid: number | null }; Returns: MessageRow[] }
+          | { Args: { cid: number | null; search: string | null }; Returns: MessageRow[] }
+        null_sig: { Args: { a: number | null; b?: string | null; c: string }; Returns: string }
         // one overload with an optional argument: the runtime drops it when undefined, so both key sets are possible
 
         find_partial: { Args: { cid: number; search?: string }; Returns: MessageRow[] }
@@ -572,6 +590,42 @@ declare global {
     }
 
     // ---- mutation representations (`w` keys)
+    // a view an INSTEAD OF trigger takes the update of: `w` is the statements PostgreSQL writes by itself, `t` the update
+    'r|public|trig_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|trig_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|trig_things|id, name': {
+      row: PgrstObject<{ id: number | null; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|trig_things|id, channels(id)': {
+      row: PgrstObject<{ id: number; channels: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    't|public|trig_things|id, channels(id)': {
+      row: PgrstObject<{ id: number | null; channels: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+
     'w|public|users|status': {
       row: PgrstObject<{ status: Status | null }>
       base: 'inherit'
@@ -792,6 +846,57 @@ declare global {
           form: 'rows'
           row: PgrstObject<{ id: number; rank: number }>
           source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+      ]
+    }
+    // GET and POST both planned for each key set: a NULL travels in the body, never in the query string
+    'f|public|null_search|*': {
+      calls: [
+        {
+          keys: 'cid'
+          method: 'GET'
+          form: 'rows'
+          row: PgrstObject<{ id: number }>
+          source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+        {
+          keys: 'cid'
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number }>
+          source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+        {
+          keys: 'cid' | 'search'
+          method: 'GET'
+          form: 'rows'
+          row: PgrstObject<{ id: number; rank: number }>
+          source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+        {
+          keys: 'cid' | 'search'
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number; rank: number }>
+          source: { row: PgrstObject<MessageRow>; sources: Ident<MessageFacts> }
+        },
+      ]
+    }
+    'f|public|null_sig|*': {
+      calls: [
+        {
+          allowed: 'a' | 'b' | 'c'
+          method: 'GET'
+          form: 'single-scalar'
+          row: 'get'
+          source: never
+        },
+        {
+          allowed: 'a' | 'b' | 'c'
+          method: 'POST'
+          form: 'single-scalar'
+          row: 'post'
+          source: never
         },
       ]
     }
@@ -1052,6 +1157,8 @@ declare global {
       embed: ['channels']
     }
     'w|public|messages|id, channels(id)|channels.id': { type: number; embed: ['channels'] }
+    // the operands of a write are planned as `w` whichever statement it is
+    'w|public|trig_things|id, channels(id)|channels.id': { type: number; embed: ['channels'] }
     'w|public|messages|id, a:channels(id), b:channels(id)|a.id': { type: number; embed: ['a'] }
     'w|public|messages|id, a:channels(id), b:channels(id)|b.id': { type: number; embed: ['b'] }
     'r|public|messages|id, chan:channels(id)|chan': {

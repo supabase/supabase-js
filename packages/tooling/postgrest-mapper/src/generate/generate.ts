@@ -30,6 +30,7 @@ import {
   printSelects,
   printedRelations,
   routineSignatures,
+  triggerViewsOf,
 } from '../printer'
 import {
   DEFAULT_OVERRIDES_FILE,
@@ -816,7 +817,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     }
     // which key sets to plan does not depend on what the tracer proves about a result
     const signatures = routineSignatures(buildRoutineDescriptors(acquired.supplementary))
-    const selectKeys = planKeysOf(scan)
+    const selectKeys = planKeysOf(scan, triggerViewsOf(acquired.supplementary.relations))
     const rpcKeys = planRpcOf(scan, signatures)
     const operandKeys = planOperandsOf(scan, signatures)
     const items: PlanItem[] = [
