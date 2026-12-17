@@ -9,7 +9,9 @@ import { createTempProject } from './support/project'
 // exact types a grouping key is compared by and the NULLs a grouping set makes are those of migration 48 (`s48_*`), and
 // what the tracer does with an identity it cannot read, a fact it carries and a domain outside the covered schemas
 // those of migration 50 (`s50_*`); the common type of what a grouping item is compared with, an uncertainty one subtree
-// has, and the NULLs a CTE carries and a COALESCE composes those of migration 52 (`s52_*`).
+// has, and the NULLs a CTE carries and a COALESCE composes those of migration 52 (`s52_*`); the names `pg_catalog` owns,
+// the one type a CASE, a COALESCE or VALUES settles on, a cast an operator may supply and the conditional NULLs a set
+// operation, VALUES and a grouping set carry those of migration 54 (`s54_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -109,6 +111,33 @@ const FUNCTIONS = [
   's52_bare_builtin_target_implicit',
   's52_coalesce_two_joins',
   's52_coalesce_join_and_case',
+  's54_owned_name_implicit',
+  's54_owned_name_catalog_first',
+  's54_owned_name_after_schema',
+  's54_coalesce_text_first',
+  's54_coalesce_varchar_first',
+  's54_values_text_first',
+  's54_values_varchar_first',
+  's54_case_else_text',
+  's54_case_else_varchar',
+  's54_operand_cast_implicit',
+  's54_operand_cast_other_type',
+  's54_casts_other_type',
+  's54_casts_same_type',
+  's54_coalesce_nested_cases',
+  's54_coalesce_one_case',
+  's54_union_conditional_cases',
+  's54_union_null_arm',
+  's54_values_conditional_cases',
+  's54_values_null_row',
+  's54_grouped_conditional_omitted',
+  's54_grouped_conditional_kept',
+  's54_grouped_conditional_star',
+  's54_grouped_conditional_star_kept',
+  's54_string_agg_domain_delimiter',
+  's54_string_agg_domain_kept',
+  's54_intersect_null_fallback',
+  's54_intersect_value_fallback',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -760,5 +789,110 @@ ${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_ca
       s52_body_domain_cast: ['online'],
       s52_coalesce_join_and_case: ['label'],
     })
+  }, 360_000)
+})
+
+describe('the names pg_catalog owns, the one type of a column, and the facts a NULL carries across a boundary (c20a: F1, F2, F6-F12)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1: a bare name pg_catalog owns is its type, unless the path lists the schema of a type of that name first', () => {
+    // `xid8` is no type the tracer reads, and the domain of `public` is not it: the cast is no identity of `x`
+    expect(rowOf('s54_owned_name_implicit')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s54_owned_name_catalog_first')).toBe('missing: boolean | null; n: number')
+    // the control: `public` is before `pg_catalog`, so the name is the domain and the cast the identity
+    expect(rowOf('s54_owned_name_after_schema')).toBe('missing: boolean; n: number')
+  })
+
+  it('F2 and F11: the first of text, varchar and bpchar is the type of a COALESCE, a VALUES column and a CASE (ELSE first)', () => {
+    expect(rowOf('s54_coalesce_text_first')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s54_values_text_first')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s54_case_else_text')).toBe('missing: boolean | null; n: number')
+    // the controls: varchar is the first input, so the cast to varchar is the identity
+    expect(rowOf('s54_coalesce_varchar_first')).toBe('missing: boolean; n: number')
+    expect(rowOf('s54_values_varchar_first')).toBe('missing: boolean; n: number')
+    expect(rowOf('s54_case_else_varchar')).toBe('missing: boolean; n: number')
+  })
+
+  it('F6, F7, F10 and F12: the rows of grouping items that differ or not, an aggregate over a domain, an INTERSECT', () => {
+    expect(rowOf('s54_operand_cast_implicit')).toBe('k: number | null; n: number')
+    expect(rowOf('s54_operand_cast_other_type')).toBe('k: number | null; n: number')
+    expect(rowOf('s54_casts_other_type')).toBe('k: number | null; n: number')
+    expect(rowOf('s54_casts_same_type')).toBe('k: number | null; n: number')
+    expect(rowOf('s54_string_agg_domain_delimiter')).toBe('x: string | null; n: number')
+    expect(rowOf('s54_string_agg_domain_kept')).toBe('label: string; n: number')
+    expect(rowOf('s54_intersect_null_fallback')).toBe('k: number | null; n: number')
+    expect(rowOf('s54_intersect_value_fallback')).toBe('k: number | null; n: number')
+  })
+
+  it('F8 and F9: the rows of the COALESCE of CASE NULLs through a COALESCE, a UNION, VALUES and a grouping set', () => {
+    for (const fn of [
+      's54_coalesce_nested_cases',
+      's54_coalesce_one_case',
+      's54_union_conditional_cases',
+      's54_union_null_arm',
+      's54_values_conditional_cases',
+      's54_values_null_row',
+      's54_grouped_conditional_omitted',
+      's54_grouped_conditional_kept',
+      's54_grouped_conditional_star',
+      's54_grouped_conditional_star_kept',
+    ])
+      expect(rowOf(fn)).toBe('label: string | null')
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = [
+      ['s54_coalesce_text_first', { missing: '' }],
+      ['s54_values_text_first', { missing: '' }],
+      ['s54_case_else_text', { missing: '' }],
+      ['s54_operand_cast_other_type', { k: '' }],
+      ['s54_casts_other_type', { k: '' }],
+      ['s54_coalesce_one_case', { label: '' }],
+      ['s54_union_null_arm', { label: '' }],
+      ['s54_values_null_row', { label: '' }],
+      ['s54_grouped_conditional_omitted', { label: '' }],
+      ['s54_grouped_conditional_star', { label: '' }],
+      ['s54_string_agg_domain_delimiter', { x: '' }],
+      ['s54_intersect_null_fallback', { k: '' }],
+    ] as const
+    const result = await run(`export type Overrides = {
+  functions: {
+${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    const messages = conflicts(result)
+    expect(messages).toHaveLength(refused.length)
+    for (const [fn] of refused)
+      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
+    // an unread type (F1, F6) proves no difference, and the CASE NULLs of two columns have a value in every row
+    const kept = [
+      ['s54_owned_name_implicit', { missing: '' }],
+      ['s54_owned_name_catalog_first', { missing: '' }],
+      ['s54_operand_cast_implicit', { k: '' }],
+      ['s54_casts_same_type', { k: '' }],
+      ['s54_coalesce_nested_cases', { label: '' }],
+      ['s54_union_conditional_cases', { label: '' }],
+      ['s54_values_conditional_cases', { label: '' }],
+      ['s54_grouped_conditional_kept', { label: '' }],
+      ['s54_grouped_conditional_star_kept', { label: '' }],
+      ['s54_intersect_value_fallback', { k: '' }],
+    ] as const
+    const result = await run(`export type Overrides = {
+  functions: {
+${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    expectNarrowed(
+      plain,
+      result,
+      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+    )
   }, 360_000)
 })
