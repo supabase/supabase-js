@@ -41,6 +41,8 @@ SELECT to_hex(bit_xor(pg_catalog.hashtextextended(s, 0))) AS fingerprint FROM (
   UNION ALL
   SELECT 't:' || oid || ':' || xmin::text FROM pg_catalog.pg_type WHERE typnamespace IN (SELECT oid FROM ns)
   UNION ALL
+  SELECT 'o:' || oid || ':' || xmin::text FROM pg_catalog.pg_operator WHERE oprnamespace IN (SELECT oid FROM ns)
+  UNION ALL
   SELECT 'e:' || e.oid || ':' || e.xmin::text
   FROM pg_catalog.pg_enum e JOIN pg_catalog.pg_type t ON t.oid = e.enumtypid WHERE t.typnamespace IN (SELECT oid FROM ns)
   UNION ALL
@@ -66,7 +68,7 @@ SELECT to_hex(bit_xor(pg_catalog.hashtextextended(s, 0))) AS fingerprint FROM (
 
 /**
  * A cheap read-only hash of everything in the database catalogs that PostgREST's schema cache depends on:
- * namespaces, relations, columns, functions, types, enum labels, constraints, view rules, triggers, inheritance, casts, comments
+ * namespaces, relations, columns, functions, types, operators, enum labels, constraints, view rules, triggers, inheritance, casts, comments
  * and per-role/database settings. It changes whenever DDL changes any of them (including a `GRANT`, which
  * rewrites the ACL of the object) and stays the same under routine maintenance (`ANALYZE`,
  * `VACUUM`, `TRUNCATE`, `REFRESH MATERIALIZED VIEW`). One query in a read-only transaction.

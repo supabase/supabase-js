@@ -144,6 +144,26 @@ function checkWriteFacts(
   }
   if (typeof relation.rowType !== 'string') bad(`${path}.rowType`, 'a type name')
   if (!Array.isArray(relation.enforcedKeys)) bad(`${path}.enforcedKeys`, 'an array')
+  else {
+    // a key is read as it is written: columns the referenced ones do not pair up with would prove a join that is none
+    const names = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.length > 0 && v.every((n) => typeof n === 'string')
+    relation.enforcedKeys.forEach((key, i) => {
+      if (
+        !isRecord(key) ||
+        typeof key.referencedSchema !== 'string' ||
+        typeof key.referencedTable !== 'string' ||
+        !names(key.columns) ||
+        !names(key.referencedColumns) ||
+        key.columns.length !== key.referencedColumns.length
+      ) {
+        bad(
+          `${path}.enforcedKeys[${i}]`,
+          'a key with the referenced schema and table, and as many referencing as referenced column names'
+        )
+      }
+    })
+  }
   for (const [key, statements] of Object.entries(RELATION_STATEMENTS)) {
     const value = relation[key]
     if (!isRecord(value)) {

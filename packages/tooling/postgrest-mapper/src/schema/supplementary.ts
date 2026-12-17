@@ -150,7 +150,9 @@ rel as (
       'rowSecurity', c.relrowsecurity,
       -- the foreign keys every row of the table satisfies as a statement sees it: validated and not deferrable. A
       -- foreign key is not inherited, yet a scan of a parent returns the rows of its children: such a table has none
-      -- (the partitions of a partitioned table are checked against its keys, so it keeps them)
+      -- (the partitions of a partitioned table are checked against its keys, so it keeps them). A key to a partitioned
+      -- table is cloned onto each partition of it, as a constraint that names the partition: it guarantees a row in
+      -- the whole table, not in that partition, so only the key of the table itself is kept.
       'enforcedKeys', case when c.relkind = 'p' or (c.relkind = 'r' and not exists (select 1 from pg_inherits i where i.inhparent = c.oid)) then
         (select coalesce(jsonb_agg(jsonb_build_object(
            'columns', (select jsonb_agg(a.attname order by u.o)
@@ -164,7 +166,8 @@ rel as (
          from pg_constraint k
          join pg_class rc on rc.oid = k.confrelid
          join pg_namespace rn on rn.oid = rc.relnamespace
-         where k.conrelid = c.oid and k.contype = 'f' and k.convalidated and not k.condeferrable)
+         where k.conrelid = c.oid and k.contype = 'f' and k.convalidated and not k.condeferrable
+           and (k.conparentid = 0 or not rc.relispartition))
         else '[]'::jsonb end
     ) as item
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
