@@ -88,6 +88,16 @@ export interface CatalogColumn {
   type?: string
 }
 
+/** A foreign key whose referencing rows always find the row they name (`CatalogRelation.enforcedKeys`) */
+export interface CatalogForeignKey {
+  /** The referencing columns, in the order of the key */
+  columns: string[]
+  referencedSchema: string
+  referencedTable: string
+  /** The referenced columns, aligned with `columns` */
+  referencedColumns: string[]
+}
+
 export interface CatalogRelation {
   schema: string
   name: string
@@ -108,6 +118,13 @@ export interface CatalogRelation {
    * its columns: they are not read for the view's own output.
    */
   predicatesUnenforced?: boolean
+  /** The table has row security enabled (`pg_class.relrowsecurity`): a policy can hide a row from the role that reads it. Set only when true. */
+  rowSecurity?: true
+  /**
+   * The foreign keys of a table that every row of it satisfies as a statement sees it: validated and not deferrable.
+   * Empty for a table with children by inheritance, whose scan also returns rows the key was never checked on.
+   */
+  enforcedKeys?: CatalogForeignKey[]
   /** A view's already traced result, one entry per column. Takes precedence over `definition`. */
   traced?: TracedColumn[] | TraceResult
 }

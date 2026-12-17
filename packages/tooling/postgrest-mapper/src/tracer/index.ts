@@ -6,6 +6,7 @@ import type { Tracer, TracerOptions } from './types'
 export type {
   AggregateOverloads,
   CatalogColumn,
+  CatalogForeignKey,
   CatalogRelation,
   ColumnSource,
   ProofResult,

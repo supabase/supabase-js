@@ -13,6 +13,7 @@ import type {
   SupplementaryImplicitCast,
   SupplementaryType,
 } from '@supabase/postgrest-planner'
+import type { CatalogForeignKey } from '../tracer/types'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Supplementary catalog
@@ -70,6 +71,14 @@ export interface SupplementaryRelation {
    * PostgreSQL then ignores every check option of the query, the view's own too. An `INSTEAD OF` trigger below does not.
    */
   insteadRulesBelow: boolean
+  /** `pg_class.relrowsecurity`: a policy can hide a row of the table from the role that reads it */
+  rowSecurity: boolean
+  /**
+   * The foreign keys of a table that every row of it satisfies as a statement sees it: validated and not deferrable.
+   * Empty for any other relation, and for a table with children by inheritance, whose scan also returns rows the key
+   * was never checked on (a foreign key is not inherited).
+   */
+  enforcedKeys: CatalogForeignKey[]
 }
 
 /** An input argument of a routine: `inout` is `INOUT`, `variadic` the `VARIADIC` array (OUT columns are `outColumns`) */

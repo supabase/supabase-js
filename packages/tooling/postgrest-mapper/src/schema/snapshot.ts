@@ -17,8 +17,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * (a snapshot of format 4 would be named by a list of keywords that is the server's of one version), and
  * `insteadTriggersBelow` of every relation (a snapshot of format 4 would read as a view that no trigger below takes a
  * write of, which proves the queries of the views below of a row the trigger returned).
+ * Format 6 added `rowSecurity` and `enforcedKeys` of every relation: a snapshot of format 5 would read as tables no
+ * policy can hide a row of, which a join's proof relies on, so it is refused, not read.
  */
-export const SNAPSHOT_FORMAT = 5
+export const SNAPSHOT_FORMAT = 6
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -120,7 +122,12 @@ const SUPPLEMENTARY_ARRAYS = [
  * The write facts of a relation, which decide the statements a view takes and what it answers with: a snapshot without
  * one, or with one of another shape, would read as a relation no write can reach or one no trigger takes.
  */
-const RELATION_BOOLEANS = ['checkOption', 'insteadRules', 'insteadRulesBelow'] as const
+const RELATION_BOOLEANS = [
+  'checkOption',
+  'insteadRules',
+  'insteadRulesBelow',
+  'rowSecurity',
+] as const
 const RELATION_STATEMENTS = {
   updatable: ['insert', 'update', 'delete'],
   insteadTriggers: ['insert', 'update'],
@@ -136,6 +143,7 @@ function checkWriteFacts(
     if (typeof relation[key] !== 'boolean') bad(`${path}.${key}`, 'a boolean')
   }
   if (typeof relation.rowType !== 'string') bad(`${path}.rowType`, 'a type name')
+  if (!Array.isArray(relation.enforcedKeys)) bad(`${path}.enforcedKeys`, 'an array')
   for (const [key, statements] of Object.entries(RELATION_STATEMENTS)) {
     const value = relation[key]
     if (!isRecord(value)) {

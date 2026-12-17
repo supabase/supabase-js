@@ -164,6 +164,8 @@ describe('catalog builders', () => {
     insteadTriggersBelow: { insert: false, update: false },
     insteadRules: false,
     insteadRulesBelow: false,
+    rowSecurity: false,
+    enforcedKeys: [],
   })
   const supplementary: Supplementary = catalog({
     relations: [

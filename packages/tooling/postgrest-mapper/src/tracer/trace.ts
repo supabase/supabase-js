@@ -1014,10 +1014,12 @@ class Run {
     let left = await this.fromItem(join.larg, ctx, acc)
     let right = await this.fromItem(join.rarg, ctx, concat(acc, left))
     const type: string = join.jointype ?? 'JOIN_INNER'
+    const matched = (preserved: Scope, nullable: Scope, item: Node): boolean =>
+      this.alwaysMatches(join.quals, preserved, nullable, item, ctx)
     // one id per side, shared by all its columns: either its rows matched or the side is NULL-extended
-    if (type === 'JOIN_LEFT' || type === 'JOIN_FULL')
+    if (type === 'JOIN_FULL' || (type === 'JOIN_LEFT' && !matched(left, right, join.rarg)))
       right = nullify(right, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
-    if (type === 'JOIN_RIGHT' || type === 'JOIN_FULL')
+    if (type === 'JOIN_FULL' || (type === 'JOIN_RIGHT' && !matched(right, left, join.larg)))
       left = nullify(left, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
 
     let using: string[] = strings(join.usingClause)
@@ -1062,6 +1064,82 @@ class Run {
       result = this.single(join.alias.aliasname, result.open ? null : cols)
     }
     return result
+  }
+
+  /**
+   * Whether every row of `preserved` finds a row of `nullable` through `quals`, so that an outer join NULL-extends
+   * nothing. The schema proves it when the ON clause is exactly the equalities of one foreign key (every column of it,
+   * and no other condition) between non-null stored columns of its table and the columns it references, the key is one
+   * every row satisfies (`CatalogRelation.enforcedKeys`), and `item`, the nullable side, is that table read plainly,
+   * with no row security to hide the row a key names. Columns that are not null are checked at this point of the
+   * query, so one an earlier outer join made NULL proves nothing, and a key of several columns is matched whole.
+   *
+   * A function that a statement calls after it deleted the referenced rows, before the foreign key's trigger runs at
+   * the end of the statement, can see a reference with no row behind it: this is not handled.
+   */
+  private alwaysMatches(
+    quals: Node,
+    preserved: Scope,
+    nullable: Scope,
+    item: Node,
+    ctx: Ctx
+  ): boolean {
+    const range = item?.RangeVar
+    if (!quals || !range || (!range.schemaname && ctx.ctes.has(range.relname))) return false
+    const target = this.findRelation(range.schemaname || undefined, range.relname)
+    if (target?.kind !== 'table' || target.rowSecurity) return false
+
+    // the column of an operand that only `mine` has: one both sides name is ambiguous, and PostgreSQL refuses it
+    const own = (operand: Node, mine: Scope, other: Scope): Col | undefined => {
+      const fields = operand?.ColumnRef?.fields
+      if (!fields) return undefined
+      const names = strings(fields)
+      const found = this.findColumn(mine, names)
+      return typeof found === 'object' && this.findColumn(other, names) === undefined
+        ? found
+        : undefined
+    }
+    // the referenced column each referencing column is equated to, and the table the referencing columns belong to
+    const pairs = new Map<string, string>()
+    let holder: ColumnSource | undefined
+    for (const conjunct of conjuncts(quals)) {
+      const equality = conjunct.A_Expr
+      if (
+        operatorName(equality) !== '=' ||
+        !equality.lexpr ||
+        !equality.rexpr ||
+        mayBeShadowed(ctx, 'operators', strings(equality.name), '=')
+      )
+        return false
+      const forward = [
+        own(equality.lexpr, preserved, nullable),
+        own(equality.rexpr, nullable, preserved),
+      ]
+      const [from, to] =
+        forward[0] && forward[1]
+          ? forward
+          : [own(equality.rexpr, preserved, nullable), own(equality.lexpr, nullable, preserved)]
+      if (!from?.source || from.nullable || !to?.source) return false
+      if (
+        holder &&
+        (holder.schema !== from.source.schema || holder.relation !== from.source.relation)
+      )
+        return false
+      holder = from.source
+      const seen = pairs.get(from.source.column)
+      if (seen !== undefined && seen !== to.source.column) return false
+      pairs.set(from.source.column, to.source.column)
+    }
+    const keys = holder && this.catalog.lookup(holder.schema, holder.relation)?.enforcedKeys
+    return (
+      keys?.some(
+        (key) =>
+          key.referencedSchema === target.schema &&
+          key.referencedTable === target.name &&
+          key.columns.length === pairs.size &&
+          key.columns.every((column, i) => pairs.get(column) === key.referencedColumns[i])
+      ) ?? false
+    )
   }
 
   // ---- expressions ----------------------------------------------------------------------------------------------

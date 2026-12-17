@@ -145,7 +145,27 @@ rel as (
       -- the tuple it returns is checked against the options of the views above it)
       'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                    where x.root = c.oid and x.oid <> c.oid and w.is_instead
-                                     and w.ev_type in ('2', '3'))
+                                     and w.ev_type in ('2', '3')),
+      -- a policy can hide a row of the table from the role that reads it
+      'rowSecurity', c.relrowsecurity,
+      -- the foreign keys every row of the table satisfies as a statement sees it: validated and not deferrable. A
+      -- foreign key is not inherited, yet a scan of a parent returns the rows of its children: such a table has none
+      -- (the partitions of a partitioned table are checked against its keys, so it keeps them)
+      'enforcedKeys', case when c.relkind = 'p' or (c.relkind = 'r' and not exists (select 1 from pg_inherits i where i.inhparent = c.oid)) then
+        (select coalesce(jsonb_agg(jsonb_build_object(
+           'columns', (select jsonb_agg(a.attname order by u.o)
+                       from unnest(k.conkey) with ordinality as u(n, o)
+                       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n),
+           'referencedSchema', rn.nspname, 'referencedTable', rc.relname,
+           'referencedColumns', (select jsonb_agg(a.attname order by u.o)
+                                 from unnest(k.confkey) with ordinality as u(n, o)
+                                 join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.n)
+         ) order by k.conname), '[]')
+         from pg_constraint k
+         join pg_class rc on rc.oid = k.confrelid
+         join pg_namespace rn on rn.oid = rc.relnamespace
+         where k.conrelid = c.oid and k.contype = 'f' and k.convalidated and not k.condeferrable)
+        else '[]'::jsonb end
     ) as item
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where c.relkind in ('r', 'v', 'm', 'p', 'f')

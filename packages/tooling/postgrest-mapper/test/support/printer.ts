@@ -54,6 +54,8 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   insteadTriggersBelow: { insert: false, update: false },
   insteadRules: false,
   insteadRulesBelow: false,
+  rowSecurity: false,
+  enforcedKeys: [],
 })
 
 /** The module printed for a hand-built catalog and plans, like a generation prints it */

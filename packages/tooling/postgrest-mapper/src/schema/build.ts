@@ -50,6 +50,8 @@ function toCatalogRelation(r: SupplementaryRelation): CatalogRelation {
   }
   if (kind === 'view' && r.viewDefinition) relation.definition = r.viewDefinition
   if (predicatesUnenforced(r)) relation.predicatesUnenforced = true
+  if (r.rowSecurity) relation.rowSecurity = true
+  if (r.enforcedKeys.length > 0) relation.enforcedKeys = r.enforcedKeys
   return relation
 }
 

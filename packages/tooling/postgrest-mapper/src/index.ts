@@ -67,6 +67,7 @@ export type {
 export { createTracer } from './tracer'
 export type {
   CatalogColumn,
+  CatalogForeignKey,
   CatalogRelation,
   ColumnSource,
   ProofResult,

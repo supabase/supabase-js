@@ -152,6 +152,43 @@ describe('schema acquisition from the supabase-local stack', () => {
     ])
   })
 
+  test('a table lists the foreign keys every row of it satisfies, and whether row security can hide its rows', () => {
+    const { supplementary } = schema
+    const find = (name: string) =>
+      [...supplementary.relations, ...supplementary.referencedRelations].find(
+        (r) => r.name === name
+      )
+    // validated and not deferrable: listed, from the referencing columns to the referenced ones
+    expect(find('s29_connections')).toMatchObject({
+      rowSecurity: false,
+      enforcedKeys: [
+        {
+          columns: ['repository_id'],
+          referencedSchema: 's29_integrations',
+          referencedTable: 's29_repositories',
+          referencedColumns: ['id'],
+        },
+      ],
+    })
+    expect(find('s29_pair_connections')?.enforcedKeys).toEqual([
+      {
+        columns: ['org_id', 'repo_id'],
+        referencedSchema: 's29_integrations',
+        referencedTable: 's29_pair_repositories',
+        referencedColumns: ['org_id', 'repo_id'],
+      },
+    ])
+    expect(find('s29_unvalidated_connections')?.enforcedKeys).toEqual([])
+    expect(find('s29_deferrable_connections')?.enforcedKeys).toEqual([])
+    expect(find('s29_guarded_repositories')?.rowSecurity).toBe(true)
+    // a foreign key is not inherited, yet a scan of the parent returns the rows of its children: the key says nothing
+    expect(find('inh_projects')?.enforcedKeys).toEqual([])
+    expect(find('inh_archived_projects')?.enforcedKeys).toEqual([])
+    // the control: a partitioned table, whose partitions are checked against the key of the parent
+    expect(find('inh_part_projects')?.enforcedKeys).toHaveLength(1)
+    expect(find('s29_catalog_probe')?.enforcedKeys).toEqual([])
+  })
+
   test('the planner part equals the planner fixture', () => {
     const expected = JSON.parse(readFileSync(PLANNER_FIXTURE, 'utf8'))
     expect(schema.supplementary).toMatchObject(expected)
@@ -326,7 +363,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 1 \(this version reads format 5\); re-acquire the snapshot/
+        /unsupported snapshot format 1 \(this version reads format 6\); re-acquire the snapshot/
       )
       await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
         code: 'snapshot-invalid',
@@ -352,7 +389,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 2 \(this version reads format 5\); re-acquire the snapshot/
+        /unsupported snapshot format 2 \(this version reads format 6\); re-acquire the snapshot/
       )
     })
 
@@ -382,7 +419,7 @@ describe('schema acquisition from the supabase-local stack', () => {
           })
         )
       write((t) => t)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 5 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 6 })
       write(({ notNull: _dropped, ...t }) => t)
       await expect(readSnapshot(path)).rejects.toThrow(
         /supplementary\.types\[\d+\]\.notNull: expected a boolean/
@@ -408,7 +445,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         )
       // the control: the snapshot as it was acquired reads
       write((r) => r)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 5 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 6 })
       // the boolean of format 2
       write((r) => ({ ...r, insteadTriggers: true }))
       await expect(readSnapshot(path)).rejects.toThrow(
@@ -455,8 +492,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 6 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 6/)
+      await write({ ...good, format: 7 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 7/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/
