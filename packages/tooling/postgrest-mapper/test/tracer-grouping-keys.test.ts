@@ -924,14 +924,76 @@ describe('the exact type of VALUES, COALESCE and CASE inputs is the common type,
     ).toEqual(['x:null', 'n:nn'])
   })
 
-  it('is not settled for two text types, whose order decides', async () => {
-    for (const rows of ["('a'::varchar), ('b'::text)", "('a'::text), ('b'::varchar)"]) {
-      for (const target of ['text', 'varchar']) {
-        expect(await columns(cte(`values ${rows}`, `rollup (x::${target})`), ['x', 'n'])).toEqual([
-          'x:null',
-          'n:nn',
-        ])
-      }
+  it('is the type of the first of two text types: the order decides (c20a: F2, F11)', async () => {
+    // select_common_type keeps the first type that is no unknown one, and text, varchar and bpchar convert to each other
+    // implicitly: the cast to the first type is the identity (`x` is the item, NULL in the grand total), the other one
+    // converts
+    for (const [first, second] of [
+      ['varchar', 'text'],
+      ['text', 'varchar'],
+      ['bpchar', 'text'],
+      ['text', 'bpchar'],
+      ['bpchar', 'varchar'],
+    ]) {
+      const rows = `values ('a'::${first}), ('b'::${second})`
+      expect(await columns(cte(rows, `rollup (x::${first})`), ['x', 'n'])).toEqual([
+        'x:null!',
+        'n:nn',
+      ])
+      expect(await columns(cte(rows, `rollup (x::${second})`), ['x', 'n'])).toEqual([
+        'x:null',
+        'n:nn',
+      ])
+    }
+  })
+
+  it('is the type of the first argument of a COALESCE, and of the ELSE of a CASE before its results', async () => {
+    const pair = (first: string, second: string) =>
+      `(values ('a'::${first}, 'b'::${second})) v(a, b)`
+    const settled = async (select: string, target: string) =>
+      columns(
+        `with s(x) as materialized (select ${select}) select x, count(*) as n from s group by rollup (x::${target})`,
+        ['x', 'n']
+      )
+    for (const [first, second] of [
+      ['varchar', 'text'],
+      ['text', 'varchar'],
+    ]) {
+      const from = `from ${pair(first, second)}`
+      expect(await settled(`coalesce(a, b) ${from}`, first)).toEqual(['x:null!', 'n:nn'])
+      expect(await settled(`coalesce(a, b) ${from}`, second)).toEqual(['x:null', 'n:nn'])
+      // the ELSE is read first, then the results in order
+      expect(await settled(`case when a is null then b else a end ${from}`, first)).toEqual([
+        'x:null!',
+        'n:nn',
+      ])
+      expect(await settled(`case when a is null then b else a end ${from}`, second)).toEqual([
+        'x:null',
+        'n:nn',
+      ])
+      expect(await settled(`case when a is null then a else b end ${from}`, second)).toEqual([
+        'x:null!',
+        'n:nn',
+      ])
+      expect(await settled(`case when a is null then a else b end ${from}`, first)).toEqual([
+        'x:null',
+        'n:nn',
+      ])
+      // without an ELSE the results are read in order: the NULL an absent ELSE is has no type
+      expect(
+        await settled(`case when a is null then a when b is null then b end ${from}`, first)
+      ).toEqual(['x:null!', 'n:nn'])
+    }
+  })
+
+  it('is no first-type rule for names beyond the text types: a name and a text keep no type', async () => {
+    // name converts to text and text to name implicitly, but the rule is read for text, varchar and bpchar only
+    const rows = "values ('a'::name), ('b'::text)"
+    for (const target of ['name', 'text']) {
+      expect(await columns(cte(rows, `rollup (x::${target})`), ['x', 'n'])).toEqual([
+        'x:null',
+        'n:nn',
+      ])
     }
   })
 

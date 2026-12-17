@@ -252,10 +252,11 @@ const exactOfType = (type: string | undefined): { exact?: ExactType } => {
  * `select_common_type` for the type, then `select_common_typmod` for the modifier. Inputs that are all of one type keep
  * it, a domain included. Otherwise a domain is read as its base type and an input of no type yet (a string literal, a
  * NULL, the NULL an absent ELSE is: `implicitNull`) is skipped: the type is the base type they share, the widest of
- * several numeric ones, `text` when none has a type, and unknown for any other mix (text and varchar give the type of
- * the first). The modifier is theirs only where every input is of the common type itself and agrees on it: a domain read
- * as its base, an input of no type and an absent ELSE have none. An input of a type the tracer does not know leaves
- * the type unknown.
+ * several numeric ones, the first of several of `text`, `varchar` and `bpchar` (each converts to the others implicitly,
+ * so none replaces the one before it), `text` when none has a type, and unknown for any other mix. The modifier is
+ * theirs only where every input is of the common type itself and agrees on it: a domain read as its base, an input of no
+ * type and an absent ELSE have none. An input of a type the tracer does not know leaves the type unknown. The inputs are
+ * in the order PostgreSQL reads them: that of the arguments, the rows, and for a CASE its ELSE before its results.
  */
 function commonExact(
   index: CatalogIndex,
@@ -282,19 +283,20 @@ function commonExact(
     bases.push(base)
   }
   const head = bases[0]!
-  const numbers = bases.every(
-    (b) => b.schema === 'pg_catalog' && b.dims === 0 && WIDENING.includes(b.name)
-  )
+  const of = (names: readonly string[]): boolean =>
+    bases.every((b) => b.schema === 'pg_catalog' && b.dims === 0 && names.includes(b.name))
   const common = bases.every((b) => typeKey(b) === typeKey(head))
     ? head
-    : numbers
+    : of(WIDENING)
       ? { ...head, name: WIDENING[Math.max(...bases.map((b) => WIDENING.indexOf(b.name)))]! }
-      : undefined
+      : of(TEXTUAL)
+        ? head
+        : undefined
   return common === undefined ? {} : { exact: { ...common, modifier: '' } }
 }
 /**
- * The `type` and `exact` of what `commonExact` settles on. The built-in `type` is the join of the inputs' (`joinTypes`),
- * or, where one is a type the join does not read (a domain), the common type's own when that is a built-in one.
+ * The `type` and `exact` of what `commonExact` settles on: one type, so the built-in `type` is the exact type's own
+ * where that is a built-in one. Where `commonExact` settles nothing the `type` is the join of the inputs' (`joinTypes`).
  */
 function commonTyped(
   index: CatalogIndex,
@@ -307,7 +309,7 @@ function commonTyped(
     exact?.schema === 'pg_catalog' && BUILTIN_TYPES.has(exact.name)
       ? exact.name + '[]'.repeat(exact.dims)
       : undefined
-  const type = joined ?? own
+  const type = exact === undefined ? joined : own
   return { ...(type === undefined ? {} : { type }), ...(exact === undefined ? {} : { exact }) }
 }
 const BOOL = { type: 'bool', exact: { schema: 'pg_catalog', name: 'bool', modifier: '', dims: 0 } }
@@ -1791,7 +1793,12 @@ class Run {
           always &&= v.alwaysNull === true
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
-        const typed = commonTyped(this.catalog, results, !n.defresult)
+        // select_common_type reads the ELSE first, then the results in order
+        const typed = commonTyped(
+          this.catalog,
+          n.defresult ? [results.at(-1)!, ...results.slice(0, -1)] : results,
+          !n.defresult
+        )
         return bad
           ? {
               ...nullable(bad.reason ?? 'CASE branch is nullable'),
