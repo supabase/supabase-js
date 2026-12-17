@@ -1681,6 +1681,38 @@ declare global {
           FactColumns: 'id' | 'label'
           Relationships: []
         }
+        s40_layered: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s40_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -2755,6 +2787,160 @@ declare global {
             id: number
             label: string
             marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_layer_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_nested_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_outer_display: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+            display: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+            display: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+            display?: string | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+            display?: string | null
+          }
+          FactColumns: 'display' | 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_outer_passthrough: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_unchecked_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
           }
           TriggerRow: {
             id: number | null
@@ -5130,6 +5316,62 @@ declare global {
             isSetofReturn: true
           }
         }
+        s39_case_mixed_family: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+            kept: number | null
+            plain: number | null
+            floats: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_count_bigint_literal: {
+          Args: Record<string, never>
+          Returns: {
+            bare: number
+            via_case: number
+            negative: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_count_numeric_literal: {
+          Args: Record<string, never>
+          Returns: {
+            huge: number
+            fraction: number
+            exponent: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_star_matched_by_omitted: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -6600,6 +6842,12 @@ declare global {
     }
     'r|public|s15_orgs|id, s36_org_tag, s36_org_value, s36_org_plain': {
       row: PgrstObject<{ id: number; s36_org_tag: string | null; s36_org_value: string; s36_org_plain: string }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s15_orgs|id, s41_org_tag, s41_org_value': {
+      row: PgrstObject<{ id: number; s41_org_tag: string | null; s41_org_value: string }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {}
