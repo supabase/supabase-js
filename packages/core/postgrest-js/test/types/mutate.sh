@@ -57,6 +57,7 @@ mut $P/facts.ts "s/^type RefValues<O> = O extends unknown\$/type RefValues<O> = 
 mut $P/distribute.ts "s/^export type Selected<Q> = Q extends undefined ? Q0 : Q/export type Selected<Q> = Exclude<Q, undefined>/" loose "an undefined select string no longer means select=*"
 mut $P/rpc.ts "s/Calls extends { method: 'HEAD' }/Calls extends { method: 'NONE' }/" loose "head rows leak into the other branch of a non-literal head flag"
 mut $P/rpc.ts "s/? KeyRefusal<A, SureKeys<A> | MaybeKeys<A>>/? KeyRefusal<A, SureKeys<A>>/" loose "maybe-keys no longer checked under GET and HEAD"
+mut $P/rpc.ts "s/  ? \[A\[keyof A \& string\]\] extends \[undefined\]/  ? string extends NeverKeys<A>/" loose "an index signature of never values is a bag of unknown keys"
 mut $P/lookup.ts "s/{ \[K in keyof R \& F\]: K }/{ [K in keyof R \& string]: K }/" loose "star sources not limited to FactColumns"
 mut $P/facts.ts "/true extends IsUnreadable<T>\$/{n;s/{ wide: true }/{}/;}" loose "non-literal referencedTable doesn't widen"
 mut $P/lookup.ts "s/        ? RefOrderArg<B, C, T>/        ? C/" loose "the column of an order through a literal referencedTable is not checked"
