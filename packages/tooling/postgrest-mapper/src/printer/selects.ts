@@ -18,7 +18,7 @@ import {
   type FunctionRows,
 } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
-import { under, type Application, type RoutineColumn } from './overrides'
+import { NO_FLOOR, under, type Application, type RoutineColumn } from './overrides'
 import { resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
@@ -697,7 +697,7 @@ class ShapePrinter {
       const k = this.columnOf(prov.source, origin)
       const bypass = origin === undefined || !this.isJson(pgType)
       const column = this.derived(k.column, pgType, bypass)
-      if (!traced) return this.context.overrides.rowType([], column, !valueOnly, false, routine)
+      if (!traced) return this.context.overrides.rowType([], column, !valueOnly, NO_FLOOR, routine)
       const refs = declarableBy(prov.source, traced)
       return this.tracedColumn(refs, traced, rows, column, routine, valueOnly)
     }
@@ -758,19 +758,13 @@ class ShapePrinter {
     valueOnly: boolean
   ): string {
     const { nullable, floor } = rowNulls(this.context.overrides, refs, traced, rows)
-    return this.context.overrides.rowType(
-      refs,
-      column,
-      !valueOnly && nullable,
-      !valueOnly && floor,
-      routine
-    )
+    return this.context.overrides.rowType(refs, column, !valueOnly && nullable, floor, routine)
   }
 
   /** A computed column of the rows of a function, or one the trace could not tie to a stored column. */
   private rowOf(ty: string, nullable: boolean, routine: RoutineColumn | undefined): string {
     return (
-      this.context.overrides.declaredRow([], ty, nullable, false, routine) ??
+      this.context.overrides.declaredRow([], ty, nullable, NO_FLOOR, routine) ??
       (nullable ? orNull(ty) : ty)
     )
   }

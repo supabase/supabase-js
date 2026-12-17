@@ -12409,6 +12409,55 @@
       },
       {
         "base": null,
+        "element": "public.s24_insert_only_items",
+        "kind": "b",
+        "name": "_s24_insert_only_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_items",
+        "kind": "b",
+        "name": "_s24_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_required_slug",
+        "kind": "b",
+        "name": "_s24_required_slug",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_required_text",
+        "kind": "b",
+        "name": "_s24_required_text",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s24_update_only_items",
+        "kind": "b",
+        "name": "_s24_update_only_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s26_account_labels",
+        "kind": "b",
+        "name": "_s26_account_labels",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s27_items",
+        "kind": "b",
+        "name": "_s27_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -13317,6 +13366,55 @@
         "kind": "c",
         "name": "s27_items",
         "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_insert_only_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_items",
+        "schema": "public"
+      },
+      {
+        "base": "public.s24_required_text",
+        "element": null,
+        "kind": "d",
+        "name": "s24_required_slug",
+        "schema": "public"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "s24_required_text",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s24_update_only_items",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s26_account_labels",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s27_items",
         "schema": "public"
       },
       {

@@ -391,24 +391,40 @@ function validateField(
       read: true,
     })
   }
-  if (member.nullable?.value === true) {
-    warn(
-      'returns',
-      `nullable: true for '${member.name}' acknowledges that the column can be null, which the generator already says`,
-      member.nullable.at
-    )
-  } else if (member.nullable) {
-    const query = tracedOf(routine, facts.traced)?.get(member.name)?.queryNull
-    if (query !== undefined) {
+  if (member.nullable) {
+    const traced = tracedOf(routine, facts.traced)?.get(member.name)
+    // what the rows of a set prove of the field: a single composite can be a null one, whatever the trace says
+    const proven = routine.result.setof && traced?.nullable === false
+    if (member.nullable.value === true) {
+      if (proven) {
+        refuse(
+          DiagnosticCode.OverridesConflict,
+          `'returns.fields.${member.name}': nullable: true contradicts the generator, which proves '${member.name}' is never NULL`,
+          member.nullable.at
+        )
+      } else {
+        warn(
+          'returns',
+          `nullable: true for '${member.name}' acknowledges that the column can be null, which the generator already says`,
+          member.nullable.at
+        )
+      }
+    } else if (traced?.queryNull !== undefined) {
       refuse(
         DiagnosticCode.OverridesConflict,
-        `'returns.fields.${member.name}': nullable: false contradicts the function's query, which makes '${member.name}' NULL whatever the data holds (${query})`,
+        `'returns.fields.${member.name}': nullable: false contradicts the function's query, which makes '${member.name}' NULL whatever the data holds (${traced.queryNull})`,
         member.nullable.at
       )
     } else if (routine.result.setof) {
       field.nonNull = true
-      effective.add('returns')
       declares.returns.push(`fields.${member.name}.nullable`)
+      if (proven) {
+        warn(
+          'returns',
+          `nullable: false for '${member.name}' says what the generator already proves: the column is never NULL`,
+          member.nullable.at
+        )
+      } else effective.add('returns')
     } else {
       // a call that finds no row returns a row of nulls, and so does a null composite
       warn(

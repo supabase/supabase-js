@@ -337,9 +337,9 @@ export function classifyType(type: string | NormalizedType, ctx: TypeContext): C
 }
 
 /**
- * Whether two spellings of a type (a dump's, a catalog's, the planner's) are one type, modifiers aside. Two schemas
- * tell `public.users` from `personal.users`; a spelling without one (a builtin, or a name a dump reduced) is compared
- * by name, and a caller that needs one overload out of it still requires the match to be unique.
+ * Whether two spellings of a type (a catalog's, the planner's) are one type, modifiers aside. The catalogs are read
+ * with an empty `search_path` and the planner qualifies what it reads the same way, so a spelling names its schema,
+ * except for `pg_catalog` builtins, which are bare: `jsonb` is not `personal.jsonb`.
  */
 export function sameType(a: string, b: string): boolean {
   const x = normalizeType(a)
@@ -347,7 +347,7 @@ export function sameType(a: string, b: string): boolean {
   return (
     x.name === y.name &&
     x.dims === y.dims &&
-    (x.schema === undefined || y.schema === undefined || x.schema === y.schema)
+    (x.schema ?? 'pg_catalog') === (y.schema ?? 'pg_catalog')
   )
 }
 

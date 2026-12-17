@@ -3,6 +3,7 @@ import type { CallPlan } from './rpc'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { normalizeType, sameType } from './pg-types'
+import { NO_FLOOR, type NullFloor } from './overrides'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
 import type { SelectsContext } from './selects-context'
 
@@ -107,27 +108,35 @@ export function declarableBy(exposed: ColumnRef | undefined, traced: TracedColum
 /**
  * What the rows of a function leave of the NULL of a column (`nullable`), and what is left of it once the NULL the file
  * declares away is gone (`floor`): a declaration lowers `nullable` to `floor`, no further. A single composite can be a
- * null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. In a set the column's
- * own NULL goes when the trace found every NULL of it belongs to the column the declaration is about, the view's own
- * (`viewNull`) for the column of the view the body read, the stored column's (`storedNull`) for the table's; what the
- * query makes stays, a NULL it makes itself (`queryNull`) among it, whether the column is tied to a stored one or not.
- * `refs` are the columns that may declare it (`declarableBy`), the first the file declares winning. A column the trace
- * has no verdict on is nullable, and has no NULL the query is known to add.
+ * null one, expanded to a row of nulls: every field of it is nullable whatever the trace says, whoever declares it. In a
+ * set, a declaration about a stored column removes the column's own NULL when the trace found every NULL of it belongs to
+ * that column, the view's own (`viewNull`) for the column of the view the body read, the stored column's (`storedNull`)
+ * for the table's: `floor.column`. A declaration about the function's field itself is the file's word for the field, so
+ * it removes whatever the data makes NULL (a stored column's, an aggregate over no row, a strict operator over a NULL
+ * operand): `floor.field`. What the query makes stays for both, a NULL it makes itself (`queryNull`) among it, whether
+ * the column is tied to a stored one or not. `refs` are the columns that may declare it (`declarableBy`), the first the
+ * file declares winning. A column the trace has no verdict on is nullable, and has no NULL the query is known to add.
  */
 export function rowNulls(
   overrides: { declares(ref: ColumnRef): boolean },
   refs: readonly ColumnRef[],
   traced: TracedColumn | undefined,
   rows: FunctionRows | undefined
-): { nullable: boolean; floor: boolean } {
-  if (!traced) return { nullable: true, floor: false }
+): { nullable: boolean; floor: NullFloor } {
+  if (!traced) return { nullable: true, floor: NO_FLOOR }
   const winner = refs.find((ref) => overrides.declares(ref))
   const own =
     winner !== undefined && traced.via !== undefined && columnKey(winner) === columnKey(traced.via)
       ? traced.viewNull
       : traced.storedNull
   const nullable = !rows?.setof || traced.nullable
-  return { nullable, floor: own ? !rows?.setof : nullable }
+  return {
+    nullable,
+    floor: {
+      column: own ? !rows?.setof : nullable,
+      field: !rows?.setof || traced.queryNull !== undefined,
+    },
+  }
 }
 
 /**
