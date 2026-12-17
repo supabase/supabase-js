@@ -25,7 +25,9 @@ import type {
  * leaves the predicates unenforced whatever the option says. So does an INSTEAD rule on a relation below the view: it
  * rewrites the write again, and PostgreSQL ignores every check option of the rewritten query. Otherwise the view takes
  * INSERT or UPDATE automatically and has no CHECK OPTION to refuse such a row. A view that takes no write, or one
- * whose writes its CHECK OPTION guards, returns only rows its predicates keep.
+ * whose writes its CHECK OPTION guards, returns only rows its predicates keep. A write an INSTEAD OF trigger below
+ * takes is answered with the row the trigger returns, which only a CHECK OPTION looks at: a predicate without one
+ * proves nothing of it, the same as for a view PostgreSQL updates by itself.
  */
 function predicatesUnenforced(r: SupplementaryRelation): boolean {
   return (
@@ -34,7 +36,11 @@ function predicatesUnenforced(r: SupplementaryRelation): boolean {
       r.insteadTriggers.update ||
       r.insteadRules ||
       (r.checkOption && r.insteadRulesBelow) ||
-      (!r.checkOption && (r.updatable.insert || r.updatable.update)))
+      (!r.checkOption &&
+        (r.updatable.insert ||
+          r.updatable.update ||
+          r.insteadTriggersBelow.insert ||
+          r.insteadTriggersBelow.update)))
   )
 }
 

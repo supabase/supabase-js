@@ -235,6 +235,65 @@ supabase.from('s22_trigger_things').insert({ id: null, label: null, marker: null
   }, 180_000)
 })
 
+// Of the row a trigger takes, only a CHECK OPTION proves a column: a predicate without one is not looked at, so the
+// response of the outer view over a trigger view is the trigger's, whether PostgreSQL can update the trigger view by
+// itself or not. `s38_trigger_things` is a DISTINCT view (no write is rewritten past it) with triggers that return `NEW`
+// and the constant `marker`; `s38_unchecked_things` and `s38_checked_things` select the rows with a `marker`, the second
+// WITH CHECK OPTION.
+describe('an outer predicate over a trigger view that PostgreSQL cannot update by itself', () => {
+  const APP = `
+// no CHECK OPTION: the trigger returns NEW, in which a column the application did not write is NULL, and the predicate does not reject it
+const inserted = supabase.from('s38_unchecked_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+const updated = supabase.from('s38_unchecked_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type Updated = Expect<Equal<Data<typeof updated>, { id: number | null; marker: number | null }[]>>
+// the trigger receives what the application writes, NULL included
+supabase.from('s38_unchecked_things').insert({ id: null, label: null, marker: null })
+// a read goes through the queries, and the constant holds
+const read = supabase.from('s38_unchecked_things').select('id, label, marker')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; label: string; marker: number }[]>>
+// the control: the CHECK OPTION checks the returned row against the predicate
+const checked = supabase.from('s38_checked_things').insert({ id: 1, label: 'a', marker: 1 }).select('id, label, marker')
+export type Checked = Expect<Equal<Data<typeof checked>, { id: number | null; label: string | null; marker: number }[]>>
+const checkedUpdated = supabase.from('s38_checked_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type CheckedUpdated = Expect<Equal<Data<typeof checkedUpdated>, { id: number | null; marker: number }[]>>
+`
+  it('answers with the wire type, and only a CHECK OPTION proves the response', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A view inherits what a trigger view below takes only when PostgreSQL rewrites a write to it through every layer on the
+// way, and of each layer the columns that pass through. `s38_display_wrapper` selects every column of `s32_display_things`
+// (itself over the trigger view of migration 22, with `display` an expression of `label`); `s38_guarded_plain_things`
+// updates the plain view of migration 22, and a trigger view only its WHERE mentions.
+describe('a view over a view over a trigger view, and a view only a predicate ties to one', () => {
+  const APP = `
+// the columns that pass through every layer are the trigger's, NULL included, and its response is the row it returns
+supabase.from('s38_display_wrapper').insert({ id: null, label: null, marker: null })
+supabase.from('s38_display_wrapper').update({ id: null, label: null, marker: null })
+const inserted = supabase.from('s38_display_wrapper').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+// an expression of the layer in the middle is no column a write can set, however many views it passes through after that
+// @ts-expect-error display is an expression of the view below
+supabase.from('s38_display_wrapper').insert({ id: 1, label: 'a', display: 'A' })
+// @ts-expect-error display is an expression of the view below
+supabase.from('s38_display_wrapper').update({ display: 'A' })
+// the trigger view of a predicate takes no write of this view: PostgreSQL updates the plain view below it by itself
+const guarded = supabase.from('s38_guarded_plain_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Guarded = Expect<Equal<Data<typeof guarded>, { id: number; label: string; marker: number }[]>>
+const guardedUpdated = supabase.from('s38_guarded_plain_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type GuardedUpdated = Expect<Equal<Data<typeof guardedUpdated>, { id: number; marker: number }[]>>
+// @ts-expect-error marker is the constant of the plain view, which takes no write of it
+supabase.from('s38_guarded_plain_things').insert({ id: 1, label: 'a', marker: 1 })
+// @ts-expect-error label is NOT NULL in the table the views update
+supabase.from('s38_guarded_plain_things').update({ label: null })
+`
+  it('takes the columns that pass through every layer, and a trigger no write is rewritten to grants nothing', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
 // A CHECK OPTION on the view above a trigger is what the returned row is checked against: it proves a column of the
 // response, and says nothing of what the trigger accepts. `s32_normalized_things` has a trigger that stores a `marker` of
 // 1 where the write holds NULL, and `s32_checked_normalized_things` selects the rows with a `marker` WITH CHECK OPTION.
