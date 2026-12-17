@@ -23,6 +23,13 @@ import type { ValidClaim } from './validate'
  *
  * A violation is the message of the failed constraint in the program that includes the file: the first line names the
  * declaration, the position is the assertion that holds it.
+ *
+ * Cost: the file is part of every program that includes it, so declaring the helpers has to stay free. A template
+ * literal placeholder whose type is a generic application (`${OverrideProblem<V, M>}`) makes the checker expand the
+ * alias to its constraint when `OverrideResult` is declared, and that costs several times the rest of a typical
+ * project, whatever the claims are. Each placeholder is therefore `X extends infer P extends string ? P : never`,
+ * which defers the application until `V` is known. Keep it so when a message is added, and measure
+ * (`tsc --extendedDiagnostics`) a check file with no checks: it must add no instantiations to the project.
  */
 const HELPERS = `type OverrideSeen<T, S extends unknown[]> = S extends [infer H, ...infer R]
   ? (<G>() => G extends T ? 1 : 2) extends <G>() => G extends H ? 1 : 2
@@ -73,12 +80,12 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read ext
       : [V] extends [B]
         ? true
         : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a JSON document (\${OverrideProblem<V, Read extends true ? 'read' : 'write'>})\`
+    : \`\${Claim}: the declared value is not a JSON document (\${OverrideProblem<V, Read extends true ? 'read' : 'write'> extends infer P extends string ? P : never})\`
   : [OverrideProblem<V, 'plain'>] extends [never]
     ? [V] extends [B]
       ? true
       : \`\${Claim}: the declared value is not assignable to the type the database gives the column\`
-    : \`\${Claim}: the declared value is not a type the check accepts (\${OverrideProblem<V, 'plain'>})\`
+    : \`\${Claim}: the declared value is not a type the check accepts (\${OverrideProblem<V, 'plain'> extends infer P extends string ? P : never})\`
 
 type OverrideAssert<T extends true> = T`
 
