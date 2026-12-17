@@ -484,7 +484,9 @@ The tracer proves a column non-null only where the database promises it, so some
   automatic write path. An `INSTEAD` rule on a relation below the view reaches the same result: Postgres then ignores
   the check option of every view above it, so a `CHECK OPTION` view over such a relation keeps nothing either (an
   `INSTEAD OF` trigger below does not, the outer option still runs). With a `CHECK OPTION` and no trigger or rule, for a
-  view that takes no write, and for a function body, the proof stays.
+  view that takes no write, and for a function body, the proof stays, as far as the option reaches: a `LOCAL` option
+  enforces its own view's predicates only, so a predicate of an unchecked view below it is not proven for the row a write
+  returns, while a `CASCADED` option enforces those of every view below it.
 - **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
   in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), `CASE`, casts,
   operators, `COALESCE` and `EXISTS` prove nothing there. `count` still does.
