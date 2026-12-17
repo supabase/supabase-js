@@ -918,7 +918,17 @@ export default class RealtimeChannel {
     filter: { event: string; [key: string]: any },
     callback: (payload: any) => void
   ): RealtimeChannel {
-    const stateCheck = this.channelAdapter.isJoined() || this.channelAdapter.isJoining()
+    // An errored channel is still a subscribed one: it lost its socket, or its
+    // join timed out, and it is waiting to rejoin. It will rejoin with the
+    // bindings `subscribe()` was called with, so a listener added now lives on
+    // the client but is missing from that join payload. The server then answers
+    // with fewer filters than the client holds, `_updatePostgresBindings` calls
+    // that a mismatch, and the channel unsubscribes for good without retrying.
+    // Refuse it here, as `joined` and `joining` already do.
+    const stateCheck =
+      this.channelAdapter.isJoined() ||
+      this.channelAdapter.isJoining() ||
+      this.state === CHANNEL_STATES.errored
     const typeCheck =
       type === REALTIME_LISTEN_TYPES.PRESENCE || type === REALTIME_LISTEN_TYPES.POSTGRES_CHANGES
 
