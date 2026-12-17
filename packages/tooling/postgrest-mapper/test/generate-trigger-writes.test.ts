@@ -1,6 +1,7 @@
 import { generateDeclarations, type AcquiredSchema } from '../src'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
+import { withThemeCheck } from './support/declarations'
 import { createTempProject } from './support/project'
 
 // What a statement an INSTEAD OF trigger takes accepts and answers with is the trigger's to say: it receives the row the
@@ -24,9 +25,9 @@ declare const supabase: PostgrestClient
 `
 
 /** The names of the `export type Name = Expect<...>` assertions of `app` that fail, and the other errors of the program */
-async function rejected(app: string): Promise<string[]> {
+async function rejected(app: string, schema: AcquiredSchema = acquired): Promise<string[]> {
   const source = `${PRELUDE}${app}`
-  const p = await createTempProject(acquired, { 'src/app.ts': source })
+  const p = await createTempProject(schema, { 'src/app.ts': source })
   let result
   try {
     result = await generateDeclarations({
@@ -113,5 +114,35 @@ supabase.from('s24_insert_only_items').insert({ id: 1, name: 'a', secret: 'x' })
 `
   it('keeps its proofs, and only the statement the trigger takes answers with the wire type', async () => {
     expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A JSON path of the row a trigger returns walks the same column a plain selection of it does: the column's own type
+// and NULL, not the shape the view's stored column is constrained to (`s28_profiles.data` is `jsonb NOT NULL` and holds
+// `{ theme: 'light' | 'dark' }`, a constraint the test lays over the acquired schema). A filter on the path is not a
+// response: it keeps the shape the view reads.
+describe('a JSON path of the row an INSTEAD OF trigger returns', () => {
+  const APP = `
+const updated = supabase.from('s28_trigger_profiles').update({ data: { theme: 'blue' } }).eq('id', 1).select('data, theme:data->>theme, arrow:data->theme')
+export type PathIsText = Expect<Equal<Data<typeof updated>[number]['theme'], string | null>>
+export type PathIsNullable = Expect<Equal<null extends Data<typeof updated>[number]['arrow'] ? true : false, true>>
+export type DocumentIsNullable = Expect<Equal<null extends Data<typeof updated>[number]['data'] ? true : false, true>>
+const aggregated = supabase.from('s28_trigger_profiles').update({ data: { theme: 'blue' } }).eq('id', 1).select('best:data->>theme.max()')
+export type AggregateIsText = Expect<Equal<Data<typeof aggregated>[number]['best'], string | null>>
+// the view still reads what its query proves of the stored column
+const read = supabase.from('s28_trigger_profiles').select('theme:data->>theme')
+export type Read = Expect<Equal<Data<typeof read>, { theme: 'light' | 'dark' }[]>>
+// a statement the trigger does not take, and a view with no trigger, keep what the column proves
+const control = supabase.from('s28_plain_profiles').update({ data: { theme: 'dark' } }).eq('id', 1).select('theme:data->>theme')
+export type Control = Expect<Equal<Data<typeof control>, { theme: 'light' | 'dark' }[]>>
+const inserted = supabase.from('s28_plain_profiles').insert({ id: 1, data: { theme: 'dark' } }).select('theme:data->>theme')
+export type ControlInserted = Expect<Equal<Data<typeof inserted>, { theme: 'light' | 'dark' }[]>>
+// a filter on the path compares against the shape the view reads
+const filtered = supabase.from('s28_trigger_profiles').update({ data: { theme: 'dark' } }).eq('data->>theme', 'light').select('id')
+// @ts-expect-error the path is 'light' or 'dark' for a filter, whatever the trigger returns
+supabase.from('s28_trigger_profiles').update({ data: { theme: 'dark' } }).eq('data->>theme', 'blue').select('id')
+`
+  it('is typed from the column the response is: its own, NULL, and no shape the query proves', async () => {
+    expect(await rejected(APP, withThemeCheck(acquired, 's28_profiles'))).toEqual([])
   }, 180_000)
 })

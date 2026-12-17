@@ -574,8 +574,7 @@ class ShapePrinter {
     }
     this.learnDomain(field)
     if (prov.kind === 'plain' && prov.functionRows !== true) {
-      // the row a trigger returns is not the view's query: the column's own type, NULL
-      const k = triggered ? { column: prov.source, nullable: true } : this.columnOf(prov.source)
+      const k = this.rowColumn(prov.source, triggered)
       const column = this.derived(k.column, field.pgType)
       return this.context.overrides.type(
         prov.source,
@@ -594,7 +593,7 @@ class ShapePrinter {
       if (declared) return declared.nullable && !valueOnly ? orNull(declared.value) : declared.value
     }
     if (prov.kind === 'jsonPath') {
-      const path = this.jsonPath(prov, rows)
+      const path = this.jsonPath(prov, rows, triggered)
       if (path !== undefined) return path
     }
     if (
@@ -606,7 +605,7 @@ class ShapePrinter {
       // planner's nullability stays outside
       const of = prov.of
       if (of.kind === 'plain' && of.functionRows !== true) {
-        const k = this.columnOf(of.source)
+        const k = this.rowColumn(of.source, triggered)
         const column = this.derived(k.column, field.pgType)
         // the value is the column's, whether it is null is the planner's to say
         return this.context.overrides.type(of.source, 'read', column, field.nullable, true)
@@ -621,7 +620,7 @@ class ShapePrinter {
       }
       if (of.kind === 'jsonPath') {
         // the path of the aggregated value, walked: the null of an aggregate with no input is not the path's to remove
-        const path = this.jsonPath(of, rows)
+        const path = this.jsonPath(of, rows, triggered)
         if (path !== undefined) return field.nullable ? orNull(path) : path
       }
     }
@@ -796,6 +795,17 @@ class ShapePrinter {
     return columnKeyOf(this.context, source)
   }
 
+  /**
+   * The column a plain field of the root is typed by. The row an INSTEAD OF trigger returns is not the view's query: it is
+   * the column's own type, NULL.
+   */
+  private rowColumn(
+    source: ColumnRef,
+    triggered: boolean
+  ): { column: ColumnRef; nullable?: boolean } {
+    return triggered ? { column: source, nullable: true } : this.columnOf(source)
+  }
+
   private derived(column: ColumnRef, pgType: string | null, bypassSchema = false): string {
     return derivedType(this.context, column, pgType, bypassSchema)
   }
@@ -803,7 +813,8 @@ class ShapePrinter {
   /** `data->a->>b`: the indexed value, typed against the column's own (possibly JSON Schema derived) type */
   private jsonPath(
     prov: Extract<FieldProvenance, { kind: 'jsonPath' }>,
-    rows: FunctionRows | undefined
+    rows: FunctionRows | undefined,
+    triggered = false
   ): string | undefined {
     if (prov.path.length === 0) return undefined
     const base = prov.of
@@ -841,7 +852,7 @@ class ShapePrinter {
     }
     const star = this.context.plans.get(relationKey(base.source.schema, base.source.relation))
     const column = star?.find((f) => f.name === base.source.column)
-    const k = this.columnOf(base.source)
+    const k = this.rowColumn(base.source, triggered)
     const columnType = this.derived(k.column, column?.pgType ?? 'jsonb')
     // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
     const nullable = k.nullable ?? column?.nullable ?? true

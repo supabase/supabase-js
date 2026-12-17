@@ -41,8 +41,8 @@ export async function generateText(
   return result.text
 }
 
-/** `users.data` constrained to `{ theme: 'light' | 'dark' }`, as `jsonb_matches_schema` writes it */
-export function withThemeCheck(acquired: AcquiredSchema): AcquiredSchema {
+/** `table.data` (`users` by default) constrained to `{ theme: 'light' | 'dark' }`, as `jsonb_matches_schema` writes it */
+export function withThemeCheck(acquired: AcquiredSchema, table = 'users'): AcquiredSchema {
   const schema =
     '{"type":"object","properties":{"theme":{"enum":["light","dark"]}},"required":["theme"],"additionalProperties":false}'
   return {
@@ -52,8 +52,8 @@ export function withThemeCheck(acquired: AcquiredSchema): AcquiredSchema {
       jsonSchemaChecks: [
         {
           schema: 'public',
-          table: 'users',
-          constraint: 'users_data_theme',
+          table,
+          constraint: `${table}_data_theme`,
           definition: `CHECK (((data IS NULL) OR extensions.jsonb_matches_schema('${schema}'::json, data)))`,
           columns: ['data'],
           validated: true,
