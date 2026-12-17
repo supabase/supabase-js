@@ -315,10 +315,19 @@ export function classifyType(type: string | NormalizedType, ctx: TypeContext): C
   return { kind: 'unknown', ...(resolved.schema === undefined ? {} : { schema }), name, dims }
 }
 
-/** A type without schema and modifiers, for comparing two spellings of it (a dump's, a catalog's, the planner's). */
-export function canonicalType(type: string): string {
-  const n = normalizeType(type)
-  return n.name + '[]'.repeat(n.dims)
+/**
+ * Whether two spellings of a type (a dump's, a catalog's, the planner's) are one type, modifiers aside. Two schemas
+ * tell `public.users` from `personal.users`; a spelling without one (a builtin, or a name a dump reduced) is compared
+ * by name, and a caller that needs one overload out of it still requires the match to be unique.
+ */
+export function sameType(a: string, b: string): boolean {
+  const x = normalizeType(a)
+  const y = normalizeType(b)
+  return (
+    x.name === y.name &&
+    x.dims === y.dims &&
+    (x.schema === undefined || y.schema === undefined || x.schema === y.schema)
+  )
 }
 
 /** Whether values of this type are JSON documents (`json`, `jsonb`, or a domain over them), any array depth aside. */
