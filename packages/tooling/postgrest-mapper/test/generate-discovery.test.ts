@@ -2,6 +2,7 @@ import { mkdirSync, symlinkSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { createTempProject, type TempProject } from './support/project'
 
 /**
@@ -319,5 +320,223 @@ supabase.from('users').select(COLS)
     expect(result.watchedFiles).toEqual(
       expect.arrayContaining([join(p.dir, 'lib/cols.ts'), join(p.dir, 'package.json')])
     )
+  })
+})
+
+describe('finite argument types', () => {
+  const HELPERS = `${TYPE_HELPERS}
+type Ok<P> = Awaited<P> extends infer R ? (R extends { error: null } ? R : never) : never
+export type Data<P> = Ok<P> extends { data: infer D } ? D : never
+`
+  const IMPORT = `import { supabase } from './client'`
+  const TYPED = `import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Data, Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient`
+
+  /** The tsc errors of `app` (written against `./client`) against the declarations generated for it */
+  async function typeErrors(app: string): Promise<string[]> {
+    const { result } = await run({ 'src/app.ts': app })
+    const typed = app.replace(IMPORT, TYPED)
+    expect(typed).not.toBe(app)
+    const checked = typecheckConsumer({
+      files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': typed },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('plans every member of a table union with the select and operands of its parameters, end to end', async () => {
+    const app = `${IMPORT}
+export function both(table: 'messages' | 'channels', by: 'id' | 'slug') {
+  return supabase.from(table).select('id').order(by)
+}
+`
+    const { selects, failures } = await run({ 'src/app.ts': app })
+    expect(failures).toEqual([])
+    expect(selects).toEqual(['channels|id', 'messages|id'])
+    // the SDK distributes over the planned union: the rows are those of either member, and a member the planner
+    // rejects fails the whole call
+    expect(
+      await typeErrors(`${IMPORT}
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+export async function both(table: 'messages' | 'channels') {
+  return await supabase.from(table).select('id')
+}
+export async function broken(table: 'users' | 'channels') {
+  // @ts-expect-error users has no id
+  return await supabase.from(table).select('id')
+}
+export const r = both('messages')
+export type T = Expect<Same<NonNullable<Awaited<typeof r>['data']>[number], { id: number }>>
+`)
+    ).toEqual([])
+  }, 120_000)
+
+  it('plans a sort parameter and an equality on it against every column of its union', async () => {
+    const { selects, failures, result } = await run({
+      'src/app.ts': `${IMPORT}
+export async function sorted(by: 'id' | 'slug') {
+  return await supabase.from('channels').select('id').order(by).eq(by, 'general')
+}
+`,
+    })
+    expect(failures).toEqual([])
+    expect(selects).toEqual(['channels|id'])
+    expect(result.warnings).toEqual([])
+  })
+
+  it('maps a column list parameter, array, tuple or generic constraint, to every column in select position', async () => {
+    const { failures, result } = await run({
+      'src/app.ts': `${IMPORT}
+export async function array(cols: readonly ('id' | 'slug')[]) {
+  return await supabase.from('channels').select(cols)
+}
+export async function tuple(cols: readonly ['id', 'slug']) {
+  return await supabase.from('channels').select(cols)
+}
+export async function generic<const C extends readonly ('id' | 'slug')[]>(cols: C) {
+  return await supabase.from('channels').select(cols)
+}
+export async function ordered<const C extends readonly ('id' | 'slug')[]>(cols: C) {
+  return await supabase.from('channels').select(cols).order('id')
+}
+`,
+    })
+    expect(failures).toEqual([])
+    expect(result.warnings).toEqual([])
+  })
+
+  it('still fails a column list that is not a finite list of literals', async () => {
+    const { failures } = await run({
+      'src/app.ts': `${IMPORT}
+export async function open(cols: readonly string[]) {
+  return await supabase.from('channels').select(cols)
+}
+export async function joined(cols: readonly ('id' | 'slug')[]) {
+  return await supabase.from('channels').select(cols.join(','))
+}
+export async function operand(cols: readonly ('id' | 'slug')[]) {
+  return await supabase.from('channels').select('id').eq(cols, 1)
+}
+`,
+    })
+    expect(failures).toEqual([
+      'src/app.ts:3:49 unresolved-select',
+      'src/app.ts:6:49 unresolved-select',
+      'src/app.ts:9:58 unresolved-operand',
+    ])
+  })
+
+  it('keeps a union with a member it cannot read unresolved, whole', async () => {
+    const { selects, failures } = await run({
+      'src/other.ts': `export type Other = string\n`,
+      'src/app.ts': `${IMPORT}
+import type { Other } from './other'
+declare const wide: string
+export function mixed(table: 'users' | Other) {
+  return supabase.from(table).select('username')
+}
+export function open(by: 'id' | typeof wide) {
+  return supabase.from('channels').select('id').order(by)
+}
+`,
+    })
+    expect(failures).toEqual([
+      'src/app.ts:5:24 unresolved-relation',
+      'src/app.ts:8:55 unresolved-operand',
+    ])
+    expect(selects).not.toContain('users|username')
+  })
+
+  it('respects a local declaration that shadows the parameter', async () => {
+    const { failures } = await run({
+      'src/app.ts': `${IMPORT}
+declare const wide: string
+export function f(table: 'users' | 'channels') {
+  {
+    const table = wide
+    return supabase.from(table).select('id')
+  }
+}
+`,
+    })
+    expect(failures).toEqual(['src/app.ts:6:26 unresolved-relation'])
+  })
+
+  it('reports a type of too many literals, and a call whose alternatives multiply past the budget, located with the reason', async () => {
+    const union = (n: number, prefix: string) =>
+      Array.from({ length: n }, (_, i) => `'${prefix}${i}'`).join(' | ')
+    const { failures, result } = await run({
+      'src/app.ts': `${IMPORT}
+export async function huge(table: ${union(300, 't')}) {
+  return await supabase.from(table).select('id')
+}
+export async function product(t: ${union(12, 't')}, s: ${union(12, 's')}, c: ${union(12, 'c')}) {
+  return await supabase.from(t).select(s).eq(c, 1)
+}
+`,
+    })
+    expect(failures).toEqual([
+      'src/app.ts:3:30 unresolved-relation',
+      'src/app.ts:6:46 unresolved-operand',
+    ])
+    expect(result.coverage.map((c) => c.message)).toEqual([
+      expect.stringContaining('a type of more than 256 literals'),
+      expect.stringContaining('multiply to 1728 requests'),
+    ])
+  })
+
+  it('still reports a filter on an embedded resource that the chain drops, once the table is resolved', async () => {
+    const { failures } = await run({
+      'src/app.ts': `${IMPORT}
+export async function f(table: 'messages', x: boolean) {
+  const q = supabase.from(table).select('id, channels(slug)')
+  if (x) {
+    q.eq('channels.slug', 'a')
+  }
+  await q
+}
+`,
+    })
+    expect(failures).toEqual(['src/app.ts:5:7 discarded-widening'])
+  })
+
+  it('does not take ReadableStream.from or Temporal.Instant.from for a table, but still any other Instant', async () => {
+    const { failures, result } = await run({
+      'src/app.ts': `${IMPORT}
+declare const source: AsyncIterable<number>
+declare const Temporal: any
+declare const clock: any
+declare const dyn: string
+
+export const stream = ReadableStream.from(source)
+export function now() {
+  return Temporal.Instant.from('2020-01-01T00:00:00Z')
+}
+export const other = clock.Instant.from(dyn)
+`,
+    })
+    expect(failures).toEqual(['src/app.ts:11:41 unresolved-relation'])
+    expect(result.keys.filter((k) => k.startsWith('r|'))).toEqual([])
+  })
+
+  it('generates the same declarations from a clean tree and from one holding stale output', async () => {
+    const files = {
+      'src/app.ts': `${IMPORT}
+export function both(table: 'messages' | 'channels') {
+  return supabase.from(table).select('id')
+}
+`,
+    }
+    const clean = await run(files)
+    // a previous output the project's tsconfig includes, written for other queries
+    const stale = await run(files, {}, (p) =>
+      p.write('src/postgrest.d.ts', `export type Stale = 'users'\ndeclare const keyof: 'users'\n`)
+    )
+    const outdated = await run(files, {}, (p) => p.write('src/postgrest.d.ts', clean.result.text))
+    expect(stale.failures).toEqual([])
+    expect(stale.result.text).toBe(clean.result.text)
+    expect(outdated.result.text).toBe(clean.result.text)
   })
 })

@@ -1,5 +1,5 @@
 import { MAX_RESOLVED_VALUES } from './methods'
-import { LITERAL_TYPES, type Binding, type Node, type Scope } from './ast'
+import { COLUMN_LIST, LITERAL_TYPES, type Binding, type Node, type Scope } from './ast'
 
 /** TS wrappers that keep a value's literal type (or don't matter for a receiver). */
 function unwrapOnce(node: Node, receiver: boolean): Node | undefined {
@@ -120,9 +120,11 @@ function union(parts: string[][]): string[] | undefined {
 /**
  * The finite set of strings an expression can evaluate to (v5 §4.2), or `undefined` when unresolved:
  * string literals and template literals, `const` identifiers (imported ones too) and static members of `const`
- * objects and namespaces (`T.posts`) that carry a literal type, conditionals whose branches both resolve, and
+ * objects and namespaces (`T.posts`) that carry a literal type, parameters annotated with string literal types,
+ * conditionals whose branches both resolve, and
  * `as const` / `satisfies` / parenthesised forms of those. A template whose substitutions resolve is the cross
- * product of their values; more than `MAX_RESOLVED_VALUES` strings count as unresolved. Concatenation (`a + b`,
+ * product of their values; more than `MAX_RESOLVED_VALUES` strings count as unresolved, a type of literals (a
+ * `const` or a parameter annotated with them) included. Concatenation (`a + b`,
  * `.join()`) is not resolved: TypeScript has no literal type for it.
  */
 export function resolveStrings(
@@ -151,7 +153,7 @@ function substitution(node: Node, scope: Scope, active: Set<Binding>): string[] 
 function resolveFollowed(n: Node, s: Scope, active: Set<Binding>): string[] | undefined {
   switch (n.type) {
     case LITERAL_TYPES:
-      return n.values as string[]
+      return n.values.length > MAX_RESOLVED_VALUES ? undefined : (n.values as string[])
     case 'Literal':
       return typeof n.value === 'string' ? [n.value] : undefined
     case 'TemplateLiteral': {
@@ -224,6 +226,10 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
       return 'an object, not a string'
     case 'ArrayExpression':
       return 'an array, not a string'
+    case COLUMN_LIST:
+      return 'a list of columns, not a string'
+    case LITERAL_TYPES:
+      return `a type of more than ${MAX_RESOLVED_VALUES} literals`
     default:
       return `a ${n.type} is not a literal`
   }

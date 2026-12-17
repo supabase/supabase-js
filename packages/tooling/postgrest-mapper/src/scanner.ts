@@ -1,12 +1,14 @@
 import { visitorKeys } from 'oxc-parser'
-import { enterScope, isNode, type Scope, type Node } from './ast'
+import { COLUMN_LIST, enterScope, isNode, type Scope, type Node } from './ast'
 import {
   BUILDER_METHODS,
   COLUMN_METHOD_SET,
   FALLBACK_PAIR_LIMIT,
   MATCH_METHOD_SET,
+  MAX_CALL_REQUESTS,
   MUTATION_METHODS,
   NOT_A_CLIENT,
+  NOT_A_CLIENT_NAMESPACED,
   OPTIONS_ARG_INDEX,
   REFERENCED_TABLE_METHOD_SET,
   type ReferencedTableMethod,
@@ -60,12 +62,14 @@ interface Chain {
   select: string[] | undefined
 }
 /**
- * The select strings an argument stands for. A column list (`.select(['id', 'name'] as const)`) selects plain
- * columns of the relation, so it plans like the star: nothing in it names an embed, a cast or a JSON path.
+ * The select strings an argument stands for. A column list (`.select(['id', 'name'] as const)`, a parameter annotated
+ * with a list of literals) selects plain columns of the relation, so it plans like the star: nothing in it names an
+ * embed, a cast or a JSON path.
  */
 function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
   if (!arg || isUndefinedLiteral(arg)) return ['*']
-  if (followConst(arg, scope).node.type === 'ArrayExpression') return ['*']
+  const { type } = followConst(arg, scope).node
+  if (type === 'ArrayExpression' || type === COLUMN_LIST) return ['*']
   return resolveStrings(arg, scope)
 }
 
@@ -155,11 +159,24 @@ function memberName(callee: Node): string | undefined {
   return p.type === 'Literal' && typeof p.value === 'string' ? p.value : undefined
 }
 
-/** `Readable.from(x)`, `client.storage.from(x)`: a receiver that is never a PostgREST client (`NOT_A_CLIENT`). */
+/** The name an identifier or a static member goes by (`a`, `x.a`). */
+function nameOf(node: Node): string | undefined {
+  return node.type === 'Identifier' ? node.name : memberName(node)
+}
+
+/**
+ * `Readable.from(x)`, `client.storage.from(x)`, `Temporal.Instant.from(x)`: a receiver that is never a PostgREST client
+ * (`NOT_A_CLIENT`, `NOT_A_CLIENT_NAMESPACED`).
+ */
 function isForeignReceiver(receiver: Node): boolean {
   if (receiver.type === 'Identifier') return NOT_A_CLIENT.has(receiver.name)
   const name = receiver.type === 'MemberExpression' ? memberName(receiver) : undefined
-  return name !== undefined && NOT_A_CLIENT.has(name)
+  if (name === undefined) return false
+  const owner = NOT_A_CLIENT_NAMESPACED.get(name)
+  return (
+    NOT_A_CLIENT.has(name) ||
+    (owner !== undefined && nameOf(unwrapReceiver(receiver.object as Node)) === owner)
+  )
 }
 
 /**
@@ -664,6 +681,26 @@ export class FileScanner {
     mergeLocations(existing.locations, location)
   }
 
+  /**
+   * Whether a call that plans every combination of `parts` (alternatives of each kind) stays within
+   * `MAX_CALL_REQUESTS`. When it does not, nothing is planned for it: it is reported at `at` instead.
+   */
+  private withinBudget(
+    kind: 'unresolved-select' | 'unresolved-operand',
+    at: SourceLocation,
+    parts: readonly (readonly [string, number])[]
+  ): boolean {
+    const total = parts.reduce((n, [, count]) => n * count, 1)
+    if (total <= MAX_CALL_REQUESTS) return true
+    const product = parts.map(([what, count]) => `${count} ${what}`).join(' x ')
+    this.addCoverage(
+      kind,
+      at,
+      `the alternatives multiply to ${total} requests (${product}), more than ${MAX_CALL_REQUESTS}`
+    )
+    return false
+  }
+
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
     const bare = !arg || isUndefinedLiteral(arg)
@@ -672,7 +709,13 @@ export class FileScanner {
     const root = recv.root
     if (root?.names) {
       if (!values) return this.unresolvedUse('select', arg!, scope)
-      for (const target of this.targets(recv)) {
+      const targets = this.targets(recv)
+      const parts = [
+        ['relations or functions', targets.length],
+        ['selects', values.length],
+      ] as const
+      if (!this.withinBudget('unresolved-select', at, parts)) return
+      for (const target of targets) {
         for (const select of values) this.addSelect(target, select, at)
       }
     } else if (!values) {
@@ -768,6 +811,12 @@ export class FileScanner {
     // `*` holds no embed: on an rpc or a mutation builder it is the select that `.select(q)` has yet to set, which
     // decides the embeds, so the consumer leaves a column of an embed there unchecked (the type reads no entry for it)
     const reads = recv.root?.type === 'relation' && recv.root.method === 'GET'
+    const parts = [
+      ['relations or functions', targets.length],
+      ['selects', recv.select.length],
+      ['columns', candidates.length],
+    ] as const
+    if (candidates[0] && !this.withinBudget('unresolved-operand', candidates[0].at, parts)) return
     for (const target of targets) {
       for (const select of recv.select) {
         for (const c of candidates) {
