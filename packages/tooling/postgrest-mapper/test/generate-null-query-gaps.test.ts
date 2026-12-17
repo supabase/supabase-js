@@ -6,7 +6,9 @@ import { createTempProject } from './support/project'
 // A NULL the query makes itself is no declaration's to remove, through a `*` under grouping sets, a CASE with no ELSE
 // under a strict operator or NOT; a stored nullable column of a LEFT JOIN's table that a WHERE rejects NULL for proves
 // the join matched. The functions are those of migration 31 (`s31_*`), over the tables of migrations 20 and 28; the
-// exact types a grouping key is compared by and the NULLs a grouping set makes are those of migration 48 (`s48_*`).
+// exact types a grouping key is compared by and the NULLs a grouping set makes are those of migration 48 (`s48_*`), and
+// what the tracer does with an identity it cannot read, a fact it carries and a domain outside the covered schemas
+// those of migration 50 (`s50_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -67,6 +69,19 @@ const FUNCTIONS = [
   's48_case_every_branch',
   's48_user_cast_of_item',
   's48_enum_text_of_item',
+  's50_dotted_other_domain',
+  's50_dotted_own_domain',
+  's50_count_rollup_cast',
+  's50_count_kept_by_item',
+  's50_values_rollup_cast',
+  's50_values_kept_by_item',
+  's50_unknown_target_identity',
+  's50_enum_text_redundant_cast',
+  's50_enum_text_case_without_else',
+  's50_coalesce_conditional_case',
+  's50_coalesce_case_over_omitted',
+  's50_private_domain_cast',
+  's50_private_domain_text',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -545,6 +560,79 @@ ${declare('s48_typmod_dropped', { price: '' })}${declare('s48_case_one_branch', 
       s48_case_one_branch: ['k'],
       s48_coalesce_disjoint_sets: ['k'],
       s48_user_cast_of_item: ['online'],
+    })
+  }, 360_000)
+})
+
+describe('an identity the tracer cannot read, the facts it carries, and the domains it can read (c18a: F2-F7)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F2: two types whose names join to one spelling are two types', () => {
+    expect(rowOf('s50_dotted_other_domain')).toBe('x: string | null; n: number')
+    // the control: the cast to its own type is the identity
+    expect(rowOf('s50_dotted_own_domain')).toBe('x: string; n: number')
+  })
+
+  it('F3: count() and the rows of a VALUES column are bigint, so the cast to it is the identity', () => {
+    expect(rowOf('s50_count_rollup_cast')).toBe('x: number | null; n: number')
+    expect(rowOf('s50_values_rollup_cast')).toBe('x: number | null; n: number')
+    // the controls: the item is the column in every set, whichever way the sets are written
+    expect(rowOf('s50_count_kept_by_item')).toBe('x: number; n: number')
+    expect(rowOf('s50_values_kept_by_item')).toBe('x: number; n: number')
+  })
+
+  it('F4: a target the catalog cannot resolve proves nothing, and no NULL', () => {
+    expect(rowOf('s50_unknown_target_identity')).toBe('id: number | null; n: number')
+  })
+
+  it('F5: an enum keeps its type behind a redundant cast and a CASE with no ELSE', () => {
+    expect(rowOf('s50_enum_text_redundant_cast')).toBe('label: string | null; n: number')
+    expect(rowOf('s50_enum_text_case_without_else')).toBe('label: string | null; n: number')
+  })
+
+  it('F6 and F7: a conditional NULL, and a private domain over an enum with a cast function', () => {
+    expect(rowOf('s50_coalesce_conditional_case')).toBe('k: number | null; n: number')
+    expect(rowOf('s50_coalesce_case_over_omitted')).toBe('k: number | null; n: number')
+    expect(rowOf('s50_private_domain_cast')).toBe('online: boolean | null; n: number')
+    expect(rowOf('s50_private_domain_text')).toBe('label: string | null; n: number')
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s50_dotted_other_domain', { x: '' })}${declare('s50_count_rollup_cast', { x: '' })}${declare('s50_values_rollup_cast', { x: '' })}${declare('s50_enum_text_redundant_cast', { label: '' })}${declare('s50_enum_text_case_without_else', { label: '' })}${declare('s50_coalesce_case_over_omitted', { k: '' })}${declare('s50_private_domain_text', { label: '' })}${declare('s48_bare_target_shadowed', { id: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(8)
+    for (const fn of [
+      's50_dotted_other_domain',
+      's50_count_rollup_cast',
+      's50_values_rollup_cast',
+      's50_enum_text_redundant_cast',
+      's50_enum_text_case_without_else',
+      's50_coalesce_case_over_omitted',
+      's50_private_domain_text',
+      // the control of F4: `cast_c.int4` is a domain the catalog knows, so the item certainly is another expression
+      's48_bare_target_shadowed',
+    ])
+      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s50_unknown_target_identity', { id: '' })}${declare('s50_coalesce_conditional_case', { k: '' })}${declare('s50_private_domain_cast', { online: '' })}  }
+}
+`)
+    expectNarrowed(plain, kept, {
+      s50_unknown_target_identity: ['id'],
+      s50_coalesce_conditional_case: ['k'],
+      s50_private_domain_cast: ['online'],
     })
   }, 360_000)
 })
