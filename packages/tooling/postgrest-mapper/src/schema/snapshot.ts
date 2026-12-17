@@ -253,6 +253,21 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
               item.nullDefaults.some((d: unknown) => typeof d !== 'boolean')
             )
               bad(`supplementary.functions[${i}].nullDefaults`, 'one boolean per input argument')
+            else if (
+              !Number.isInteger(item.defaults) ||
+              item.defaults < 0 ||
+              item.defaults > item.argTypes.length
+            )
+              bad(`supplementary.functions[${i}].defaults`, 'an integer up to the input arguments')
+            else if (
+              item.nullDefaults.some(
+                (d: boolean, k: number) => d && k < item.argTypes.length - item.defaults
+              )
+            )
+              bad(
+                `supplementary.functions[${i}].nullDefaults`,
+                'NULL defaults among the trailing arguments that have a default'
+              )
           })
         } else if (key === 'types' || key === 'referencedTypes') {
           list.forEach((item, i) => {
