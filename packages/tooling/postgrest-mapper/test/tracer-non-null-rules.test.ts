@@ -315,6 +315,13 @@ describe('null-rejecting predicates', () => {
     })
   })
 
+  it('prove the column compared with a number of another numeric type', async () => {
+    // numeric against an int4 and an int8 literal, int4 against a numeric one: an implicit cast makes the pair one type
+    await check(`select amount as a from accounts where amount <= 10`, { a: 'nn' })
+    await check(`select amount as a from accounts where amount < 2147483648`, { a: 'nn' })
+    await check(`select owner_id as a from accounts where owner_id > 1.5`, { a: 'nn' })
+  })
+
   it('do not prove a column under OR, NOT or a test for NULL', async () => {
     await check(`select note as a from accounts where note = 'n1' or qty > 0`, { a: 'null!' })
     await check(`select note as a from accounts where note is null`, { a: 'null!' })
@@ -326,7 +333,6 @@ describe('null-rejecting predicates', () => {
 
   it('do not prove a column the comparison does not name, or compare with an operator that is not proven', async () => {
     await check(`select note as a from accounts where lower(note) = 'n1'`, { a: 'null' })
-    await check(`select amount as a from accounts where amount <= 10`, { a: 'null' })
     await check(`select mood as a from accounts where mood = 'happy'`, { a: 'null' })
   })
 

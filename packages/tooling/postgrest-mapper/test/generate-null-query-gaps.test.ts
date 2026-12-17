@@ -26,6 +26,13 @@ const FUNCTIONS = [
   's39_count_numeric_literal',
   's39_case_mixed_family',
   's39_star_matched_by_omitted',
+  's42_count_spelled_bigint',
+  's42_count_spelled_numeric',
+  's42_grouped_identity_cast',
+  's42_grouped_same_spelling',
+  's42_grouped_other_arithmetic',
+  's42_case_numeric_vs_bigint',
+  's42_where_numeric_vs_bigint',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -209,5 +216,57 @@ ${declare('s35_star_rollup_matched', { id: '' })}  }
     expect(conflicts(refused)).toEqual([
       expect.stringMatching(/grouping column under GROUPING SETS/),
     ])
+  }, 360_000)
+})
+
+describe('integer spellings, grouped identity casts and numeric comparisons (c14a: F1, F2, F3)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1: an integer past int4 is a bigint however it is spelled, and personal.count(bigint) takes it', () => {
+    expect(rowOf('s42_count_spelled_bigint')).toBe(
+      'separated: number | null; hex: number | null; octal: number | null; bin: number | null; ' +
+        'negative: number | null; sum_separated: number | null; sum_hex: number | null'
+    )
+    // the controls: past bigint and with a fraction or an exponent the literal is numeric, which no overload takes
+    expect(rowOf('s42_count_spelled_numeric')).toBe(
+      'separated: number; hex: number; fraction: number; exponent: number; sum_fraction: number'
+    )
+  })
+
+  it('F2: a product that is a grouping item behind an identity cast is NULL in the subtotal rows', () => {
+    expect(rowOf('s42_grouped_identity_cast')).toBe('id: number; amount: number | null')
+    // the controls: the same spelling is the item too, another product is not
+    expect(rowOf('s42_grouped_same_spelling')).toBe('id: number; amount: number | null')
+    expect(rowOf('s42_grouped_other_arithmetic')).toBe('id: number; amount: number')
+  })
+
+  it('F3: a numeric CASE compared with a bigint literal keeps its NULL, and a WHERE on it removes it', () => {
+    // the control: a comparison of two non-null numeric values is proven
+    expect(rowOf('s42_case_numeric_vs_bigint')).toBe('ok: boolean | null; plain: boolean')
+    expect(rowOf('s42_where_numeric_vs_bigint')).toBe('x: number')
+  })
+
+  it('F3: a declaration that removes the NULL of the CASE is refused', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s42_case_numeric_vs_bigint', { ok: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/CASE without an ELSE/)
+  }, 360_000)
+
+  it('F3: the declaration a WHERE on the comparison makes true is not refused', async () => {
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s42_where_numeric_vs_bigint', { x: '' })}  }
+}
+`)
+    expect(conflicts(kept)).toEqual([])
   }, 360_000)
 })
