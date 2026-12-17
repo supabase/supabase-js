@@ -498,13 +498,15 @@ function validateArgs(
         declared.variants.at
       )
     }
+    // a set the reader rejected is reported there: what it kept of its keys is not the set that was meant
+    const listed = declared.variants.sets.filter((s) => !s.rejected)
     // the arguments the variants are about: a call carries the ones a variant lists and none of the others of these
     const affected = unique(
-      declared.variants.sets
+      listed
         .flatMap((s) => s.keys.map((k) => k.value))
         .filter((k) => allowedKeys.includes(k) && !bodyKey(k))
     )
-    for (const set of declared.variants.sets) {
+    for (const set of listed) {
       const keys = set.keys.map((k) => k.value)
       let valid = true
       let unknownKey = false
@@ -558,7 +560,10 @@ function validateArgs(
       variants.push(allowedKeys.filter((k) => keys.includes(k)))
     }
     // every combination of the optional arguments the variants are about is listed: they restrict nothing, so none is kept
-    if (variants.length === 2 ** affected.filter((k) => !requiredKeys.includes(k)).length) {
+    if (
+      listed.length === declared.variants.sets.length &&
+      variants.length === 2 ** affected.filter((k) => !requiredKeys.includes(k)).length
+    ) {
       warn(
         'args',
         'variants lists every combination of the arguments it names, which restricts nothing',
