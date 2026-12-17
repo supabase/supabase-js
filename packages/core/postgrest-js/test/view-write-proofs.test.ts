@@ -42,17 +42,17 @@ describe('a column of a view with a CHECK OPTION', () => {
     expect(res.data).toEqual([{ id: 92, note: null }])
   })
 
-  test('is nullable in a read too: the proof is a fact of the view, not of the statement', async () => {
+  test('is non-null in a read: the WHERE holds of every row a SELECT returns, whoever takes the writes', async () => {
     const trigger = await postgrest.from('vw_checked_trigger_notes').select('id, note').eq('id', 1)
     expect(trigger.error).toBeNull()
     type Trigger = Exclude<typeof trigger.data, null>
-    expectType<TypeEqual<Trigger, { id: number; note: string | null }[]>>(true)
+    expectType<TypeEqual<Trigger, { id: number; note: string }[]>>(true)
     expect(trigger.data).toEqual([{ id: 1, note: 'first' }])
 
     const rule = await postgrest.from('vw_checked_rule_notes').select('id, note').eq('id', 1)
     expect(rule.error).toBeNull()
     type Rule = Exclude<typeof rule.data, null>
-    expectType<TypeEqual<Rule, { id: number; note: string | null }[]>>(true)
+    expectType<TypeEqual<Rule, { id: number; note: string }[]>>(true)
     expect(rule.data).toEqual([{ id: 1, note: 'first' }])
   })
 })
