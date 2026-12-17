@@ -264,13 +264,18 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
  * What the database says a column holds, before its nullability and before any declaration: the JSON Schema type of
  * the column the value is typed by when it has one, else the type of its Postgres type. The generated module prints it
  * as is, and the validation of a declaration checks against it: nothing the application writes sits between the
- * catalog and either.
+ * catalog and either. `bypassSchema` is for the response of an interception (the `TriggerRow`), which can hold a value
+ * the CHECK constraints of the stored column refuse.
  */
 export function derivedColumnType(
   column: ColumnRef,
   pgType: string | null,
   ctx: TypeContext,
-  jsonSchemas: ReadonlyMap<string, string>
+  jsonSchemas: ReadonlyMap<string, string>,
+  bypassSchema = false
 ): string {
-  return jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
+  return (
+    (bypassSchema ? undefined : jsonSchemas.get(columnKey(column))) ??
+    (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
+  )
 }

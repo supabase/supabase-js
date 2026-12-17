@@ -148,24 +148,26 @@ rel as (
                   and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
                               where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
                                 and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
+      -- only a rule that fires in a normal session counts, as a trigger does: 'O' (origin) and 'A' (always), not 'D'
+      -- (disabled) or 'R' (replica only; rewriteHandler.c, matchLocks). Every rule below is counted the same way
       'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
-                              and w.ev_type in ('2', '3')),
+                              and w.ev_enabled in ('O', 'A') and w.ev_type in ('2', '3')),
       -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores
       -- every check option of the query, the one of the view too (an INSTEAD OF trigger does not: it runs first, then
       -- the tuple it returns is checked against the options of the views above it)
       'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                    where x.root = c.oid and x.oid <> c.oid and w.is_instead
-                                     and w.ev_type in ('2', '3')),
+                                     and w.ev_enabled in ('O', 'A') and w.ev_type in ('2', '3')),
       -- an INSTEAD rule for DELETE answers the statement with its own RETURNING list, which says nothing of what the
       -- relation reads (no check option applies to a DELETE, so insteadRules leaves it out). Below the view the same:
       -- reach also holds what a predicate reads, so querySupplementary narrows this to the relations a DELETE is
       -- rewritten through
       'insteadDeleteRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
-                                    and w.ev_type = '4'),
+                                    and w.ev_enabled in ('O', 'A') and w.ev_type = '4'),
       'insteadDeleteRulesBelow', (pg_relation_is_updatable(c.oid, true) & 16) <> 0
                                  and exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                              where x.root = c.oid and x.oid <> c.oid and w.is_instead
-                                               and w.ev_type = '4'),
+                                               and w.ev_enabled in ('O', 'A') and w.ev_type = '4'),
       -- a policy can hide a row of the table from the role that reads it
       'rowSecurity', c.relrowsecurity,
       -- the foreign keys every row of the table satisfies as a statement sees it: validated and not deferrable. A

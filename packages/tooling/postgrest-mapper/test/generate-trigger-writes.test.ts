@@ -823,6 +823,158 @@ export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row
   }, 180_000)
 })
 
+// The row an intercepted statement answers with replaces the stored one, so nothing the stored row proves is proved of it:
+// every fact about the response is the interception's, the expressions computed over a column of it and the relationships it
+// keys included. The objects are those of migrations 53 and 55; the rules return a NULL where the table says NOT NULL, no key
+// where the foreign key says every row has one, and an object where a CHECK says the column holds a string.
+describe('a planned cast of the row a DELETE an INSTEAD rule takes', () => {
+  const APP = `
+// the rule returns no note, which the table says is NOT NULL: the column and the cast of it are both NULL
+const archive = supabase.from('s53_archive').delete().eq('id', 1).select('note, copy:note::text')
+export type Archive = Expect<Equal<Data<typeof archive>, { note: string | null; copy: string | null }[]>>
+const archiveOnly = supabase.from('s53_archive').delete().eq('id', 1).select('copy:note::text')
+export type ArchiveOnly = Expect<Equal<Data<typeof archiveOnly>, { copy: string | null }[]>>
+// a view over the table, and the rule on a view
+const overArchive = supabase.from('s53_over_archive').delete().eq('id', 1).select('note, copy:note::text')
+export type OverArchive = Expect<Equal<Data<typeof overArchive>, { note: string | null; copy: string | null }[]>>
+const ruled = supabase.from('s53_ruled_delete').delete().eq('id', 1).select('note, copy:note::text')
+export type Ruled = Expect<Equal<Data<typeof ruled>, { note: string | null; copy: string | null }[]>>
+// the cast reads the key of the table: the rule returns the id of the row it removed, which is its own to say too
+const key = supabase.from('s53_archive').delete().eq('id', 1).select('id, key:id::text')
+export type Key = Expect<Equal<Data<typeof key>, { id: number | null; key: string | null }[]>>
+// the controls: nothing takes the DELETE of a table whose key is NOT NULL, so the cast keeps its proof
+const plain = supabase.from('s55_plain_orders').delete().eq('id', 1).select('account_id, key:account_id::text')
+export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; key: string }[]>>
+// ... and so does a read of the table the rule is on
+const read = supabase.from('s53_archive').select('note, copy:note::text')
+export type Read = Expect<Equal<Data<typeof read>, { note: string; copy: string }[]>>
+`
+  it('is NULL where the column it casts is: the row the rule returns, not the stored one, is its operand', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+describe('an embed of the row a DELETE an INSTEAD rule takes', () => {
+  const APP = `
+// the rule returns no key, where the table says every row has one and the constraint is validated: PostgREST joins on the key
+// of the response, so the embed is NULL
+const orders = supabase.from('s55_orders').delete().eq('id', 1).select('account_id, s55_accounts(id)')
+export type Orders = Expect<Equal<Data<typeof orders>, { account_id: number | null; s55_accounts: { id: number } | null }[]>>
+const embedOnly = supabase.from('s55_orders').delete().eq('id', 1).select('s55_accounts(id)')
+export type EmbedOnly = Expect<Equal<Data<typeof embedOnly>, { s55_accounts: { id: number } | null }[]>>
+const spread = supabase.from('s55_orders').delete().eq('id', 1).select('...s55_accounts(id)')
+export type Spread = Expect<Equal<Data<typeof spread>, { id: number | null }[]>>
+// a row read inside the embed is an ordinary one, and its own key proves its target
+const nested = supabase.from('s55_orders').delete().eq('id', 1).select('s55_accounts(id, s55_regions(id))')
+export type Nested = Expect<Equal<Data<typeof nested>, { s55_accounts: { id: number; s55_regions: { id: number } } | null }[]>>
+// the controls: a read of the same table, and a DELETE nothing takes, keep the proof
+const read = supabase.from('s55_orders').select('account_id, s55_accounts(id)')
+export type Read = Expect<Equal<Data<typeof read>, { account_id: number; s55_accounts: { id: number } }[]>>
+const plain = supabase.from('s55_plain_orders').delete().eq('id', 1).select('account_id, s55_accounts(id)')
+export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; s55_accounts: { id: number } }[]>>
+`
+  it('is NULL where the key of the response is: the proof of the stored key is not the response key', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+describe('the JSON of the row a DELETE an INSTEAD rule takes', () => {
+  /** A CHECK that says the `data` of `table` holds a string (the test database has no JSON Schema extension) */
+  const stringCheck = (table: string) => ({
+    schema: 'public',
+    table,
+    constraint: `${table}_data_is_string`,
+    definition: `CHECK (((data IS NULL) OR extensions.jsonb_matches_schema('{"type":"string"}'::json, data)))`,
+    columns: ['data'],
+    validated: true,
+  })
+  const withChecks = (): AcquiredSchema => ({
+    ...acquired,
+    supplementary: {
+      ...acquired.supplementary,
+      jsonSchemaChecks: [stringCheck('s55_jsoned'), stringCheck('s55_jsoned_plain')],
+    },
+  })
+  const APP = `
+import type { Json } from '@supabase/postgrest-js'
+// the rule returns an object where the CHECK says the table holds a string: the column, a bare select, and a path through it
+const column = supabase.from('s55_jsoned').delete().eq('id', 1).select('data')
+export type Column = Expect<Equal<Data<typeof column>, { data: Json | null }[]>>
+const bare = supabase.from('s55_jsoned').delete().eq('id', 1).select()
+export type Bare = Expect<Equal<Data<typeof bare>, { id: number | null; data: Json | null }[]>>
+const path = supabase.from('s55_jsoned').delete().eq('id', 1).select('deleted:data->deleted')
+export type Path = Expect<Equal<Data<typeof path>, { deleted: Json | null }[]>>
+// a view over the table
+const viewed = supabase.from('s55_over_jsoned').delete().eq('id', 1).select('data')
+export type Viewed = Expect<Equal<Data<typeof viewed>, { data: Json | null }[]>>
+// the controls: a read of the table, and a DELETE nothing takes, keep the string the CHECK proves
+const read = supabase.from('s55_jsoned').select('data')
+export type Read = Expect<Equal<Data<typeof read>, { data: string | null }[]>>
+const plain = supabase.from('s55_jsoned_plain').delete().eq('id', 1).select('data')
+export type Plain = Expect<Equal<Data<typeof plain>, { data: string | null }[]>>
+const plainBare = supabase.from('s55_jsoned_plain').delete().eq('id', 1).select()
+export type PlainBare = Expect<Equal<Data<typeof plainBare>, { id: number; data: string | null }[]>>
+`
+  it('is not the type of the CHECK of the table: the rule returns what the CHECK never saw', async () => {
+    expect(await rejected(APP, withChecks())).toEqual([])
+  }, 180_000)
+})
+
+// A rule PostgreSQL does not fire in a normal session takes nothing (`pg_rewrite.ev_enabled`: 'O' and 'A' fire, 'D' never,
+// 'R' only for the replica role), so the statement is its own. Migration 55 has the same rule on four tables: the origin
+// default, enabled always, disabled, and replica only, each with a view over it.
+describe('an INSTEAD rule that does not fire in a normal session', () => {
+  const TAKEN = '{ id: number | null; note: string | null }'
+  const NARROW = '{ id: number; note: string }'
+  const deleted = (name: string, relation: string, row: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, select: string): string => `
+const ${name}${suffix} = supabase.from('${relation}').delete().eq('id', 1).${select}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('Bare', 'select()'),
+      surface('Columns', `select(['id', 'note'] as const)`),
+      surface('String', `select('id, note')`),
+    ].join('')
+  }
+  const APP = [
+    // the rules that fire, and the views over them
+    deleted('origin', 's55_archive_origin', TAKEN),
+    deleted('always', 's55_archive_always', TAKEN),
+    deleted('overOrigin', 's55_over_archive_origin', TAKEN),
+    // the rules that do not: the DELETE removes the rows and answers with them
+    deleted('disabled', 's55_archive_disabled', NARROW),
+    deleted('replica', 's55_archive_replica', NARROW),
+    deleted('overDisabled', 's55_over_archive_disabled', NARROW),
+    deleted('overReplica', 's55_over_archive_replica', NARROW),
+  ].join('')
+
+  it('answers a DELETE with the row it removed, and a rule that fires with the rule', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  // The INSERT and UPDATE rules of `s55_stored_enabled` drop every check option of the query, the CASCADED one of the view
+  // over it included. Those of `s55_stored_disabled` are disabled (INSERT) and replica-only (UPDATE): the option enforces
+  // the predicate of the view (a `note`), on the input and on the row the write answers with.
+  const refused = '// @ts-expect-error the CHECK OPTION refuses a row without a note'
+  const WRITES = [
+    answers('enabled', 's55_checked_over_enabled_rules', 'string | null'),
+    answers('disabled', 's55_checked_over_disabled_rules', 'string'),
+    `
+supabase.from('s55_checked_over_enabled_rules').insert({ id: 1, note: null })
+supabase.from('s55_checked_over_enabled_rules').update({ note: null })
+${refused}
+supabase.from('s55_checked_over_disabled_rules').insert({ id: 1, note: null })
+${refused}
+supabase.from('s55_checked_over_disabled_rules').update({ note: null })
+`,
+  ].join('')
+
+  it('leaves the check options of the view above it in force, and a rule that fires drops them', async () => {
+    expect(await rejected(WRITES)).toEqual([])
+  }, 180_000)
+})
+
 // An upsert is an INSERT that may update, and PostgREST makes it a plain INSERT when the target has no key to conflict on:
 // it is typed by both statements. Each statement answers by what it is rewritten through (migration 51): the row a rule
 // stores, or the row a trigger returns and a CHECK OPTION above checks. Where the two differ the response is either of them,

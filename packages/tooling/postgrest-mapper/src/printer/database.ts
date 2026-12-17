@@ -127,19 +127,21 @@ export function printDatabase(input: PrintDatabaseInput): string {
   // ---- column values
   /**
    * The catalog type of the column with its own nullability, or what the overrides file declares for `own` in this
-   * `dimension`
+   * `dimension`. `triggered`: the column of the response of an interception, which a JSON Schema CHECK of the stored
+   * column does not constrain
    */
   const value = (
     own: ColumnRef,
     dimension: Dimension,
     column: ColumnRef,
     pgType: string | null,
-    nullable: boolean
+    nullable: boolean,
+    triggered = false
   ): string =>
     overrides.type(
       own,
       dimension,
-      derivedColumnType(column, pgType, ctx, input.jsonSchemas),
+      derivedColumnType(column, pgType, ctx, input.jsonSchemas, triggered),
       nullable
     )
 
@@ -154,7 +156,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
       }
       return {
         name: f.name,
-        type: value(fact.own, 'read', fact.base, fact.pgType, fact.nullable),
+        type: value(fact.own, 'read', fact.base, fact.pgType, fact.nullable, triggered),
       }
     })
 

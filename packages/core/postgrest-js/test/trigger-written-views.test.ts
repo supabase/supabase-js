@@ -33,6 +33,10 @@ const INTERCEPTED_NOTED = [9960, 9961, 9962, 9963, 9964, 9965, 9966, 9967, 9968,
 // the table without a key. `s53_archive` holds the row 9899 for good: its rule takes every DELETE, so none removes it
 const DELETED_NOTES = [9850, 9851, 9852, 9853, 9854, 9855, 9856, 9857, 9858, 9899]
 const KEYLESS = [9860, 9861, 9862]
+// the rows of migration 55 (the ids 9950 to 9999 are reserved for it): the rows of `s55_ledger` its DELETE rules remove, and
+// the rows of the tables no rule takes. The tables a rule takes hold the row 9950 for good: the rule takes every DELETE
+const LEDGER = [9950]
+const UNRULED = [9951, 9952]
 
 const release = async () => {
   const results = [
@@ -64,6 +68,10 @@ const release = async () => {
       .in('username', [...S47_USERS, ...S49_USERS]),
     await postgrest.from('s53_notes').delete().in('id', DELETED_NOTES),
     await postgrest.from('s53_keyless').delete().in('id', KEYLESS),
+    await postgrest.from('s55_ledger').delete().in('id', LEDGER),
+    await postgrest.from('s55_plain_orders').delete().in('id', UNRULED),
+    await postgrest.from('s55_archive_disabled').delete().in('id', UNRULED),
+    await postgrest.from('s55_archive_replica').delete().in('id', UNRULED),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -1643,5 +1651,82 @@ describe('an upsert whose INSERT and UPDATE are answered differently', () => {
     expect(updated.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof updated.data, null>, Returned[]>>(true)
     expect(updated.data).toEqual([{ id: 9861, note: 'changed' }])
+  })
+})
+
+// A DELETE an INSTEAD rule takes answers with the rule's RETURNING list: the row it returns replaces the stored one, so a
+// cast of its column and an embed keyed by it are NULL where the rule returns a NULL, whatever the table says of the stored
+// row. A rule that is disabled, or that fires in a replica only, takes nothing: the DELETE answers with the row it removed.
+describe('a DELETE an INSTEAD rule takes', () => {
+  test('answers with the row the rule returns: the cast and the embed of a key it leaves out are NULL', async () => {
+    const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
+    expect(ledger.error).toBeNull()
+    const deleted = await postgrest
+      .from('s55_orders')
+      .delete()
+      .eq('id', 9950)
+      .select('account_id, key:account_id::text, s55_accounts(id)')
+    expect(deleted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof deleted.data, null>,
+        { account_id: number | null; key: string | null; s55_accounts: { id: number } | null }[]
+      >
+    >(true)
+    expect(deleted.data).toEqual([{ account_id: null, key: null, s55_accounts: null }])
+    // the rule removed the ledger row, and the stored order stays
+    expect((await postgrest.from('s55_ledger').select('id').eq('id', 9950)).data).toEqual([])
+    expect((await postgrest.from('s55_orders').select('id').eq('id', 9950)).data).toEqual([{ id: 9950 }])
+  })
+
+  test('is the row it removed where nothing takes the DELETE: the same select keeps what the table proves', async () => {
+    const stored = await postgrest.from('s55_plain_orders').insert({ id: 9951, account_id: 9950 })
+    expect(stored.error).toBeNull()
+    const deleted = await postgrest
+      .from('s55_plain_orders')
+      .delete()
+      .eq('id', 9951)
+      .select('account_id, key:account_id::text, s55_accounts(id)')
+    expect(deleted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof deleted.data, null>,
+        { account_id: number; key: string; s55_accounts: { id: number } }[]
+      >
+    >(true)
+    expect(deleted.data).toEqual([{ account_id: 9950, key: '9950', s55_accounts: { id: 9950 } }])
+  })
+
+  test('answers with the rule where it fires in a normal session: the default, and the one enabled always', async () => {
+    const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
+    expect(ledger.error).toBeNull()
+    const origin = await postgrest.from('s55_archive_origin').delete().eq('id', 9950).select('id, note')
+    expect(origin.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof origin.data, null>, { id: number | null; note: string | null }[]>>(true)
+    expect(origin.data).toEqual([{ id: 9950, note: null }])
+
+    // the rule above removed the ledger row: the one enabled always answers for a row of its own
+    const again = await postgrest.from('s55_ledger').insert({ id: 9950 })
+    expect(again.error).toBeNull()
+    const always = await postgrest.from('s55_archive_always').delete().eq('id', 9950).select('id, note')
+    expect(always.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof always.data, null>, { id: number | null; note: string | null }[]>>(true)
+    expect(always.data).toEqual([{ id: 9950, note: null }])
+  })
+
+  test('is the row it removed where the rule is disabled, or fires in a replica only', async () => {
+    const stored = await postgrest.from('s55_archive_disabled').insert({ id: 9951, note: 'removed' })
+    expect(stored.error).toBeNull()
+    const disabled = await postgrest.from('s55_archive_disabled').delete().eq('id', 9951).select('id, note')
+    expect(disabled.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof disabled.data, null>, { id: number; note: string }[]>>(true)
+    expect(disabled.data).toEqual([{ id: 9951, note: 'removed' }])
+
+    const replicaStored = await postgrest.from('s55_archive_replica').insert({ id: 9952, note: 'removed' })
+    expect(replicaStored.error).toBeNull()
+    const replica = await postgrest.from('s55_archive_replica').delete().eq('id', 9952).select('id, note')
+    expect(replica.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof replica.data, null>, { id: number; note: string }[]>>(true)
+    expect(replica.data).toEqual([{ id: 9952, note: 'removed' }])
   })
 })

@@ -188,6 +188,41 @@ describe('schema acquisition from the supabase-local stack', () => {
     ])
   })
 
+  // `pg_rewrite.ev_enabled` says when a rule fires (`rewriteHandler.c`, `matchLocks`): 'O' (origin, the default) and 'A'
+  // (always) in a normal session, 'D' (disabled) never and 'R' (replica) only under `session_replication_role = replica`.
+  // A rule that does not fire takes nothing, as a trigger that does not fire takes nothing (`tgenabled`)
+  test('a rule counts only where it fires in a normal session, whichever statement it is for', () => {
+    const named = (name: string) => schema.supplementary.relations.find((r) => r.name === name)
+    const DELETE_RULE = { insteadDeleteRules: true, insteadDeleteRulesBelow: false }
+    const NO_DELETE_RULE = { insteadDeleteRules: false, insteadDeleteRulesBelow: false }
+    // the DELETE rules of the archives are the same rule: the origin one is the default, the always one fires under any
+    // replication role too
+    expect(named('s55_archive_origin')).toMatchObject(DELETE_RULE)
+    expect(named('s55_archive_always')).toMatchObject(DELETE_RULE)
+    // disabled, and enabled for the replica role only: neither takes a DELETE of a normal session
+    expect(named('s55_archive_disabled')).toMatchObject(NO_DELETE_RULE)
+    expect(named('s55_archive_replica')).toMatchObject(NO_DELETE_RULE)
+    // and the same one level up
+    expect(named('s55_over_archive_origin')).toMatchObject({
+      insteadDeleteRules: false,
+      insteadDeleteRulesBelow: true,
+    })
+    expect(named('s55_over_archive_disabled')).toMatchObject(NO_DELETE_RULE)
+    expect(named('s55_over_archive_replica')).toMatchObject(NO_DELETE_RULE)
+    // the INSERT and UPDATE rules of a table: a view over it has them below
+    expect(named('s55_stored_enabled')).toMatchObject({ insteadRules: true })
+    expect(named('s55_checked_over_enabled_rules')).toMatchObject({
+      insteadRules: false,
+      insteadRulesBelow: true,
+    })
+    // the rules of this table are disabled (INSERT) and replica-only (UPDATE)
+    expect(named('s55_stored_disabled')).toMatchObject({ insteadRules: false })
+    expect(named('s55_checked_over_disabled_rules')).toMatchObject({
+      insteadRules: false,
+      insteadRulesBelow: false,
+    })
+  })
+
   test('a table lists the foreign keys every row of it satisfies, and whether row security can hide its rows', () => {
     const { supplementary } = schema
     const find = (name: string) =>
