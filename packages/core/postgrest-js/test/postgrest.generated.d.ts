@@ -3311,11 +3311,6 @@ declare global {
             label: string
             marker: number
           }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
-          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3418,11 +3413,6 @@ declare global {
             label: string
             marker: number
           }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
-          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3492,11 +3482,6 @@ declare global {
             id: number
             label: string
             marker: number
-          }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
           }
           TriggerRow: {
             id: number | null
@@ -3824,10 +3809,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number
             note: string | null
@@ -4001,10 +3982,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
@@ -4035,6 +4012,285 @@ declare global {
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s51_both_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_both_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_checked_over_both_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_checked_over_both_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_checked_over_insert_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_checked_over_plain: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_checked_over_update_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_insert_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_plain: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_ruled_wrapper: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_triggered_wrapper: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_update_intercepted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s51_update_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
           Relationships: []
         }
         trigger_writable_view: {
@@ -4308,10 +4564,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
@@ -4323,7 +4575,7 @@ declare global {
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -8758,6 +9010,12 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    'r|public|s43_notes|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'r|public|s43_unchecked_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
@@ -9611,6 +9869,30 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s51_checked_over_both_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_checked_over_insert_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_checked_over_update_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_triggered_wrapper|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -9857,7 +10139,7 @@ declare global {
       embeds: {}
     }
     'w|public|s40_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
@@ -9875,7 +10157,7 @@ declare global {
       embeds: {}
     }
     'w|public|s43_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
@@ -9917,7 +10199,7 @@ declare global {
       embeds: {}
     }
     'w|public|s49_cascaded_over_triggered_subquery|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -9941,7 +10223,37 @@ declare global {
       embeds: {}
     }
     'w|public|s49_triggered_subquery|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_both_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_both_ruled|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_insert_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_update_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_triggered_wrapper|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -9988,7 +10300,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}

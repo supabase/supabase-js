@@ -1643,6 +1643,97 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s51_both_intercepted",
+            "schema": "public",
+            "element": "public.s51_both_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_both_ruled",
+            "schema": "public",
+            "element": "public.s51_both_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_checked_over_both_intercepted",
+            "schema": "public",
+            "element": "public.s51_checked_over_both_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_checked_over_both_ruled",
+            "schema": "public",
+            "element": "public.s51_checked_over_both_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_checked_over_insert_intercepted",
+            "schema": "public",
+            "element": "public.s51_checked_over_insert_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_checked_over_plain",
+            "schema": "public",
+            "element": "public.s51_checked_over_plain"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_checked_over_update_intercepted",
+            "schema": "public",
+            "element": "public.s51_checked_over_update_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_insert_intercepted",
+            "schema": "public",
+            "element": "public.s51_insert_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_plain",
+            "schema": "public",
+            "element": "public.s51_plain"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_ruled_wrapper",
+            "schema": "public",
+            "element": "public.s51_ruled_wrapper"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_triggered_wrapper",
+            "schema": "public",
+            "element": "public.s51_triggered_wrapper"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_update_intercepted",
+            "schema": "public",
+            "element": "public.s51_update_intercepted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s51_update_ruled",
+            "schema": "public",
+            "element": "public.s51_update_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2953,6 +3044,97 @@
             "base": null,
             "kind": "c",
             "name": "s49_user_columns",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_both_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_both_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_checked_over_both_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_checked_over_both_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_checked_over_insert_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_checked_over_plain",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_checked_over_update_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_insert_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_plain",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_ruled_wrapper",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_triggered_wrapper",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_update_intercepted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s51_update_ruled",
             "schema": "public",
             "element": null
         },
@@ -11239,6 +11421,201 @@
                 },
                 {
                     "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_both_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_both_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_checked_over_both_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_checked_over_both_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_checked_over_insert_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_checked_over_plain",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_checked_over_update_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_insert_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_plain",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_ruled_wrapper",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_triggered_wrapper",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_update_intercepted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s51_update_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
                     "attnum": 2
                 }
             ]
