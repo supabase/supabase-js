@@ -122,18 +122,16 @@ interface Ctx {
 /** What the GROUP BY of the SELECT an expression belongs to says about it */
 interface Grouping {
   /**
-   * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`groupingKey`) that every set keeps, and those that a set
+   * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`Run.groupingKey`) that every set keeps, and those that a set
    * leaves out, which are NULL in its rows. `unresolved` is set when a grouping item names something the tracer cannot
    * resolve (a column of a relation whose columns are unknown, a name that is no column and no output alias), so that
    * any expression may be one of the grouping expressions a set leaves out. `omittedLoose` holds the keys of the omitted
-   * ones with every cast taken off (`groupingKey`). `omittedCasts` maps the key of what an omitted item casts to the
-   * types it casts it to: where the item casts an expression to the type the expression has, the item is the expression.
+   * ones with every cast taken off: an expression whose loose key is one of them may be an omitted item.
    */
   sets?: {
     every: ReadonlySet<string>
     omitted: ReadonlySet<string>
     omittedLoose: ReadonlySet<string>
-    omittedCasts: ReadonlyMap<string, ReadonlySet<string>>
     unresolved: boolean
   }
   /** A plain GROUP BY on an input column: the query has no group without a row */
@@ -410,6 +408,26 @@ function castTarget(typeName: Node): string | undefined {
   if (names.length === 2 ? names[0] !== 'pg_catalog' : names.length !== 1) return undefined
   const name = names[names.length - 1]
   return BUILTIN_TYPES.has(name) ? name + '[]'.repeat(typeName.arrayBounds?.length ?? 0) : undefined
+}
+
+/**
+ * Whether `typeName` names the type `from` (a catalog spelling, `valueType`) and no type modifier on either side:
+ * PostgreSQL drops a cast of a value to the type it has only when the target's modifier is the operand's
+ * (`coerce_type`, `coerce_type_typmod`), and a bare name has none. A target with a modifier (`numeric(10,0)`, a bare
+ * `char`, which is `char(1)`) converts, and so does a bare name over a typed operand (`price::numeric` over
+ * `numeric(10,2)` drops the modifier). A bare name is a `pg_catalog` one, a user type is named with its schema.
+ */
+function castsToItself(typeName: Node, from: string | undefined): boolean {
+  if (from === undefined || from.includes('(') || typeName?.typmods?.length) return false
+  const names: unknown[] = (typeName?.names ?? []).map((n: Node) => n.String?.sval)
+  if (names.length === 0 || names.length > 2 || names.some((n) => typeof n !== 'string'))
+    return false
+  const type = normalizeType(from)
+  return (
+    (type.schema ?? 'pg_catalog') === (names.length === 2 ? names[0] : 'pg_catalog') &&
+    type.name === names[names.length - 1] &&
+    type.dims === (typeName.arrayBounds?.length ?? 0)
+  )
 }
 
 /**
@@ -748,7 +766,7 @@ class Run {
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
     const sets = groupClause.some((n: Node) => n.GroupingSet)
-      ? groupingSets(stmt, this.lookup(scope), this.outputItems(stmt, scope))
+      ? await this.groupingSets(stmt, scope, ctx)
       : undefined
     const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
     const out: Col[] = []
@@ -1242,30 +1260,44 @@ class Run {
   // ---- expressions ----------------------------------------------------------------------------------------------
 
   private async expr(node: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
-    const kind = Object.keys(node ?? {})[0]
-    const n = node?.[kind]
-    if (grouping.sets) {
-      // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of
-      // the others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
-      const { key, loose } = groupingKey(node, this.lookup(scope))
-      const here = { ...grouping, sets: undefined }
-      if (grouping.sets.every.has(key)) return this.expr(node, scope, ctx, here)
-      const match = omission(grouping.sets, key, loose)
-      // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
-      // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
-      // not be resolved, any expression but a call (`count`) may be that item.
-      const maybeGrouped = grouping.sets.unresolved && kind !== 'FuncCall'
-      if (match || maybeGrouped || kind === 'ColumnRef' || GROUPING_SETS_WITHHELD.includes(kind)) {
-        const verdict = await this.expr(node, scope, ctx, here)
-        const definite = queryNulls(grouping.sets, match, key, verdict.type)
-        return {
-          ...verdict,
-          nullable: true,
-          reason: verdict.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
-          ...(definite ? { queryNull: GROUPING_REASON } : {}),
-        }
+    const sets = grouping.sets
+    if (!sets) return this.evaluate(node, scope, ctx, grouping)
+    // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of the
+    // others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
+    const { key, loose } = await this.groupingKey(node, scope, ctx)
+    const here = { ...grouping, sets: undefined }
+    if (sets.every.has(key)) return this.evaluate(node, scope, ctx, here)
+    const match = omission(sets, key, loose)
+    if (match === 'exact') {
+      const verdict = await this.evaluate(node, scope, ctx, here)
+      return {
+        ...verdict,
+        nullable: true,
+        reason: verdict.reason ?? GROUPING_REASON,
+        queryNull: GROUPING_REASON,
       }
     }
+    // The operands still see the sets: an omitted item inside the expression gives it its NULL, a certain one where the
+    // match is no more than possible too (`a.id::text` over `ROLLUP (a.id)`)
+    const verdict = await this.evaluate(node, scope, ctx, grouping)
+    const kind = Object.keys(node ?? {})[0]
+    // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
+    // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
+    // not be resolved, any expression but a call (`count`) may be that item.
+    const maybeGrouped = sets.unresolved && kind !== 'FuncCall'
+    if (!match && !maybeGrouped && kind !== 'ColumnRef' && !GROUPING_SETS_WITHHELD.includes(kind)) {
+      return verdict
+    }
+    return {
+      ...verdict,
+      nullable: true,
+      reason: verdict.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
+    }
+  }
+
+  private async evaluate(node: Node, scope: Scope, ctx: Ctx, grouping: Grouping): Promise<Verdict> {
+    const kind = Object.keys(node ?? {})[0]
+    const n = node?.[kind]
     switch (kind) {
       case 'ColumnRef':
         return this.columnRef(n, scope, ctx)
@@ -1635,6 +1667,148 @@ class Run {
     return (fields) => this.findColumn(scope, fields)
   }
 
+  /**
+   * The canonical key of a grouping expression, or of an expression of the target list to match it with: its parse tree
+   * without positions, where PostgreSQL's matching of `equal()` trees is followed. A column is the column it names (`id`
+   * and `a.id` are one key; one that does not resolve to one column of the scope stays as written and makes the key
+   * `unresolved`), a whole number is its value, not its spelling, a subquery is read as written, its columns are its own,
+   * and a cast to the type of its operand is dropped, since PostgreSQL removes it (`castsToItself`). A cast that is not
+   * provably that stays. `loose` is the key with every cast taken off: where it is the key of an omitted item, the
+   * expression may be that item. The same walk keys the items and the selected expressions, so a cast anywhere inside
+   * one, on either side, is read alike.
+   */
+  private async groupingKey(
+    node: Node,
+    scope: Scope,
+    ctx: Ctx
+  ): Promise<{ key: string; loose: string; unresolved: boolean }> {
+    const lookup = this.lookup(scope)
+    let unresolved = false
+    const walk = async (v: Node, uncast: boolean): Promise<unknown> => {
+      if (v === null || typeof v !== 'object') return v
+      if (Array.isArray(v)) {
+        const items: unknown[] = []
+        for (const item of v) items.push(await walk(item, uncast))
+        return items
+      }
+      if (v.TypeCast) {
+        const { arg, typeName } = v.TypeCast
+        if (uncast) return walk(arg, true)
+        if (castsToItself(typeName, await this.exactType(arg, scope, ctx))) return walk(arg, false)
+        return { TypeCast: { arg: await walk(arg, false), typeName: await walk(typeName, false) } }
+      }
+      // PostgreSQL compares constants by value: `2_147_483_648` and `2147483648` are one integer
+      const integer = v.A_Const ? integerValue(v.A_Const) : undefined
+      if (integer !== undefined) return { A_Const: { integer: integer.toString() } }
+      if (v.SubLink) return JSON.stringify(v, (name, w) => (name === 'location' ? undefined : w))
+      if (v.ColumnRef) {
+        const fields: unknown[] = (v.ColumnRef.fields ?? []).map((f: Node) => f.String?.sval)
+        const found = fields.every((f) => typeof f === 'string')
+          ? lookup(fields as string[])
+          : undefined
+        if (typeof found === 'object' && found.id !== undefined) return columnTag(found.id)
+        unresolved = true
+      }
+      const copy: Record<string, unknown> = {}
+      for (const [name, value] of Object.entries(v)) {
+        if (name !== 'location') copy[name] = await walk(value, uncast)
+      }
+      return copy
+    }
+    const key = JSON.stringify(await walk(node, false))
+    return { key, loose: JSON.stringify(await walk(node, true)), unresolved }
+  }
+
+  /**
+   * The type of the value of `node` as the catalog spells it where it is a stored column's (a user type included), else
+   * the built-in type the tracer inferred, `undefined` when neither is known: a type nothing has decided yet (a string
+   * literal, a NULL) is no type a cast could be the identity of.
+   */
+  private async exactType(node: Node, scope: Scope, ctx: Ctx): Promise<string | undefined> {
+    const verdict = await this.expr(node, scope, ctx, NO_GROUPING)
+    return verdict.type === UNKNOWN ? undefined : valueType(verdict, this.catalog)
+  }
+
+  /**
+   * The grouping expressions of a SELECT with GROUPING SETS, ROLLUP or CUBE that every set keeps, and those some set
+   * leaves out. A plain item belongs to every set; `ROLLUP` and `CUBE` have the empty set; the items of `SETS` are the
+   * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names, and a
+   * bare name that is no input column is the output column of that name (an input column wins, as in PostgreSQL).
+   */
+  private async groupingSets(
+    stmt: Node,
+    scope: Scope,
+    ctx: Ctx
+  ): Promise<NonNullable<Grouping['sets']>> {
+    type Keys = { all: Set<string>; some: Set<string> }
+    const lookup = this.lookup(scope)
+    const outputs = this.outputItems(stmt, scope)
+    let unresolved = false
+    const looseOf = new Map<string, string>()
+    const keyOfOutput = async (
+      o: OutputItem
+    ): Promise<{ key: string; loose: string; unresolved: boolean }> =>
+      o.node
+        ? this.groupingKey(o.node, scope, ctx)
+        : { key: o.key ?? '', loose: o.key ?? '', unresolved: o.key === undefined }
+    const keyOf = async (item: Node): Promise<string> => {
+      const ordinal = item?.A_Const?.ival?.ival
+      let resolved = await keyOfOutput(
+        (typeof ordinal === 'number' ? outputs[ordinal - 1] : undefined) ?? { name: '', node: item }
+      )
+      const bare: unknown[] | undefined = item?.ColumnRef?.fields?.map((f: Node) => f.String?.sval)
+      if (bare?.length === 1 && typeof bare[0] === 'string' && lookup([bare[0]]) === undefined) {
+        const named = await Promise.all(
+          outputs.filter((o) => o.name === bare[0]).map((o) => keyOfOutput(o))
+        )
+        if (new Set(named.map((o) => o.key)).size === 1) resolved = named[0]
+      }
+      unresolved ||= resolved.unresolved
+      looseOf.set(resolved.key, resolved.loose)
+      return resolved.key
+    }
+    const keys = async (item: Node): Promise<Keys> => {
+      const set = item?.GroupingSet
+      if (!set) {
+        const own = new Set([await keyOf(item)])
+        return { all: own, some: own }
+      }
+      // `(a, b)` inside a grouping set is one set of both
+      const parts: Keys[] = []
+      for (const c of (set.content ?? []) as Node[]) {
+        if (!c.RowExpr) {
+          parts.push(await keys(c))
+          continue
+        }
+        const own = new Set<string>()
+        for (const arg of (c.RowExpr.args ?? []) as Node[]) own.add(await keyOf(arg))
+        parts.push({ all: own, some: own })
+      }
+      const some = new Set(parts.flatMap((p) => [...p.some]))
+      // ROLLUP and CUBE have the empty set; SETS keeps what each of its sets keeps
+      const all = new Set(
+        set.kind === 'GROUPING_SET_SETS' && parts.length > 0
+          ? [...parts[0].all].filter((k) => parts.every((p) => p.all.has(k)))
+          : []
+      )
+      return { all, some }
+    }
+    const every = new Set<string>()
+    const some = new Set<string>()
+    for (const item of (stmt.groupClause ?? []) as Node[]) {
+      const k = await keys(item)
+      k.all.forEach((key) => every.add(key))
+      k.some.forEach((key) => some.add(key))
+    }
+    const omitted = new Set([...some].filter((k) => !every.has(k)))
+    return {
+      every,
+      omitted,
+      omittedLoose: new Set([...omitted].map((k) => looseOf.get(k) ?? k)),
+      unresolved,
+    }
+  }
+
   private findRel(scope: Scope, qualifier: string[]): Rel | undefined {
     if (qualifier.length === 1) return scope.rels.find((r) => r.alias === qualifier[0])
     if (qualifier.length === 2)
@@ -1697,7 +1871,6 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   const key = c.id === undefined ? undefined : columnKey(c.id)
   if (key !== undefined && sets.every.has(key)) return c
   const match = key === undefined ? undefined : omission(sets, key, key)
-  const definite = key !== undefined && queryNulls(sets, match, key, c.type)
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
   const { guarded, joinNull, ...rest } = c
@@ -1707,14 +1880,15 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
     ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
     reason: c.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
-    ...(definite ? { queryNull: GROUPING_REASON } : {}),
+    ...(match === 'exact' ? { queryNull: GROUPING_REASON } : {}),
   }
 }
 
 /**
- * Whether an expression is a grouping expression that some set leaves out: `exact` when it is one as written, `loose`
- * when it is one up to its casts. PostgreSQL drops a cast to the type the expression has, so the latter may be it, and
- * no proof may read it as another expression.
+ * Whether an expression is a grouping expression that some set leaves out: `exact` when it is one as written (its
+ * canonical key, `Run.groupingKey`, is the item's), so that it is NULL in the rows of that set for certain, `loose` when
+ * it is one up to its remaining casts, which may be one: no proof may read it as another expression, and it is no
+ * certain NULL, as a contradiction of a declaration needs the NULL to be certain.
  */
 function omission(
   sets: NonNullable<Grouping['sets']>,
@@ -1722,140 +1896,6 @@ function omission(
   loose: string
 ): 'exact' | 'loose' | undefined {
   return sets.omitted.has(key) ? 'exact' : sets.omittedLoose.has(loose) ? 'loose' : undefined
-}
-
-/**
- * Whether the expression `key` of type `type` is, for certain, NULL in the rows of a set that leaves it out: it is the
- * omitted item as written, or an omitted item casts it to the type it has. A merely possible match is no more than
- * nullable, as a contradiction of a declaration needs the NULL to be certain.
- */
-function queryNulls(
-  sets: NonNullable<Grouping['sets']>,
-  match: 'exact' | 'loose' | undefined,
-  key: string,
-  type: string | undefined
-): boolean {
-  return (
-    match === 'exact' ||
-    (match === 'loose' && type !== undefined && sets.omittedCasts.get(key)?.has(type) === true)
-  )
-}
-
-/**
- * A grouping expression, or an expression of the target list to match it with: its parse tree without positions, where
- * a column is the column it names (`id` and `a.id` are one key). A column that does not resolve to one column of the
- * scope stays as written and makes the key `unresolved`; a subquery is read as written, its columns are its own.
- * `loose` is the key with every cast taken off: a cast to the type the expression has is no part of the expression
- * PostgreSQL matches, and a key knows no types, so `groupingSets` and `omission` say which casts those are. A whole
- * number is its value, not its spelling.
- */
-function groupingKey(
-  node: Node,
-  lookup: ColumnLookup,
-  uncast = false
-): { key: string; loose: string; unresolved: boolean } {
-  let unresolved = false
-  const key = JSON.stringify(node, (k, v) => {
-    if (k === 'location') return undefined
-    while (uncast && v?.TypeCast) v = v.TypeCast.arg
-    // PostgreSQL compares constants by value: `2_147_483_648` and `2147483648` are one integer
-    const integer = v?.A_Const ? integerValue(v.A_Const) : undefined
-    if (integer !== undefined) return { A_Const: { integer: integer.toString() } }
-    if (v?.SubLink) return JSON.stringify(v, (name, w) => (name === 'location' ? undefined : w))
-    if (v?.ColumnRef) {
-      const fields: unknown[] = (v.ColumnRef.fields ?? []).map((f: Node) => f.String?.sval)
-      const found = fields.every((f) => typeof f === 'string')
-        ? lookup(fields as string[])
-        : undefined
-      if (typeof found === 'object' && found.id !== undefined) return columnTag(found.id)
-      unresolved = true
-    }
-    return v
-  })
-  return { key, loose: uncast ? key : groupingKey(node, lookup, true).key, unresolved }
-}
-
-/**
- * The grouping expressions of a SELECT with GROUPING SETS, ROLLUP or CUBE that every set keeps, and those some set
- * leaves out. A plain item belongs to every set; `ROLLUP` and `CUBE` have the empty set; the items of `SETS` are the
- * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names, and a
- * bare name that is no input column is the output column of that name (an input column wins, as in PostgreSQL).
- */
-function groupingSets(
-  stmt: Node,
-  lookup: ColumnLookup,
-  outputs: OutputItem[]
-): NonNullable<Grouping['sets']> {
-  type Keys = { all: Set<string>; some: Set<string> }
-  let unresolved = false
-  const looseOf = new Map<string, string>()
-  const castOf = new Map<string, { inner: string; target: string }>()
-  const keyOfOutput = (
-    o: OutputItem
-  ): { key: string; loose: string; unresolved: boolean; node?: Node } =>
-    o.node
-      ? { ...groupingKey(o.node, lookup), node: o.node }
-      : { key: o.key ?? '', loose: o.key ?? '', unresolved: o.key === undefined }
-  const keyOf = (item: Node): string => {
-    const ordinal = item?.A_Const?.ival?.ival
-    let resolved = keyOfOutput(
-      (typeof ordinal === 'number' ? outputs[ordinal - 1] : undefined) ?? { name: '', node: item }
-    )
-    const bare: unknown[] | undefined = item?.ColumnRef?.fields?.map((f: Node) => f.String?.sval)
-    if (bare?.length === 1 && typeof bare[0] === 'string' && lookup([bare[0]]) === undefined) {
-      const named = outputs.filter((o) => o.name === bare[0])
-      if (new Set(named.map((o) => keyOfOutput(o).key)).size === 1) resolved = keyOfOutput(named[0])
-    }
-    unresolved ||= resolved.unresolved
-    looseOf.set(resolved.key, resolved.loose)
-    const cast = resolved.node?.TypeCast
-    const target = cast && castTarget(cast.typeName)
-    if (cast && target)
-      castOf.set(resolved.key, { inner: groupingKey(cast.arg, lookup).key, target })
-    return resolved.key
-  }
-  const keys = (item: Node): Keys => {
-    const set = item?.GroupingSet
-    if (!set) {
-      const own = new Set([keyOf(item)])
-      return { all: own, some: own }
-    }
-    // `(a, b)` inside a grouping set is one set of both
-    const parts = ((set.content ?? []) as Node[]).map((c): Keys => {
-      if (!c.RowExpr) return keys(c)
-      const own = new Set<string>((c.RowExpr.args ?? []).map(keyOf))
-      return { all: own, some: own }
-    })
-    const some = new Set(parts.flatMap((p) => [...p.some]))
-    // ROLLUP and CUBE have the empty set; SETS keeps what each of its sets keeps
-    const all = new Set(
-      set.kind === 'GROUPING_SET_SETS' && parts.length > 0
-        ? [...parts[0].all].filter((k) => parts.every((p) => p.all.has(k)))
-        : []
-    )
-    return { all, some }
-  }
-  const every = new Set<string>()
-  const some = new Set<string>()
-  for (const item of (stmt.groupClause ?? []) as Node[]) {
-    const k = keys(item)
-    k.all.forEach((key) => every.add(key))
-    k.some.forEach((key) => some.add(key))
-  }
-  const omitted = new Set([...some].filter((k) => !every.has(k)))
-  const omittedCasts = new Map<string, Set<string>>()
-  for (const k of omitted) {
-    const cast = castOf.get(k)
-    if (cast)
-      omittedCasts.set(cast.inner, (omittedCasts.get(cast.inner) ?? new Set()).add(cast.target))
-  }
-  return {
-    every,
-    omitted,
-    omittedLoose: new Set([...omitted].map((k) => looseOf.get(k) ?? k)),
-    omittedCasts,
-    unresolved,
-  }
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {

@@ -38,6 +38,16 @@ const FUNCTIONS = [
   's44_grouped_meaningful_cast',
   's44_star_rollup_identity_cast',
   's44_star_rollup_meaningful_cast',
+  's46_cast_selected_over_item',
+  's46_identity_selected_over_item',
+  's46_cast_selected_other_item',
+  's46_grouped_inner_identity_cast',
+  's46_grouped_inner_meaningful_cast',
+  's46_star_enum_identity',
+  's46_enum_explicit_identity',
+  's46_enum_text_of_item',
+  's46_star_scale_change',
+  's46_explicit_scale_change',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -320,6 +330,72 @@ ${declare('s44_grouped_integer_spelling', { ok: '' })}${declare('s42_grouped_ide
     const kept = await run(`export type Overrides = {
   functions: {
 ${declare('s44_grouped_other_integer', { ok: '' })}${declare('s44_grouped_meaningful_cast', { amount: '' })}${declare('s44_star_rollup_meaningful_cast', { name: '' })}  }
+}
+`)
+    expect(conflicts(kept)).toEqual([])
+  }, 360_000)
+})
+
+describe('one typed key for the grouping items and the selected expressions (c16a: F3, F4, F5, F6)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F3: a cast, or an identity cast, on the selected side of an omitted item is NULL in the subtotal row', () => {
+    expect(rowOf('s46_cast_selected_over_item')).toBe('label: string | null; n: number')
+    expect(rowOf('s46_identity_selected_over_item')).toBe('id: number | null; n: number')
+    // the control: `a.id::varchar` is not the item `a.id::text`, so it only may be it
+    expect(rowOf('s46_cast_selected_other_item')).toBe(
+      'id: number; label: string | null; n: number'
+    )
+  })
+
+  it('F4: an identity cast inside a grouping expression is dropped, a converting one is not', () => {
+    expect(rowOf('s46_grouped_inner_identity_cast')).toBe('id: number; amount: number | null')
+    expect(rowOf('s46_grouped_inner_meaningful_cast')).toBe('id: number; amount: number | null')
+  })
+
+  it('F5: the cast of a column to its own schema-qualified type is an identity, behind a star or not', () => {
+    const enumRow = "status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number"
+    expect(rowOf('s46_star_enum_identity')).toBe(enumRow)
+    expect(rowOf('s46_enum_explicit_identity')).toBe(enumRow)
+    expect(rowOf('s46_enum_text_of_item')).toBe('status: string | null; n: number')
+  })
+
+  it('F6: a cast that changes the type modifier is no identity, and only may be the item', () => {
+    // `id` is in every set; the other columns are not proven to be, and `price` is the one the item may be
+    expect(rowOf('s46_star_scale_change')).toBe(
+      'id: number; name: string | null; description: string | null; price: number | null; n: number'
+    )
+    expect(rowOf('s46_explicit_scale_change')).toBe('id: number; price: number | null; n: number')
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s46_cast_selected_over_item', { label: '' })}${declare('s46_identity_selected_over_item', { id: '' })}${declare('s46_grouped_inner_identity_cast', { amount: '' })}${declare('s46_star_enum_identity', { status: '' })}${declare('s46_enum_explicit_identity', { status: '' })}${declare('s46_enum_text_of_item', { status: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(6)
+    for (const message of messages) expect(message).toMatch(/grouping column under GROUPING SETS/)
+    for (const fn of [
+      's46_cast_selected_over_item',
+      's46_identity_selected_over_item',
+      's46_grouped_inner_identity_cast',
+      's46_star_enum_identity',
+      's46_enum_explicit_identity',
+      's46_enum_text_of_item',
+    ])
+      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s46_cast_selected_other_item', { label: '' })}${declare('s46_grouped_inner_meaningful_cast', { amount: '' })}${declare('s46_star_scale_change', { price: '' })}${declare('s46_explicit_scale_change', { price: '' })}  }
 }
 `)
     expect(conflicts(kept)).toEqual([])
