@@ -8,7 +8,8 @@ import { createTempProject } from './support/project'
 // the join matched. The functions are those of migration 31 (`s31_*`), over the tables of migrations 20 and 28; the
 // exact types a grouping key is compared by and the NULLs a grouping set makes are those of migration 48 (`s48_*`), and
 // what the tracer does with an identity it cannot read, a fact it carries and a domain outside the covered schemas
-// those of migration 50 (`s50_*`).
+// those of migration 50 (`s50_*`); the common type of what a grouping item is compared with, an uncertainty one subtree
+// has, and the NULLs a CTE carries and a COALESCE composes those of migration 52 (`s52_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -82,6 +83,27 @@ const FUNCTIONS = [
   's50_coalesce_case_over_omitted',
   's50_private_domain_cast',
   's50_private_domain_text',
+  's52_values_domain_literal',
+  's52_values_domain_all',
+  's52_values_text_rollup',
+  's52_values_text_kept',
+  's52_values_numeric_rollup',
+  's52_values_numeric_kept',
+  's52_coalesce_domain_literal',
+  's52_coalesce_text_kept',
+  's52_string_agg_bytea',
+  's52_string_agg_text',
+  's52_array_rank_rollup',
+  's52_array_rank_item',
+  's52_bare_domain_target',
+  's52_bare_builtin_target',
+  's52_typed_literal_other_item',
+  's52_typed_literal_same_item',
+  's52_null_column_fallback',
+  's52_value_column_fallback',
+  's52_coalesce_two_cases',
+  's52_coalesce_null_and_case',
+  's52_body_domain_cast',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -633,6 +655,91 @@ ${declare('s50_unknown_target_identity', { id: '' })}${declare('s50_coalesce_con
       s50_unknown_target_identity: ['id'],
       s50_coalesce_conditional_case: ['k'],
       s50_private_domain_cast: ['online'],
+    })
+  }, 360_000)
+})
+
+describe('the exact common type of what a grouping item is compared with, an uncertainty in one subtree, and the NULLs a CTE carries and a COALESCE composes (c19a: F1-F11)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1 and F9: the rows of VALUES and the arguments of COALESCE are of their common type', () => {
+    // a domain that meets a literal is text, so its cast is another expression and the grand total row has no value
+    expect(rowOf('s52_values_domain_literal')).toBe('present: boolean | null; n: number')
+    expect(rowOf('s52_coalesce_domain_literal')).toBe('label: string | null; n: number')
+    // rows that have no type are text, two numeric types are the wider one: the cast to it is the identity
+    expect(rowOf('s52_values_text_rollup')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_values_numeric_rollup')).toBe('k: number | null; n: number')
+    // the controls: the item is the column in every set, or every row is the domain
+    expect(rowOf('s52_values_domain_all')).toBe('present: boolean; n: number')
+    expect(rowOf('s52_coalesce_text_kept')).toBe('label: string; n: number')
+    expect(rowOf('s52_values_text_kept')).toBe('label: string; n: number')
+    expect(rowOf('s52_values_numeric_kept')).toBe('k: number; n: number')
+  })
+
+  it('F2: an aggregate has the result type that all its arguments give it', () => {
+    expect(rowOf('s52_string_agg_bytea')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_string_agg_text')).toBe('label: string; n: number')
+  })
+
+  it('F11: an array type has no written rank', () => {
+    expect(rowOf('s52_array_rank_rollup')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s52_array_rank_item')).toBe('missing: boolean; n: number')
+  })
+
+  it('F7 and F8: a bare type name along the search path, and an uncertainty that a difference elsewhere outweighs', () => {
+    expect(rowOf('s52_bare_domain_target')).toBe('id: number | null; n: number')
+    expect(rowOf('s52_bare_builtin_target')).toBe('id: number; n: number')
+    expect(rowOf('s52_typed_literal_other_item')).toBe('k: number | null; n: number')
+    expect(rowOf('s52_typed_literal_same_item')).toBe('k: number; n: number')
+  })
+
+  it('F10, F5 and F6: a NULL a CTE carries, a COALESCE of conditional NULLs, a domain no list has', () => {
+    expect(rowOf('s52_null_column_fallback')).toBe('k: number | null; n: number')
+    expect(rowOf('s52_value_column_fallback')).toBe('k: number | null; n: number')
+    expect(rowOf('s52_coalesce_two_cases')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_coalesce_null_and_case')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_body_domain_cast')).toBe('online: boolean | null; n: number')
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_null_column_fallback', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(10)
+    for (const fn of [
+      's52_values_domain_literal',
+      's52_values_text_rollup',
+      's52_values_numeric_rollup',
+      's52_coalesce_domain_literal',
+      's52_string_agg_bytea',
+      's52_array_rank_rollup',
+      's52_bare_domain_target',
+      's52_typed_literal_other_item',
+      's52_null_column_fallback',
+      's52_coalesce_null_and_case',
+    ])
+      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    // the control of F10 (a value in every row), F5 (the second CASE has a value where the first has none) and F6 (the
+    // domain is no listed type: the cast function of the enum may be called for the NULL of the grand total row)
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_cases', { label: '' })}${declare('s52_body_domain_cast', { online: '' })}  }
+}
+`)
+    expectNarrowed(plain, kept, {
+      s52_value_column_fallback: ['k'],
+      s52_coalesce_two_cases: ['label'],
+      s52_body_domain_cast: ['online'],
     })
   }, 360_000)
 })
