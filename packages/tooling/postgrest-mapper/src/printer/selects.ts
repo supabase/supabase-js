@@ -589,7 +589,8 @@ class ShapePrinter {
       if (value !== undefined) return value
     }
     if (prov.kind === 'computed') {
-      const declared = this.computed(prov, field.nullable)
+      // a value alone has no NULL for a declaration to remove: only one that declares the value is applied to it
+      const declared = this.computed(prov, field.nullable && !valueOnly)
       if (declared) return declared.nullable && !valueOnly ? orNull(declared.value) : declared.value
     }
     if (prov.kind === 'jsonPath') {

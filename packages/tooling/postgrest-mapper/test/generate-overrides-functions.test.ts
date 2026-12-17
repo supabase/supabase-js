@@ -1008,3 +1008,51 @@ supabase.from('s15_orgs').select('id, s16_orgs_tag')
     expect(String(r.diagnostics[0]!.messageText)).toContain(`'${FIELD}'`)
   }, 180_000)
 })
+
+describe('function overrides: a computed field that is only filtered by', () => {
+  // a filter compares against the value of the field, whose NULL it does not see: a declaration that only removes the
+  // NULL changes nothing of what is printed, and is not recorded as having. One that declares a value does change the
+  // operand
+  const FIELD = 'public.s15_orgs_label(public.s15_orgs)'
+  const FILTERED = `supabase.from('s15_orgs').select('id').eq('s15_orgs_label', 'ACME')\n`
+  const nullability = declare(`    '${FIELD}': {
+      returns: { nullable: false },
+      reason: 'every org has a name',
+    },`)
+
+  it('says a declaration of the NULL alone changes nothing, and records no application of it', async () => {
+    const r = await run(nullability, FILTERED)
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([
+      expect.stringMatching(
+        /\(returns\) changes nothing: no generated type or call is affected by it/
+      ),
+    ])
+    expect(manifestOf(r).claims.map((c: { applied: string[] }) => c.applied)).toEqual([[]])
+  }, 180_000)
+
+  it('still records it where the field is selected', async () => {
+    const r = await run(
+      nullability,
+      `supabase.from('s15_orgs').select('id, s15_orgs_label').eq('s15_orgs_label', 'ACME')\n`
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([])
+    const [claim] = manifestOf(r).claims as { applied: string[] }[]
+    expect(claim!.applied).toHaveLength(1)
+  }, 180_000)
+
+  it('still records a declared value, which is the type the filter compares against', async () => {
+    const r = await run(
+      declare(`    '${FIELD}': {
+      returns: { value: 'ACME' | 'GLOBEX', nullable: false },
+      reason: 'the two orgs there are',
+    },`),
+      FILTERED
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([])
+    const [claim] = manifestOf(r).claims as { applied: string[] }[]
+    expect(claim!.applied).toHaveLength(1)
+  }, 180_000)
+})
