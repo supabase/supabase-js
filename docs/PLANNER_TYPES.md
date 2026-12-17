@@ -479,17 +479,25 @@ The tracer proves a column non-null only where the database promises it, so some
 - **Writable views.** A `WHERE` or inner-join `ON` that rejects NULLs makes a view column non-null for the rows the view
   returns, but not for the row an `insert` or `update` through the view writes back with `.select()`: nothing checks that
   row against the view's `WHERE`. A view that takes `INSERT` or `UPDATE` (automatically, or through an `INSTEAD OF`
-  trigger or an `INSTEAD` rule) and has no `WITH CHECK OPTION` keeps those columns nullable, and so does a view whose
+  trigger or an `INSTEAD` rule) and does not enforce its own predicates (a layer with a `WHERE` and no `CHECK OPTION`
+  above it) keeps those columns nullable, and so does a view whose
   write an `INSTEAD OF` trigger or an `INSTEAD` rule takes even with a `CHECK OPTION`: the option guards only the
   automatic write path. An `INSTEAD` rule on a relation below the view reaches the same result: Postgres then ignores
   the check option of every view above it, so a `CHECK OPTION` view over such a relation keeps nothing either (an
-  `INSTEAD OF` trigger below does not, the outer option still runs). With a `CHECK OPTION` and no trigger or rule, for a
+  `INSTEAD OF` trigger below does not, the outer option still runs). A layer a rule or trigger takes leaves every
+  relation its definition reads unenforced too (through views, in any shape: subquery, join, `WITH`, set operation). An
+  automatically updatable layer with no predicate filters nothing, so it never costs the write its proofs. With a
+  `CHECK OPTION` and no trigger or rule, for a
   view that takes no write, and for a function body, the proof stays, as far as the option reaches: a `LOCAL` option
   enforces its own view's predicates only, a `CASCADED` option those of every view below it that the write is rewritten
   through, but nothing at or below an `INSTEAD OF` trigger layer; an `INSTEAD` rule drops the options above it as well.
 - **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
-  in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), `CASE`, casts,
-  operators, `COALESCE` and `EXISTS` prove nothing there. `count` still does.
+  in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), casts,
+  operators and `EXISTS` prove nothing there. The NULL goes through builtin operators and NULL-preserving casts as the
+  union of those sets, and `COALESCE` and `CASE` take the intersection over their arguments or branches (the implicit
+  `ELSE` included). Function calls and user cast functions are not traced. A cast of a grouping item is the same
+  expression only when the operand's exact type, type modifier included, equals the target (`price::numeric` over
+  `numeric(10,2)` is another item). `count` still proves its value.
 - **Shadowed names in function bodies.** A function body is resolved along the function's search path, where an operator
   such as `public.=(varchar, varchar)` or an aggregate such as `public.array_agg(int)` wins over the builtin one and may
   return NULL. A schema of the path that holds an operator or aggregate named like one the tracer proves (the name decides,
