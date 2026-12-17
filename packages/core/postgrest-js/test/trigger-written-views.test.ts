@@ -792,7 +792,9 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
   })
 
   test('CASCADED refuses the row the view below rejects, and the types prove the note of the row it answers with', async () => {
-    const refused = await postgrest.from('s45_cascaded_noted').insert({ id: 9802, note: null })
+    const refused = await postgrest
+      .from('s45_cascaded_noted')
+      .insert({ id: 9802, note: null } as never)
     expect(refused.error).not.toBeNull()
 
     const inserted = await postgrest
