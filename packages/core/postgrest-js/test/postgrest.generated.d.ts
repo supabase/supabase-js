@@ -3908,7 +3908,7 @@ declare global {
         s26_flag_rows: {
           Args: Record<string, never>
           Returns: {
-            flagged: boolean
+            flagged: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -3921,7 +3921,7 @@ declare global {
         s26_identity_rows: {
           Args: Record<string, never>
           Returns: {
-            id: number | null
+            id: number
             n: number
           }[]
           SetofOptions: {
@@ -3948,7 +3948,7 @@ declare global {
         s26_marker_rows: {
           Args: Record<string, never>
           Returns: {
-            marker: number
+            marker: number | null
             n: number
           }[]
           SetofOptions: {
@@ -3961,8 +3961,8 @@ declare global {
         s26_noted_rows: {
           Args: Record<string, never>
           Returns: {
-            body: string | null
-            shout: string | null
+            body: string
+            shout: string
             other: string | null
           }[]
           SetofOptions: {
@@ -3982,11 +3982,7 @@ declare global {
           Args: {
             '': JsonIn
           }
-          Returns: {
-            id: number
-            label: string
-            note: string | null
-          }[]
+          Returns: { id: number | null; label: string | null; note: string | null }[]
           SetofOptions: {
             from: '*'
             to: 's27_items'
