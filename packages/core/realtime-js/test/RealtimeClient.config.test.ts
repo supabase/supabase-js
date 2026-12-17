@@ -2,7 +2,7 @@ import assert from 'assert'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import RealtimeClient from '../src/RealtimeClient'
 import { setupRealtimeTest, TestSetup, DEFAULT_API_KEY } from './helpers/setup'
-import { VSN_1_0_0, VSN_2_0_0, DEFAULT_VSN } from '../src/lib/constants'
+import { VSN_1_0_0, VSN_2_0_0, DEFAULT_VERSION, DEFAULT_VSN } from '../src/lib/constants'
 import Serializer from '../src/lib/serializer'
 
 let testSetup: TestSetup
@@ -59,6 +59,30 @@ describe('endpointURL', () => {
           vsn: '4.0.0',
         })
     ).toThrow('Unsupported serializer version: 4.0.0')
+  })
+})
+
+describe('headers', () => {
+  test('default to an X-Client-Info that names the SDK and its version', () => {
+    assert.deepEqual(testSetup.client.headers, { 'X-Client-Info': DEFAULT_VERSION })
+  })
+
+  test('keep the configured headers next to the default ones', () => {
+    const client = new RealtimeClient(testSetup.realtimeUrl, {
+      params: { apikey: DEFAULT_API_KEY },
+      headers: { 'x-tenant': 'acme' },
+    })
+
+    assert.deepEqual(client.headers, { 'X-Client-Info': DEFAULT_VERSION, 'x-tenant': 'acme' })
+  })
+
+  test('let a configured header replace a default one of another casing', () => {
+    const client = new RealtimeClient(testSetup.realtimeUrl, {
+      params: { apikey: DEFAULT_API_KEY },
+      headers: { 'x-client-info': 'supabase-js/2.0.0' },
+    })
+
+    assert.deepEqual(client.headers, { 'x-client-info': 'supabase-js/2.0.0' })
   })
 })
 
