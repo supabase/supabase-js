@@ -757,7 +757,8 @@ describe('the predicate of an unchecked view that PostgreSQL could also update b
 // `s45_local_noted` and `s45_cascaded_noted` select the positive ids of `s43_noted` WITH LOCAL / CASCADED CHECK OPTION.
 // `s43_noted` itself has no check option: a LOCAL one enforces its own predicate alone, so the row a write answers with
 // can have no `note`, which a read of the same view leaves out. `s45_checked_noted` holds the predicate itself, over the
-// table `s43_notes`. The types do not tell a CASCADED option from a LOCAL one, which the database does.
+// table `s43_notes`. A CASCADED option enforces the predicates of the views below it as well, so the types prove the `note`
+// of the row a write through it answers with, and the database refuses a row without one.
 describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by itself', () => {
   test('LOCAL enforces its own predicate alone: the row has no note, and a read leaves it out', async () => {
     const inserted = await postgrest
@@ -790,7 +791,7 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
     expect(read.data).toEqual([])
   })
 
-  test('CASCADED refuses the row the view below rejects, and answers like the LOCAL one in the types', async () => {
+  test('CASCADED refuses the row the view below rejects, and the types prove the note of the row it answers with', async () => {
     const refused = await postgrest.from('s45_cascaded_noted').insert({ id: 9802, note: null })
     expect(refused.error).not.toBeNull()
 
@@ -799,9 +800,7 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
       .insert({ id: 9802, note: 'kept' })
       .select()
     expect(inserted.error).toBeNull()
-    expectType<
-      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
-    >(true)
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
     expect(inserted.data).toEqual([{ id: 9802, note: 'kept' }])
   })
 

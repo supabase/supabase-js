@@ -1,7 +1,8 @@
 -- A CHECK OPTION enforces the predicates of the views below it only when it is CASCADED: a LOCAL one enforces its own
 -- view's predicate alone (the rewriter, `rewriteHandler.c`). Over the unchecked, automatically updatable `s43_noted`
 -- (which keeps the rows with a `note`), a write through the LOCAL view stores and returns a row without one, and a write
--- through the CASCADED one is refused. The catalog does not tell the two options apart: both answer as the LOCAL one.
+-- through the CASCADED one is refused. The types prove the `note` of the row a write through the CASCADED view answers
+-- with, and not that of the LOCAL one.
 
 CREATE VIEW public.s45_local_noted AS
   SELECT id, note FROM public.s43_noted WHERE id > 0

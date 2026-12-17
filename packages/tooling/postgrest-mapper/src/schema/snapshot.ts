@@ -24,8 +24,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * Format 8 narrowed `insteadTriggersBelow` to the trigger views a write to the view is rewritten to (one that only a
  * predicate mentions is no trigger below): a snapshot of format 7 can hold the wider classification, which is read as
  * saved, and would give a view the nullable inputs of a trigger no write reaches.
+ * Format 9 records the kind of a view's `checkOption` (`local` or `cascaded`) instead of whether it has one: a snapshot of
+ * format 8 cannot say whether a check option enforces the predicates of the views below it.
  */
-export const SNAPSHOT_FORMAT = 8
+export const SNAPSHOT_FORMAT = 9
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -127,12 +129,7 @@ const SUPPLEMENTARY_ARRAYS = [
  * The write facts of a relation, which decide the statements a view takes and what it answers with: a snapshot without
  * one, or with one of another shape, would read as a relation no write can reach or one no trigger takes.
  */
-const RELATION_BOOLEANS = [
-  'checkOption',
-  'insteadRules',
-  'insteadRulesBelow',
-  'rowSecurity',
-] as const
+const RELATION_BOOLEANS = ['insteadRules', 'insteadRulesBelow', 'rowSecurity'] as const
 const RELATION_STATEMENTS = {
   updatable: ['insert', 'update', 'delete'],
   insteadTriggers: ['insert', 'update'],
@@ -147,6 +144,12 @@ function checkWriteFacts(
   for (const key of RELATION_BOOLEANS) {
     if (typeof relation[key] !== 'boolean') bad(`${path}.${key}`, 'a boolean')
   }
+  if (
+    relation.checkOption !== null &&
+    relation.checkOption !== 'local' &&
+    relation.checkOption !== 'cascaded'
+  )
+    bad(`${path}.checkOption`, "'local', 'cascaded' or null")
   if (typeof relation.rowType !== 'string') bad(`${path}.rowType`, 'a type name')
   if (!Array.isArray(relation.enforcedKeys)) bad(`${path}.enforcedKeys`, 'an array')
   else {

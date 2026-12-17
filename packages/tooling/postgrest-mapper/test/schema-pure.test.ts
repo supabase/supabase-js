@@ -159,7 +159,7 @@ describe('catalog builders', () => {
     columns: columns.map((c) => column(c, c === 'id')),
     viewDefinition,
     updatable: { insert: false, update: false, delete: false },
-    checkOption: false,
+    checkOption: null,
     insteadTriggers: { insert: false, update: false },
     insteadTriggersBelow: { insert: false, update: false },
     insteadRules: false,

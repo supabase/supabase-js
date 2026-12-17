@@ -54,8 +54,11 @@ export interface SupplementaryRelation {
   viewDefinition: string | null
   /** `pg_relation_is_updatable`: which statements the relation accepts (views: automatically updatable) */
   updatable: { insert: boolean; update: boolean; delete: boolean }
-  /** The view was created `WITH [LOCAL | CASCADED] CHECK OPTION` (`reloptions`): a write that its WHERE rejects fails */
-  checkOption: boolean
+  /**
+   * The view was created `WITH [LOCAL | CASCADED] CHECK OPTION` (`reloptions`): a write that its WHERE rejects fails.
+   * `local` enforces the view's own predicate alone, `cascaded` those of every view below it as well
+   */
+  checkOption: 'local' | 'cascaded' | null
   /** The relation has an INSTEAD OF trigger for the statement that fires in a normal session (not a disabled or replica-only one): `updatable` does not count triggers */
   insteadTriggers: { insert: boolean; update: boolean }
   /**
