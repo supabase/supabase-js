@@ -19,6 +19,9 @@ const FUNCTIONS = [
   's31_star_kept',
   's31_case_rows',
   's31_bio_matched_rows',
+  's35_star_rollup_matched',
+  's35_star_kept_matched',
+  's35_case_mixed_types',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -79,6 +82,40 @@ describe('the rows of a function whose query makes a NULL the tracer used to los
   it('F12: a WHERE on a stored nullable column of the joined table says the join matched', () => {
     expect(rowOf('s31_bio_matched_rows')).toBe('id: number; bio: string')
   })
+})
+
+describe('the NULLs of a grouping subtotal and of a CASE of two numeric types (c12a: F2, F6)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F2: a WHERE that says the join matched leaves the NULL a grouping set makes of a column of `*`', () => {
+    expect(rowOf('s35_star_rollup_matched')).toBe('id: number | null; bio: string')
+    // the control: the column every set keeps is proven by the same kind of WHERE
+    expect(rowOf('s35_star_kept_matched')).toBe('id: number; bio: string | null')
+  })
+
+  it('F6: a CASE with no ELSE keeps its NULL through a strict operator when its branches differ in type', () => {
+    expect(rowOf('s35_case_mixed_types')).toBe('v: number | null; kept: number')
+  })
+
+  it('refuses the declarations that remove them', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s35_star_rollup_matched', { id: '' })}${declare('s35_case_mixed_types', { v: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(2)
+    expect(
+      messages.filter((m) => m.includes("'id'") && /grouping column under GROUPING SETS/.test(m))
+    ).toHaveLength(1)
+    expect(
+      messages.filter((m) => m.includes("'v'") && /CASE without an ELSE/.test(m))
+    ).toHaveLength(1)
+  }, 360_000)
 })
 
 describe('a declaration over these NULLs', () => {

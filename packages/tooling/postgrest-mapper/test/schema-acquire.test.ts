@@ -515,6 +515,22 @@ describe('schema acquisition from the supabase-local stack', () => {
           )
         )
       }
+      // whether a function is STRICT: a boolean, which a snapshot of the current format always carries
+      for (const damaged of [undefined, 'yes', 1]) {
+        require('node:fs').writeFileSync(
+          path,
+          JSON.stringify({
+            ...good,
+            supplementary: {
+              ...good.supplementary,
+              functions: functions.map((f, k) => (k === taking ? { ...f, strict: damaged } : f)),
+            },
+          })
+        )
+        await expect(readSnapshot(path)).rejects.toThrow(
+          new RegExp(`supplementary\\.functions\\[${taking}\\]\\.strict: expected a boolean`)
+        )
+      }
       write((r) => ({
         ...r,
         columns: (r.columns as Record<string, unknown>[]).map(({ updatable: _u, ...c }) => c),
@@ -535,6 +551,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       const index = list.findIndex((r) => r.name === 's29_pair_connections')
       const key = (list[index]!.enforcedKeys as Record<string, unknown>[])[0]!
       const at = list === good.supplementary.relations ? 'relations' : 'referencedRelations'
+      const columns = key.columns as string[]
       const write = (keys: unknown[]) =>
         require('node:fs').writeFileSync(
           path,
@@ -549,6 +566,9 @@ describe('schema acquisition from the supabase-local stack', () => {
       // the control: the key as it was acquired reads
       write([key])
       await expect(readSnapshot(path)).resolves.toMatchObject({ format: 7 })
+      // the control: a repeated referencing column is a key PostgreSQL accepts, and it proves nothing
+      write([{ ...key, columns: [columns[0], columns[0]] }])
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 7 })
       const location = new RegExp(`supplementary\\.${at}\\[${index}\\]\\.enforcedKeys\\[0\\]`)
       for (const damaged of [
         null,
@@ -558,6 +578,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         { ...key, columns: ['org_id', 7] },
         { ...key, referencedTable: undefined },
         { ...key, referencedSchema: 1 },
+        // a key names each referenced column once, so a repeated one pairs the same column twice
+        { ...key, referencedColumns: [columns[0], columns[0]] },
       ]) {
         write([damaged])
         await expect(readSnapshot(path)).rejects.toThrow(location)

@@ -726,6 +726,85 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
     )
   })
 
+  it('c12a F2: a join that matched does not give back the NULL a grouping set makes of a column of `*`', async () => {
+    const grouped = (by: string) =>
+      `select g.id as id, g.name as name from
+         (select o.* from accounts a left join owners o on o.id = a.owner_id group by ${by}) g`
+    // `name` is in every set and a WHERE on it says the join matched; `id` is NULL in the subtotal rows all the same
+    await checkQueryNull(`${grouped('o.name, rollup (o.id)')} where g.name is not null`, {
+      id: 'query',
+      name: 'nn',
+    })
+    // the other way round
+    await checkQueryNull(`${grouped('o.id, rollup (o.name)')} where g.id is not null`, {
+      id: 'nn',
+      name: 'query',
+    })
+    // the control: with no grouping set the match still proves the column of the join
+    await checkQueryNull(`${grouped('o.id, o.name')} where g.name is not null`, {
+      id: 'nn',
+      name: 'nn',
+    })
+  })
+
+  it('c12a F12: a key that names one referenced column twice proves no join', async () => {
+    const column = (name: string) => ({ name, type: 'integer', notNull: true })
+    const keyed = (columns: string[], referencedColumns: string[]): CatalogRelation[] => [
+      {
+        schema: 'pg_temp',
+        name: 'refs',
+        kind: 'table',
+        columns: [column('org_id'), column('repo_id')],
+      },
+      {
+        schema: 'pg_temp',
+        name: 'conns',
+        kind: 'table',
+        columns: [column('org_id'), column('repo_id')],
+        enforcedKeys: [
+          { columns, referencedSchema: 'pg_temp', referencedTable: 'refs', referencedColumns },
+        ],
+      },
+    ]
+    const nullable = async (relations: CatalogRelation[], on: string): Promise<boolean> => {
+      const traced = await tracer.trace({
+        sql: `select r.repo_id from conns c left join refs r on ${on}`,
+        columns: ['repo_id'],
+        catalog: { relations, searchPath: ['pg_temp'] },
+      })
+      expect(traced.error).toBeUndefined()
+      return traced.columns[0]!.nullable
+    }
+    // the control: the key as a database holds it, matched whole
+    expect(
+      await nullable(
+        keyed(['org_id', 'repo_id'], ['org_id', 'repo_id']),
+        'c.org_id = r.org_id and c.repo_id = r.repo_id'
+      )
+    ).toBe(false)
+    // a damaged key repeating a column: two referencing columns equated to the one column are no key of the table
+    const damaged = keyed(['repo_id', 'repo_id'], ['repo_id', 'repo_id'])
+    expect(await nullable(damaged, 'c.repo_id = r.repo_id and c.org_id = r.repo_id')).toBe(true)
+  })
+
+  it('c12a F6: CASE branches of compatible numeric types keep the NULL of a missing ELSE through a strict operator', async () => {
+    await checkQueryNull(
+      `select (case when id = 1 then id::bigint when id = 3 then 0 end) + 1 as a,
+              (case when id = 1 then balance when id = 3 then 0 end) + balance as b,
+              (case when id = 1 then weight when id = 3 then 0 end) * weight as c,
+              (case when id = 1 then 0 when id = 3 then id::bigint end) + 1 as d
+         from accounts`,
+      { a: 'query', b: 'query', c: 'query', d: 'query' }
+    )
+    // the controls: an ELSE makes the result non-null, and a stored nullable column is the data's NULL
+    await checkQueryNull(
+      `select (case when id = 1 then id::bigint when id = 3 then 0 else 5 end) + 1 as a,
+              (case when id = 1 then amount when id = 3 then 0 else 5 end) + balance as b
+         from accounts`,
+      { a: 'nn', b: 'data' }
+    )
+  })
+
   it('F12: a stored nullable column of the joined table that a WHERE rejects NULL for says the join matched', async () => {
     const from = `from owners o left join accounts a on a.owner_id = o.id`
     await checkQueryNull(
