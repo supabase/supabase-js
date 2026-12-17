@@ -120,11 +120,13 @@ rel as (
       -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
       -- not for the rows a write produces)
       'checkOption', exists (select 1 from unnest(c.reloptions) o where o like 'check_option=%'),
+      -- only a trigger that fires in a normal session counts: 'O' (origin) and 'A' (always), not 'D' (disabled) or 'R'
+      -- (replica only)
       'insteadTriggers', jsonb_build_object(
         'insert', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
-                          and (t.tgtype & 64) <> 0 and (t.tgtype & 4) <> 0),
+                          and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 4) <> 0),
         'update', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
-                          and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
+                          and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
                               and w.ev_type in ('2', '3')),
       -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores

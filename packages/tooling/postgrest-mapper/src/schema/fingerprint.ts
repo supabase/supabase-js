@@ -14,6 +14,9 @@ import type { AcquiredSchema, DbClient } from './types'
  * columns DDL changes instead, leaving out `relfilenode`, `relpages`, `reltuples`, `relallvisible`,
  * `relallfrozen`, `relfrozenxid`, `relminmxid` and `relhasindex` (an index is a `pg_class` row of its own).
  *
+ * A trigger is the exception too, since `pg_class.relhastriggers` does not change while another trigger remains: its row is
+ * hashed by name, relation, event mask and enabled state, which is what an INSTEAD OF write path is made of.
+ *
  * Rows are hashed one by one and folded with `bit_xor`, so the result does not depend on scan order and needs no
  * sort. Temporary and TOAST namespaces are left out, since other sessions create and drop objects there freely.
  */
@@ -45,6 +48,9 @@ SELECT to_hex(bit_xor(pg_catalog.hashtextextended(s, 0))) AS fingerprint FROM (
   UNION ALL
   SELECT 'r:' || oid || ':' || xmin::text FROM pg_catalog.pg_rewrite WHERE ev_class IN (SELECT oid FROM cls)
   UNION ALL
+  SELECT 'g:' || concat_ws(':', oid, tgrelid, tgname, tgtype, tgenabled)
+  FROM pg_catalog.pg_trigger WHERE tgrelid IN (SELECT oid FROM cls) AND NOT tgisinternal
+  UNION ALL
   SELECT 'i:' || inhrelid || ':' || inhparent || ':' || xmin::text
   FROM pg_catalog.pg_inherits WHERE inhrelid IN (SELECT oid FROM cls)
   UNION ALL
@@ -60,7 +66,7 @@ SELECT to_hex(bit_xor(pg_catalog.hashtextextended(s, 0))) AS fingerprint FROM (
 
 /**
  * A cheap read-only hash of everything in the database catalogs that PostgREST's schema cache depends on:
- * namespaces, relations, columns, functions, types, enum labels, constraints, view rules, inheritance, casts, comments
+ * namespaces, relations, columns, functions, types, enum labels, constraints, view rules, triggers, inheritance, casts, comments
  * and per-role/database settings. It changes whenever DDL changes any of them (including a `GRANT`, which
  * rewrites the ACL of the object) and stays the same under routine maintenance (`ANALYZE`,
  * `VACUUM`, `TRUNCATE`, `REFRESH MATERIALIZED VIEW`). One query in a read-only transaction.
