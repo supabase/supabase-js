@@ -650,7 +650,8 @@ export type WB<
   R extends string,
   St extends 'insert' | 'update' | 'delete',
 > = {
-  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'
+  // the type of the database stays on the check side: on the `extends` side TypeScript cannot relate it, and measures DB invariant
+  k: [TakenBy<RelOf<DB, S, R>, St>] extends [false] ? 'w' : 't'
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<AnswerRel<RelOf<DB, S, R>, St>>
