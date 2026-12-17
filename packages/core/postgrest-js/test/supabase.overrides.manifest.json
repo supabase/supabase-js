@@ -1,6 +1,6 @@
 {
   "generator": 35,
-  "schemaInputFingerprint": "6278bf00c679bc9dd9b4dab63d8bccd33c6aa6dda4dd9ec24383bf9a8f7d6649",
+  "schemaInputFingerprint": "f70c9985a014a52cf1a0f71b81e84309e0b30b635a78e56e51c8a9f5b62841c9",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "96bb6ae8eafc8906faa5cd07aefa480c46b289ac5881214e9f850b70208592a1"
@@ -317,6 +317,66 @@
       },
       {
         "column": "public.s32_thing_summary.n",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s38_checked_things.id",
+        "basis": "view trace: passes through public.s38_things.id"
+      },
+      {
+        "column": "public.s38_checked_things.label",
+        "basis": "view trace: passes through public.s38_things.label"
+      },
+      {
+        "column": "public.s38_checked_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s38_display_wrapper.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s38_display_wrapper.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s38_display_wrapper.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s38_guarded_plain_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s38_guarded_plain_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s38_guarded_plain_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s38_trigger_things.id",
+        "basis": "view trace: passes through public.s38_things.id"
+      },
+      {
+        "column": "public.s38_trigger_things.label",
+        "basis": "view trace: passes through public.s38_things.label"
+      },
+      {
+        "column": "public.s38_trigger_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s38_unchecked_things.id",
+        "basis": "view trace: passes through public.s38_things.id"
+      },
+      {
+        "column": "public.s38_unchecked_things.label",
+        "basis": "view trace: passes through public.s38_things.label"
+      },
+      {
+        "column": "public.s38_unchecked_things.marker",
         "basis": "view trace: an expression that is never null"
       },
       {
@@ -662,6 +722,10 @@
       {
         "routine": "public.s34_plain_null_default(integer)",
         "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s36_strict_body(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -822,8 +886,8 @@
     }
   ],
   "coverage": {
-    "relations": 126,
-    "proofs": 159,
+    "relations": 132,
+    "proofs": 175,
     "claims": 8,
     "redundant": 0,
     "applications": 58,
