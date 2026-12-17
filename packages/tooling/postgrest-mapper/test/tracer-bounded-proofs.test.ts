@@ -134,7 +134,7 @@ beforeAll(async () => {
     searchPath: [SCHEMA],
     // a function body resolves names along its own path: nothing but the builtins is defined here
     aggregateOverloads: { unknownSchema: false, candidates: [], implicitCasts: [], domains: [] },
-    userDefinitions: { unknownSchema: false, operators: [], functions: [] },
+    userDefinitions: { unknownSchema: false, operators: [], functions: [], types: [] },
   }
 }, 60_000)
 
@@ -685,7 +685,7 @@ describe('the scalar result of a LANGUAGE sql function', () => {
   it('stays nullable when a user operator may stand in for a comparison of the body', async () => {
     const shadowed: TraceCatalog = {
       ...catalog,
-      userDefinitions: { unknownSchema: false, operators: ['<'], functions: [] },
+      userDefinitions: { unknownSchema: false, operators: ['<'], functions: [], types: [] },
     }
     await checkRoutine(
       `create function f_lt(a integer) returns boolean language sql as 'select exists (select 1) and (1 < 2)'`,

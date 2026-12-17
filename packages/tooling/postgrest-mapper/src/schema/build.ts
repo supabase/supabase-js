@@ -128,21 +128,29 @@ function aggregateOverloadsOf(
 
 /**
  * The operators and functions of the schemas of `path` that an unqualified operator or trusted aggregate of a body may
- * resolve to instead of the builtin one. `path === null`: the path cannot be named, so any may.
+ * resolve to instead of the builtin one, and the types a bare type name may resolve to instead of the builtin one.
+ * `path === null`: the path cannot be named, so any may.
  */
 function userDefinitionsOf(
   supplementary: Supplementary,
-  path: readonly string[] | null
+  path: readonly string[] | null,
+  covered: ReadonlySet<string>
 ): UserDefinitions {
-  if (path === null) return { unknownSchema: true, operators: [], functions: [] }
+  if (path === null) return { unknownSchema: true, operators: [], functions: [], types: null }
   const reached = new Set(path)
   const named = (list: SupplementaryName[]): string[] => [
     ...new Set(list.filter((d) => reached.has(d.schema)).map((d) => d.name)),
   ]
+  // `pg_catalog` is searched first unless the path lists it: only a schema before its place can hide a builtin type
+  const before = path.includes('pg_catalog') ? path.slice(0, path.indexOf('pg_catalog')) : []
+  const shadowing = new Set(before)
   return {
     unknownSchema: false,
     operators: named(supplementary.userOperators),
     functions: named(supplementary.userFunctions),
+    types: before.every((s) => covered.has(s))
+      ? [...new Set(supplementary.types.filter((t) => shadowing.has(t.schema)).map((t) => t.name))]
+      : null,
   }
 }
 
@@ -172,12 +180,16 @@ export function buildTraceCatalog(
   const userDefinitions =
     options.functionPath === undefined
       ? undefined
-      : userDefinitionsOf(supplementary, options.functionPath)
+      : userDefinitionsOf(supplementary, options.functionPath, covered)
+  const functionCasts = supplementary.casts
+    .filter((c) => c.method === 'f')
+    .map((c) => ({ source: c.source, target: c.target }))
   return {
     relations,
     ...(options.searchPath ? { searchPath: options.searchPath } : {}),
     aggregateOverloads,
     ...(userDefinitions ? { userDefinitions } : {}),
+    ...(functionCasts.length > 0 ? { functionCasts } : {}),
   }
 }
 

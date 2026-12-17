@@ -41,6 +41,13 @@ interface Col {
    */
   type?: string
   /**
+   * The exact type of the value, modifier included (`exactOf`): the schema, name, modifier and array dimensions that
+   * `format_type` and a cast target spell. Present only where it is a fact: the declared type of a catalog column, a
+   * cast target, or the result of a construct whose type the tracer knows. Absent means unknown, never "no modifier": a
+   * value with no modifier says so (`pg_catalog.numeric`), as `price::numeric` does.
+   */
+  exact?: string
+  /**
    * Identifies the column of a range table entry (`Run.single` stamps it). The copies an outer join makes of it keep the
    * id, so a predicate that rejects the column's NULLs finds every copy.
    */
@@ -130,8 +137,13 @@ interface Grouping {
    */
   sets?: {
     every: ReadonlySet<string>
-    omitted: ReadonlySet<string>
+    /**
+     * Each grouping expression that some set leaves out, with the sets that do: bit `i` is the `i`-th set of the query
+     * (`count` of them), the sets in which the expression is NULL for certain
+     */
+    omitted: ReadonlyMap<string, bigint>
     omittedLoose: ReadonlySet<string>
+    count: number
     unresolved: boolean
   }
   /** A plain GROUP BY on an input column: the query has no group without a row */
@@ -140,7 +152,17 @@ interface Grouping {
 
 const NO_GROUPING: Grouping = { nonEmpty: false }
 
-type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull'>
+type Verdict = Pick<
+  Col,
+  'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull' | 'exact'
+> & {
+  /**
+   * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain because the set
+   * leaves a grouping expression it reads out. Never set on a column: `simple` turns it into `queryNull` where it is not
+   * empty, as the sets of one SELECT mean nothing to the query around it.
+   */
+  groupNull?: bigint
+}
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
@@ -148,6 +170,26 @@ const nullable = (reason: string, source?: ColumnSource): Verdict =>
   source ? { nullable: true, reason, source } : { nullable: true, reason }
 /** A NULL the query makes itself (`Col.queryNull`) */
 const queryNull = (reason: string): Verdict => ({ nullable: true, reason, queryNull: reason })
+/** The NULLs the query makes of `v` (`queryNull`, `groupNull`), as the fields of a verdict */
+const nulls = (v: Verdict): Pick<Verdict, 'queryNull' | 'groupNull'> => ({
+  ...(v.queryNull ? { queryNull: v.queryNull } : {}),
+  ...(v.groupNull ? { groupNull: v.groupNull } : {}),
+})
+/** Every grouping set of the SELECT, as the bits of `Verdict.groupNull` */
+const everySet = (grouping: Grouping): bigint =>
+  grouping.sets ? (1n << BigInt(grouping.sets.count)) - 1n : 0n
+/** The grouping sets in which `v` is NULL: all of them for a NULL the query makes whatever the set, else its own */
+const nullIn = (v: Verdict, all: bigint): bigint =>
+  v.queryNull !== undefined ? all : (v.groupNull ?? 0n)
+/** The exact type of a value of the built-in type `type` that has no modifier: a constant, the result of an operator */
+const exactOfType = (type: string | undefined): { exact?: string } =>
+  type === undefined || type === UNKNOWN ? {} : { exact: `pg_catalog.${type}` }
+/** The exact type the verdicts share: PostgreSQL gives the arguments of a COALESCE or the results of a CASE one modifier only when they agree */
+const sharedExact = (verdicts: readonly Verdict[]): { exact?: string } => {
+  const first = verdicts[0]?.exact
+  return first !== undefined && verdicts.every((v) => v.exact === first) ? { exact: first } : {}
+}
+const BOOL = { type: 'bool', exact: 'pg_catalog.bool' }
 
 /**
  * What a boolean expression being true (or not true) leaves non-null in the row it was evaluated on: the columns that
@@ -386,12 +428,6 @@ function selectsOnlyExists(subselect: Node): boolean {
   )
 }
 
-/** `col` with its type replaced. */
-function withType(col: Col, type: string | undefined): Col {
-  const { type: _previous, ...rest } = col
-  return type === undefined ? rest : { ...rest, type }
-}
-
 /** A type nothing has decided becomes `text` where a query returns it (PostgreSQL 10 and later). */
 const settle = (type: string): string => (type === UNKNOWN ? 'text' : type)
 
@@ -401,33 +437,105 @@ function typeOf(type: string | undefined): { type?: string } {
   return builtin === undefined ? {} : { type: builtin }
 }
 
-/** The type of a cast target when it is a `pg_catalog` type: `pg_catalog.int4`, `int4` or `int4[]`. */
-function castTarget(typeName: Node): string | undefined {
-  const names: string[] = (typeName?.names ?? []).map((n: Node) => n.String?.sval)
-  if (names.length === 0 || names.some((n) => typeof n !== 'string')) return undefined
-  if (names.length === 2 ? names[0] !== 'pg_catalog' : names.length !== 1) return undefined
-  const name = names[names.length - 1]
-  return BUILTIN_TYPES.has(name) ? name + '[]'.repeat(typeName.arrayBounds?.length ?? 0) : undefined
+/** The `type` and `exact` fields of a column whose catalog type is `type` */
+function declared(type: string | undefined): { type?: string; exact?: string } {
+  const exact = exactOf(type)
+  return { ...typeOf(type), ...(exact === undefined ? {} : { exact }) }
+}
+
+/** `col` with the declared type of the catalog column it is, whatever the tracer made of the expression */
+function withDeclared(col: Col, type: string | undefined): Col {
+  const { type: _type, exact: _exact, ...rest } = col
+  return { ...rest, ...declared(type) }
 }
 
 /**
- * Whether `typeName` names the type `from` (a catalog spelling, `valueType`) and no type modifier on either side:
- * PostgreSQL drops a cast of a value to the type it has only when the target's modifier is the operand's
- * (`coerce_type`, `coerce_type_typmod`), and a bare name has none. A target with a modifier (`numeric(10,0)`, a bare
- * `char`, which is `char(1)`) converts, and so does a bare name over a typed operand (`price::numeric` over
- * `numeric(10,2)` drops the modifier). A bare name is a `pg_catalog` one, a user type is named with its schema.
+ * The modifier of a type as the key of `exactOf` spells it: none (`''`), or one or two whole numbers in parentheses.
+ * `numeric(p)` is `numeric(p,0)`, the one modifier PostgreSQL stores the same way. `undefined` for any other shape,
+ * which the tracer does not read.
  */
-function castsToItself(typeName: Node, from: string | undefined): boolean {
-  if (from === undefined || from.includes('(') || typeName?.typmods?.length) return false
+function modifierOf(name: string, modifiers: readonly string[] | undefined): string | undefined {
+  if (modifiers === undefined || modifiers.length > 2) return undefined
+  if (modifiers.length === 0) return ''
+  return `(${name === 'numeric' && modifiers.length === 1 ? `${modifiers[0]},0` : modifiers.join(',')})`
+}
+
+/**
+ * The exact type of a catalog spelling (`format_type` with a modifier): `schema.name`, the modifier and `[]` for each
+ * array dimension, `pg_catalog` for a built-in name. `undefined` where the spelling does not say which type it is (a
+ * bare name that is no built-in one) or its modifier is not a plain pair of whole numbers (`numeric(10,-2)`).
+ */
+function exactOf(type: string | undefined): string | undefined {
+  if (type === undefined) return undefined
+  const { schema, name, dims } = normalizeType(type)
+  if (schema === undefined && !BUILTIN_TYPES.has(name)) return undefined
+  // a quoted name may hold anything, a modifier is what stays in parentheses outside quotes
+  const groups = type.replace(/"(?:[^"]|"")*"/g, '').match(/\([^()]*\)/g) ?? []
+  const pair = groups.length === 1 ? /^\(\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/.exec(groups[0]!) : null
+  const modifier = modifierOf(
+    name,
+    groups.length === 0 ? [] : pair ? pair.slice(1).filter((m) => m !== undefined) : undefined
+  )
+  return modifier === undefined
+    ? undefined
+    : `${schema ?? 'pg_catalog'}.${name}${modifier}${'[]'.repeat(dims)}`
+}
+
+/** The type of an exact type without its modifier: what a cast function is looked up by */
+const baseOf = (exact: string): string => exact.replace(/\(-?\d+(?:,-?\d+)?\)/, '')
+
+interface TargetType {
+  schema: string
+  name: string
+  dims: number
+}
+
+/**
+ * The type a cast target names. A name with a schema is that type. A bare name is the `pg_catalog` one when it is a
+ * built-in name and no schema the function's search path reaches before `pg_catalog` defines a type of that name
+ * (`UserDefinitions.types`; a catalog without a function's path, a view's definition, qualifies every name). Any other
+ * bare name may be a type of any schema: `undefined`.
+ */
+function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
+  if (typeName?.pct_type || typeName?.setof) return undefined
   const names: unknown[] = (typeName?.names ?? []).map((n: Node) => n.String?.sval)
   if (names.length === 0 || names.length > 2 || names.some((n) => typeof n !== 'string'))
-    return false
-  const type = normalizeType(from)
-  return (
-    (type.schema ?? 'pg_catalog') === (names.length === 2 ? names[0] : 'pg_catalog') &&
-    type.name === names[names.length - 1] &&
-    type.dims === (typeName.arrayBounds?.length ?? 0)
-  )
+    return undefined
+  const dims: number = typeName.arrayBounds?.length ?? 0
+  if (names.length === 2) return { schema: names[0] as string, name: names[1] as string, dims }
+  const name = names[0] as string
+  const defined = ctx.userDefinitions
+  const hidden = defined !== undefined && (defined.types === null || defined.types.includes(name))
+  return BUILTIN_TYPES.has(name) && !hidden ? { schema: 'pg_catalog', name, dims } : undefined
+}
+
+/** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */
+function castTarget(typeName: Node, ctx: Ctx): string | undefined {
+  const target = targetType(typeName, ctx)
+  return target?.schema === 'pg_catalog' && BUILTIN_TYPES.has(target.name)
+    ? target.name + '[]'.repeat(target.dims)
+    : undefined
+}
+
+/**
+ * The exact type a cast converts to (`exactOf`), `undefined` when the target does not say which type it is or its
+ * modifier is not a list of whole numbers. PostgreSQL drops a cast of a value to the type and modifier it has
+ * (`coerce_type_typmod`) and keeps every other one, a bare name over a typed operand (`price::numeric` over
+ * `numeric(10,2)`) included, so equal exact types are the identity.
+ */
+function castExact(typeName: Node, ctx: Ctx): string | undefined {
+  const target = targetType(typeName, ctx)
+  if (target === undefined) return undefined
+  const modifiers: string[] = []
+  for (const modifier of (typeName.typmods ?? []) as Node[]) {
+    const value = modifier.A_Const ? integerValue(modifier.A_Const) : undefined
+    if (value === undefined) return undefined
+    modifiers.push(value.toString())
+  }
+  const spelled = modifierOf(target.name, modifiers)
+  return spelled === undefined
+    ? undefined
+    : `${target.schema}.${target.name}${spelled}${'[]'.repeat(target.dims)}`
 }
 
 /**
@@ -601,6 +709,10 @@ export interface CatalogIndex {
   lookup(schema: string, name: string): CatalogRelation | undefined
   searchPath: string[]
   aggregateOverloads: AggregateOverloads | undefined
+  /** The domains of the covered schemas by `baseOf` their exact type, with the same of the type each is over */
+  domains: ReadonlyMap<string, string>
+  /** The casts that are a function with a user type on a side, as `source\u0000target` of `baseOf` exact types */
+  functionCasts: ReadonlySet<string>
 }
 
 const indexCache = new WeakMap<TraceCatalog, CatalogIndex>()
@@ -615,6 +727,20 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
       lookup: (schema, name) => map.get(`${schema}\u0000${name}`),
       searchPath: catalog.searchPath ?? ['public'],
       aggregateOverloads: catalog.aggregateOverloads,
+      domains: new Map(
+        (catalog.aggregateOverloads?.domains ?? []).flatMap((d): [string, string][] => {
+          const base = exactOf(d.base)
+          return base === undefined ? [] : [[`${d.schema}.${d.name}`, baseOf(base)]]
+        })
+      ),
+      functionCasts: new Set(
+        (catalog.functionCasts ?? []).flatMap((c): string[] => {
+          const [source, target] = [exactOf(c.source), exactOf(c.target)]
+          return source === undefined || target === undefined
+            ? []
+            : [`${baseOf(source)}\u0000${baseOf(target)}`]
+        })
+      ),
     }
     indexCache.set(catalog, index)
   }
@@ -683,9 +809,13 @@ class Run {
     }
     return left.map((l, i): Col => {
       const r = right[i]
-      // The arms are coerced to one type, which is only known when both arms agree on it
+      // The arms are coerced to one type, which is only known when both arms agree on it, and to one modifier, which is
+      // the arms' when they agree on it
       const type = joinTypes(l.type, r.type)
-      const typed = type === undefined ? {} : { type }
+      const typed = {
+        ...(type === undefined ? {} : { type }),
+        ...(l.exact !== undefined && l.exact === r.exact ? { exact: l.exact } : {}),
+      }
       switch (op) {
         case 'SETOP_UNION': {
           const source = sameSource(l.source, r.source)
@@ -719,8 +849,10 @@ class Run {
             ...typed,
           }
         }
-        default:
-          return withType(l, type)
+        default: {
+          const { type: _type, exact: _exact, ...left } = l
+          return { ...left, ...typed }
+        }
       }
     })
   }
@@ -779,10 +911,12 @@ class Run {
         }
         continue
       }
-      const verdict = await this.expr(rt.val, scope, ctx, grouping)
+      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own
+      const { groupNull, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
+        ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
         ...(verdict.type === undefined ? {} : { type: settle(verdict.type) }),
       })
     }
@@ -997,7 +1131,7 @@ class Run {
           nullable: !c.notNull,
           ...(c.notNull ? {} : { reason: 'nullable column' }),
           source: { schema: rel.schema, relation: rel.name, column: c.name },
-          ...typeOf(c.type),
+          ...declared(c.type),
         }))
       case 'view': {
         if (ctx.viewStack.includes(key)) return this.opaque(rel, `view ${label} is part of a cycle`)
@@ -1020,7 +1154,7 @@ class Run {
               ...(traced[i].nullable && traced[i].queryNull
                 ? { queryNull: traced[i].queryNull }
                 : {}),
-              ...typeOf(c.type),
+              ...declared(c.type),
             }))
           )
         }
@@ -1042,7 +1176,7 @@ class Run {
       name: c.name,
       nullable: true,
       reason,
-      ...typeOf(c.type),
+      ...declared(c.type),
     }))
   }
 
@@ -1060,8 +1194,8 @@ class Run {
           `the definition returns ${cols.length} columns, the catalog lists ${rel.columns.length}`
         )
       }
-      // the catalog's declared type of the view column, not the traced expression's
-      return rel.columns.map((c, i) => withType({ ...cols[i], name: c.name }, builtinType(c.type)))
+      // the catalog's declared type of the view column, modifier included, not the traced expression's
+      return rel.columns.map((c, i) => withDeclared({ ...cols[i], name: c.name }, c.type))
     } catch (e) {
       if (e instanceof Unsupported)
         return this.opaque(rel, `view ${rel.schema}.${rel.name} could not be traced: ${e.message}`)
@@ -1139,13 +1273,15 @@ class Run {
       const r = right.visible.find((c) => c.name === name)
       if (type === 'JOIN_FULL')
         return { name, nullable: true, reason: 'merged column of a FULL JOIN' }
-      return (
-        (type === 'JOIN_RIGHT' ? r : l) ?? {
-          name,
-          nullable: true,
-          reason: 'unresolved USING column',
-        }
-      )
+      const kept = (type === 'JOIN_RIGHT' ? r : l) ?? {
+        name,
+        nullable: true,
+        reason: 'unresolved USING column',
+      }
+      // both sides are coerced to one type and modifier, which is theirs only where they agree
+      if (kept.exact === undefined || l?.exact === r?.exact) return kept
+      const { exact: _exact, ...merged } = kept
+      return merged
     })
     const usingSet = new Set(using)
     let result: Scope = {
@@ -1274,7 +1410,7 @@ class Run {
         ...verdict,
         nullable: true,
         reason: verdict.reason ?? GROUPING_REASON,
-        queryNull: GROUPING_REASON,
+        groupNull: sets.omitted.get(key),
       }
     }
     // The operands still see the sets: an omitted item inside the expression gives it its NULL, a certain one where the
@@ -1304,11 +1440,15 @@ class Run {
       case 'A_Const': {
         if (n.isnull) return { ...queryNull('NULL constant'), type: UNKNOWN }
         const type = literalType(n)
-        return type === undefined ? NON_NULL : { nullable: false, type }
+        return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
       }
       case 'TypeCast': {
-        const target = castTarget(n.typeName)
-        const typed = target === undefined ? {} : { type: target }
+        const target = castTarget(n.typeName, ctx)
+        const exact = castExact(n.typeName, ctx)
+        const typed = {
+          ...(target === undefined ? {} : { type: target }),
+          ...(exact === undefined ? {} : { exact }),
+        }
         // A string literal is read by the target type's input function, which never yields NULL for a string.
         if (n.arg?.A_Const?.sval !== undefined && !n.arg.A_Const.isnull) {
           return { nullable: false, ...typed }
@@ -1318,7 +1458,7 @@ class Run {
         if (inner.nullable) {
           return {
             ...nullable(inner.reason ?? 'cast of a nullable expression'),
-            ...(inner.queryNull ? { queryNull: inner.queryNull } : {}),
+            ...(this.preservesNull(inner, exact, n.arg, ctx) ? nulls(inner) : {}),
             ...typed,
           }
         }
@@ -1342,18 +1482,29 @@ class Run {
         let own: string | undefined
         let every = true
         let type: string | undefined = UNKNOWN
+        // COALESCE is NULL in the sets where all its arguments are
+        const all = everySet(grouping)
+        let groupNull = all
+        const verdicts: Verdict[] = []
         for (const arg of n.args ?? []) {
           const v = await this.expr(arg, scope, ctx, grouping)
+          verdicts.push(v)
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
           own ??= v.queryNull
           every &&= v.nullable && v.queryNull !== undefined
+          groupNull &= nullIn(v, all)
           type = joinTypes(type, v.type)
         }
-        const typed = type === undefined ? {} : { type }
+        const typed = { ...(type === undefined ? {} : { type }), ...sharedExact(verdicts) }
         return proven
           ? { nullable: false, ...typed }
-          : { ...nullable(reason), ...(every && own ? { queryNull: own } : {}), ...typed }
+          : {
+              ...nullable(reason),
+              ...(every && own ? { queryNull: own } : {}),
+              ...(groupNull ? { groupNull } : {}),
+              ...typed,
+            }
       }
       case 'FuncCall': {
         const names = strings(n.funcname)
@@ -1402,9 +1553,9 @@ class Run {
         }
       case 'SubLink':
         // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
-        if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, type: 'bool' }
+        if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, ...BOOL }
         if (n.subLinkType === 'EXPR_SUBLINK' && selectsOnlyExists(n.subselect)) {
-          return { nullable: false, type: 'bool' }
+          return { nullable: false, ...BOOL }
         }
         return nullable('subquery')
       case 'CaseExpr': {
@@ -1417,6 +1568,10 @@ class Run {
         let bad: Verdict | undefined = n.defresult ? undefined : queryNull('CASE without an ELSE')
         let own: string | undefined = bad?.queryNull
         let type: string | undefined = UNKNOWN
+        // the sets in which every result is NULL (the absent ELSE is NULL in all of them)
+        const all = everySet(grouping)
+        let groupNull = all
+        const results: Verdict[] = []
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
           ...(n.defresult ? [[n.defresult] as [Node]] : []),
@@ -1432,14 +1587,21 @@ class Run {
             bad ??= v
             own ??= v.queryNull
           }
+          results.push(v)
+          groupNull &= nullIn(v, all)
           type = joinTypes(type, v.type)
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
-        const typed = type === undefined ? {} : { type }
+        // without an ELSE the result has no modifier of its own
+        const typed = {
+          ...(type === undefined ? {} : { type }),
+          ...(n.defresult ? sharedExact(results) : {}),
+        }
         return bad
           ? {
               ...nullable(bad.reason ?? 'CASE branch is nullable'),
               ...(own ? { queryNull: own } : {}),
+              ...(groupNull ? { groupNull } : {}),
               ...typed,
             }
           : { nullable: false, ...typed }
@@ -1459,7 +1621,7 @@ class Run {
             // NOT of NULL is NULL, so a boolean operand's NULL, the query's included, goes through it (AND and OR may
             // decide without the NULL operand)
             return n.boolop === 'NOT_EXPR' && v.type === 'bool'
-              ? { ...verdict, type: 'bool', ...(v.queryNull ? { queryNull: v.queryNull } : {}) }
+              ? { ...verdict, ...BOOL, ...nulls(v) }
               : verdict
           }
           // an operand of another type is coerced to boolean by a cast, which may return NULL for a value that is not
@@ -1469,15 +1631,15 @@ class Run {
           if (and) addFacts(earlier, await this.nonNullWhenTrue(arg, scope, ctx))
           else if (n.boolop === 'OR_EXPR') addFacts(earlier, this.notTrueFacts(arg, scope))
         }
-        return { nullable: false, type: 'bool' }
+        return { nullable: false, ...BOOL }
       }
       // `IS [NOT] NULL`, `IS [NOT] TRUE / FALSE / UNKNOWN` and `IS [NOT] DISTINCT FROM` answer true or false for any operand
       case 'NullTest':
       case 'BooleanTest':
-        return { nullable: false, type: 'bool' }
+        return { nullable: false, ...BOOL }
       case 'A_Expr':
         if (n.kind === 'AEXPR_DISTINCT' || n.kind === 'AEXPR_NOT_DISTINCT') {
-          return { nullable: false, type: 'bool' }
+          return { nullable: false, ...BOOL }
         }
         return this.operator(n, scope, ctx, grouping)
       default:
@@ -1503,19 +1665,61 @@ class Run {
       ? operatorType(op, types as string[])
       : undefined
     const bad = verdicts.find((v) => v.nullable)
+    // the result type is known whether or not the value is NULL: the next operator needs it, and an operator's result
+    // has no modifier
+    const typed = type === undefined ? {} : { type, ...exactOfType(type) }
     if (bad) {
-      // The operators of `operatorType` return NULL for a NULL operand: one the query makes NULL makes the result NULL
+      // The operators of `operatorType` return NULL for a NULL operand: one the query makes NULL makes the result NULL,
+      // and the result is NULL in the sets of any of its operands
       const own = type === undefined ? undefined : verdicts.find((v) => v.queryNull)?.queryNull
+      const groupNull =
+        type === undefined ? 0n : verdicts.reduce((sets, v) => sets | (v.groupNull ?? 0n), 0n)
       return {
         ...nullable(bad.reason ?? `operand of ${op} is nullable`),
         ...(own ? { queryNull: own } : {}),
-        // the result type is known whether or not the value is NULL: the next operator needs it
-        ...(type === undefined ? {} : { type }),
+        ...(groupNull ? { groupNull } : {}),
+        ...typed,
       }
     }
     return type === undefined
       ? nullable(`operator ${op} over operands that are not known to be of one built-in type`)
-      : { nullable: false, type }
+      : { nullable: false, ...typed }
+  }
+
+  /**
+   * Whether the cast of `operand` (the expression `arg`) to the exact type `target` returns NULL for a NULL operand, so
+   * that a NULL the query makes of the operand is the result's. A bare NULL is a NULL of the target type. Between two
+   * `pg_catalog` types every cast function is strict (an array is cast element by element, a NULL array stays NULL), and
+   * a user type is reached by a binary coercion, an I/O conversion (both keep NULL) or a cast function, which may be
+   * called for NULL: one that `CatalogIndex.functionCasts` lists is not followed. The cast of a domain is that of its
+   * base type. A cast whose side is not known keeps nothing.
+   */
+  private preservesNull(
+    operand: Verdict,
+    target: string | undefined,
+    arg: Node,
+    _ctx: Ctx
+  ): boolean {
+    if (arg?.A_Const?.isnull) return true
+    const source =
+      operand.exact ??
+      (operand.type === undefined ? undefined : `pg_catalog.${settle(operand.type)}`)
+    if (source === undefined || target === undefined) return false
+    const from = this.baseType(baseOf(source))
+    const to = this.baseType(baseOf(target))
+    if (from.startsWith('pg_catalog.') && to.startsWith('pg_catalog.')) return true
+    if (from.endsWith(']') || to.endsWith(']')) return false
+    return !this.catalog.functionCasts.has(`${from}\u0000${to}`)
+  }
+
+  /** The type a domain is over, down to one that is none (`CatalogIndex.domains`) */
+  private baseType(type: string): string {
+    for (let depth = 0; depth < 8; depth++) {
+      const base = this.catalog.domains.get(type)
+      if (base === undefined) break
+      type = base
+    }
+    return type
   }
 
   /**
@@ -1643,6 +1847,7 @@ class Run {
           source: found.source,
           via: found.via,
           type: found.type,
+          exact: found.exact,
           queryNull: found.queryNull,
         }
       }
@@ -1672,8 +1877,8 @@ class Run {
    * without positions, where PostgreSQL's matching of `equal()` trees is followed. A column is the column it names (`id`
    * and `a.id` are one key; one that does not resolve to one column of the scope stays as written and makes the key
    * `unresolved`), a whole number is its value, not its spelling, a subquery is read as written, its columns are its own,
-   * and a cast to the type of its operand is dropped, since PostgreSQL removes it (`castsToItself`). A cast that is not
-   * provably that stays. `loose` is the key with every cast taken off: where it is the key of an omitted item, the
+   * and a cast to the exact type of its operand, modifier included, is dropped, since PostgreSQL removes it. A cast that is
+   * not provably that stays. `loose` is the key with every cast taken off: where it is the key of an omitted item, the
    * expression may be that item. The same walk keys the items and the selected expressions, so a cast anywhere inside
    * one, on either side, is read alike.
    */
@@ -1694,7 +1899,14 @@ class Run {
       if (v.TypeCast) {
         const { arg, typeName } = v.TypeCast
         if (uncast) return walk(arg, true)
-        if (castsToItself(typeName, await this.exactType(arg, scope, ctx))) return walk(arg, false)
+        // PostgreSQL removes a cast of a value to the exact type it has, modifier included: the tracer, where it knows
+        // both. Any other cast stays, and so does one it cannot decide.
+        const target = castExact(typeName, ctx)
+        if (
+          target !== undefined &&
+          target === (await this.expr(arg, scope, ctx, NO_GROUPING)).exact
+        )
+          return walk(arg, false)
         return { TypeCast: { arg: await walk(arg, false), typeName: await walk(typeName, false) } }
       }
       // PostgreSQL compares constants by value: `2_147_483_648` and `2147483648` are one integer
@@ -1720,27 +1932,18 @@ class Run {
   }
 
   /**
-   * The type of the value of `node` as the catalog spells it where it is a stored column's (a user type included), else
-   * the built-in type the tracer inferred, `undefined` when neither is known: a type nothing has decided yet (a string
-   * literal, a NULL) is no type a cast could be the identity of.
-   */
-  private async exactType(node: Node, scope: Scope, ctx: Ctx): Promise<string | undefined> {
-    const verdict = await this.expr(node, scope, ctx, NO_GROUPING)
-    return verdict.type === UNKNOWN ? undefined : valueType(verdict, this.catalog)
-  }
-
-  /**
-   * The grouping expressions of a SELECT with GROUPING SETS, ROLLUP or CUBE that every set keeps, and those some set
-   * leaves out. A plain item belongs to every set; `ROLLUP` and `CUBE` have the empty set; the items of `SETS` are the
-   * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names, and a
-   * bare name that is no input column is the output column of that name (an input column wins, as in PostgreSQL).
+   * The grouping sets of a SELECT with GROUPING SETS, ROLLUP or CUBE, each as the grouping expressions it keeps: the
+   * items of the GROUP BY multiply (`group by a, rollup (b)` has the sets `(a, b)` and `(a)`), `ROLLUP` keeps the
+   * prefixes of its units and `CUBE` the subsets, and the items of `SETS` are the sets. What every set keeps is kept, an
+   * expression some set leaves out is NULL in the rows of that set. An ordinal (`group by 1`) is the expression of the
+   * target list it names, and a bare name that is no input column is the output column of that name (an input column
+   * wins, as in PostgreSQL).
    */
   private async groupingSets(
     stmt: Node,
     scope: Scope,
     ctx: Ctx
   ): Promise<NonNullable<Grouping['sets']>> {
-    type Keys = { all: Set<string>; some: Set<string> }
     const lookup = this.lookup(scope)
     const outputs = this.outputItems(stmt, scope)
     let unresolved = false
@@ -1767,44 +1970,71 @@ class Run {
       looseOf.set(resolved.key, resolved.loose)
       return resolved.key
     }
-    const keys = async (item: Node): Promise<Keys> => {
+    // PostgreSQL allows 4096 sets, and 12 units in a CUBE
+    const limit = (count: number): void => {
+      if (count > MAX_GROUPING_SETS) throw new Unsupported('too many grouping sets')
+    }
+    // `(a, b)` inside a ROLLUP, a CUBE or a grouping set is one unit of both
+    const unit = async (c: Node): Promise<Set<string>> => {
+      if (!c.RowExpr) return new Set([await keyOf(c)])
+      const own = new Set<string>()
+      for (const arg of (c.RowExpr.args ?? []) as Node[]) own.add(await keyOf(arg))
+      return own
+    }
+    const union = (parts: Set<string>[]): Set<string> => new Set(parts.flatMap((p) => [...p]))
+    const sets = async (item: Node): Promise<Set<string>[]> => {
       const set = item?.GroupingSet
-      if (!set) {
-        const own = new Set([await keyOf(item)])
-        return { all: own, some: own }
-      }
-      // `(a, b)` inside a grouping set is one set of both
-      const parts: Keys[] = []
-      for (const c of (set.content ?? []) as Node[]) {
-        if (!c.RowExpr) {
-          parts.push(await keys(c))
-          continue
+      if (!set) return [new Set([await keyOf(item)])]
+      const content = (set.content ?? []) as Node[]
+      switch (set.kind) {
+        case 'GROUPING_SET_EMPTY':
+          return [new Set()]
+        case 'GROUPING_SET_ROLLUP': {
+          const units = await Promise.all(content.map(unit))
+          return units.map((_, i) => union(units.slice(0, units.length - i))).concat([new Set()])
         }
-        const own = new Set<string>()
-        for (const arg of (c.RowExpr.args ?? []) as Node[]) own.add(await keyOf(arg))
-        parts.push({ all: own, some: own })
+        case 'GROUPING_SET_CUBE': {
+          if (content.length > MAX_CUBE_UNITS) throw new Unsupported('too many CUBE elements')
+          const units = await Promise.all(content.map(unit))
+          return Array.from({ length: 1 << units.length }, (_, mask) =>
+            union(units.filter((_, i) => mask & (1 << i)))
+          )
+        }
+        default: {
+          // SETS: a nested ROLLUP, CUBE or SETS gives its sets, `(a, b)` is the set of both
+          const all: Set<string>[] = []
+          for (const c of content) {
+            all.push(...(c.RowExpr ? [await unit(c)] : await sets(c)))
+            limit(all.length)
+          }
+          return all
+        }
       }
-      const some = new Set(parts.flatMap((p) => [...p.some]))
-      // ROLLUP and CUBE have the empty set; SETS keeps what each of its sets keeps
-      const all = new Set(
-        set.kind === 'GROUPING_SET_SETS' && parts.length > 0
-          ? [...parts[0].all].filter((k) => parts.every((p) => p.all.has(k)))
-          : []
-      )
-      return { all, some }
     }
-    const every = new Set<string>()
-    const some = new Set<string>()
+    // the sets of the whole GROUP BY: each set of an item with each set of the others
+    let members: Set<string>[] = [new Set()]
     for (const item of (stmt.groupClause ?? []) as Node[]) {
-      const k = await keys(item)
-      k.all.forEach((key) => every.add(key))
-      k.some.forEach((key) => some.add(key))
+      const own = await sets(item)
+      limit(members.length * own.length)
+      members = members.flatMap((m) => own.map((o) => union([m, o])))
     }
-    const omitted = new Set([...some].filter((k) => !every.has(k)))
+    const every = new Set(
+      members.length ? [...members[0]].filter((k) => members.every((m) => m.has(k))) : []
+    )
+    const omitted = new Map<string, bigint>()
+    for (const key of union(members)) {
+      if (every.has(key)) continue
+      let bits = 0n
+      members.forEach((m, i) => {
+        if (!m.has(key)) bits |= 1n << BigInt(i)
+      })
+      omitted.set(key, bits)
+    }
     return {
       every,
       omitted,
-      omittedLoose: new Set([...omitted].map((k) => looseOf.get(k) ?? k)),
+      omittedLoose: new Set([...omitted.keys()].map((k) => looseOf.get(k) ?? k)),
+      count: members.length,
       unresolved,
     }
   }
@@ -1832,6 +2062,9 @@ class Run {
   }
 }
 
+/** PostgreSQL's limits on the grouping sets of a query, and on the elements of a CUBE */
+const MAX_GROUPING_SETS = 4096
+const MAX_CUBE_UNITS = 12
 const GROUPING_REASON = 'grouping column under GROUPING SETS, ROLLUP or CUBE'
 const GROUPING_UNKNOWN = 'expression of grouping columns under GROUPING SETS, ROLLUP or CUBE'
 /**

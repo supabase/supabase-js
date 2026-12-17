@@ -160,6 +160,13 @@ export interface UserDefinitions {
   operators: string[]
   /** The names of the functions and aggregates outside `pg_catalog` in the schemas of the path */
   functions: string[]
+  /**
+   * The names of the types in the schemas the path searches before `pg_catalog` (all of the path when it does not
+   * list `pg_catalog`, which is then searched first, so none): a bare type name of the body that is one of them is
+   * not the builtin type. `null`: some of those schemas is one the catalog does not list the types of (or the path
+   * cannot be named), so any bare name may be a type of theirs.
+   */
+  types: string[] | null
 }
 
 /** Plain, JSON-serialisable facts about the database. */
@@ -179,6 +186,13 @@ export interface TraceCatalog {
    * for a catalog written by hand. Views traced from within the body are not affected.
    */
   userDefinitions?: UserDefinitions
+  /**
+   * The casts that are a function (`pg_cast.castmethod = 'f'`) with a type outside `pg_catalog` on a side, as
+   * `format_type` spells their types. A value converted by one of them is NULL only where the function says so: the
+   * function may be one that is called for NULL. Absent: none is known to exist. Every other cast of a user type is
+   * a binary coercion or an I/O conversion, both of which keep NULL.
+   */
+  functionCasts?: { source: string; target: string }[]
 }
 
 export interface TraceInput {
