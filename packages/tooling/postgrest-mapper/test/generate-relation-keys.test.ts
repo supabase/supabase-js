@@ -153,6 +153,55 @@ describe('views and checked JSON columns whose qualified names look alike', () =
   })
 })
 
+/**
+ * The traces of a write and of an INSTEAD OF trigger are stored beside the reads of the views, each under a key of its
+ * own: a schema called `w|public` or `t|public` holds a view `v`, and the traces of `public.v` are not its. `public.v`
+ * is written through the trigger of `public.b` below it, so it has both. The view of `w|public` is always NULL, the
+ * one of `t|public` never.
+ */
+describe('views in a schema whose name looks like the trace of a write', () => {
+  const view = (schema: string, name: string, sql: string) => ({
+    ...table(schema, name, [column('id', 'integer', 1)]),
+    kind: 'v' as const,
+    viewDefinition: sql,
+  })
+  const trigger = (r: ReturnType<typeof view>, below: boolean) => ({
+    ...r,
+    ...(below
+      ? { insteadTriggersBelow: { insert: true, update: false } }
+      : { insteadTriggers: { insert: true, update: false } }),
+  })
+  const relations = [
+    table('public', 'base', [column('id', 'integer', 1)]),
+    trigger(view('public', 'b', ' SELECT base.id\n   FROM public.base;'), false),
+    trigger(view('public', 'v', ' SELECT b.id\n   FROM public.b;'), true),
+    view('w|public', 'v', ' SELECT NULL::integer AS id;'),
+    view('t|public', 'v', ' SELECT base.id\n   FROM public.base;'),
+  ]
+  const looking: Supplementary = { ...supplementary, relations }
+  const generate = (): Promise<string> =>
+    generateText(
+      {
+        ...acquired,
+        config: { 'db-schemas': 'public,w|public,t|public' },
+        supplementary: looking,
+      },
+      'export {}',
+      { createHost: () => hostFor(looking) }
+    )
+
+  it('keeps the read of each view and the traces of its writes apart', async () => {
+    const text = await generate()
+    const rowOf = (schema: string): string => {
+      const start = text.indexOf(`\n    ${schema}: {`)
+      return /Views: \{\s+v: \{\s+Row: \{([^}]*)\}/.exec(text.slice(start))?.[1] ?? ''
+    }
+    expect(rowOf('public')).toMatch(/id: number\n/)
+    expect(rowOf("'w|public'")).toMatch(/id: number \| null/)
+    expect(rowOf("'t|public'")).toMatch(/id: number\n/)
+  })
+})
+
 describe('select entries over a relation whose name has a dot', () => {
   const base = { schema: 'public', relation: 't', column: 'id' }
   const view = { schema: 'public', relation: 'v.w', column: 'id' }
