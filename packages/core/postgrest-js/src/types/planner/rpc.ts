@@ -20,7 +20,8 @@ import type { RequestedOf } from './options'
 // The runtime drops undefined from both the query string and the JSON body, so a key is
 // - never sent (NeverKeys): its value type is exactly undefined;
 // - maybe sent (MaybeKeys): optional, or its value type includes undefined without being only undefined; an index
-//   signature stands for any key, which the object may or may not have, whatever its value type;
+//   signature stands for any key, which the object may or may not have, whatever its value type, unless its values are
+//   exactly undefined or never (`Record<string, never>`, the arguments of a function that has none): no key is sent;
 // - always sent (SureKeys): the rest.
 export type NeverKeys<A> = {
   [K in keyof A & string]-?: [A[K]] extends [undefined]
@@ -31,7 +32,7 @@ export type NeverKeys<A> = {
 }[keyof A & string]
 // (an object none of whose values can be undefined has only sure keys, which is most calls)
 export type MaybeKeys<A> = string extends keyof A
-  ? string extends NeverKeys<A>
+  ? [A[keyof A & string]] extends [undefined]
     ? never
     : string
   : undefined extends A[keyof A & string]

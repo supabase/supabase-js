@@ -198,9 +198,10 @@ export function attributesOf(
   }[]
 ): CompositeAttribute[] | undefined {
   const c = classifyType(type, ctx)
+  // only a relation or a composite is named by its schema: a catalog row type (`pg_class`) is an unknown type without one
+  if (c.kind !== 'relation' && c.kind !== 'composite') return undefined
   const key = relationKey(c.schema!, c.name)
   if (c.kind === 'relation') return [...(ctx.relations.get(key) ?? [])]
-  if (c.kind !== 'composite') return undefined
   const found = composites.find((x) => relationKey(x.schema, x.name) === key)
   return found && rowTypeOf(found.attributes)
 }
