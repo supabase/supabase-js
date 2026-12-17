@@ -61,7 +61,7 @@ release when upgrading this SDK.
 - **Image Transformations**: On-the-fly image resizing and optimization
 - **Vector Embeddings**: Store and query high-dimensional embeddings with similarity search
 - **Analytics Buckets**: Iceberg table-based buckets optimized for analytical queries and data processing
-- **Lifecycle**: Expire previous versions of objects after a number of days
+- **Lifecycle**: Expire previous versions of objects and abort incomplete multipart uploads after a number of days
 
 ## Quick Start Guide
 
@@ -240,7 +240,7 @@ await storageClient.analytics.deleteBucket('analytics-data')
   })
   ```
 
-- Manage a bucket's lifecycle policy. Rules expire **previous versions** of objects after a number of days, so versioning needs to be enabled or the policy has nothing to act on. This is Standard buckets only, and the project must have lifecycle enabled.
+- Manage a bucket's lifecycle policy. `noncurrentVersionExpiration` rules expire **previous versions** of objects (including those retained after versioning is suspended), and `abortIncompleteMultipartUpload` rules abort incomplete multipart uploads after a number of days regardless of versioning. This is Standard buckets only, and the project must have lifecycle enabled.
 
   ```js
   // Replaces every existing rule
@@ -251,6 +251,12 @@ await storageClient.analytics.deleteBucket('analytics-data')
         status: 'Enabled',
         filter: {},
         noncurrentVersionExpiration: { noncurrentDays: 30 },
+      },
+      {
+        id: 'abort-incomplete-uploads',
+        status: 'Enabled',
+        filter: {},
+        abortIncompleteMultipartUpload: { daysAfterInitiation: 7 },
       },
     ],
   })

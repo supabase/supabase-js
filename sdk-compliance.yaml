@@ -699,6 +699,8 @@ features:
       - StorageClient.getBucketLifecycle
       - default.getBucketLifecycle
     supporting_symbols:
+      - AbortIncompleteMultipartUpload
+      - AbortIncompleteMultipartUpload.daysAfterInitiation
       - BucketLifecycleConfiguration
       - BucketLifecycleConfiguration.rules
       - LifecycleRule
@@ -706,6 +708,7 @@ features:
       - LifecycleRule.status
       - LifecycleRule.filter
       - LifecycleRule.noncurrentVersionExpiration
+      - LifecycleRule.abortIncompleteMultipartUpload
       - LifecycleRuleFilter
       - LifecycleRuleStatus
       - NoncurrentVersionExpiration
