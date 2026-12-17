@@ -382,6 +382,36 @@ describe('a discarded chain', () => {
     ])
   })
 
+  it('reports a referencedTable filter or OR group that a later call hides, not the root forms', () => {
+    const r = scan(`
+      function f() {
+        const q = supabase.from('s20_notes').select('id, s20_accounts(id)')
+        q.filter('id', 'eq', -1, { referencedTable: 's20_accounts' }).eq('id', 1)
+        q.or('id.eq.-1', { referencedTable: 's20_accounts' }).eq('id', 1)
+        q.filter('id', 'eq', -1).eq('id', 1)
+        q.or('id.eq.-1').eq('id', 1)
+        q.filter('id', 'eq', -1, { referencedTable: '' }).eq('id', 1)
+      }
+    `)
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
+      ['discarded-widening', 4],
+      ['discarded-widening', 5],
+    ])
+  })
+
+  it('reports nothing for a chain consumed by then, catch or finally, but still a discarded one', () => {
+    const r = scan(`
+      function f() {
+        supabase.from('messages').select('id, channels(id)').eq('channels.id', 1).then(handle)
+        supabase.from('messages').select('id, channels(id)').eq('channels.id', 1).then(handle).catch(log)
+        supabase.from('messages').select('id, channels(id)').eq('channels.id', 1).finally(done)
+        const q = supabase.from('messages').select('id, channels(id)')
+        q.eq('channels.id', 1).limit(1)
+      }
+    `)
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([['discarded-widening', 7]])
+  })
+
   it('reports nothing for a chain that is used', () => {
     const r = scan(`
       async function f() {
