@@ -8008,6 +8008,27 @@
         "volatility": "s"
       },
       {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s49_store_note",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s49_store_note()",
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -17667,6 +17688,711 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted\n  WHERE (id > 0);"
       },
       {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_cascaded_named_users",
+        "rowSecurity": false,
+        "rowType": "public.s49_cascaded_named_users",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.s49_user_columns\n  WHERE (username <> ''::text);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_cascaded_over_online_columns",
+        "rowSecurity": false,
+        "rowType": "public.s49_cascaded_over_online_columns",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.s49_online_columns\n  WHERE (username <> ''::text);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_cascaded_over_ruled_join",
+        "rowSecurity": false,
+        "rowType": "public.s49_cascaded_over_ruled_join",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s49_ruled_join\n  WHERE (id < 100000);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_cascaded_over_ruled_subquery",
+        "rowSecurity": false,
+        "rowType": "public.s49_cascaded_over_ruled_subquery",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s49_ruled_subquery\n  WHERE (id < 100000);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s49_cascaded_over_triggered_subquery",
+        "rowSecurity": false,
+        "rowType": "public.s49_cascaded_over_triggered_subquery",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s49_triggered_subquery\n  WHERE (id < 100000);"
+      },
+      {
+        "checkOption": "local",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_checked_online_users",
+        "rowSecurity": false,
+        "rowType": "public.s49_checked_online_users",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.s49_user_columns\n  WHERE (status = 'ONLINE'::public.user_status);"
+      },
+      {
+        "checkOption": "local",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_local_over_online_columns",
+        "rowSecurity": false,
+        "rowType": "public.s49_local_over_online_columns",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.s49_online_columns\n  WHERE (username <> ''::text);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_online_columns",
+        "rowSecurity": false,
+        "rowType": "public.s49_online_columns",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.active_users;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_ruled_cte",
+        "rowSecurity": false,
+        "rowType": "public.s49_ruled_cte",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " WITH c AS (\n         SELECT s43_noted.id,\n            s43_noted.note\n           FROM public.s43_noted\n        )\n SELECT id,\n    note\n   FROM c;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_ruled_join",
+        "rowSecurity": false,
+        "rowType": "public.s49_ruled_join",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT n.id,\n    n.note\n   FROM (public.s43_noted n\n     JOIN public.s43_notes m ON ((m.id = n.id)));"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_ruled_nested",
+        "rowSecurity": false,
+        "rowType": "public.s49_ruled_nested",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM ( SELECT s47_plain_noted.id,\n            s47_plain_noted.note\n           FROM public.s47_plain_noted) s;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_ruled_subquery",
+        "rowSecurity": false,
+        "rowType": "public.s49_ruled_subquery",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM ( SELECT s43_noted.id,\n            s43_noted.note\n           FROM public.s43_noted) s;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_ruled_union",
+        "rowSecurity": false,
+        "rowType": "public.s49_ruled_union",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT s43_noted.id,\n    s43_noted.note\n   FROM public.s43_noted\nUNION ALL\n SELECT s43_noted.id,\n    s43_noted.note\n   FROM public.s43_noted;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_triggered_subquery",
+        "rowSecurity": false,
+        "rowType": "public.s49_triggered_subquery",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM ( SELECT s43_noted.id,\n            s43_noted.note\n           FROM public.s43_noted) s;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "username",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s49_user_columns",
+        "rowSecurity": false,
+        "rowType": "public.s49_user_columns",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT username,\n    status\n   FROM public.users;"
+      },
+      {
         "checkOption": null,
         "columns": [
           {
@@ -20997,6 +21723,126 @@
       },
       {
         "base": null,
+        "element": "public.s49_cascaded_named_users",
+        "kind": "b",
+        "name": "_s49_cascaded_named_users",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_cascaded_over_online_columns",
+        "kind": "b",
+        "name": "_s49_cascaded_over_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_cascaded_over_ruled_join",
+        "kind": "b",
+        "name": "_s49_cascaded_over_ruled_join",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_cascaded_over_ruled_subquery",
+        "kind": "b",
+        "name": "_s49_cascaded_over_ruled_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_cascaded_over_triggered_subquery",
+        "kind": "b",
+        "name": "_s49_cascaded_over_triggered_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_checked_online_users",
+        "kind": "b",
+        "name": "_s49_checked_online_users",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_local_over_online_columns",
+        "kind": "b",
+        "name": "_s49_local_over_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_online_columns",
+        "kind": "b",
+        "name": "_s49_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_ruled_cte",
+        "kind": "b",
+        "name": "_s49_ruled_cte",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_ruled_join",
+        "kind": "b",
+        "name": "_s49_ruled_join",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_ruled_nested",
+        "kind": "b",
+        "name": "_s49_ruled_nested",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_ruled_subquery",
+        "kind": "b",
+        "name": "_s49_ruled_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_ruled_union",
+        "kind": "b",
+        "name": "_s49_ruled_union",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_triggered_subquery",
+        "kind": "b",
+        "name": "_s49_triggered_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s49_user_columns",
+        "kind": "b",
+        "name": "_s49_user_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -22375,6 +23221,126 @@
         "base": null,
         "element": null,
         "kind": "c",
+        "name": "s49_cascaded_named_users",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_cascaded_over_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_cascaded_over_ruled_join",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_cascaded_over_ruled_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_cascaded_over_triggered_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_checked_online_users",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_local_over_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_online_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_ruled_cte",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_ruled_join",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_ruled_nested",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_ruled_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_ruled_union",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_triggered_subquery",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s49_user_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
         "name": "shops",
         "notNull": false,
         "schema": "public"
@@ -22812,6 +23778,41 @@
       [
         [
           {
+            "qiName": "s49_local_over_online_columns",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s20_notes",
             "qiSchema": "public"
           },
@@ -23184,6 +24185,196 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "update_only_trigger_view",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_cascaded_over_online_columns",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_online_columns",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -24390,6 +25581,150 @@
             },
             "relFTableIsView": true,
             "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
               "qiName": "trigger_writable_view",
               "qiSchema": "public"
             },
@@ -24538,6 +25873,41 @@
               "qiSchema": "public"
             },
             "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_user_columns",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
             "tag": "Relationship"
           }
         ]
@@ -25026,6 +26396,161 @@
       [
         [
           {
+            "qiName": "s49_online_columns",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "inh_part_projects",
             "qiSchema": "public"
           },
@@ -25177,6 +26702,150 @@
             "relFTableIsView": true,
             "relForeignTable": {
               "qiName": "s47_named_active_users_cascaded",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -25355,6 +27024,161 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "s21_account_rollup",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_cascaded_named_users",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -26099,6 +27923,41 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "s26_account_labels",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_cascaded_over_online_columns",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_over_online_columns",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -27105,6 +28964,150 @@
             },
             "relFTableIsView": true,
             "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
               "qiName": "trigger_writable_view",
               "qiSchema": "public"
             },
@@ -27406,6 +29409,161 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "s20_column_nulls",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_user_columns",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_user_columns",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -27929,6 +30087,150 @@
             "relFTableIsView": true,
             "relForeignTable": {
               "qiName": "s47_named_active_users_cascaded",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author",
+                  "username"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -28511,6 +30813,438 @@
             },
             "relFTableIsView": true,
             "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_cascaded_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_online_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "second_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "third_wheel",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s49_user_columns",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "first_user",
+                  "username"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
               "qiName": "trigger_writable_view",
               "qiSchema": "public"
             },
@@ -28784,6 +31518,161 @@
               "qiSchema": "public"
             },
             "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_local_over_online_columns",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_local_over_online_columns",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
             "tag": "Relationship"
           }
         ]
@@ -28978,6 +31867,161 @@
       [
         [
           {
+            "qiName": "s49_checked_online_users",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "first_user"
+                ]
+              ],
+              "relCons": "best_friends_first_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "second_user"
+                ]
+              ],
+              "relCons": "best_friends_second_user_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "third_wheel"
+                ]
+              ],
+              "relCons": "best_friends_third_wheel_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "best_friends",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "messages_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "recent_messages",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "username"
+                ]
+              ],
+              "relCons": "user_profiles_username_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_profiles",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s20_accounts",
             "qiSchema": "public"
           },
@@ -29013,6 +32057,41 @@
       [
         [
           {
+            "qiName": "s49_cascaded_named_users",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_cascaded_named_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s15_subscriptions",
             "qiSchema": "public"
           },
@@ -29041,6 +32120,41 @@
               "qiSchema": "public"
             },
             "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s49_checked_online_users",
+            "qiSchema": "public"
+          },
+          "personal"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "username",
+                  "author"
+                ]
+              ],
+              "relCons": "user_notes_author_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "user_notes",
+              "qiSchema": "personal"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s49_checked_online_users",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
             "tag": "Relationship"
           }
         ]
@@ -37600,6 +40714,49 @@
       ],
       [
         {
+          "qiName": "s49_online_columns",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_online_columns",
+          "tablePKCols": [
+            "username"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vo_projects",
           "qiSchema": "public"
         },
@@ -37643,6 +40800,49 @@
           "tableName": "vo_projects",
           "tablePKCols": [
             "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_cascaded_over_online_columns",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_cascaded_over_online_columns",
+          "tablePKCols": [
+            "username"
           ],
           "tableSchema": "public",
           "tableUpdatable": true
@@ -37784,6 +40984,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "default_arg_cases",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_triggered_subquery",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_triggered_subquery",
           "tablePKCols": [
             "id"
           ],
@@ -38402,6 +41642,86 @@
       ],
       [
         {
+          "qiName": "s49_cascaded_over_triggered_subquery",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_cascaded_over_triggered_subquery",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_ruled_subquery",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_ruled_subquery",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vw_outer_checked_notes",
           "qiSchema": "public"
         },
@@ -38626,6 +41946,46 @@
           "tableIsView": true,
           "tableName": "s40_outer_display",
           "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_cascaded_over_ruled_join",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_cascaded_over_ruled_join",
+          "tablePKCols": [
+            "id"
+          ],
           "tableSchema": "public",
           "tableUpdatable": true
         }
@@ -39206,6 +42566,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s40_layer_trigger_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_ruled_join",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_ruled_join",
           "tablePKCols": [
             "id"
           ],
@@ -39801,6 +43201,49 @@
           "tableName": "s15_subscriptions",
           "tablePKCols": [
             "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_checked_online_users",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_checked_online_users",
+          "tablePKCols": [
+            "username"
           ],
           "tableSchema": "public",
           "tableUpdatable": true
@@ -40751,6 +44194,49 @@
           "tableName": "arity_children",
           "tablePKCols": [
             "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_cascaded_named_users",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_cascaded_named_users",
+          "tablePKCols": [
+            "username"
           ],
           "tableSchema": "public",
           "tableUpdatable": true
@@ -42021,6 +45507,44 @@
       ],
       [
         {
+          "qiName": "s49_ruled_union",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_ruled_union",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "out_domain_users",
           "qiSchema": "public"
         },
@@ -42905,6 +46429,46 @@
       ],
       [
         {
+          "qiName": "s49_ruled_cte",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_ruled_cte",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s43_trigger_things",
           "qiSchema": "public"
         },
@@ -43279,6 +46843,46 @@
           "tableIsView": false,
           "tableName": "inh_archived_projects",
           "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_cascaded_over_ruled_subquery",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_cascaded_over_ruled_subquery",
+          "tablePKCols": [
+            "id"
+          ],
           "tableSchema": "public",
           "tableUpdatable": true
         }
@@ -43719,6 +47323,49 @@
           "tableName": "arity_parents",
           "tablePKCols": [
             "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_local_over_online_columns",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_local_over_online_columns",
+          "tablePKCols": [
+            "username"
           ],
           "tableSchema": "public",
           "tableUpdatable": true
@@ -44585,6 +48232,49 @@
       ],
       [
         {
+          "qiName": "s49_user_columns",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            },
+            "username": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "username",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_user_columns",
+          "tablePKCols": [
+            "username"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "empty_select_pk",
           "qiSchema": "public"
         },
@@ -44866,6 +48556,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "quoted_amounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s49_ruled_nested",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s49_ruled_nested",
           "tablePKCols": [
             "id"
           ],

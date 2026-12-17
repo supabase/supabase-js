@@ -81,6 +81,48 @@ declare global {
               foreignKeyName: 'user_notes_author_fkey'
               columns: ['author']
               isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -312,6 +354,48 @@ declare global {
               foreignKeyName: 'best_friends_first_user_fkey'
               columns: ['first_user']
               isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -368,6 +452,48 @@ declare global {
               foreignKeyName: 'best_friends_second_user_fkey'
               columns: ['second_user']
               isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -418,6 +544,48 @@ declare global {
               columns: ['third_wheel']
               isOneToOne: false
               referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
               referencedColumns: ['username']
             },
             {
@@ -1090,6 +1258,48 @@ declare global {
               columns: ['username']
               isOneToOne: false
               referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
               referencedColumns: ['username']
             },
             {
@@ -1881,6 +2091,48 @@ declare global {
               foreignKeyName: 'user_profiles_username_fkey'
               columns: ['username']
               isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -2199,6 +2451,48 @@ declare global {
               columns: ['username']
               isOneToOne: false
               referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_named_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_cascaded_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_checked_online_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_local_over_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_online_columns'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's49_user_columns'
               referencedColumns: ['username']
             },
             {
@@ -3388,6 +3682,296 @@ declare global {
             note?: string | null
           }
           FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_cascaded_named_users: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status']
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s49_cascaded_over_online_columns: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status']
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s49_cascaded_over_ruled_join: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_cascaded_over_ruled_subquery: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_cascaded_over_triggered_subquery: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_checked_online_users: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status']
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s49_local_over_online_columns: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status']
+          }
+          WriteRow: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s49_online_columns: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s49_ruled_cte: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_ruled_join: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_ruled_nested: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_ruled_subquery: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_ruled_union: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_triggered_subquery: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s49_user_columns: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
           Relationships: []
         }
         trigger_writable_view: {
@@ -7695,6 +8279,12 @@ declare global {
       sources: { username: 'username'; status: 'status' }
       embeds: {}
     }
+    'r|public|s49_local_over_online_columns|username, status': {
+      row: PgrstObject<{ username: string; status: SupabaseDatabase['public']['Enums']['user_status'] }>
+      base: 'inherit'
+      sources: { username: 'username'; status: 'status' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -8518,6 +9108,18 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s49_cascaded_over_triggered_subquery|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s49_triggered_subquery|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -8812,6 +9414,42 @@ declare global {
       embeds: {}
     }
     'w|public|s47_over_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s49_cascaded_over_ruled_join|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s49_cascaded_over_triggered_subquery|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s49_checked_online_users|username, status': {
+      row: PgrstObject<{ username: string; status: SupabaseDatabase['public']['Enums']['user_status'] }>
+      base: 'inherit'
+      sources: { username: 'username'; status: 'status' }
+      embeds: {}
+    }
+    'w|public|s49_ruled_join|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s49_ruled_union|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s49_triggered_subquery|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
