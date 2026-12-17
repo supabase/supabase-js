@@ -164,6 +164,17 @@ describe('a cast that changes the type, or its modifier, makes another expressio
   })
 })
 
+describe('an expression that reads an omitted item without being strict in it', () => {
+  it('is withheld from the proof, and no NULL of the query', async () => {
+    expect(
+      await columns(
+        "select coalesce(name, 'x') as a, case when name is null then 1 else 2 end as b, name is null as c from items group by rollup (name)",
+        ['a', 'b', 'c']
+      )
+    ).toEqual(['a:null', 'b:null', 'c:null'])
+  })
+})
+
 describe('an expression that is no grouping item stays proven', () => {
   it('whatever the casts around it', async () => {
     expect(
