@@ -527,8 +527,9 @@ export type Overrides = {
       `export type Overrides = {
   columns: {
     'public.users.data': {
-      read: { value: { pair: readonly [unknown, { ok: string }]; rest: readonly [string, ...{ n: number }[]]; named: { [key: string]: string; known: string }; byIndex: { [index: number]: string; known: string } } },
+      read: { value: { pair: readonly [unknown, { ok: string }]; rest: readonly [string, ...{ n: number }[]]; named: { [key: string]: string; known: string }; byIndex: { [index: number]: string; known: string }; optional: readonly [{ ok: string }, string?]; templated: { [key: \`extra_\${string}\`]: string; extra_known: string } } },
       insert: { value: { pair: [string, { ok: string }]; named: { [key: string]: string; known: string } } },
+      update: { value: { optional: [{ ok: string }, string?]; templated: { [key: \`extra_\${string}\`]: string; extra_known: string } } },
       reason: 'r',
     },
   }
@@ -632,6 +633,31 @@ export type Overrides = {
       'an any declared beside a number index signature, in a read',
       `'public.users.data': { read: { value: { [index: number]: string; unsafe: any } }, reason: 'r' }`,
       /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in a required tuple position beside an optional one, in a read',
+      `'public.users.data': { read: { value: readonly [{ secret: any }, string?] }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in a required tuple position beside an optional one, in an insert',
+      `'public.users.data': { insert: { value: [{ secret: any }, string?] }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in an optional tuple position, in a read',
+      `'public.users.data': { read: { value: readonly [string, { secret: any }?] }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any declared beside a template-pattern index signature, in a read',
+      `'public.users.data': { read: { value: { [key: \`extra_\${string}\`]: string; extra_secret: any } }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any declared beside a template-pattern index signature, in an insert',
+      `'public.users.data': { insert: { value: { [key: \`extra_\${string}\`]: string; extra_secret: any } }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(any\)/,
     ],
     [
       'a class instance in a JSON shape',
