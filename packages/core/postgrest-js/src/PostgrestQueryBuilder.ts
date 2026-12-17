@@ -950,8 +950,9 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
     const { head = false, count } = options ?? {}
 
     const method = head ? 'HEAD' : 'GET'
-    const cleanedColumns =
-      typeof columns === 'object' ? serializeColumns(columns) : normalizeSelect(columns ?? '*')
+    const cleanedColumns = Array.isArray(columns)
+      ? serializeColumns(columns)
+      : normalizeSelect((columns as string | undefined) ?? '*')
 
     const { url, headers } = this.cloneRequestState()
     url.searchParams.set('select', cleanedColumns)
