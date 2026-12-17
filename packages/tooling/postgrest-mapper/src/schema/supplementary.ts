@@ -123,8 +123,9 @@ rel as (
                     from (select pg_relation_is_updatable(c.oid, false) as ev) u),
       -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
       -- not for the rows a write produces)
-      -- 'local' or 'cascaded' (the option a WITH CHECK OPTION without a kind stores), null for a view without one
-      'checkOption', (select substring(o from length('check_option=') + 1)
+      -- 'local' or 'cascaded' (the option a WITH CHECK OPTION without a kind stores), null for a view without one.
+      -- PostgreSQL reads the value of the option in any case and stores the spelling it was given (check_option=CASCADED)
+      'checkOption', (select lower(substring(o from length('check_option=') + 1))
                       from unnest(c.reloptions) o where o like 'check_option=%'),
       -- only a trigger that fires in a normal session counts: 'O' (origin) and 'A' (always), not 'D' (disabled) or 'R'
       -- (replica only)

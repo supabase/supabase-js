@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { Client } from 'pg'
 import {
   SchemaAcquisitionError,
   acquireSchema,
@@ -29,7 +30,8 @@ import { stackDbUrl } from './support/acquired'
 /**
  * Integration tests against the running postgrest-js test stack (`nx test:infra postgrest-js`): the Supabase CLI
  * project in packages/core/postgrest-js/test, containers `supabase_db_test` and `supabase_rest_test`. Docker must
- * be reachable (DOCKER_CONTEXT is inherited). Nothing here writes to that database.
+ * be reachable (DOCKER_CONTEXT is inherited). Nothing here commits to that database: a test that needs an object it
+ * does not have creates it in a transaction that is rolled back.
  */
 const WORKDIR = resolve(__dirname, '../../../core/postgrest-js/test')
 const LOCAL: SchemaSource = {
@@ -401,6 +403,38 @@ describe('schema acquisition from the supabase-local stack', () => {
       await expect(readSnapshot(path)).rejects.toThrow(
         /unsupported snapshot format 2 \(this version reads format 9\); re-acquire the snapshot/
       )
+    })
+
+    test('a CHECK OPTION spelled in capitals is acquired as the lower case the snapshot reads back', async () => {
+      // PostgreSQL parses the option case-insensitively and stores the spelling it was given (`check_option=CASCADED`)
+      const client = new Client({ connectionString: dbUrl })
+      await client.connect()
+      try {
+        await client.query('begin')
+        await client.query(`create view public.s47_capitals with (check_option = 'CASCADED')
+          as select id, note from public.s43_notes where id > 0`)
+        await client.query(`create view public.s47_mixed with (check_option = 'Local')
+          as select id, note from public.s43_notes where id > 0`)
+        // read the way an acquisition reads it
+        await client.query(`set local search_path = ''`)
+        const supplementary = await querySupplementary(
+          { query: async (sql, params) => (await client.query(sql, params)).rows },
+          ['public'],
+          []
+        )
+        const optionOf = (name: string) =>
+          supplementary.relations.find((r) => r.name === name)?.checkOption
+        expect(optionOf('s47_capitals')).toBe('cascaded')
+        expect(optionOf('s47_mixed')).toBe('local')
+        // the control: a lower case option is read as it was
+        expect(optionOf('s45_cascaded_noted')).toBe('cascaded')
+        const path = join(dir, 'capitals.json')
+        await writeSnapshot(path, { ...schema, supplementary })
+        await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      } finally {
+        await client.query('rollback')
+        await client.end()
+      }
     })
 
     test('a snapshot of format 8, whose CHECK OPTION fact does not tell LOCAL from CASCADED, is refused and must be re-acquired', async () => {
