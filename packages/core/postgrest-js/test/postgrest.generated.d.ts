@@ -913,6 +913,30 @@ declare global {
             }
           ]
         }
+        json_table: {
+          Row: {
+            id: number
+            peer_id: number | null
+          }
+          Insert: {
+            id: number
+            peer_id?: number | null
+          }
+          Update: {
+            id?: number
+            peer_id?: number | null
+          }
+          FactColumns: 'id' | 'peer_id'
+          Relationships: [
+            {
+              foreignKeyName: 'json_table_peer_id_fkey'
+              columns: ['peer_id']
+              isOneToOne: false
+              referencedRelation: 's28_peers'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         lab: {
           Row: {
             id: number
@@ -1538,6 +1562,75 @@ declare global {
             note?: string | null
           }
           FactColumns: 'id' | 'label' | 'note'
+          Relationships: []
+        }
+        s28_authors: {
+          Row: {
+            id: number
+            bio: string | null
+          }
+          Insert: {
+            id: number
+            bio?: string | null
+          }
+          Update: {
+            id?: number
+            bio?: string | null
+          }
+          FactColumns: 'bio' | 'id'
+          Relationships: []
+        }
+        s28_books: {
+          Row: {
+            id: number
+            author_id: number | null
+          }
+          Insert: {
+            id: number
+            author_id?: number | null
+          }
+          Update: {
+            id?: number
+            author_id?: number | null
+          }
+          FactColumns: 'author_id' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's28_books_author_id_fkey'
+              columns: ['author_id']
+              isOneToOne: false
+              referencedRelation: 's28_authors'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s28_peers: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s28_profiles: {
+          Row: {
+            id: number
+            data: Json
+          }
+          Insert: {
+            id: number
+            data: Json
+          }
+          Update: {
+            id?: number
+            data?: Json
+          }
+          FactColumns: 'id'
           Relationships: []
         }
         shops: {
@@ -2223,6 +2316,175 @@ declare global {
           FactColumns: 'id' | 'label' | 'lacks_first' | 'safe_label'
           Relationships: []
         }
+        s28_all_bios: {
+          Row: {
+            id: number
+            bio: string | null
+          }
+          FactColumns: 'bio' | 'id'
+          Relationships: []
+        }
+        s28_checked_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s28_matched_bios: {
+          Row: {
+            id: number
+            bio: string | null
+          }
+          FactColumns: 'bio' | 'id'
+          Relationships: []
+        }
+        s28_outer_insert_only_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s28_outer_outer_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s28_outer_plain_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          Insert: {
+            id?: number
+            label?: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s28_outer_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s28_plain_profiles: {
+          Row: {
+            id: number
+            data: Json
+          }
+          Insert: {
+            id?: number
+            data?: Json
+          }
+          Update: {
+            id?: number
+            data?: Json
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s28_trigger_profiles: {
+          Row: {
+            id: number
+            data: Json
+          }
+          TriggerRow: {
+            id: number | null
+            data: Json | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            data?: Json
+          }
+          Update: {
+            id?: number | null
+            data?: Json | null
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -2543,8 +2805,13 @@ declare global {
             id: number
             note: string
           }
+          TriggerRow: {
+            id: number | null
+            note: string
+          }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string
           }
           Update: {
@@ -4035,6 +4302,32 @@ declare global {
           Args: Record<string, never>
           Returns: { id: number | null; label: string | null; note: string | null }
         }
+        s28_all_bio_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            bio: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s28_matched_bio_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            bio: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -5379,6 +5672,12 @@ declare global {
       sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
+    'r|public|s28_outer_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -6094,8 +6393,32 @@ declare global {
       sources: { id: 'id'; name: 'name' }
       embeds: {}
     }
+    't|public|s28_checked_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s28_outer_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|vw_outer_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -6217,6 +6540,30 @@ declare global {
       row: PgrstObject<{ id: number; name: string }>
       base: 'inherit'
       sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|s28_checked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s28_outer_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s28_outer_plain_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
     'w|public|users|status': {

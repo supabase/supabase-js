@@ -707,6 +707,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_json_table",
+            "schema": "public",
+            "element": "public.\"json_table\""
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_lab",
             "schema": "public",
             "element": "public.lab"
@@ -1032,6 +1039,97 @@
             "name": "_s27_items",
             "schema": "public",
             "element": "public.s27_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_all_bios",
+            "schema": "public",
+            "element": "public.s28_all_bios"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_authors",
+            "schema": "public",
+            "element": "public.s28_authors"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_books",
+            "schema": "public",
+            "element": "public.s28_books"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_checked_things",
+            "schema": "public",
+            "element": "public.s28_checked_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_matched_bios",
+            "schema": "public",
+            "element": "public.s28_matched_bios"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_outer_insert_only_items",
+            "schema": "public",
+            "element": "public.s28_outer_insert_only_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_outer_outer_things",
+            "schema": "public",
+            "element": "public.s28_outer_outer_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_outer_plain_things",
+            "schema": "public",
+            "element": "public.s28_outer_plain_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_outer_things",
+            "schema": "public",
+            "element": "public.s28_outer_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_peers",
+            "schema": "public",
+            "element": "public.s28_peers"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_plain_profiles",
+            "schema": "public",
+            "element": "public.s28_plain_profiles"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_profiles",
+            "schema": "public",
+            "element": "public.s28_profiles"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s28_trigger_profiles",
+            "schema": "public",
+            "element": "public.s28_trigger_profiles"
         },
         {
             "base": null,
@@ -1505,6 +1603,13 @@
         {
             "base": null,
             "kind": "c",
+            "name": "json_table",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
             "name": "lab",
             "schema": "public",
             "element": null
@@ -1828,6 +1933,97 @@
             "base": null,
             "kind": "c",
             "name": "s27_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_all_bios",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_authors",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_books",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_checked_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_matched_bios",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_outer_insert_only_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_outer_outer_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_outer_plain_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_outer_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_peers",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_plain_profiles",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_profiles",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s28_trigger_profiles",
             "schema": "public",
             "element": null
         },
@@ -4875,6 +5071,81 @@
             "volatility": "s"
         },
         {
+            "name": "s28_all_bio_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s28_json_table_peer",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s28_peers",
+                "setof": true
+            },
+            "argTypes": [
+                "public.\"json_table\""
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s28_matched_bio_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s28_write_profile",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -5848,6 +6119,21 @@
         },
         {
             "kind": "r",
+            "name": "json_table",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "peer_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "lab",
             "schema": "public",
             "columns": [
@@ -6672,6 +6958,217 @@
             ]
         },
         {
+            "kind": "v",
+            "name": "s28_all_bios",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "bio",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s28_authors",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "bio",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s28_books",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "author_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_checked_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_matched_bios",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "bio",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_outer_insert_only_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_outer_outer_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_outer_plain_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_outer_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s28_peers",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_plain_profiles",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "data",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s28_profiles",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "data",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s28_trigger_profiles",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "data",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
             "kind": "r",
             "name": "shops",
             "schema": "public",
@@ -7177,6 +7674,12 @@
             "constraint": "inh_projects_org_id_fkey"
         },
         {
+            "table": "json_table",
+            "schema": "public",
+            "validated": true,
+            "constraint": "json_table_peer_id_fkey"
+        },
+        {
             "table": "lab",
             "schema": "public",
             "validated": true,
@@ -7241,6 +7744,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "s20_notes_account_id_fkey"
+        },
+        {
+            "table": "s28_books",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s28_books_author_id_fkey"
         },
         {
             "table": "user_profiles",

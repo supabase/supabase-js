@@ -1,5 +1,5 @@
 {
-  "format": 4,
+  "format": 5,
   "postgrest": {
     "release": "16.8"
   },
@@ -305,6 +305,12 @@
         "validated": true
       },
       {
+        "constraint": "json_table_peer_id_fkey",
+        "schema": "public",
+        "table": "json_table",
+        "validated": true
+      },
+      {
         "constraint": "lab_main_fkey",
         "schema": "public",
         "table": "lab",
@@ -371,6 +377,12 @@
         "validated": true
       },
       {
+        "constraint": "s28_books_author_id_fkey",
+        "schema": "public",
+        "table": "s28_books",
+        "validated": true
+      },
+      {
         "constraint": "user_profiles_username_fkey",
         "schema": "public",
         "table": "user_profiles",
@@ -415,6 +427,7 @@
         },
         "schema": "graphql_public",
         "searchPath": null,
+        "signature": "graphql_public.graphql(text,text,jsonb,jsonb)",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -438,6 +451,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.ext_defaulted(public.ext_label_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -461,6 +475,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.ext_label(public.ext_label_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -484,6 +499,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.ext_va_label(public.ext_label_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -509,6 +525,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.get_status(text)",
         "source": "\n  SELECT status from users WHERE username=name_param;\n",
         "strict": false,
         "volatility": "i"
@@ -532,6 +549,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.label(public.cast_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -556,6 +574,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.message_ids()",
         "source": " SELECT id FROM messages; ",
         "strict": false,
         "volatility": "s"
@@ -575,6 +594,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.underscore_mood()",
         "source": " SELECT 'ok'::und_a._mood; ",
         "strict": false,
         "volatility": "s"
@@ -600,6 +620,7 @@
         },
         "schema": "personal",
         "searchPath": null,
+        "signature": "personal.username_label(personal.users)",
         "source": "\n  SELECT upper(user_row.username);\n",
         "strict": false,
         "volatility": "s"
@@ -625,6 +646,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.amount(public.domain_items)",
         "source": "\n  SELECT item.qty;\n",
         "strict": false,
         "volatility": "s"
@@ -648,6 +670,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.amount(public.quoted_amounts)",
         "source": " SELECT 1::public.\"Amount\"; ",
         "strict": false,
         "volatility": "i"
@@ -671,6 +694,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.arity_child(public.arity_parents)",
         "source": "\n  SELECT * FROM public.arity_children WHERE false;\n",
         "strict": false,
         "volatility": "s"
@@ -699,6 +723,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.arity_child(public.arity_parents,integer)",
         "source": "\n  SELECT * FROM public.arity_children WHERE id = n;\n",
         "strict": false,
         "volatility": "s"
@@ -722,6 +747,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.blurb_message(public.messages)",
         "source": "\nselect substring($1.message, 1, 3);\n",
         "strict": false,
         "volatility": "s"
@@ -745,6 +771,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.cast_mood_text(public.cast_mood)",
         "source": " SELECT NULL::text; ",
         "strict": false,
         "volatility": "i"
@@ -770,6 +797,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.claim_joined_messages(public.users)",
         "source": "\n  SELECT m.* FROM public.users u LEFT JOIN public.messages m ON m.username = u.username WHERE u.username = user_row.username;\n",
         "strict": false,
         "volatility": "s"
@@ -795,6 +823,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.claim_untraced_messages(public.users)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -818,6 +847,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.computed_child(public.computed_parents)",
         "source": "\n  SELECT * FROM public.computed_children WHERE false;\n",
         "strict": false,
         "volatility": "s"
@@ -843,6 +873,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.computed_child(integer)",
         "source": "\n  SELECT * FROM public.computed_children WHERE id = n;\n",
         "strict": false,
         "volatility": "s"
@@ -866,6 +897,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.computed_only_child(public.computed_parents)",
         "source": "\n  SELECT * FROM public.computed_children WHERE false;\n",
         "strict": false,
         "volatility": "s"
@@ -890,6 +922,7 @@
         },
         "schema": "public",
         "searchPath": "public",
+        "signature": "public.count_mood_plain()",
         "source": " SELECT count(mood) FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -914,6 +947,7 @@
         },
         "schema": "public",
         "searchPath": "arr_a, public",
+        "signature": "public.count_mood_shadowed()",
         "source": " SELECT count(mood) FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -937,6 +971,7 @@
         },
         "schema": "public",
         "searchPath": "\"\"",
+        "signature": "public.created_ago(public.users_audit)",
         "source": "\n  SELECT ROUND(EXTRACT(EPOCH FROM (NOW() - $1.created_at)));\n",
         "strict": false,
         "volatility": "v"
@@ -965,6 +1000,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_default_first(public.default_arg_cases,integer)",
         "source": " SELECT 'default'::text; ",
         "strict": false,
         "volatility": "i"
@@ -988,6 +1024,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_exact_first(public.default_arg_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -1019,6 +1056,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_partial(public.default_arg_cases,integer,integer)",
         "source": " SELECT 'partial'::text; ",
         "strict": false,
         "volatility": "i"
@@ -1047,6 +1085,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_required(public.default_arg_cases,integer)",
         "source": " SELECT 'required'::text; ",
         "strict": false,
         "volatility": "i"
@@ -1070,6 +1109,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_same_schema(public.default_arg_cases)",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "i"
@@ -1098,6 +1138,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.da_same_schema(public.default_arg_cases,integer)",
         "source": " SELECT 'default'::text; ",
         "strict": false,
         "volatility": "i"
@@ -1121,6 +1162,7 @@
         },
         "schema": "public",
         "searchPath": "\"\"",
+        "signature": "public.days_since_event(public.events)",
         "source": "\n  SELECT ROUND(EXTRACT(EPOCH FROM (NOW() - $1.created_at)) / 86400);\n",
         "strict": false,
         "volatility": "v"
@@ -1146,6 +1188,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.describe_remote_user(public.remote_users)",
         "source": "\n  SELECT remote_row.username;\n",
         "strict": false,
         "volatility": "s"
@@ -1171,6 +1214,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.describe_status_count(public.user_status_counts)",
         "source": "\n  SELECT count_row.status::text || ': ' || count_row.total;\n",
         "strict": false,
         "volatility": "s"
@@ -1196,6 +1240,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.echo_address(public.address)",
         "source": "\n  SELECT address;\n",
         "strict": false,
         "volatility": "i"
@@ -1221,6 +1266,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.echo_bigint_as_text(bigint)",
         "source": "\n  select bigint_param::text;\n",
         "strict": false,
         "volatility": "i"
@@ -1246,6 +1292,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.extract_jsonb_bigint_as_text(jsonb)",
         "source": "\n  select payload->>'id';\n",
         "strict": false,
         "volatility": "i"
@@ -1265,6 +1312,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_addresses()",
         "source": "\n  SELECT ('1 Main Street', 'Lisbon')::public.address;\n",
         "strict": false,
         "volatility": "s"
@@ -1290,6 +1338,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_billing_subscriptions(public.fc_orgs)",
         "source": "\n  SELECT * FROM public.fc_billing_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -1315,6 +1364,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_computed_subscriptions(public.fc_orgs)",
         "source": "\n  SELECT id, org_id, NULL::jsonb AS price_intervals FROM public.fc_billing_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -1346,6 +1396,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_find_messages(text,text,bigint)",
         "source": "\n  SELECT * FROM public.messages\n  WHERE username = search_username\n    AND (search IS NULL OR message ILIKE '%' || search || '%')\n    AND (in_channel IS NULL OR channel_id = in_channel);\n",
         "strict": false,
         "volatility": "s"
@@ -1371,6 +1422,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_org_label(public.fc_orgs)",
         "source": "\n  SELECT upper(org.name);\n",
         "strict": false,
         "volatility": "s"
@@ -1396,6 +1448,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_org_profile(public.fc_orgs)",
         "source": "\n  SELECT jsonb_build_object('plan', 'free', 'seats', 3);\n",
         "strict": false,
         "volatility": "s"
@@ -1421,6 +1474,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.fc_settings(text)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -1440,6 +1494,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_returning_row()",
         "source": "\n  select * from public.users order by username desc limit 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1459,6 +1514,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_returning_set_of_rows()",
         "source": "\n  select * from public.users order by username;\n",
         "strict": false,
         "volatility": "s"
@@ -1484,6 +1540,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_returning_single_row(public.messages)",
         "source": "\n  select * from public.users order by username desc limit 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1509,6 +1566,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_using_setof_rows_one(public.users)",
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1534,6 +1592,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_using_table_returns(public.users)",
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1559,6 +1618,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_with_array_param(uuid[])",
         "source": null,
         "strict": false,
         "volatility": "i"
@@ -1584,6 +1644,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.function_with_optional_param(text)",
         "source": "\n  select param;\n",
         "strict": false,
         "volatility": "i"
@@ -1609,6 +1670,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_active_user_messages(public.active_users)",
         "source": "\n    SELECT * FROM public.messages WHERE username = active_user_row.username ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -1634,6 +1696,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_messages(public.channels)",
         "source": "\n  SELECT * FROM public.messages WHERE channel_id = channel_row.id ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -1659,6 +1722,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_messages(public.users)",
         "source": "\n  SELECT * FROM public.messages WHERE username = user_row.username ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -1684,6 +1748,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_messages_by_username(text)",
         "source": "\n    SELECT * FROM public.messages WHERE username = search_username ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -1703,6 +1768,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_personal_users()",
         "source": "\n  SELECT * FROM personal.users;\n",
         "strict": false,
         "volatility": "s"
@@ -1728,6 +1794,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_recent_messages_by_username(text)",
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = search_username ORDER BY id DESC;\n",
         "strict": false,
         "volatility": "s"
@@ -1747,6 +1814,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_remote_users()",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -1772,6 +1840,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_status(text)",
         "source": "\n  SELECT status from users WHERE username=name_param;\n",
         "strict": false,
         "volatility": "i"
@@ -1797,6 +1866,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_first_message(public.active_users)",
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = active_user_row.username ORDER BY id ASC LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1822,6 +1892,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_messages(public.users)",
         "source": "\n    SELECT * FROM public.messages WHERE username = user_row.username ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -1847,6 +1918,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_profile(public.users)",
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -1872,6 +1944,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_profile_non_nullable(public.users)",
         "source": "\n  SELECT * FROM public.user_profiles WHERE username = user_row.username;\n",
         "strict": false,
         "volatility": "s"
@@ -1897,6 +1970,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_recent_messages(public.users)",
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = user_row.username ORDER BY id DESC;\n",
         "strict": false,
         "volatility": "s"
@@ -1922,6 +1996,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_recent_messages(public.active_users)",
         "source": "\n    SELECT * FROM public.recent_messages WHERE username = active_user_row.username ORDER BY id DESC;\n",
         "strict": false,
         "volatility": "s"
@@ -1941,6 +2016,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_user_status_counts()",
         "source": "\n  SELECT * FROM public.user_status_counts;\n",
         "strict": false,
         "volatility": "s"
@@ -1975,6 +2051,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.get_username_and_status(text)",
         "source": "\n  SELECT username, status from users WHERE username=name_param;\n",
         "strict": false,
         "volatility": "i"
@@ -2000,6 +2077,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.inference_case_label(public.inference_cases)",
         "source": "\n  SELECT inference_row.note;\n",
         "strict": false,
         "volatility": "s"
@@ -2025,6 +2103,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.int_array_upto(integer)",
         "source": "\n  SELECT CASE WHEN n < 0 THEN NULL ELSE array(SELECT generate_series(1, n)) END;\n",
         "strict": false,
         "volatility": "i"
@@ -2048,6 +2127,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.line_items_with_quantity(public.orb_invoices)",
         "source": "\n  SELECT jsonb_path_query_array($1.line_items, '$[*] ? (@.quantity != 0)')\n",
         "strict": false,
         "volatility": "s"
@@ -2073,6 +2153,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.message_channel(public.messages)",
         "source": "\n  SELECT * FROM public.channels WHERE id = message_row.channel_id;\n",
         "strict": false,
         "volatility": "s"
@@ -2092,6 +2173,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.note()",
         "source": "\n  SELECT 'note';\n",
         "strict": false,
         "volatility": "s"
@@ -2117,6 +2199,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.offline_user(text)",
         "source": "\n  UPDATE users SET status = 'OFFLINE' WHERE username=name_param\n  RETURNING status;\n",
         "strict": false,
         "volatility": "v"
@@ -2141,6 +2224,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.out_composite()",
         "source": "\n  SELECT ROW(1, 2)::public.arity_children;\n",
         "strict": false,
         "volatility": "s"
@@ -2165,6 +2249,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.out_domain()",
         "source": " SELECT ROW(1, 'Ada')::public.out_domain_users; ",
         "strict": false,
         "volatility": "s"
@@ -2195,6 +2280,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.out_inout(integer)",
         "source": "\n  SELECT n + 1;\n",
         "strict": false,
         "volatility": "i"
@@ -2225,6 +2311,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.out_single(integer)",
         "source": "\n  SELECT a * 2::bigint;\n",
         "strict": false,
         "volatility": "i"
@@ -2255,6 +2342,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.out_table_one_column(integer)",
         "source": "\n  SELECT a * 2::bigint;\n",
         "strict": false,
         "volatility": "i"
@@ -2279,6 +2367,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.output_base_type_of_domain()",
         "source": " SELECT b FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -2303,6 +2392,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.output_same_domain()",
         "source": " SELECT b FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -2331,6 +2421,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.output_text_and_bigint_from_varchar_and_integer()",
         "source": " SELECT n::varchar(10), n FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -2355,6 +2446,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.output_text_from_jsonb()",
         "source": " SELECT data FROM public.messages; ",
         "strict": false,
         "volatility": "s"
@@ -2383,6 +2475,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.output_time_from_timestamptz()",
         "source": " SELECT tstz, 1 FROM public.cast_cases; ",
         "strict": false,
         "volatility": "s"
@@ -2406,6 +2499,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_different_return(boolean)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2429,6 +2523,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_different_return(integer)",
         "source": "SELECT 2",
         "strict": false,
         "volatility": "v"
@@ -2452,6 +2547,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_different_return(text)",
         "source": " SELECT 'foo' ",
         "strict": false,
         "volatility": "v"
@@ -2477,6 +2573,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_named_and_unnamed_jsonb(integer)",
         "source": " SELECT 'named' ",
         "strict": false,
         "volatility": "v"
@@ -2500,6 +2597,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_named_and_unnamed_jsonb(jsonb)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2519,6 +2617,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_no_params_or_unnamed()",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2542,6 +2641,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_no_params_or_unnamed(boolean)",
         "source": "SELECT 2",
         "strict": false,
         "volatility": "v"
@@ -2565,6 +2665,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_no_params_or_unnamed(text)",
         "source": " SELECT 'foo' ",
         "strict": false,
         "volatility": "v"
@@ -2584,6 +2685,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default()",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2607,6 +2709,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default(integer)",
         "source": "SELECT 2",
         "strict": false,
         "volatility": "v"
@@ -2630,6 +2733,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default(text)",
         "source": " SELECT 'foo' ",
         "strict": false,
         "volatility": "v"
@@ -2649,6 +2753,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default_overload()",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2672,6 +2777,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default_overload(integer)",
         "source": "SELECT 2",
         "strict": false,
         "volatility": "v"
@@ -2695,6 +2801,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default_overload(text)",
         "source": " SELECT 'foo' ",
         "strict": false,
         "volatility": "v"
@@ -2718,6 +2825,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_default_overload(boolean)",
         "source": "SELECT 3",
         "strict": false,
         "volatility": "v"
@@ -2741,6 +2849,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_integer(integer)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2764,6 +2873,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_json(json)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2787,6 +2897,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_jsonb(jsonb)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2810,6 +2921,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_jsonb_and_text_default(jsonb)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2833,6 +2945,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_jsonb_and_text_default(text)",
         "source": " SELECT 'text' ",
         "strict": false,
         "volatility": "v"
@@ -2856,6 +2969,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_jsonb_default(jsonb)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2879,6 +2993,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_text(text)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2902,6 +3017,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.polymorphic_function_with_unnamed_xml(xml)",
         "source": "SELECT 1",
         "strict": false,
         "volatility": "v"
@@ -2921,6 +3037,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -2946,6 +3063,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function(text)",
         "source": "select 1",
         "strict": false,
         "volatility": "v"
@@ -2971,6 +3089,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function(integer)",
         "source": "\n    SELECT 'foo'\n",
         "strict": false,
         "volatility": "v"
@@ -2996,6 +3115,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function(bigint)",
         "source": "\n    SELECT * FROM user_profiles WHERE id = profile_id;\n",
         "strict": false,
         "volatility": "s"
@@ -3024,6 +3144,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function(bigint,text)",
         "source": "\n    SELECT * FROM messages WHERE channel_id = cid AND message = search ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -3049,6 +3170,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_resolvable_with_override_function(public.users)",
         "source": "\n    SELECT * FROM messages WHERE messages.username = user_row.username ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -3068,6 +3190,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_unresolvable_function()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -3093,6 +3216,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_unresolvable_function(text)",
         "source": "select 1",
         "strict": false,
         "volatility": "v"
@@ -3118,6 +3242,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.postgrest_unresolvable_function(integer)",
         "source": "\n    SELECT 'foo'\n",
         "strict": false,
         "volatility": "v"
@@ -3143,6 +3268,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_coalesce_default(integer)",
         "source": "\n  SELECT coalesce(n, 0);\n",
         "strict": false,
         "volatility": "i"
@@ -3168,6 +3294,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_count_messages(text)",
         "source": "\n  SELECT count(*) FROM public.messages WHERE username = search_username;\n",
         "strict": false,
         "volatility": "s"
@@ -3193,6 +3320,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_exists_and_flag(boolean)",
         "source": "\n  SELECT EXISTS (SELECT 1 FROM public.messages) AND flag;\n",
         "strict": false,
         "volatility": "s"
@@ -3212,6 +3340,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_grouped_count()",
         "source": "\n  SELECT count(*) FROM public.messages GROUP BY channel_id;\n",
         "strict": false,
         "volatility": "s"
@@ -3231,6 +3360,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_has_messages()",
         "source": "\n  SELECT EXISTS (SELECT 1 FROM public.messages);\n",
         "strict": false,
         "volatility": "s"
@@ -3250,6 +3380,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_having_count()",
         "source": "\n  SELECT count(*) FROM public.messages HAVING count(*) > 100;\n",
         "strict": false,
         "volatility": "s"
@@ -3275,6 +3406,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_is_not_three(integer)",
         "source": "\n  SELECT n IS DISTINCT FROM 3;\n",
         "strict": false,
         "volatility": "i"
@@ -3294,6 +3426,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_limited_count()",
         "source": "\n  SELECT count(*) FROM public.messages LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -3313,6 +3446,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_message_ids()",
         "source": "\n  SELECT id FROM public.messages ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -3332,6 +3466,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_message_texts()",
         "source": "\n  SELECT message FROM public.messages ORDER BY id;\n",
         "strict": false,
         "volatility": "s"
@@ -3351,6 +3486,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_plpgsql_count()",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -3376,6 +3512,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_size_label(integer)",
         "source": "\n  SELECT CASE WHEN n > 100 THEN 'large' ELSE 'small' END;\n",
         "strict": false,
         "volatility": "i"
@@ -3401,6 +3538,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.proof_strict_count(integer)",
         "source": "\n  SELECT count(*) FROM public.messages;\n",
         "strict": true,
         "volatility": "s"
@@ -3420,6 +3558,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.result_form_ints()",
         "source": " SELECT 1; ",
         "strict": false,
         "volatility": "s"
@@ -3439,6 +3578,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.result_form_record()",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -3458,6 +3598,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.result_form_records()",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -3483,6 +3624,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.return_only(public.domain_items)",
         "source": "\n  SELECT item.qty::public.return_only_amount;\n",
         "strict": false,
         "volatility": "s"
@@ -3502,6 +3644,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.return_only_amount_of_one()",
         "source": " SELECT 1::public.return_only_amount; ",
         "strict": false,
         "volatility": "s"
@@ -3521,6 +3664,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.return_only_amounts()",
         "source": " SELECT ARRAY[1]::public.return_only_amount[]; ",
         "strict": false,
         "volatility": "s"
@@ -3540,6 +3684,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_active_bypassing_view()",
         "source": "\n  SELECT * FROM public.users;\n",
         "strict": false,
         "volatility": "s"
@@ -3559,6 +3704,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_active_through_view()",
         "source": "\n  SELECT * FROM public.active_users;\n",
         "strict": false,
         "volatility": "s"
@@ -3584,6 +3730,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_bypassing_view(public.s14_orgs)",
         "source": "\n  SELECT id, org_id, price_intervals FROM function_claims_private.s14_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3609,6 +3756,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_thing_bypassing_view(public.s14_parents)",
         "source": "\n  SELECT id, parent_id, meta->>'tier' FROM public.s14_things WHERE parent_id = p.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3634,6 +3782,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_thing_via_view(public.s14_parents)",
         "source": "\n  SELECT * FROM public.s14_things_view WHERE parent_id = p.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3659,6 +3808,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_thing_via_view_coalesced(public.s14_parents)",
         "source": "\n  SELECT id, parent_id, COALESCE(tier, 'a') AS tier FROM public.s14_things_view WHERE parent_id = p.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3684,6 +3834,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_through_and_bypassing_view(public.s14_orgs)",
         "source": "\n  SELECT id, org_id, price_intervals FROM public.s14_subscriptions WHERE org_id = org.id\n  UNION ALL\n  SELECT id, org_id, price_intervals FROM function_claims_private.s14_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3709,6 +3860,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_untraced_messages(text)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -3734,6 +3886,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s14_via_view(public.s14_orgs)",
         "source": "\n  SELECT * FROM public.s14_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3759,6 +3912,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.\"s15_OrgPlans\"(public.s15_orgs)",
         "source": " SELECT * FROM public.s15_subscriptions WHERE org_id = org.id LIMIT 1; ",
         "strict": false,
         "volatility": "s"
@@ -3782,6 +3936,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s15_orgs_label(public.s15_orgs)",
         "source": "\n  SELECT upper(($1).name);\n",
         "strict": false,
         "volatility": "s"
@@ -3805,6 +3960,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s15_orgs_subscriptions(public.s15_orgs)",
         "source": "\n  SELECT * FROM public.s15_subscriptions WHERE org_id = ($1).id;\n",
         "strict": false,
         "volatility": "s"
@@ -3833,6 +3989,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s16_orgs_tag(public.s15_orgs,text)",
         "source": "\n  SELECT prefix || org.name;\n",
         "strict": false,
         "volatility": "s"
@@ -3852,6 +4009,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s18_all_subscriptions()",
         "source": "\n  SELECT * FROM public.s18_subscriptions;\n",
         "strict": false,
         "volatility": "s"
@@ -3877,6 +4035,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s18_orgs_bypassing_view(public.s18_orgs)",
         "source": "\n  SELECT id, org_id, metadata ->> 'tier', note FROM public.s18_plans WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3902,6 +4061,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s18_orgs_latest(public.s18_orgs)",
         "source": "\n  SELECT * FROM public.s18_subscriptions WHERE org_id = org.id ORDER BY id DESC LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -3927,6 +4087,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s18_orgs_subscriptions(public.s18_orgs)",
         "source": "\n  SELECT * FROM public.s18_subscriptions WHERE org_id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3952,6 +4113,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s18_orgs_unmatched(public.s18_orgs)",
         "source": "\n  SELECT s.id, s.org_id, s.tier, s.note\n  FROM public.s18_orgs o\n  LEFT JOIN public.s18_subscriptions s ON s.org_id = o.id AND s.id < 0\n  WHERE o.id = org.id;\n",
         "strict": false,
         "volatility": "s"
@@ -3980,6 +4142,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s19_first_message()",
         "source": "\n  SELECT id, message FROM public.messages ORDER BY id LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -4005,6 +4168,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s19_overloaded(text)",
         "source": "\n  SELECT * FROM public.messages WHERE message = p;\n",
         "strict": false,
         "volatility": "s"
@@ -4030,6 +4194,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s19_overloaded(bigint)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -4049,6 +4214,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s20_write_account()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -4085,6 +4251,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s21_account_rows()",
         "source": "\n  SELECT a.id, NULL::text, n.body, a.secret\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id;\n",
         "strict": false,
         "volatility": "s"
@@ -4104,6 +4271,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s21_first_account_name()",
         "source": "\n  SELECT name FROM public.s20_accounts ORDER BY id LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
@@ -4123,6 +4291,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s22_write_thing()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -4148,6 +4317,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s23_owner(public.\"order\")",
         "source": "\n  SELECT * FROM public.users WHERE username = o.owner;\n",
         "strict": false,
         "volatility": "s"
@@ -4173,6 +4343,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s23_rows(public.users)",
         "source": "\n  SELECT * FROM public.messages WHERE username = p.username;\n",
         "strict": false,
         "volatility": "s"
@@ -4198,6 +4369,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s23_rows(personal.users)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -4223,6 +4395,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_base_arg(text)",
         "source": "\n  SELECT t;\n",
         "strict": false,
         "volatility": "s"
@@ -4251,6 +4424,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_default_arg(integer,integer)",
         "source": "\n  SELECT coalesce(b, -1) + a;\n",
         "strict": false,
         "volatility": "s"
@@ -4276,6 +4450,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_domain_arg(public.s24_required_text)",
         "source": "\n  SELECT d::text;\n",
         "strict": false,
         "volatility": "s"
@@ -4301,6 +4476,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_domain_chain_arg(public.s24_required_slug)",
         "source": "\n  SELECT d::text;\n",
         "strict": false,
         "volatility": "s"
@@ -4326,6 +4502,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_strict_double(integer)",
         "source": "\n  SELECT n * 2;\n",
         "strict": true,
         "volatility": "i"
@@ -4351,6 +4528,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_strict_rows(integer)",
         "source": "\n  SELECT generate_series(1, n);\n",
         "strict": true,
         "volatility": "s"
@@ -4376,6 +4554,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_strict_triple(integer)",
         "source": "\n  SELECT n * 3;\n",
         "strict": true,
         "volatility": "i"
@@ -4395,6 +4574,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s24_write_item()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -4420,6 +4600,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_checked_label(integer)",
         "source": "\n  SELECT CASE WHEN n < 0 THEN NULL ELSE 'ok' END;\n",
         "strict": true,
         "volatility": "i"
@@ -4448,6 +4629,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_flag_rows()",
         "source": "\n  SELECT (secret IS DISTINCT FROM 'alpha') AS flagged, count(*) AS n\n  FROM public.s20_accounts\n  GROUP BY ROLLUP (flagged);\n",
         "strict": false,
         "volatility": "s"
@@ -4476,6 +4658,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_identity_rows()",
         "source": "\n  SELECT a.id, count(*) AS n FROM public.s20_accounts a GROUP BY GROUPING SETS ((a.id, a.name), (id));\n",
         "strict": false,
         "volatility": "s"
@@ -4508,6 +4691,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_label_rows()",
         "source": "\n  SELECT a.id, n.body || '!' || '?', NOT (n.body <> 'first')\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id;\n",
         "strict": false,
         "volatility": "s"
@@ -4536,6 +4720,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_marker_rows()",
         "source": "\n  SELECT 1 AS marker, count(*) AS n FROM public.s20_accounts GROUP BY ROLLUP (marker);\n",
         "strict": false,
         "volatility": "s"
@@ -4568,6 +4753,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_noted_rows()",
         "source": "\n  SELECT n.body, n.body || '!', m.body\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id\n  LEFT JOIN public.s20_notes m ON m.account_id = a.id + 1\n  WHERE n.id IS NOT NULL;\n",
         "strict": false,
         "volatility": "s"
@@ -4593,6 +4779,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s26_plain_label(integer)",
         "source": "\n  SELECT 'n' || n::text;\n",
         "strict": true,
         "volatility": "i"
@@ -4616,6 +4803,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_f(s27_personal.jsonb)",
         "source": "\n  SELECT * FROM public.s27_items;\n",
         "strict": false,
         "volatility": "s"
@@ -4639,6 +4827,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_f(jsonb)",
         "source": null,
         "strict": false,
         "volatility": "s"
@@ -4662,6 +4851,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_g(jsonb)",
         "source": "\n  SELECT * FROM public.s27_items;\n",
         "strict": false,
         "volatility": "s"
@@ -4686,6 +4876,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_last_id()",
         "source": "\n  SELECT max(id) FROM public.s27_items;\n",
         "strict": false,
         "volatility": "s"
@@ -4714,6 +4905,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_notes()",
         "source": "\n  SELECT id, note || '!' FROM public.s27_items;\n",
         "strict": false,
         "volatility": "s"
@@ -4733,9 +4925,112 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.s27_one()",
         "source": "\n  SELECT * FROM public.s27_items ORDER BY id LIMIT 1;\n",
         "strict": false,
         "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s28_all_bio_rows",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "bio",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s28_all_bio_rows()",
+        "source": "\n  SELECT b.id, a.bio\n  FROM public.s28_books b LEFT JOIN public.s28_authors a ON a.id = b.author_id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.\"json_table\""
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s28_json_table_peer",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s28_peers"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s28_json_table_peer(public.\"json_table\")",
+        "source": "\n  SELECT * FROM public.s28_peers WHERE id = ($1).peer_id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s28_matched_bio_rows",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "bio",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s28_matched_bio_rows()",
+        "source": "\n  SELECT b.id, a.bio\n  FROM public.s28_books b LEFT JOIN public.s28_authors a ON a.id = b.author_id\n  WHERE a.id IS NOT NULL;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s28_write_profile",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s28_write_profile()",
+        "source": null,
+        "strict": false,
+        "volatility": "v"
       },
       {
         "argModes": [
@@ -4758,6 +5053,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.set_users_offline(text)",
         "source": "\n  UPDATE users SET status = 'OFFLINE' WHERE username LIKE name_param RETURNING *;\n",
         "strict": false,
         "volatility": "v"
@@ -4782,6 +5078,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.single_unnamed_out()",
         "source": " SELECT 7; ",
         "strict": false,
         "volatility": "i"
@@ -4810,6 +5107,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.sum_scores(integer[],integer)",
         "source": "\n  SELECT coalesce(sum(score), 0)::integer + offset_by FROM unnest(scores) AS score;\n",
         "strict": false,
         "volatility": "i"
@@ -4865,6 +5163,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.ten_default_args(integer,integer,text,boolean,integer,text,boolean,integer,text,boolean,integer)",
         "source": " SELECT id + d0 + d3 + d6 + d9; ",
         "strict": false,
         "volatility": "s"
@@ -4899,6 +5198,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.unnamed_out(integer)",
         "source": " SELECT a, 'x'::text; ",
         "strict": false,
         "volatility": "i"
@@ -4918,6 +5218,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.user_statuses_online()",
         "source": " SELECT ARRAY['ONLINE']::public.user_status[]; ",
         "strict": false,
         "volatility": "s"
@@ -4937,6 +5238,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.user_statuses_online_set()",
         "source": " SELECT ARRAY['ONLINE']::public.user_status[]; ",
         "strict": false,
         "volatility": "s"
@@ -4965,6 +5267,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.users_payload_and_name()",
         "source": " SELECT data, username FROM public.users; ",
         "strict": false,
         "volatility": "s"
@@ -4984,6 +5287,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.void_func()",
         "source": "\n",
         "strict": false,
         "volatility": "v"
@@ -5003,6 +5307,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.vw_checked_trigger_notes_insert()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -5022,6 +5327,7 @@
         },
         "schema": "public",
         "searchPath": null,
+        "signature": "public.write_users_through_view()",
         "source": null,
         "strict": false,
         "volatility": "v"
@@ -5130,8 +5436,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_subscriptions",
+        "rowType": "function_claims_private.s14_subscriptions",
         "schema": "function_claims_private",
         "updatable": {
           "delete": true,
@@ -5180,8 +5491,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "subscriptions",
+        "rowType": "function_claims_private.subscriptions",
         "schema": "function_claims_private",
         "updatable": {
           "delete": true,
@@ -5220,8 +5536,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "projects",
+        "rowType": "inh_private.projects",
         "schema": "inh_private",
         "updatable": {
           "delete": true,
@@ -5260,8 +5581,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "checked_projects",
+        "rowType": "view_origin_private.checked_projects",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5300,8 +5626,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "members",
+        "rowType": "view_origin_private.members",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5350,8 +5681,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "pair_projects",
+        "rowType": "view_origin_private.pair_projects",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5400,8 +5736,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "pair_refs",
+        "rowType": "view_origin_private.pair_refs",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5450,8 +5791,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "projects",
+        "rowType": "view_origin_private.projects",
         "schema": "view_origin_private",
         "updatable": {
           "delete": true,
@@ -5530,8 +5876,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "user_notes",
+        "rowType": "personal.user_notes",
         "schema": "personal",
         "updatable": {
           "delete": true,
@@ -5590,8 +5941,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users",
+        "rowType": "personal.users",
         "schema": "personal",
         "updatable": {
           "delete": true,
@@ -5660,8 +6016,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "active_users",
+        "rowType": "public.active_users",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -5830,8 +6191,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "aggregate_types",
+        "rowType": "public.aggregate_types",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -5870,8 +6236,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "arity_children",
+        "rowType": "public.arity_children",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -5900,8 +6271,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "arity_parents",
+        "rowType": "public.arity_parents",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -5960,8 +6336,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "best_friends",
+        "rowType": "public.best_friends",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6000,8 +6381,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "booking",
+        "rowType": "public.booking",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6040,8 +6426,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "builtin_named_enum_cases",
+        "rowType": "public.builtin_named_enum_cases",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6150,8 +6541,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "cast_cases",
+        "rowType": "public.cast_cases",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6200,8 +6596,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "categories",
+        "rowType": "public.categories",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6240,8 +6641,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "channel_details",
+        "rowType": "public.channel_details",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6290,8 +6696,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "channels",
+        "rowType": "public.channels",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6340,8 +6751,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "collections",
+        "rowType": "public.collections",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6380,8 +6796,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "computed_children",
+        "rowType": "public.computed_children",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6410,8 +6831,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "computed_parents",
+        "rowType": "public.computed_parents",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6460,8 +6886,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "cornercase",
+        "rowType": "public.cornercase",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6490,8 +6921,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "default_arg_cases",
+        "rowType": "public.default_arg_cases",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6530,8 +6966,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "domain_items",
+        "rowType": "public.domain_items",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6580,8 +7021,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_cpk",
+        "rowType": "public.empty_select_cpk",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6620,8 +7066,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_nopk",
+        "rowType": "public.empty_select_nopk",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6660,8 +7111,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_pk",
+        "rowType": "public.empty_select_pk",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6717,11 +7173,16 @@
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
           "insert": false,
           "update": false
         },
         "kind": "p",
         "name": "events",
+        "rowType": "public.events",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6777,11 +7238,16 @@
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
           "insert": false,
           "update": false
         },
         "kind": "r",
         "name": "events_2024",
+        "rowType": "public.events_2024",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6840,8 +7306,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "events_2025",
+        "rowType": "public.events_2025",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6870,8 +7341,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "ext_label_cases",
+        "rowType": "public.ext_label_cases",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6920,8 +7396,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "fc_billing_subscriptions",
+        "rowType": "public.fc_billing_subscriptions",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -6960,8 +7441,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "fc_orgs",
+        "rowType": "public.fc_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7010,8 +7496,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "fc_projects",
+        "rowType": "public.fc_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7050,8 +7541,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "hotel",
+        "rowType": "public.hotel",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7190,8 +7686,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inference_cases",
+        "rowType": "public.inference_cases",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7230,8 +7731,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "inh_all_projects",
+        "rowType": "public.inh_all_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7280,8 +7786,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_archived_projects",
+        "rowType": "public.inh_archived_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7320,8 +7831,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_orgs",
+        "rowType": "public.inh_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7367,11 +7883,16 @@
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
           "insert": false,
           "update": false
         },
         "kind": "p",
         "name": "inh_part_projects",
+        "rowType": "public.inh_part_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7420,8 +7941,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_part_projects_low",
+        "rowType": "public.inh_part_projects_low",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7460,8 +7986,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "inh_private_projects",
+        "rowType": "public.inh_private_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7510,8 +8041,58 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_projects",
+        "rowType": "public.inh_projects",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "peer_id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "json_table",
+        "rowType": "public.\"json_table\"",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7580,8 +8161,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "lab",
+        "rowType": "public.lab",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7650,8 +8236,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "messages",
+        "rowType": "public.messages",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7680,8 +8271,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "non_updatable_view",
+        "rowType": "public.non_updatable_view",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -7730,8 +8326,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "orb_invoices",
+        "rowType": "public.orb_invoices",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7780,8 +8381,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "orb_invoices_raw",
+        "rowType": "public.orb_invoices_raw",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7820,8 +8426,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "order",
+        "rowType": "public.\"order\"",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7860,8 +8471,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "out_domain_users",
+        "rowType": "public.out_domain_users",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7900,8 +8516,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "product_categories",
+        "rowType": "public.product_categories",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -7960,8 +8581,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "products",
+        "rowType": "public.products",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8000,8 +8626,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "quoted_amounts",
+        "rowType": "public.quoted_amounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8070,8 +8701,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "recent_messages",
+        "rowType": "public.recent_messages",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -8110,8 +8746,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "f",
         "name": "remote_users",
+        "rowType": "public.remote_users",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8150,8 +8791,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_orgs",
+        "rowType": "public.s14_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8180,8 +8826,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_parents",
+        "rowType": "public.s14_parents",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8230,8 +8881,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s14_subscriptions",
+        "rowType": "public.s14_subscriptions",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8280,8 +8936,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_things",
+        "rowType": "public.s14_things",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8330,8 +8991,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s14_things_view",
+        "rowType": "public.s14_things_view",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8370,8 +9036,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_a",
+        "rowType": "public.s15_a",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8410,8 +9081,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_a.b",
+        "rowType": "public.\"s15_a.b\"",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8450,8 +9126,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_orgs",
+        "rowType": "public.s15_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8500,8 +9181,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_subscriptions",
+        "rowType": "public.s15_subscriptions",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8540,8 +9226,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_accounts",
+        "rowType": "public.s18_accounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8580,8 +9271,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_invoices",
+        "rowType": "public.s18_invoices",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8630,8 +9326,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_orgs",
+        "rowType": "public.s18_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8690,8 +9391,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_plans",
+        "rowType": "public.s18_plans",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8750,8 +9456,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s18_subscriptions",
+        "rowType": "public.s18_subscriptions",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8820,8 +9531,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s20_accounts",
+        "rowType": "public.s20_accounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -8860,8 +9576,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s20_accounts_notes",
+        "rowType": "public.s20_accounts_notes",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -8950,8 +9671,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s20_column_nulls",
+        "rowType": "public.s20_column_nulls",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9000,8 +9726,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s20_notes",
+        "rowType": "public.s20_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9050,8 +9781,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s20_untriggered_accounts",
+        "rowType": "public.s20_untriggered_accounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9100,8 +9836,13 @@
           "insert": false,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s20_update_only_accounts",
+        "rowType": "public.s20_update_only_accounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9150,8 +9891,13 @@
           "insert": true,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s20_visible_accounts",
+        "rowType": "public.s20_visible_accounts",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9210,8 +9956,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s21_account_labels",
+        "rowType": "public.s21_account_labels",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -9270,8 +10021,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s21_account_rollup",
+        "rowType": "public.s21_account_rollup",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -9320,8 +10076,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s22_plain_things",
+        "rowType": "public.s22_plain_things",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9360,8 +10121,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s22_things",
+        "rowType": "public.s22_things",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9410,8 +10176,13 @@
           "insert": true,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s22_trigger_things",
+        "rowType": "public.s22_trigger_things",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9460,8 +10231,13 @@
           "insert": true,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s24_insert_only_items",
+        "rowType": "public.s24_insert_only_items",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9520,8 +10296,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s24_items",
+        "rowType": "public.s24_items",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9570,8 +10351,13 @@
           "insert": false,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s24_update_only_items",
+        "rowType": "public.s24_update_only_items",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9630,8 +10416,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s26_account_labels",
+        "rowType": "public.s26_account_labels",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -9680,8 +10471,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s27_items",
+        "rowType": "public.s27_items",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9689,6 +10485,631 @@
           "update": true
         },
         "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "bio",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_all_bios",
+        "rowType": "public.s28_all_bios",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT b.id,\n    a.bio\n   FROM (public.s28_books b\n     LEFT JOIN public.s28_authors a ON ((a.id = b.author_id)));"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "bio",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s28_authors",
+        "rowType": "public.s28_authors",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "author_id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s28_books",
+        "rowType": "public.s28_books",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": true,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s28_checked_things",
+        "rowType": "public.s28_checked_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_trigger_things\n  WHERE (marker IS NOT NULL);"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "bio",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_matched_bios",
+        "rowType": "public.s28_matched_bios",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT b.id,\n    a.bio\n   FROM (public.s28_books b\n     LEFT JOIN public.s28_authors a ON ((a.id = b.author_id)))\n  WHERE (a.id IS NOT NULL);"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_outer_insert_only_items",
+        "rowType": "public.s28_outer_insert_only_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n    secret\n   FROM public.s24_insert_only_items;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s28_outer_outer_things",
+        "rowType": "public.s28_outer_outer_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s28_outer_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_outer_plain_things",
+        "rowType": "public.s28_outer_plain_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_plain_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s28_outer_things",
+        "rowType": "public.s28_outer_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_trigger_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s28_peers",
+        "rowType": "public.s28_peers",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "data",
+            "notNull": false,
+            "type": "jsonb",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_plain_profiles",
+        "rowType": "public.s28_plain_profiles",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    data\n   FROM public.s28_profiles p;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "data",
+            "notNull": true,
+            "type": "jsonb",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s28_profiles",
+        "rowType": "public.s28_profiles",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "data",
+            "notNull": false,
+            "type": "jsonb",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s28_trigger_profiles",
+        "rowType": "public.s28_trigger_profiles",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    data\n   FROM public.s28_profiles p;"
       },
       {
         "checkOption": false,
@@ -9730,8 +11151,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "shops",
+        "rowType": "public.shops",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9770,8 +11196,13 @@
           "insert": true,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "trigger_writable_view",
+        "rowType": "public.trigger_writable_view",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -9810,8 +11241,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "updatable_view",
+        "rowType": "public.updatable_view",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9850,8 +11286,13 @@
           "insert": false,
           "update": true
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "update_only_trigger_view",
+        "rowType": "public.update_only_trigger_view",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -9890,8 +11331,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "user_profiles",
+        "rowType": "public.user_profiles",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -9930,8 +11376,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "m",
         "name": "user_status_counts",
+        "rowType": "public.user_status_counts",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -10000,8 +11451,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users",
+        "rowType": "public.users",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10050,8 +11506,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users_audit",
+        "rowType": "public.users_audit",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10100,8 +11561,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_branches",
+        "rowType": "public.vo_branches",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10140,8 +11606,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_checked_projects",
+        "rowType": "public.vo_checked_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10180,8 +11651,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_members",
+        "rowType": "public.vo_members",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -10220,8 +11696,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_orgs",
+        "rowType": "public.vo_orgs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10260,8 +11741,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_orgs_view",
+        "rowType": "public.vo_orgs_view",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10310,8 +11796,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_pair_projects",
+        "rowType": "public.vo_pair_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10350,8 +11841,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_pair_transitions",
+        "rowType": "public.vo_pair_transitions",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -10400,8 +11896,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_pairs",
+        "rowType": "public.vo_pairs",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10450,8 +11951,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_projects",
+        "rowType": "public.vo_projects",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10490,8 +11996,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "m",
         "name": "vo_projects_mat",
+        "rowType": "public.vo_projects_mat",
         "schema": "public",
         "updatable": {
           "delete": false,
@@ -10530,8 +12041,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_notes",
+        "rowType": "public.vw_checked_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10570,8 +12086,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_rule_notes",
+        "rowType": "public.vw_checked_rule_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10610,8 +12131,13 @@
           "insert": true,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_trigger_notes",
+        "rowType": "public.vw_checked_trigger_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10650,8 +12176,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vw_notes",
+        "rowType": "public.vw_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10690,8 +12221,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_notes",
+        "rowType": "public.vw_outer_checked_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10730,8 +12266,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_rule_notes",
+        "rowType": "public.vw_outer_checked_rule_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -10770,8 +12311,13 @@
           "insert": false,
           "update": false
         },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_trigger_notes",
+        "rowType": "public.vw_outer_checked_trigger_notes",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -11984,6 +13530,14 @@
       },
       {
         "base": null,
+        "element": "public.\"json_table\"",
+        "kind": "b",
+        "name": "_json_table",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.lab",
         "kind": "b",
         "name": "_lab",
@@ -12355,6 +13909,110 @@
         "element": "public.s27_items",
         "kind": "b",
         "name": "_s27_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_all_bios",
+        "kind": "b",
+        "name": "_s28_all_bios",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_authors",
+        "kind": "b",
+        "name": "_s28_authors",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_books",
+        "kind": "b",
+        "name": "_s28_books",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_checked_things",
+        "kind": "b",
+        "name": "_s28_checked_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_matched_bios",
+        "kind": "b",
+        "name": "_s28_matched_bios",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_outer_insert_only_items",
+        "kind": "b",
+        "name": "_s28_outer_insert_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_outer_outer_things",
+        "kind": "b",
+        "name": "_s28_outer_outer_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_outer_plain_things",
+        "kind": "b",
+        "name": "_s28_outer_plain_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_outer_things",
+        "kind": "b",
+        "name": "_s28_outer_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_peers",
+        "kind": "b",
+        "name": "_s28_peers",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_plain_profiles",
+        "kind": "b",
+        "name": "_s28_plain_profiles",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_profiles",
+        "kind": "b",
+        "name": "_s28_profiles",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s28_trigger_profiles",
+        "kind": "b",
+        "name": "_s28_trigger_profiles",
         "notNull": false,
         "schema": "public"
       },
@@ -12898,6 +14556,14 @@
         "base": null,
         "element": null,
         "kind": "c",
+        "name": "json_table",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
         "name": "lab",
         "notNull": false,
         "schema": "public"
@@ -13267,6 +14933,110 @@
         "element": null,
         "kind": "c",
         "name": "s27_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_all_bios",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_authors",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_books",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_checked_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_matched_bios",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_outer_insert_only_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_outer_outer_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_outer_plain_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_outer_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_peers",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_plain_profiles",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_profiles",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s28_trigger_profiles",
         "notNull": false,
         "schema": "public"
       },
@@ -14618,6 +16388,62 @@
       [
         [
           {
+            "qiName": "json_table",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "peer_id",
+                  "id"
+                ]
+              ],
+              "relCons": "json_table_peer_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s28_peers",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "json_table",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "s28_peers",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s28_json_table_peer",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "json_table",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": true,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s21_account_labels",
             "qiSchema": "public"
           },
@@ -15340,6 +17166,41 @@
       [
         [
           {
+            "qiName": "s28_peers",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "peer_id"
+                ]
+              ],
+              "relCons": "json_table_peer_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "json_table",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s28_peers",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "collections",
             "qiSchema": "public"
           },
@@ -15389,6 +17250,41 @@
             "relIsSelf": true,
             "relTable": {
               "qiName": "collections",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s28_authors",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "author_id"
+                ]
+              ],
+              "relCons": "s28_books_author_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s28_books",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s28_authors",
               "qiSchema": "public"
             },
             "relTableIsView": false,
@@ -15965,6 +17861,41 @@
               "qiSchema": "public"
             },
             "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s28_books",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "author_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s28_books_author_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s28_authors",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s28_books",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
             "tag": "Relationship"
           }
         ]
@@ -19879,6 +21810,37 @@
                   {
                     "qiName": "users",
                     "qiSchema": "personal"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s28_matched_bio_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s28_matched_bio_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
                   },
                   false
                 ],
@@ -24919,6 +26881,37 @@
       ],
       [
         {
+          "qiName": "s28_all_bio_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s28_all_bio_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "echo_bigint_as_text",
           "qiSchema": "public"
         },
@@ -25611,6 +27604,36 @@
       ],
       [
         {
+          "qiName": "s28_peers",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s28_peers",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vw_outer_checked_notes",
           "qiSchema": "public"
         },
@@ -25684,6 +27707,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "builtin_named_enum_cases",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_profiles",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "data": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "data",
+              "colNominalType": "jsonb",
+              "colNullable": false,
+              "colType": "jsonb"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s28_profiles",
           "tablePKCols": [
             "id"
           ],
@@ -25904,6 +27967,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s18_subscriptions",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_plain_profiles",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "data": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "data",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_plain_profiles",
           "tablePKCols": [
             "id"
           ],
@@ -26316,6 +28419,56 @@
       ],
       [
         {
+          "qiName": "s28_outer_insert_only_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_outer_insert_only_items",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "active_users",
           "qiSchema": "public"
         },
@@ -26455,6 +28608,56 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": false
+        }
+      ],
+      [
+        {
+          "qiName": "s28_outer_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_outer_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
         }
       ],
       [
@@ -27667,6 +29870,46 @@
       ],
       [
         {
+          "qiName": "s28_all_bios",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "bio": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "bio",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s28_all_bios",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s14_orgs",
           "qiSchema": "public"
         },
@@ -28009,6 +30252,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "fc_billing_subscriptions",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_books",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "author_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "author_id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s28_books",
           "tablePKCols": [
             "id"
           ],
@@ -29057,6 +31340,96 @@
       ],
       [
         {
+          "qiName": "s28_outer_plain_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_outer_plain_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_matched_bios",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "bio": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "bio",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s28_matched_bios",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s18_orgs",
           "qiSchema": "public"
         },
@@ -29458,6 +31831,56 @@
       ],
       [
         {
+          "qiName": "s28_checked_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_checked_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "best_friends",
           "qiSchema": "public"
         },
@@ -29651,6 +32074,46 @@
       ],
       [
         {
+          "qiName": "s28_authors",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "bio": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "bio",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s28_authors",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "aggregate_types",
           "qiSchema": "public"
         },
@@ -29824,6 +32287,46 @@
       ],
       [
         {
+          "qiName": "json_table",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "peer_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "peer_id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "json_table",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "empty_select_pk",
           "qiSchema": "public"
         },
@@ -29855,6 +32358,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "empty_select_pk",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_outer_outer_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_outer_outer_things",
           "tablePKCols": [
             "id"
           ],
@@ -29925,6 +32478,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "vw_checked_rule_notes",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s28_trigger_profiles",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "data": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "data",
+              "colNominalType": "jsonb",
+              "colNullable": true,
+              "colType": "jsonb"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s28_trigger_profiles",
           "tablePKCols": [
             "id"
           ],

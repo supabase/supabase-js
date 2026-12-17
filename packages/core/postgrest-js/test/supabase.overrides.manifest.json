@@ -1,6 +1,6 @@
 {
-  "generator": 31,
-  "schemaInputFingerprint": "399f2839d3d6c7f8963f67251509936fde69ab4ac38a39ae98107d4e357d5ae8",
+  "generator": 32,
+  "schemaInputFingerprint": "7dcb24dd439c1e773aac7c7038251a8a5f94dc8059b2ee6e88723981ef18d7bc",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "997f98a6b6408abc8e0057817761930c63623d14f7230e445468064611451414"
@@ -178,6 +178,86 @@
       {
         "column": "public.s26_account_labels.safe_label",
         "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s28_all_bios.id",
+        "basis": "view trace: passes through public.s28_books.id"
+      },
+      {
+        "column": "public.s28_checked_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s28_checked_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s28_checked_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s28_matched_bios.id",
+        "basis": "view trace: passes through public.s28_books.id"
+      },
+      {
+        "column": "public.s28_outer_insert_only_items.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s28_outer_insert_only_items.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
+        "column": "public.s28_outer_outer_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s28_outer_outer_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s28_outer_outer_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s28_outer_plain_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s28_outer_plain_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s28_outer_plain_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s28_outer_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s28_outer_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s28_outer_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s28_plain_profiles.data",
+        "basis": "view trace: passes through public.s28_profiles.data"
+      },
+      {
+        "column": "public.s28_plain_profiles.id",
+        "basis": "view trace: passes through public.s28_profiles.id"
+      },
+      {
+        "column": "public.s28_trigger_profiles.data",
+        "basis": "view trace: passes through public.s28_profiles.data"
+      },
+      {
+        "column": "public.s28_trigger_profiles.id",
+        "basis": "view trace: passes through public.s28_profiles.id"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -595,8 +675,8 @@
     }
   ],
   "coverage": {
-    "relations": 103,
-    "proofs": 121,
+    "relations": 117,
+    "proofs": 141,
     "claims": 3,
     "redundant": 0,
     "applications": 43,

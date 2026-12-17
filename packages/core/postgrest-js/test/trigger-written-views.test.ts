@@ -9,10 +9,14 @@ const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
 const ACCOUNTS = [9001, 9002, 9003]
 const THINGS = [9201, 9202, 9203]
 const ITEMS = [9301, 9302, 9303]
+const CHAINED = [9204, 9205, 9206]
 
 const release = async () => {
   await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS)
-  await postgrest.from('s22_things').delete().in('id', THINGS)
+  await postgrest
+    .from('s22_things')
+    .delete()
+    .in('id', [...THINGS, ...CHAINED])
   await postgrest.from('s24_items').delete().in('id', ITEMS)
 }
 beforeEach(release)
@@ -197,5 +201,72 @@ describe('the statements of a view that no INSTEAD OF trigger takes', () => {
     expect(deleted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof deleted.data, null>, Proven>>(true)
     expect(deleted.data).toEqual([{ id: 9302, name: 'fourth' }])
+  })
+})
+
+// A view over a view an INSTEAD OF trigger takes: PostgreSQL rewrites the write to the view below, so the trigger
+// answers, not the query of the view the client wrote to. What the outer view proves of its rows on a read holds for no
+// row the trigger returns, except what the outer view enforces itself.
+describe('a view over a view that an INSTEAD OF trigger takes', () => {
+  type Wire = { id: number | null; label: string | null; marker: number | null }[]
+
+  test('answers with the row the trigger returns, however deep the chain', async () => {
+    const inserted = await postgrest
+      .from('s28_outer_things')
+      .insert({ id: 9204, label: 'outer' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Wire>>(true)
+    expect(inserted.data).toEqual([{ id: 9204, label: 'outer', marker: null }])
+
+    const deeper = await postgrest
+      .from('s28_outer_outer_things')
+      .insert({ id: 9205, label: 'deeper' })
+      .select('id, label, marker')
+    expect(deeper.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deeper.data, null>, Wire>>(true)
+    expect(deeper.data).toEqual([{ id: 9205, label: 'deeper', marker: null }])
+
+    // a read goes through the queries: the constant holds
+    const read = await postgrest.from('s28_outer_things').select('id, marker').eq('id', 9204)
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; marker: number }[]>>(true)
+    expect(read.data).toEqual([{ id: 9204, marker: 1 }])
+  })
+
+  test('keeps the proofs of the view PostgreSQL writes by itself', async () => {
+    const inserted = await postgrest
+      .from('s28_outer_plain_things')
+      .insert({ id: 9203, label: 'plain' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number; label: string; marker: number }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9203, label: 'plain', marker: 1 }])
+  })
+
+  test('keeps what the outer view enforces itself: its CHECK OPTION rejects the row the trigger returns', async () => {
+    const accepted = await postgrest
+      .from('s28_checked_things')
+      .insert({ id: 9206, label: 'checked', marker: 1 })
+      .select('id, label, marker')
+    expect(accepted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof accepted.data, null>,
+        { id: number | null; label: string | null; marker: number }[]
+      >
+    >(true)
+    expect(accepted.data).toEqual([{ id: 9206, label: 'checked', marker: 1 }])
+
+    // the trigger returns NEW: a marker the insert leaves out is NULL, which the view's WHERE rejects, and so the insert
+    // can never answer with a NULL `marker`
+    const rejected = await postgrest
+      .from('s28_checked_things')
+      .insert({ id: 9204, label: 'unchecked' })
+    expect(rejected.error).not.toBeNull()
   })
 })
