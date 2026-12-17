@@ -137,6 +137,24 @@ describe('schema fingerprint', () => {
     })
   })
 
+  describe('an operator', () => {
+    // the one an unqualified `=` of a function body may call instead of the builtin one: the join proof is skipped then
+    const shadows = async () =>
+      (await acquireSupplementary(reader, ['public'], [])).userOperators.filter(
+        (o) => o.schema === 'public' && o.name === '='
+      )
+
+    test('created or dropped, with no function or relation changed, changes it, and the proof facts follow', async () => {
+      expect(await shadows()).toEqual([])
+      await expectChange(
+        `CREATE OPERATOR public.= (LEFTARG = int4, RIGHTARG = int4, FUNCTION = pg_catalog.int4eq)`
+      )
+      expect(await shadows()).toEqual([{ schema: 'public', name: '=' }])
+      await expectChange(`DROP OPERATOR public.= (int4, int4)`)
+      expect(await shadows()).toEqual([])
+    })
+  })
+
   test('ANALYZE leaves it unchanged', () => expectUnchanged(`ANALYZE public.items`))
 
   test('VACUUM leaves it unchanged', () => expectUnchanged(`VACUUM public.items`))

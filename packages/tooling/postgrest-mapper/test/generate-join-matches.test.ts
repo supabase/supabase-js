@@ -35,6 +35,11 @@ const FUNCTIONS = [
   's30_cross_join_one_alias',
   's30_split_aliases',
   's30_self_join_subquery',
+  's31_two_rows_one_column',
+  's31_one_row_twice',
+  's31_partitioned_parent',
+  's31_only_parent',
+  's31_partition_child',
 ]
 const SOURCE = `
 supabase.rpc('s29_repo_names', { p: 1 })
@@ -95,6 +100,8 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
       'a key of two columns read from one alias of a table that is also joined to itself',
       's30_cross_join_one_alias',
     ],
+    ['a column equated twice from one row', 's31_one_row_twice'],
+    ['a partitioned referenced table read whole', 's31_partitioned_parent'],
   ])('does not NULL-extend the table of %s', (_name, fn) => {
     expect(rowOf(fn)).toBe('repo_name: string')
   })
@@ -115,6 +122,9 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
       'a key of two columns read from a subquery that joins the table to itself',
       's30_self_join_subquery',
     ],
+    ['a column equated twice from two rows of the table', 's31_two_rows_one_column'],
+    ['a partitioned referenced table read with ONLY', 's31_only_parent'],
+    ['one partition of the referenced table', 's31_partition_child'],
   ])('keeps the NULL of the nullable side for %s', (_name, fn) => {
     expect(rowOf(fn)).toBe('repo_name: string | null')
   })

@@ -187,6 +187,16 @@ describe('schema acquisition from the supabase-local stack', () => {
     // the control: a partitioned table, whose partitions are checked against the key of the parent
     expect(find('inh_part_projects')?.enforcedKeys).toHaveLength(1)
     expect(find('s29_catalog_probe')?.enforcedKeys).toEqual([])
+    // a key to a partitioned table is cloned onto each partition, naming it: only the key of the table itself holds for
+    // every row of it
+    expect(find('s31_conns')?.enforcedKeys).toEqual([
+      {
+        columns: ['repository_id'],
+        referencedSchema: 's31_parts',
+        referencedTable: 's31_repos',
+        referencedColumns: ['id'],
+      },
+    ])
   })
 
   test('the planner part equals the planner fixture', () => {
@@ -483,6 +493,46 @@ describe('schema acquisition from the supabase-local stack', () => {
       await expect(readSnapshot(path)).rejects.toThrow(
         /columns\[0\]\.updatable: expected a boolean/
       )
+    })
+
+    test('a current-format snapshot with a malformed foreign-key proof record is rejected, naming the record', async () => {
+      const path = join(dir, 'malformed-keys.json')
+      const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
+      const all: Record<string, unknown>[][] = [
+        good.supplementary.relations,
+        good.supplementary.referencedRelations,
+      ]
+      const list = all.find((r) => r.some((x) => x.name === 's29_pair_connections'))!
+      const index = list.findIndex((r) => r.name === 's29_pair_connections')
+      const key = (list[index]!.enforcedKeys as Record<string, unknown>[])[0]!
+      const at = list === good.supplementary.relations ? 'relations' : 'referencedRelations'
+      const write = (keys: unknown[]) =>
+        require('node:fs').writeFileSync(
+          path,
+          JSON.stringify({
+            ...good,
+            supplementary: {
+              ...good.supplementary,
+              [at]: list.map((r, i) => (i === index ? { ...r, enforcedKeys: keys } : r)),
+            },
+          })
+        )
+      // the control: the key as it was acquired reads
+      write([key])
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 6 })
+      const location = new RegExp(`supplementary\\.${at}\\[${index}\\]\\.enforcedKeys\\[0\\]`)
+      for (const damaged of [
+        null,
+        { ...key, referencedColumns: ['org_id'] }, // fewer referenced columns than referencing ones
+        { ...key, columns: ['repo_id'] },
+        { ...key, columns: [], referencedColumns: [] },
+        { ...key, columns: ['org_id', 7] },
+        { ...key, referencedTable: undefined },
+        { ...key, referencedSchema: 1 },
+      ]) {
+        write([damaged])
+        await expect(readSnapshot(path)).rejects.toThrow(location)
+      }
     })
 
     test('an invalid snapshot is rejected with its location', async () => {

@@ -532,11 +532,7 @@ describe('NULLs the query makes (queryNull)', () => {
   })
 
   it('says no more than nullable where it cannot tell which set leaves a column out', async () => {
-    // a column of `*`, an expression of grouping columns that no grouping expression is
-    await checkQueryNull(`select * from owners group by rollup (id, name)`, {
-      id: 'data',
-      name: 'data',
-    })
+    // an expression of grouping columns that no grouping expression is
     await checkQueryNull(
       `select case when label = 'a' then 'x' else 'y' end as a from accounts group by rollup (label)`,
       { a: 'data' }
@@ -687,5 +683,57 @@ describe('NULLs the query makes, kept through every step (c10a: F1, F2, F10)', (
       x: 'query',
     })
     await checkQueryNull(`select a.label as x ${from} where a.id is null`, { x: 'query' })
+  })
+})
+
+describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matched join (c11a: F4, F5, F12)', () => {
+  it('F4: a column of `*` that a grouping set leaves out is the query’s NULL, one every set keeps is not', async () => {
+    await checkQueryNull(`select * from owners group by rollup (id, name)`, {
+      id: 'query',
+      name: 'query',
+    })
+    await checkQueryNull(`select o.*, count(*) as n from owners o group by o.id, rollup (o.name)`, {
+      id: 'nn',
+      name: 'query',
+      n: 'nn',
+    })
+  })
+
+  it('F4: an ordinal counts the columns of a `*` before it', async () => {
+    // ordinal 3 is `marker` once `o.*` is expanded: the subtotal rows have none, and `n` is no grouping column
+    await checkQueryNull(
+      `select o.*, 7 as marker, count(*) as n from owners o group by o.id, o.name, rollup (3)`,
+      { id: 'nn', name: 'data', marker: 'query', n: 'nn' }
+    )
+    // the control: an ordinal before the `*` names the same column as it always did
+    await checkQueryNull(
+      `select 7 as marker, o.*, count(*) as n from owners o group by o.id, o.name, rollup (1)`,
+      { marker: 'query', id: 'nn', name: 'data', n: 'nn' }
+    )
+  })
+
+  it('F5: a CASE with no ELSE keeps its type, so a strict operator and NOT keep the NULL of the query', async () => {
+    await checkQueryNull(
+      `select (case when flag then note end) || '!' as a, not (case when flag then true end) as b,
+              (case when flag then label end)::text || '!' as c from accounts`,
+      { a: 'query', b: 'query', c: 'query' }
+    )
+    // the controls: an ELSE makes the NULL the data's, or none
+    await checkQueryNull(
+      `select (case when flag then label else 'x' end) || '!' as a, (case when flag then note else 'x' end) || '!' as b,
+              not (case when flag then true else false end) as c from accounts`,
+      { a: 'nn', b: 'data', c: 'nn' }
+    )
+  })
+
+  it('F12: a stored nullable column of the joined table that a WHERE rejects NULL for says the join matched', async () => {
+    const from = `from owners o left join accounts a on a.owner_id = o.id`
+    await checkQueryNull(
+      `select a.label as x, a.id as y, a.note as z, a.label || '!' as w ${from} where a.note is not null`,
+      { x: 'nn', y: 'nn', z: 'nn', w: 'nn' }
+    )
+    // the controls: a test that does not reject the NULL, and the stored column itself where nothing tests it
+    await checkQueryNull(`select a.label as x ${from} where a.note is null`, { x: 'query' })
+    await checkQueryNull(`select a.label as x, a.note as z ${from}`, { x: 'query', z: 'query' })
   })
 })
