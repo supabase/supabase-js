@@ -86,3 +86,39 @@ describe('quoting of identifiers PostgREST would misparse', () => {
     expect(url.searchParams.get('select')).toBe('id,"column whitespace","a,b","q\\"r","x\\\\y"')
   })
 })
+
+// A JavaScript caller may pass `null` (or `undefined`): it still selects every column, as before column lists existed.
+// The types do not take it, so it is cast past them.
+describe('a nullish select argument', () => {
+  const selected = async (call: (client: PostgrestClient<any>) => PromiseLike<unknown>) => {
+    const fetch = jest.fn().mockResolvedValue(new Response('[]', { status: 200 }))
+    const client = new PostgrestClient<any>('http://localhost:54321/rest/v1', { fetch })
+    await call(client)
+    return new URL(fetch.mock.calls[0]![0] as string).searchParams.get('select')
+  }
+
+  test.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('%s selects every column of a table', async (_label, columns) => {
+    expect(await selected((c) => c.from('users').select(columns as never))).toBe('*')
+  })
+
+  test.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('%s selects every column of what a write returns', async (_label, columns) => {
+    expect(
+      await selected((c) =>
+        c
+          .from('users')
+          .insert({})
+          .select(columns as never)
+      )
+    ).toBe('*')
+  })
+
+  test('a list is still serialized', async () => {
+    expect(await selected((c) => c.from('users').select(['a', 'b c'] as never))).toBe('a,"b c"')
+  })
+})

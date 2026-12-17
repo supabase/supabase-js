@@ -36,13 +36,29 @@ type NonTuple<Cols> = Cols extends { readonly length: infer L }
     : EmptyListMessage
   : never
 
-// the descriptor of one list: a tuple selects exactly its columns; any other array may leave some of its element
-// type out, so its columns are all optional
+// the columns a tuple names on its own: a position holding a single name is one the request certainly selects, a
+// position holding a union (`[flag ? 'a' : 'b']`) selects one of its members, so none of them is certain
+type Certain<Cols extends readonly string[]> = {
+  [I in keyof Cols]: Cols[I] extends infer C extends string ? Only<C> : never
+}[number]
+type Only<C extends string, U extends string = C> = C extends unknown
+  ? [U] extends [C]
+    ? C
+    : never
+  : never
+
+// the descriptor of one list: a tuple selects exactly the columns it names on its own, and may select the ones a
+// condition picks; any other array may leave some of its element type out, so its columns are all optional
 type OfList<D, Cols extends readonly string[]> = D extends { row: infer R; sources: infer S }
   ? Desc<
       number extends Cols['length']
         ? Flat<Partial<Pick<R, Cols[number] & keyof R>>>
-        : Flat<Pick<R, Cols[number] & keyof R>>,
+        : [Exclude<Cols[number], Certain<Cols>>] extends [never]
+          ? Flat<Pick<R, Cols[number] & keyof R>>
+          : Flat<
+              Pick<R, Certain<Cols> & keyof R> &
+                Partial<Pick<R, Exclude<Cols[number], Certain<Cols>> & keyof R>>
+            >,
       S
     >
   : never
@@ -72,8 +88,9 @@ export type ColumnOf<
 
 /**
  * The row `.select(columns)` returns for the column list `Cols` of the table or view `Relation` of the database `DB`:
- * `Pick<Row, Cols[number]>` for a tuple, a union of those for a union of tuples, and `Partial<Pick<Row,
- * Cols[number]>>` for an array that is not a tuple, which may leave some columns out. Every column has the type a
+ * `Pick<Row, Cols[number]>` for a tuple (a column a condition picks inside it, `[flag ? 'a' : 'b']`, is optional), a
+ * union of those for a union of tuples, and `Partial<Pick<Row, Cols[number]>>` for an array that is not a tuple, which
+ * may leave some columns out. Every column has the type a
  * select string gives it (the declared read type, when there is one).
  *
  * @example

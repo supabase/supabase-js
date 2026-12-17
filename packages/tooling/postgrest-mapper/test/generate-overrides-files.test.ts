@@ -522,6 +522,23 @@ export type Overrides = {
     expect(result.all.size).toBe(0)
   }, 180_000)
 
+  it('accepts what the same shapes hold when nothing in them is an any: a tuple with an unknown, an index signature beside members', async () => {
+    const result = await checked(
+      `export type Overrides = {
+  columns: {
+    'public.users.data': {
+      read: { value: { pair: readonly [unknown, { ok: string }]; rest: readonly [string, ...{ n: number }[]]; named: { [key: string]: string; known: string }; byIndex: { [index: number]: string; known: string } } },
+      insert: { value: { pair: [string, { ok: string }]; named: { [key: string]: string; known: string } } },
+      reason: 'r',
+    },
+  }
+}
+`
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
   it.each(['insert', 'update'])(
     'rejects the same type as the value of an %s, which stores it as JSON',
     async (dimension) => {
@@ -580,6 +597,41 @@ export type Overrides = {
       'an index signature of unknown in a JSON shape, in an update',
       `'public.users.data': { update: { value: { [key: string]: unknown } }, reason: 'r' }`,
       /public\.users\.data \(update\): the declared value is not a JSON document \(unknown\)/,
+    ],
+    [
+      'an any in a tuple position that follows an unknown one, in a read',
+      `'public.users.data': { read: { value: readonly [unknown, { secret: any }] }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in the rest of a tuple that starts with an unknown, in a read',
+      `'public.users.data': { read: { value: readonly [unknown, ...{ secret: any }[]] }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any in a tuple position, in an insert',
+      `'public.users.data': { insert: { value: [string, { secret: any }] }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an unknown in a tuple position, in an update',
+      `'public.users.data': { update: { value: [string, unknown] }, reason: 'r' }`,
+      /public\.users\.data \(update\): the declared value is not a JSON document \(unknown\)/,
+    ],
+    [
+      'an any declared beside an index signature, in a read',
+      `'public.users.data': { read: { value: { [key: string]: string; unsafe: any } }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any declared beside an index signature of unknown, in an insert',
+      `'public.users.data': { insert: { value: { [key: string]: string | undefined; unsafe: any } }, reason: 'r' }`,
+      /public\.users\.data \(insert\): the declared value is not a JSON document \(any\)/,
+    ],
+    [
+      'an any declared beside a number index signature, in a read',
+      `'public.users.data': { read: { value: { [index: number]: string; unsafe: any } }, reason: 'r' }`,
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/,
     ],
     [
       'a class instance in a JSON shape',

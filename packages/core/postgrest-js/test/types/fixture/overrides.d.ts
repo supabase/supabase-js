@@ -102,6 +102,28 @@ declare global {
           FactColumns: 'id' | 'label' | 'label_raw'
           Relationships: []
         }
+        // a view that takes writes and does not enforce its query: the reads hold the declared tiers, a write can
+        // hand back any text, and a filter of a write still tests the row as it was read
+        tiers_view: {
+          Row: {
+            id: number
+            tier: 'free' | 'pro'
+          }
+          WriteRow: {
+            id: number
+            tier: string | null
+          }
+          Insert: {
+            id?: number
+            tier?: string | null
+          }
+          Update: {
+            id?: number
+            tier?: string | null
+          }
+          FactColumns: 'id' | 'tier'
+          Relationships: []
+        }
       }
       Functions: {}
       Enums: { case_kind: 'open' | 'closed' }
@@ -183,6 +205,13 @@ declare global {
       }>
       base: 'inherit'
       sources: { label: 'label'; label_raw: 'label_raw' }
+      embeds: {}
+    }
+    // the answer of a write has no read declaration: the tier can be any text, or NULL, in the row a write hands back
+    'w|ovr|tiers_view|tier': {
+      row: PgrstObject<{ tier: string | null }>
+      base: 'inherit'
+      sources: { tier: 'tier' }
       embeds: {}
     }
   }

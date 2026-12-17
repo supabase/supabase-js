@@ -72,6 +72,51 @@ declare const mutable: ('username' | 'status')[]
 const p2 = supabase.from('users').select(mutable)
 type _51h = Expect<Equal<Data<typeof p2>, Data<typeof p>>>
 
+// ---- a column a condition picks is one the row may not hold: the list `[flag ? 'username' : 'status']` selects one of
+// them, so neither is promised, and a column the list names on its own stays required
+const cond = supabase.from('users').select([flag ? 'username' : 'status'] as const)
+type _51fa = Expect<Equal<Data<typeof cond>, { username?: string; status?: Status | null }[]>>
+const condMixed = supabase.from('users').select(['data', flag ? 'username' : 'status'] as const)
+type _51fb = Expect<
+  Equal<
+    Data<typeof condMixed>,
+    {
+      data: { theme: 'light' | 'dark' } | null
+      username?: string
+      status?: Status | null
+    }[]
+  >
+>
+// a column the list also names unconditionally is present whatever the condition picks
+const condSame = supabase.from('users').select(['username', flag ? 'username' : 'status'] as const)
+type _51fc = Expect<Equal<Data<typeof condSame>, { username: string; status?: Status | null }[]>>
+// a union of tuples with such a position keeps one row per tuple
+const condUnion = supabase
+  .from('users')
+  .select(flag ? ([flag ? 'username' : 'status'] as const) : (['data'] as const))
+type _51fd = Expect<
+  Equal<
+    Data<typeof condUnion>[number],
+    { username?: string; status?: Status | null } | { data: { theme: 'light' | 'dark' } | null }
+  >
+>
+// the optional column is not a promise: reading it unchecked is an error
+declare const condRow: Data<typeof cond>[number]
+// @ts-expect-error 'condRow.username' is possibly 'undefined'
+condRow.username.toUpperCase()
+// the helper and a write read the same
+type _51fe = Expect<
+  Equal<
+    ColumnsRow<DB, 'users', readonly ['data', 'username' | 'status']>,
+    { data: { theme: 'light' | 'dark' } | null; username?: string; status?: Status | null }
+  >
+>
+const condWrite = supabase
+  .from('users')
+  .insert({ username: 'x' })
+  .select([flag ? 'username' : 'status'] as const)
+type _51ff = Expect<Equal<Data<typeof condWrite>, { username?: string; status?: Status | null }[]>>
+
 // ---- options and what follows a select read as they do after a select string
 const c = supabase.from('users').select(['username'], { count: 'exact' })
 type _51i = Expect<Equal<Count<typeof c>, number>>

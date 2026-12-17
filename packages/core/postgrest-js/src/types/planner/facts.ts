@@ -70,7 +70,7 @@ export type IsFinite<T> = T extends string
 export type Narrowable<T> =
   false extends IsFinite<NonNullable<T>> ? false : [NonNullable<T>] extends [never] ? false : true
 
-export type ColFact<B extends BState, C extends string, T> = C extends keyof B['row']
+export type ColFact<B extends BState, C extends string, T> = C extends keyof B['opRow']
   ? { cols: { [P in C]: T } }
   : {}
 // the value an enum member stands for: `E.A & 'a'` is `never` (two unit types), so the member narrows as its literal
@@ -81,8 +81,8 @@ type Literal<V> = V extends string
       ? N
       : V
     : V
-export type EqFact<B extends BState, C extends string, V> = C extends keyof B['row']
-  ? Narrowable<B['row'][C]> extends true
+export type EqFact<B extends BState, C extends string, V> = C extends keyof B['opRow']
+  ? Narrowable<B['opRow'][C]> extends true
     ? { cols: { [P in C]: Literal<V> } }
     : {}
   : {}
@@ -92,7 +92,7 @@ export type EqFact<B extends BState, C extends string, V> = C extends keyof B['r
 export type OpFacts<B extends BState, C extends string> =
   true extends IsDynamic<C>
     ? { wide: true }
-    : C extends keyof B['row']
+    : C extends keyof B['opRow']
       ? {}
       : true extends IsDynamic<B['q']>
         ? { wide: true }
@@ -127,7 +127,7 @@ type JsonNotNull<En> = En extends { expr: infer X extends string }
 export type NotNullFact<B extends BState, C extends string> =
   true extends IsDynamic<C>
     ? {}
-    : C extends keyof B['row']
+    : C extends keyof B['opRow']
       ? { cols: { [P in C]: {} } }
       : [JsonNotNull<OperandEntry<B, C>>] extends [never]
         ? { embeds: { [P in EmbedPathOf<B, C> & C]: { nn: true } } }

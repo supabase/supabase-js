@@ -183,8 +183,9 @@ export default class PostgrestTransformBuilder<
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   select(columns?: string | readonly string[], options?: SelectOptions): any {
-    const cleanedColumns =
-      typeof columns === 'object' ? serializeColumns(columns) : normalizeSelect(columns ?? '*')
+    const cleanedColumns = Array.isArray(columns)
+      ? serializeColumns(columns)
+      : normalizeSelect((columns as string | undefined) ?? '*')
     this.url.searchParams.set('select', cleanedColumns)
     this.headers.append('Prefer', 'return=representation')
     if (options?.count) {
