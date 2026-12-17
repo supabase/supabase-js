@@ -29,7 +29,8 @@ describe('a column of a view with a CHECK OPTION', () => {
       .select('id, note')
     expect(res.error).toBeNull()
     type Result = Exclude<typeof res.data, null>
-    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    // the trigger decides the row: no column of it is proven, the key included
+    expectType<TypeEqual<Result, { id: number | null; note: string | null }[]>>(true)
     expect(res.data).toEqual([{ id: 91, note: null }])
   })
 
