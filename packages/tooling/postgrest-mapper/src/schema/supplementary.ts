@@ -130,14 +130,17 @@ rel as (
         'update', exists (select 1 from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
                           and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       -- the same for the triggers of the views and tables the view selects from, transitively: a write to the view is
-      -- rewritten to a write to one of them, which an INSTEAD OF trigger there takes
+      -- rewritten to a write to one of them, which an INSTEAD OF trigger there takes. Only a view PostgreSQL can
+      -- rewrite the write of (pg_relation_is_updatable, triggers counted: an aggregate or a join is not) has one
       'insteadTriggersBelow', jsonb_build_object(
-        'insert', exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
-                          where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
-                            and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 4) <> 0),
-        'update', exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
-                          where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
-                            and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
+        'insert', (pg_relation_is_updatable(c.oid, true) & 8) <> 0
+                  and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
+                              where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
+                                and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 4) <> 0),
+        'update', (pg_relation_is_updatable(c.oid, true) & 4) <> 0
+                  and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
+                              where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
+                                and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
                               and w.ev_type in ('2', '3')),
       -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores

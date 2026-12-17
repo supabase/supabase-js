@@ -9,15 +9,16 @@ import type { ComputedOf, FallbackRow } from './fallback'
 import type { InferFns, KeySetsOf, RelDefs, SchemaOf } from './rpc'
 
 // ---------------------------------------------------------------- state
-// `w` is a write answered by the row of the view or table, `t` a write whose statement an INSTEAD OF trigger takes: the
-// trigger answers with the row it returns, of which the view proves nothing (`WB`)
-export type Kind = 'r' | 'w' | 't' | 'f'
+// `w` is a write; a member of it whose statement an INSTEAD OF trigger takes is looked up as `t` (`Key`): the trigger answers
+// with the row it returns, of which the view proves nothing (`WB`)
+export type Kind = 'r' | 'w' | 'f'
 // static context of a chain: kind, schema, relation (or function), the relation's Row, the descriptor `*` selects
 // (the Row plus identity sources over the relation's FactColumns; for rpc, the function's `Returns` in the Database,
 // which a call with no entry answers with), current select, and for rpc the possible requests: per member of the
 // argument union and method, the keys certainly serialized and the keys possibly serialized (`[[sure, maybe], method]`),
 // which travel together because the method depends on the member. `row` is the row a chain answers with, `opRow` the one
-// its filters and orders test: the row of the reads, whatever a write answers with
+// its filters and orders test: the row of the reads, whatever a write answers with. `tk`: the `schema|relation` of the
+// members of a write whose statement an INSTEAD OF trigger takes, never for any other chain
 export type BState = {
   k: Kind
   s: string
@@ -27,6 +28,7 @@ export type BState = {
   st: unknown
   q: string
   km: [[string, string], string]
+  tk: string
 }
 export type BS<
   k extends Kind,
@@ -36,7 +38,7 @@ export type BS<
   st,
   q extends string,
   km extends [[string, string], string],
-> = { k: k; s: s; r: r; row: row; opRow: row; st: st; q: q; km: km }
+> = { k: k; s: s; r: r; row: row; opRow: row; st: st; q: q; km: km; tk: never }
 
 // response state
 export type MState = {
@@ -76,15 +78,24 @@ export type SetM<M extends MState, P> = {
 }
 
 // ---------------------------------------------------------------- §4.3 lookup
-export type Key<B extends BState, Q extends string> = `${B['k']}|${B['s']}|${B['r']}|${Q}`
+// a member of a relation union is looked up as the statement that answers it, so the kind is told per `schema|relation`
+// (`tk`) and not for the union as a whole
+export type Key<B extends BState, Q extends string> = [B['tk']] extends [never]
+  ? `${B['k']}|${B['s']}|${B['r']}|${Q}`
+  : TakenKey<B, Q>
+type TakenKey<B extends BState, Q extends string> = `${B['s']}|${B['r']}` extends infer SR extends
+  string
+  ? SR extends unknown
+    ? `${SR extends B['tk'] ? 't' : B['k']}|${SR}|${Q}`
+    : never
+  : never
 // a filter tests the rows before the statement, so the operands of a write are planned once, as `w`, whichever statement
 // it is and whoever answers it
-type OperandKind<B extends BState> = B['k'] extends 't' ? 'w' : B['k']
 export type OKey<
   B extends BState,
   Q extends string,
   C extends string,
-> = `${OperandKind<B>}|${B['s']}|${B['r']}|${Q}|${C}`
+> = `${B['k']}|${B['s']}|${B['r']}|${Q}|${C}`
 // the key of an `.order()` column: it starts with `order|`, a select key with its kind, so the two never meet. The
 // column of an order through a single literal `referencedTable` belongs to that embed, whose key starts with
 // `order@${table}|` instead: no root key can be one of these whatever the table or the column is called
@@ -584,6 +595,7 @@ export type Reselect<B extends BState, Q extends string> = {
   st: B['st']
   q: Q
   km: B['km']
+  tk: B['tk']
 }
 // A hover prints a property as the annotation the generated declaration wrote (an
 // `import('./supabase.overrides.js').Overrides[…]` reference) whenever the type is that declaration's own. A remapped key is a fresh property with no declaration, so the hover prints its
@@ -622,6 +634,7 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
   st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>
   q: Q
   km: never
+  tk: never
 }
 // the relation a write answers with: a view that does not enforce its own query can hand back a row the query rejects, so
 // the Database lists the row of its writes apart (`WriteRow`) where it differs from the row of its reads. A statement an
@@ -642,16 +655,27 @@ type AnswerRel<Rel, St extends string> = Rel extends unknown
     : WriteRel<Rel>
   : never
 // `St` is the statement of the builder, or the statements an upsert may be (`insert` or `update`): taken when any of them is.
-// A relation union of which any member has a trigger for it is looked up as `t`: the entries are absent for the members
-// that have none, so an unplanned select answers with the wire type, never a proof
+// Each member of a relation union is looked up as the statement that answers it: `t` where a trigger takes it, `w` for the
+// others (`Key`)
+type TakenIn<
+  DB,
+  S extends string,
+  R extends string,
+  St extends 'insert' | 'update' | 'delete',
+> = S extends unknown
+  ? R extends unknown
+    ? [TakenBy<RelOf<DB, S, R>, St>] extends [false]
+      ? never
+      : `${SchemaOf<DB, S>}|${R}`
+    : never
+  : never
 export type WB<
   DB,
   S extends string,
   R extends string,
   St extends 'insert' | 'update' | 'delete',
 > = {
-  // the type of the database stays on the check side: on the `extends` side TypeScript cannot relate it, and measures DB invariant
-  k: [TakenBy<RelOf<DB, S, R>, St>] extends [false] ? 'w' : 't'
+  k: 'w'
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<AnswerRel<RelOf<DB, S, R>, St>>
@@ -660,4 +684,6 @@ export type WB<
   st: StarOf<AnswerRel<RelOf<DB, S, R>, St>, InferFns<DB, S>>
   q: Q0
   km: never
+  // the type of the database stays on the check side: on the `extends` side TypeScript cannot relate it, and measures DB invariant
+  tk: TakenIn<DB, S, R, St>
 }

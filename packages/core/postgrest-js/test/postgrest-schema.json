@@ -13829,8 +13829,8 @@
           "update": false
         },
         "insteadTriggersBelow": {
-          "insert": true,
-          "update": true
+          "insert": false,
+          "update": false
         },
         "kind": "v",
         "name": "s32_thing_summary",

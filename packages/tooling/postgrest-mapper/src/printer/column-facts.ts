@@ -165,8 +165,13 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
   const trigger = p.placement === 'Views' && takenByTrigger(p.relation, mode)
+  const ownTrigger = p.relation.insteadTriggers[mode]
   for (const c of columns) {
-    if (c.generated !== null || c.identity === 'always' || !(c.updatable || trigger)) continue
+    // a view over the view the trigger is on takes the columns it passes through, not an expression of them
+    const traced = p.traces?.get(c.name)
+    const through =
+      trigger && (ownTrigger || traced?.source !== undefined || traced?.via !== undefined)
+    if (c.generated !== null || c.identity === 'always' || !(c.updatable || through)) continue
     const own = { schema: p.relation.schema, relation: p.relation.name, column: c.name }
     const k = columnOf(p, c.name, trigger)
     facts.push({
@@ -174,7 +179,8 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
       pgType: c.type,
       own,
       base: k.column,
-      nullable: k.nullable ?? !c.notNull,
+      // what the trigger receives is what the application wrote: NULL, whatever a view above it enforces of the row it returns
+      nullable: trigger || (k.nullable ?? !c.notNull),
       required:
         mode === 'insert' &&
         !isTraced(p.relation) &&

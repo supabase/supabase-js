@@ -187,9 +187,9 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
 
   // ---- view nullability (design v5 §6.2)
   const catalog = buildTraceCatalog(supplementary)
-  // the views with an INSTEAD OF trigger of their own
+  // the views with an INSTEAD OF trigger of their own, exposed or not: a trace reaches the ones of schemas that are not
   const triggered = new Set(
-    relations
+    [...relations, ...supplementary.referencedRelations]
       .filter((r) => r.kind === 'v' && (r.insteadTriggers.insert || r.insteadTriggers.update))
       .map((r) => relationKey(r.schema, r.name))
   )

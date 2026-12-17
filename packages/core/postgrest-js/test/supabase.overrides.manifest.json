@@ -1,9 +1,9 @@
 {
   "generator": 33,
-  "schemaInputFingerprint": "6b51c1e390ffe822241a8e628059276fa132fa89852b02e361e4d8ef5955a281",
+  "schemaInputFingerprint": "7d86d332680878a8ad821951b92d1c9306cbe152c510b87a9e42b18f2be79fa0",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "1c14ffed9c03f148800034e4606a4e898df41a0b39e3f9e562fef7f4c29ec0ee"
+    "fingerprint": "997f98a6b6408abc8e0057817761930c63623d14f7230e445468064611451414"
   },
   "proofs": {
     "columns": [
@@ -740,44 +740,14 @@
         "database public.s24_strict_double(integer) Returns",
         "select f|public|s24_strict_double|* @ calls[allowed: 'n'; method: 'POST']"
       ]
-    },
-    {
-      "kind": "function",
-      "routine": "public.s33_strict_ip(inet)",
-      "dimension": "returns",
-      "declares": [
-        "nullable"
-      ],
-      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
-      "redundant": false,
-      "applied": [
-        "database public.s33_strict_ip(inet) Args",
-        "database public.s33_strict_ip(inet) Returns",
-        "select f|public|s33_strict_ip|* @ calls[allowed: 'p'; method: 'POST']"
-      ]
-    },
-    {
-      "kind": "function",
-      "routine": "public.s33_strict_json(jsonb)",
-      "dimension": "returns",
-      "declares": [
-        "nullable"
-      ],
-      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
-      "redundant": false,
-      "applied": [
-        "database public.s33_strict_json(jsonb) Args",
-        "database public.s33_strict_json(jsonb) Returns",
-        "select f|public|s33_strict_json|* @ calls[allowed: 'j'; method: 'POST']"
-      ]
     }
   ],
   "coverage": {
     "relations": 126,
     "proofs": 158,
-    "claims": 5,
+    "claims": 3,
     "redundant": 0,
-    "applications": 49,
+    "applications": 43,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

@@ -2371,12 +2371,12 @@ declare global {
           Insert: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           Update: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
@@ -2546,12 +2546,12 @@ declare global {
           Insert: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           Update: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
@@ -2574,13 +2574,11 @@ declare global {
             id?: number | null
             label?: string | null
             marker?: number | null
-            display?: string | null
           }
           Update: {
             id?: number | null
             label?: string | null
             marker?: number | null
-            display?: string | null
           }
           FactColumns: 'display' | 'id' | 'label' | 'marker'
           Relationships: []
@@ -2617,20 +2615,20 @@ declare global {
             marker: number
           }
           TriggerRow: {
-            id: number
-            label: string
-            marker: number
+            id: number | null
+            label: string | null
+            marker: number | null
           }
           InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
-            label?: string
-            marker?: number
+            id?: number | null
+            label?: string | null
+            marker?: number | null
           }
           Update: {
-            id?: number
-            label?: string
-            marker?: number
+            id?: number | null
+            label?: string | null
+            marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
@@ -2638,16 +2636,6 @@ declare global {
         s32_thing_summary: {
           Row: {
             n: number
-          }
-          TriggerRow: {
-            n: number
-          }
-          InsteadOf: 'insert' | 'update'
-          Insert: {
-            n?: number
-          }
-          Update: {
-            n?: number
           }
           FactColumns: 'n'
           Relationships: []
@@ -2979,7 +2967,7 @@ declare global {
           InsteadOf: 'insert'
           Insert: {
             id?: number | null
-            note?: string
+            note?: string | null
           }
           Update: {
             id?: number
@@ -4847,13 +4835,13 @@ declare global {
         }
         s33_domain_ip: {
           Args: {
-            p: NonNullable<unknown>
+            p: unknown
           }
           Returns: string | null
         }
         s33_domain_json: {
           Args: {
-            j: NonNullable<JsonIn>
+            j: JsonIn
           }
           Returns: string | null
         }
@@ -4871,15 +4859,15 @@ declare global {
         }
         s33_strict_ip: {
           Args: {
-            p: NonNullable<unknown>
+            p: unknown | null
           }
-          Returns: string
+          Returns: string | null
         }
         s33_strict_json: {
           Args: {
-            j: NonNullable<JsonIn>
+            j: JsonIn
           }
-          Returns: string
+          Returns: string | null
         }
         set_users_offline: {
           Args: {
@@ -5809,61 +5797,6 @@ declare global {
         },
       ]
     }
-    'f|public|s33_domain_ip|*': {
-      calls: [
-        {
-          allowed: 'p'
-          method: 'POST'
-          form: 'single-scalar'
-          row: string | null
-          source: never
-        },
-      ]
-    }
-    'f|public|s33_domain_json|*': {
-      calls: [
-        {
-          allowed: 'j'
-          method: 'POST'
-          form: 'single-scalar'
-          row: string | null
-          source: never
-        },
-      ]
-    }
-    'f|public|s33_plain_json|*': {
-      calls: [
-        {
-          allowed: 'j'
-          method: 'POST'
-          form: 'single-scalar'
-          row: string
-          source: never
-        },
-      ]
-    }
-    'f|public|s33_strict_ip|*': {
-      calls: [
-        {
-          allowed: 'p'
-          method: 'POST'
-          form: 'single-scalar'
-          row: string
-          source: never
-        },
-      ]
-    }
-    'f|public|s33_strict_json|*': {
-      calls: [
-        {
-          allowed: 'j'
-          method: 'POST'
-          form: 'single-scalar'
-          row: string
-          source: never
-        },
-      ]
-    }
     'f|public|set_users_offline|*': {
       calls: [
         {
@@ -6281,6 +6214,12 @@ declare global {
       embeds: {}
     }
     'r|public|s28_outer_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
+    'r|public|s32_outer_private_things|id, marker': {
       row: PgrstObject<{ id: number; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; marker: 'marker' }
@@ -6989,6 +6928,12 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s22_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
     't|public|s24_insert_only_items|id, name': {
       row: PgrstObject<{ id: number | null; name: string | null }>
       base: 'inherit'
@@ -7014,6 +6959,36 @@ declare global {
       embeds: {}
     }
     't|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|label, marker': {
+      row: PgrstObject<{ label: string | null; marker: number }>
+      base: 'inherit'
+      sources: { label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|marker': {
+      row: PgrstObject<{ marker: number }>
+      base: 'inherit'
+      sources: { marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_display_things|id, label': {
+      row: PgrstObject<{ id: number | null; label: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    't|public|s32_outer_private_things|id, label, marker': {
       row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
@@ -7114,6 +7089,12 @@ declare global {
       sources: { id: 'id'; secret: 'secret' }
       embeds: {}
     }
+    'w|public|s22_plain_things|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'w|public|s22_plain_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
@@ -7136,6 +7117,12 @@ declare global {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s22_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
     'w|public|s24_insert_only_items|id, name': {
@@ -7169,6 +7156,36 @@ declare global {
       embeds: {}
     }
     'w|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|label, marker': {
+      row: PgrstObject<{ label: string; marker: number }>
+      base: 'inherit'
+      sources: { label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|marker': {
+      row: PgrstObject<{ marker: number }>
+      base: 'inherit'
+      sources: { marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_display_things|id, label': {
+      row: PgrstObject<{ id: number; label: string }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    'w|public|s32_outer_private_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
