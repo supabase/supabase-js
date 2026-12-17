@@ -13,4 +13,10 @@ export type Overrides = {
       reason: 'the tests store documents of CustomUserDataType in the column'
     }
   }
+  functions: {
+    'public.s24_strict_double(integer)': {
+      returns: { nullable: false }
+      reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
+    }
+  }
 }
