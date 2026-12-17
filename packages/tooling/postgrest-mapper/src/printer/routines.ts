@@ -319,6 +319,26 @@ export function resultRowType(result: ValueResult, types: TypeContext): string {
   }
 }
 
+/**
+ * Whether a STRICT function can answer NULL for a call that sends NULL, which a result the file declares never NULL
+ * rules out for the calls it types: an argument that defaults to NULL is then required (`RoutineArg.nullDefault`),
+ * as a call that leaves it out sends NULL. A set has no NULL row to remove, so its calls are untouched.
+ */
+export const requiresNullDefaults = (r: RoutineDescriptor): boolean =>
+  r.strict && r.result.nullable && !r.result.setof
+
+/**
+ * Whether a call that carries the argument names `sent` leaves out an argument that defaults to NULL: it sends NULL,
+ * which a STRICT function answers with NULL whatever the file declares (a set answers with no row). The call the types
+ * admit sends the arguments `requiresNullDefaults` requires; a computed field and the `{}` an unnamed json overload
+ * admits do not.
+ */
+export const leavesOutNullDefault = (r: RoutineDescriptor, sent: readonly string[]): boolean =>
+  r.strict &&
+  !r.result.setof &&
+  r.transport.body === null &&
+  r.args.some((a) => a.nullDefault && !sent.includes(a.name))
+
 /** The key sets of one overload as the generator plans them: the names a call must pass, and those it may leave out. */
 export interface RoutineSignature {
   /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */

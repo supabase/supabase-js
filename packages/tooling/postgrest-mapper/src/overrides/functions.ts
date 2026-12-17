@@ -11,7 +11,12 @@ import {
   type CompositeAttribute,
   type TypeContext,
 } from '../printer/pg-types'
-import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
+import {
+  requiresNullDefaults,
+  resultRowType,
+  type RoutineDescriptor,
+  type RoutineDescriptors,
+} from '../printer/routines'
 import { signatureName } from '../schema/routines'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
@@ -163,7 +168,7 @@ export function validateFunctions(
       )
     } else if (fn.args) {
       const before = told
-      const args = validateArgs(fn.args, routine, argTypes, sink)
+      const args = validateArgs(fn.args, routine, argTypes, claim.returns?.nonNull === true, sink)
       if (args) claim.args = args
       else if (!fn.args.rejected) nothing('args', fn.args.at, before)
     }
@@ -445,6 +450,7 @@ function validateArgs(
   declared: DeclaredArgs,
   routine: RoutineDescriptor,
   types: TypeContext,
+  neverNull: boolean,
   { warn, refuse, checks, declares, effective }: Sink
 ): FunctionClaim['args'] | undefined {
   const names = unique(routine.args.map((a) => a.name))
@@ -506,7 +512,13 @@ function validateArgs(
   const variants: string[][] = []
   if (declared.variants) {
     const sets = new Set<string>()
-    const { allowedKeys, requiredKeys } = routine
+    const { allowedKeys } = routine
+    // the names a call must pass: the catalog's, and the ones that default to NULL when the result is declared never NULL
+    const nullDefaults =
+      neverNull && requiresNullDefaults(routine)
+        ? routine.args.filter((a) => a.nullDefault).map((a) => a.name)
+        : []
+    const requiredKeys = unique([...routine.requiredKeys, ...nullDefaults])
     if (declared.variants.sets.length === 0 && !declared.rejected) {
       refuse(
         DiagnosticCode.OverridesInvalidVariant,
@@ -558,7 +570,7 @@ function validateArgs(
       if (missing.length > 0) {
         refuse(
           DiagnosticCode.OverridesInvalidVariant,
-          `${missing.map((k) => `'${k}'`).join(', ')} ${missing.length === 1 ? 'is a required argument' : 'are required arguments'} that another variant lists: a variant without ${missing.length === 1 ? 'it' : 'them'} would be a call that leaves ${missing.length === 1 ? 'it' : 'them'} out, so every variant lists ${missing.length === 1 ? 'it' : 'them'} or none does`,
+          `${missing.map((k) => `'${k}'`).join(', ')} ${missing.length === 1 ? 'is a required argument' : 'are required arguments'} that another variant lists: a variant without ${missing.length === 1 ? 'it' : 'them'} would be a call that leaves ${missing.length === 1 ? 'it' : 'them'} out, so every variant lists ${missing.length === 1 ? 'it' : 'them'} or none does${missing.some((k) => nullDefaults.includes(k)) ? ' (an argument that defaults to NULL is required where a STRICT function is declared never NULL: leaving it out sends NULL)' : ''}`,
           set.at
         )
         valid = false

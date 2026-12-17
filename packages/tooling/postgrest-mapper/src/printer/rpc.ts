@@ -5,6 +5,7 @@ import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
 import { jsonExpr, jsonNullType, readsText } from './json-path'
 import {
+  leavesOutNullDefault,
   resultRowType,
   routineOfCall,
   type CallSignature,
@@ -170,12 +171,22 @@ function dispatchOrder(calls: readonly PrintedCall[]): DispatchedCall[] {
 function scalarRow(
   context: SelectsContext,
   routine: RoutineDescriptor,
-  result: ValueResult
+  result: ValueResult,
+  keys: readonly string[] | undefined
 ): string {
   if (result.kind === 'void') return 'null'
   const row = resultRowType(result, context.types)
-  // what the overrides file declares of the result: its value, or that it is never NULL
-  const declared = context.overrides.returned(routine.signature.id, row, result.nullable)
+  // what the overrides file declares of the result: its value, or that it is never NULL, which holds of the calls that
+  // send every argument that defaults to NULL. A call of a key set that leaves one out (the `{}` an unnamed json
+  // overload admits) sends NULL: the one overload of a function is planned at the ends of its signature, which its
+  // typed calls do not take (`keys` is `undefined`)
+  const sendsNull = keys !== undefined && leavesOutNullDefault(routine, keys)
+  const declared = context.overrides.returned(
+    routine.signature.id,
+    row,
+    result.nullable,
+    sendsNull
+  )
   if (declared) return declared.nullable ? orNull(declared.value) : declared.value
   return result.nullable ? orNull(row) : row
 }
@@ -190,7 +201,8 @@ function callMembers(
   context: SelectsContext,
   select: string,
   plan: CallPlan,
-  star: CallOutcome | undefined
+  star: CallOutcome | undefined,
+  keys: readonly string[] | undefined
 ): string[] {
   if (
     plan.form !== 'single-scalar' &&
@@ -213,7 +225,7 @@ function callMembers(
     }
     return [
       `form: ${plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"}`,
-      `row: ${scalarRow(context, routine, routine.result)}`,
+      `row: ${scalarRow(context, routine, routine.result, keys)}`,
       'source: never',
     ]
   }
@@ -274,7 +286,7 @@ function tailOf(
   if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
   try {
     const { value, applied } = context.overrides.capture(() =>
-      callMembers(context, select, outcome.plan, call.star)
+      callMembers(context, select, outcome.plan, call.star, call.signature ? undefined : call.keys)
     )
     return { tail: value, applied }
   } catch (error) {

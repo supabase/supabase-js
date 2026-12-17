@@ -482,16 +482,18 @@ export class PrintedOverrides {
   /**
    * The type of the result of a function as one value (a scalar, an array, an anonymous record, or each element of a
    * set of them), or `undefined` when the file declares nothing that reaches it. `base` is the value without its null.
+   * `sendsNull`: the call sends NULL to a STRICT function (`leavesOutNullDefault`), whose NULL is no row's to remove.
    */
   returned(
     key: string,
     base: string,
-    nullable: boolean
+    nullable: boolean,
+    sendsNull = false
   ): { value: string; nullable: boolean } | undefined {
     const fn = this.functions.get(key)
     const claim = fn?.returns
     if (!fn || !claim) return undefined
-    const removed = claim.nonNull && nullable
+    const removed = claim.nonNull && nullable && !sendsNull
     if (!claim.value && !removed) return undefined
     this.add({ kind: 'function', claim: fn, dimension: 'returns' })
     return {
