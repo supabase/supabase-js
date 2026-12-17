@@ -1141,6 +1141,76 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s31_catalog_probe",
+            "schema": "public",
+            "element": "public.s31_catalog_probe"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_checked_normalized_things",
+            "schema": "public",
+            "element": "public.s32_checked_normalized_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_checked_rows",
+            "schema": "public",
+            "element": "public.s32_checked_rows"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_display_things",
+            "schema": "public",
+            "element": "public.s32_display_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_normalized_things",
+            "schema": "public",
+            "element": "public.s32_normalized_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_outer_private_things",
+            "schema": "public",
+            "element": "public.s32_outer_private_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_thing_summary",
+            "schema": "public",
+            "element": "public.s32_thing_summary"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s32_things",
+            "schema": "public",
+            "element": "public.s32_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s33_required_ip",
+            "schema": "public",
+            "element": "public.s33_required_ip"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s33_required_json",
+            "schema": "public",
+            "element": "public.s33_required_json"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2038,6 +2108,76 @@
             "base": null,
             "kind": "c",
             "name": "s29_catalog_probe",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s31_catalog_probe",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_checked_normalized_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_checked_rows",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_display_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_normalized_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_outer_private_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_thing_summary",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s32_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "inet",
+            "kind": "d",
+            "name": "s33_required_ip",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "jsonb",
+            "kind": "d",
+            "name": "s33_required_json",
             "schema": "public",
             "element": null
         },
@@ -5503,6 +5643,362 @@
             "volatility": "s"
         },
         {
+            "name": "s31_bio_matched_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_case_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "flag",
+                    "type": "boolean"
+                },
+                {
+                    "name": "kept",
+                    "type": "text"
+                },
+                {
+                    "name": "secret_label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_one_row_twice",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_only_parent",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_partition_child",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_partitioned_parent",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_star_kept",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_star_ordinal",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                },
+                {
+                    "name": "marker",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_star_rollup",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s31_two_rows_one_column",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s32_write_normalized",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s32_write_thing",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s33_domain_ip",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s33_required_ip"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s33_domain_json",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s33_required_json"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s33_plain_ip",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "inet"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s33_plain_json",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s33_strict_ip",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "inet"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s33_strict_json",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -7533,6 +8029,138 @@
                 {
                     "name": "id",
                     "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s31_catalog_probe",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s32_checked_normalized_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s32_checked_rows",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s32_display_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                },
+                {
+                    "name": "display",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s32_normalized_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s32_outer_private_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s32_thing_summary",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "n",
+                    "attnum": 1
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s32_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
                 }
             ]
         },
