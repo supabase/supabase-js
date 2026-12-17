@@ -110,7 +110,7 @@ describe('column overrides: what a declaration emits', () => {
     },`)
     )
     expect(r.diagnostics).toEqual([])
-    const column = "number"
+    const column = 'number'
     expect(member(r.text, 'public.inference_cases', 'Insert', 'quantity')).toBe(
       `quantity: ${column}`
     )
@@ -141,8 +141,7 @@ describe('column overrides: what a declaration emits', () => {
     },`)
     )
     expect(r.diagnostics).toEqual([])
-    const status =
-      "SupabaseDatabase['public']['Enums']['user_status']"
+    const status = "SupabaseDatabase['public']['Enums']['user_status']"
     expect(member(r.text, 'public.users', 'Row', 'status')).toBe(`status: ${status} | null`)
     expect(member(r.text, 'public.users', 'Insert', 'status')).toBe(`status?: ${status} | null`)
   }, 180_000)
@@ -154,8 +153,7 @@ describe('column overrides: what a declaration emits', () => {
       )
     )
     expect(r.diagnostics).toEqual([])
-    const mood =
-      "SupabaseDatabase['public']['Enums']['cast_mood']"
+    const mood = "SupabaseDatabase['public']['Enums']['cast_mood']"
     expect(member(r.text, 'public.cast_cases', 'Row', 'mood_dom')).toBe(`mood_dom: ${mood}`)
     expect(member(r.text, 'public.cast_cases', 'Insert', 'mood_dom')).toBe(`mood_dom: ${mood}`)
     expect(member(r.text, 'public.cast_cases', 'Row', 'n')).toContain(
@@ -172,12 +170,12 @@ describe('column overrides: what a declaration emits', () => {
       `supabase.from('users').select('username, a:data->theme, t:data->>theme, s:data->>size')`
     )
     expect(r.diagnostics).toEqual([])
-    const shape = `Json`
     const declared = `import('${r.dir}/src/supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value']`
     const selects = r.text.slice(r.text.indexOf('interface SupabaseSelects'))
     expect(selects).toContain(`PgrstJson<${declared} | null, [{ op: '->'; key: 'theme' }]>`)
     expect(selects).toContain(`PgrstJsonText<${declared} | null, [{ op: '->>'; key: 'size' }]>`)
-    expect(selects).not.toContain(shape)
+    // the path walks the declared shape, never the `Json` of the column
+    expect(selects).not.toMatch(/PgrstJson(Text)?<Json\b/)
   }, 180_000)
 
   it('keeps a read JSON shape out of Insert and Update', async () => {

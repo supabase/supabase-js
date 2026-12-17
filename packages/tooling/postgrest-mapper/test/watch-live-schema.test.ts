@@ -169,7 +169,7 @@ describe('watch of a live schema', () => {
     const w = await watching()
     try {
       await w.until(() => hasRun(w.events) && w.fingerprints() > 0, 'the first run and a baseline')
-      expect(w.output()).toContain(`${scratch}.items.label`)
+      expect(w.output()).toContain('label: string | null')
       expect(w.output()).not.toContain('added_column')
       const runs = w.events.length
 

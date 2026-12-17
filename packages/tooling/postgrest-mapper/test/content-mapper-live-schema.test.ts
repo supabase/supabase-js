@@ -171,7 +171,7 @@ describe('content mapper server over a live schema', () => {
       // the stamp is what TypeScript watches: its write is what makes it close and open the project again
       await until(() => stampText().endsWith('\n'), 'the refresh stamp')
       await s.open('a')
-      expect(await s.transform('a')).toContain(`${scratch}.items.late_column`)
+      expect(await s.transform('a')).toContain('late_column: number | null')
     } finally {
       await s.stop()
       await withCatalogLock(dbUrl, () =>
