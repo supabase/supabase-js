@@ -54,7 +54,7 @@ ovr.from('tiers_view').update({ id: 2 }).in('tier', ['free', 'pro'])
 ovr.from('tiers_view').delete().neq('tier', 'free')
 // @ts-expect-error Argument of type '"enterprise"' is not assignable to parameter of type
 ovr.from('tiers_view').update({ id: 2 }).eq('tier', 'enterprise')
-// @ts-expect-error Type '"enterprise"' is not assignable to type '"free" | "pro"'
+// @ts-expect-error Type '"enterprise"' is not assignable to type 'NonNullable<
 ovr.from('tiers_view').update({ id: 2 }).in('tier', ['enterprise'])
 // @ts-expect-error Argument of type '"enterprise"' is not assignable to parameter of type
 ovr.from('tiers_view').delete().neq('tier', 'enterprise')
