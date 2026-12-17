@@ -227,9 +227,9 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   }
 
   // ---- the row a write answers with and the one it takes: PostgreSQL enforces the predicates of a view along the chain
-  // the write is rewritten through only where a CHECK OPTION reaches (`writeEnforcement`); the predicates of the views
-  // it bypasses do not hold of the row, so each view is traced again with exactly those views unenforced
-  // (`predicatesUnenforced`), and only when there is any. A statement an INSTEAD OF trigger below a view takes answers
+  // the write is rewritten through only where a CHECK OPTION reaches, and a rule or a trigger takes the write out of it
+  // (`writeEnforcement`); the predicates of the views it bypasses do not hold of the row, so each view is traced again
+  // with exactly those views unenforced (`predicatesUnenforced`), and only when there is any. A statement an INSTEAD OF trigger below a view takes answers
   // with the row the trigger returns, which the views below it say nothing of, so the view is traced once more with the
   // views that have a trigger opaque. A view with a trigger of its own has none: its own columns are the trigger's, each
   // NULL
