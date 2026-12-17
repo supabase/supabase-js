@@ -399,6 +399,22 @@ describe('a discarded chain', () => {
     ])
   })
 
+  it('reports a discarded referencedTable call whose alternatives include an embed, not only root ones', () => {
+    const r = scan(`
+      function f(flag: boolean) {
+        const q = supabase.from('s20_notes').select('id, s20_accounts(id)')
+        q.filter('id', 'eq', -1, { referencedTable: flag ? 's20_accounts' : '' }).eq('id', 1)
+        q.or('id.eq.-1', { referencedTable: flag ? 's20_accounts' : '' }).eq('id', 1)
+        q.filter('id', 'eq', -1, { referencedTable: flag ? '' : '' }).eq('id', 1)
+        q.or('id.eq.-1', { referencedTable: flag ? '' : '' }).eq('id', 1)
+      }
+    `)
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
+      ['discarded-widening', 4],
+      ['discarded-widening', 5],
+    ])
+  })
+
   it('reports nothing for a chain consumed by then, catch or finally, but still a discarded one', () => {
     const r = scan(`
       function f() {
