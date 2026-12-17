@@ -246,6 +246,26 @@ export async function f(x: boolean) {
     ])
   })
 
+  it('reports a discarded match on an embed, whether its key is a literal or an annotated computed one', async () => {
+    const { failures } = await run({
+      'src/app.ts': `import { supabase } from './client'
+export async function f(column: 'channels.id', x: boolean) {
+  const q = supabase.from('messages').select('id, channels(slug)')
+  if (x) {
+    q.match({ [column]: 'a' })
+    q.match({ 'channels.slug': 'a' })
+    q.match({ id: 1 })
+  }
+  await q
+}
+`,
+    })
+    expect(failures).toEqual([
+      'src/app.ts:5:7 discarded-widening',
+      'src/app.ts:6:7 discarded-widening',
+    ])
+  })
+
   it('does not take other libraries .from for a table', async () => {
     const { failures, result } = await run({
       'src/app.ts': `import { Readable } from 'node:stream'

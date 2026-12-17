@@ -522,7 +522,7 @@ export class FileScanner {
 
   /**
    * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
-   * changed in place) but absent from the type it returns: a dotted filter key on an embed, or an embedded
+   * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an embedded
    * `limit` / `range` / `order` with `referencedTable`. A discarded root-column filter is not reported: it narrows
    * rows, not the shape the planner types.
    */
@@ -549,8 +549,9 @@ export class FileScanner {
         reason = `\`${name}\` with referencedTable changes the request, not the builder's type`
       }
     }
-    if (reason === undefined && name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      const columns = resolveStrings(args[0], scope)
+    const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
+    if (reason === undefined && (columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
+      const columns = columnMethod ? resolveStrings(args[0], scope) : objectKeys(args[0], scope)
       if (columns?.some((c) => c.includes('.') && !c.includes('->'))) {
         reason = `a filter on an embed (\`${columns.find((c) => c.includes('.'))}\`) changes the request, not the builder's type`
       }
