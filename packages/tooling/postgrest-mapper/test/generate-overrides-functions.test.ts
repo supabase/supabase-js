@@ -597,6 +597,45 @@ describe('function overrides: variants over some of the arguments', () => {
   }, 180_000)
 })
 
+describe('function overrides: variants of a STRICT function declared never NULL', () => {
+  // `s34_strict_mixed(a, b DEFAULT NULL, c DEFAULT 3, d DEFAULT NULL)`: a result declared never NULL makes `b` and `d`
+  // required (a call that leaves one out sends NULL, which a STRICT function answers with NULL), so a variant cannot
+  // leave them out where another lists them
+  const SOURCE = "supabase.rpc('s34_strict_mixed', { a: 1, b: 2, d: 'green' })\n"
+  const mixed = (declaration: string): string =>
+    declare(
+      `    'public.s34_strict_mixed(integer,integer,integer,public.s34_color)': { ${declaration}, reason: 'r' },`
+    )
+  const NEVER_NULL = 'returns: { nullable: false }'
+
+  it('refuses a variant that leaves out an argument that defaults to NULL', async () => {
+    const r = await run(
+      mixed(`${NEVER_NULL}, args: { variants: [['b', 'd'], []] }`),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesInvalidVariant])
+    expect(String(r.diagnostics[0]!.messageText)).toMatch(
+      /'b', 'd' are required arguments that another variant lists/
+    )
+  }, 180_000)
+
+  it('accepts the same variants where the result is not declared never NULL, or the argument has a value default', async () => {
+    const open = await run(mixed("args: { variants: [['b', 'd'], []] }"), SOURCE)
+    expect(open.diagnostics).toEqual([])
+    const value = await run(mixed(`${NEVER_NULL}, args: { variants: [['c'], []] }`), SOURCE)
+    expect(value.diagnostics).toEqual([])
+    const listed = await run(
+      mixed(`${NEVER_NULL}, args: { variants: [['b', 'd'], ['b', 'c', 'd']] }`),
+      SOURCE
+    )
+    expect(listed.diagnostics).toEqual([])
+    // every variant lists `b` and `d`: the call that carries them is the only one, `c` is the one that varies
+    const entry = functionEntry(listed.text, 's34_strict_mixed')
+    expect(entry).toContain('b: number\n')
+    expect(entry).not.toContain('b?:')
+  }, 180_000)
+})
+
 describe('function overrides: a function read as a field of a table', () => {
   // `fc_org_label(fc_orgs)` is a text and `fc_org_profile(fc_orgs)` a jsonb document: both are read as fields
   // (`select('id, fc_org_label')`), and the planner says they can be null
