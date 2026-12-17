@@ -4054,6 +4054,155 @@
         "volatility": "v"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s21_account_rows",
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "constant_null",
+            "type": "text"
+          },
+          {
+            "name": "joined_body",
+            "type": "text"
+          },
+          {
+            "name": "secret",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT a.id, NULL::text, n.body, a.secret\n  FROM public.s20_accounts a\n  LEFT JOIN public.s20_notes n ON n.account_id = a.id;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s21_first_account_name",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT name FROM public.s20_accounts ORDER BY id LIMIT 1;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s22_write_thing",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "o"
+        ],
+        "argTypes": [
+          "public.\"order\""
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s23_owner",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.users"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.users WHERE username = o.owner;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "p"
+        ],
+        "argTypes": [
+          "public.users"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s23_rows",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT * FROM public.messages WHERE username = p.username;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "p"
+        ],
+        "argTypes": [
+          "personal.users"
+        ],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s23_rows",
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.messages"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "s"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -7113,6 +7262,46 @@
             "hasDefault": false,
             "identity": null,
             "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "owner",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "order",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
             "notNull": false,
             "type": "integer",
             "updatable": true
@@ -8433,6 +8622,266 @@
           "update": true
         },
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret_label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "safe_label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s21_account_labels",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT a.id,\n    (n.body || '!'::text) AS label,\n    (a.secret || '!'::text) AS secret_label,\n    (COALESCE(n.body, 'none'::text) || '!'::text) AS safe_label\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "n",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s21_account_rollup",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    secret,\n    name,\n    count(*) AS n\n   FROM public.s20_accounts\n  GROUP BY id, secret, ROLLUP(name);"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s22_plain_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s22_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s22_trigger_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;"
       },
       {
         "checkOption": false,
@@ -10682,6 +11131,13 @@
       },
       {
         "base": null,
+        "element": "public.\"order\"",
+        "kind": "b",
+        "name": "_order",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.out_domain_row",
         "kind": "b",
         "name": "_out_domain_row",
@@ -10881,6 +11337,41 @@
         "element": "public.s20_visible_accounts",
         "kind": "b",
         "name": "_s20_visible_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s21_account_labels",
+        "kind": "b",
+        "name": "_s21_account_labels",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s21_account_rollup",
+        "kind": "b",
+        "name": "_s21_account_rollup",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s22_plain_things",
+        "kind": "b",
+        "name": "_s22_plain_things",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s22_things",
+        "kind": "b",
+        "name": "_s22_things",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s22_trigger_things",
+        "kind": "b",
+        "name": "_s22_trigger_things",
         "schema": "public"
       },
       {
@@ -11388,6 +11879,13 @@
         "schema": "public"
       },
       {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "order",
+        "schema": "public"
+      },
+      {
         "base": "public.out_domain_users",
         "element": null,
         "kind": "d",
@@ -11588,6 +12086,41 @@
         "element": null,
         "kind": "c",
         "name": "s20_visible_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s21_account_labels",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s21_account_rollup",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s22_plain_things",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s22_things",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s22_trigger_things",
         "schema": "public"
       },
       {
@@ -12154,6 +12687,54 @@
             },
             "relTableIsView": false,
             "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s21_account_labels",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s21_account_rollup",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
           }
         ]
       ],
@@ -12623,6 +13204,70 @@
       [
         [
           {
+            "qiName": "users",
+            "qiSchema": "personal"
+          },
+          "public"
+        ],
+        [
+          {
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s23_rows",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "users",
+              "qiSchema": "personal"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "order",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relForeignTable": {
+              "qiName": "users",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s23_owner",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "order",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": true,
+            "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s20_visible_accounts",
             "qiSchema": "public"
           },
@@ -12766,6 +13411,41 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "vo_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s21_account_labels",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s21_account_labels",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -14054,6 +14734,41 @@
             },
             "relToOne": true,
             "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s21_account_rollup",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s21_account_rollup",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
           }
         ]
       ],
@@ -16184,6 +16899,27 @@
             },
             "relFunction": {
               "qiName": "postgrest_resolvable_with_override_function",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "users",
+              "qiSchema": "public"
+            },
+            "relTableAlias": {
+              "qiName": "",
+              "qiSchema": ""
+            },
+            "relToOne": false,
+            "tag": "ComputedRelationship"
+          },
+          {
+            "relForeignTable": {
+              "qiName": "messages",
+              "qiSchema": "public"
+            },
+            "relFunction": {
+              "qiName": "s23_rows",
               "qiSchema": "public"
             },
             "relIsSelf": false,
@@ -18406,6 +19142,34 @@
       ],
       [
         {
+          "qiName": "s21_first_account_name",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s21_first_account_name",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_recent_messages_by_username",
           "qiSchema": "public"
         },
@@ -18430,6 +19194,76 @@
                 "contents": [
                   {
                     "qiName": "recent_messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s23_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s23_rows",
+            "pdParams": [
+              {
+                "ppName": "p",
+                "ppReq": true,
+                "ppType": "personal.users",
+                "ppTypeMaxLength": "personal.users",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          },
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s23_rows",
+            "pdParams": [
+              {
+                "ppName": "p",
+                "ppReq": true,
+                "ppType": "public.users",
+                "ppTypeMaxLength": "public.users",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "messages",
                     "qiSchema": "public"
                   },
                   false
@@ -18675,6 +19509,45 @@
                   "qiSchema": "public"
                 },
                 "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s23_owner",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s23_owner",
+            "pdParams": [
+              {
+                "ppName": "o",
+                "ppReq": true,
+                "ppType": "public.\"order\"",
+                "ppTypeMaxLength": "public.\"order\"",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "users",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
               },
               "tag": "Single"
             },
@@ -20620,6 +21493,37 @@
             },
             "pdSchema": "graphql_public",
             "pdVolatility": "Volatile"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s21_account_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s21_account_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -23133,6 +24037,56 @@
       ],
       [
         {
+          "qiName": "s22_trigger_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s22_trigger_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vw_checked_notes",
           "qiSchema": "public"
         },
@@ -23499,6 +24453,66 @@
           "tableName": "non_updatable_view",
           "tablePKCols": [
             "username"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
+          "qiName": "s21_account_labels",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "safe_label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "safe_label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret_label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret_label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s21_account_labels",
+          "tablePKCols": [
+            "id"
           ],
           "tableSchema": "public",
           "tableUpdatable": false
@@ -24895,6 +25909,46 @@
       ],
       [
         {
+          "qiName": "order",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "owner": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "owner",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "order",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vo_orgs",
           "qiSchema": "public"
         },
@@ -25191,6 +26245,66 @@
       ],
       [
         {
+          "qiName": "s21_account_rollup",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "n": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "n",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s21_account_rollup",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "inference_cases",
           "qiSchema": "public"
         },
@@ -25475,6 +26589,96 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "channel_details",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s22_plain_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s22_plain_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s22_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s22_things",
           "tablePKCols": [
             "id"
           ],

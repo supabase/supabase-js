@@ -945,6 +945,27 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s22_plain_things",
+            "schema": "public",
+            "element": "public.s22_plain_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s22_things",
+            "schema": "public",
+            "element": "public.s22_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s22_trigger_things",
+            "schema": "public",
+            "element": "public.s22_trigger_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -1646,6 +1667,27 @@
             "base": null,
             "kind": "c",
             "name": "s20_visible_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s22_plain_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s22_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s22_trigger_things",
             "schema": "public",
             "element": null
         },
@@ -4215,6 +4257,27 @@
             "volatility": "v"
         },
         {
+            "name": "s22_write_thing",
+            "schema": "public",
+            "source": null,
+            "strict": false,
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argModes": [
+            ],
+            "argNames": null,
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "language": "plpgsql",
+            "outColumns": null,
+            "searchPath": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -5793,6 +5856,146 @@
                     "attnum": 3
                 }
             ]
+        },
+        {
+            "kind": "v",
+            "name": "s22_plain_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "bigint",
+                    "attnum": 1,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                },
+                {
+                    "name": "label",
+                    "type": "text",
+                    "attnum": 2,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                },
+                {
+                    "name": "marker",
+                    "type": "integer",
+                    "attnum": 3,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": false,
+                    "hasDefault": false
+                }
+            ],
+            "updatable": {
+                "delete": true,
+                "insert": true,
+                "update": true
+            },
+            "checkOption": false,
+            "insteadRules": false,
+            "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;",
+            "insteadTriggers": {
+                "insert": false,
+                "update": false
+            },
+            "insteadRulesBelow": false
+        },
+        {
+            "kind": "r",
+            "name": "s22_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "bigint",
+                    "attnum": 1,
+                    "notNull": true,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                },
+                {
+                    "name": "label",
+                    "type": "text",
+                    "attnum": 2,
+                    "notNull": true,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                }
+            ],
+            "updatable": {
+                "delete": true,
+                "insert": true,
+                "update": true
+            },
+            "checkOption": false,
+            "insteadRules": false,
+            "viewDefinition": null,
+            "insteadTriggers": {
+                "insert": false,
+                "update": false
+            },
+            "insteadRulesBelow": false
+        },
+        {
+            "kind": "v",
+            "name": "s22_trigger_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "type": "bigint",
+                    "attnum": 1,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                },
+                {
+                    "name": "label",
+                    "type": "text",
+                    "attnum": 2,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": true,
+                    "hasDefault": false
+                },
+                {
+                    "name": "marker",
+                    "type": "integer",
+                    "attnum": 3,
+                    "notNull": false,
+                    "identity": null,
+                    "generated": null,
+                    "updatable": false,
+                    "hasDefault": false
+                }
+            ],
+            "updatable": {
+                "delete": true,
+                "insert": true,
+                "update": true
+            },
+            "checkOption": false,
+            "insteadRules": false,
+            "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;",
+            "insteadTriggers": {
+                "insert": true,
+                "update": true
+            },
+            "insteadRulesBelow": false
         },
         {
             "kind": "r",
