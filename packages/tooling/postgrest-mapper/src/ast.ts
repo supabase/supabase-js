@@ -11,8 +11,9 @@ export interface Node {
 
 export interface Binding {
   /**
-   * What the binding's value is: the initializer of `const name = init`, or a `LiteralTypes` node for a `const`
-   * annotated with string literal types; absent for every other kind of binding
+   * What the binding's value is: the initializer of `const name = init`, a `LiteralTypes` node for a `const` or a
+   * parameter annotated with string literal types, or a `ColumnList` node for a parameter annotated with a list of
+   * them; absent for every other kind of binding
    */
   init?: Node
   /** declared with an explicit type annotation: the literal type is gone */
@@ -35,6 +36,8 @@ export interface ModuleHost {
 
 export class Scope {
   readonly bindings = new Map<string, Binding>()
+  /** The type names this scope declares (aliases, interfaces, classes, imports, type parameters) */
+  readonly types = new Set<string>()
   /** The file the scope belongs to (inherited): what an import's specifier is relative to */
   readonly file: string | undefined
   readonly host: ModuleHost | undefined
@@ -58,6 +61,11 @@ export class Scope {
     return b?.imported ? this.host?.resolveImport(b) : b
   }
 
+  /** Whether a type named `name` is declared in this scope or an enclosing one: it is not the global of that name. */
+  hasType(name: string): boolean {
+    return this.types.has(name) || (this.parent?.hasType(name) ?? false)
+  }
+
   declare(name: string, init?: Node, annotated = false): void {
     this.bindings.set(name, { init, annotated, scope: this })
   }
@@ -73,6 +81,9 @@ export class Scope {
 
 /** The pseudo node of a `const` declared with string literal types: the type, not the initializer, is its value. */
 export const LITERAL_TYPES = 'LiteralTypes'
+
+/** The pseudo node of a parameter declared as a list of string literal types: a column list, whatever its length. */
+export const COLUMN_LIST = 'ColumnList'
 
 /** The string literal types a type annotation names (`'a'`, `'a' | 'b'`), or `undefined` for any other type. */
 export function literalTypes(annotation: Node | null | undefined): string[] | undefined {
@@ -101,6 +112,59 @@ export function literalTypes(annotation: Node | null | undefined): string[] | un
     }
     default:
       return undefined
+  }
+}
+
+/**
+ * Whether a type is a list of string literal types: `('a' | 'b')[]`, `readonly ['a', 'b']`, `Array<'a'>`,
+ * `ReadonlyArray<'a' | 'b'>`. The global `Array` and `ReadonlyArray` only: one a scope declares is not a list.
+ */
+function isColumnListType(type: Node | undefined, scope: Scope): boolean {
+  switch (type?.type) {
+    case 'TSParenthesizedType':
+      return isColumnListType(type.typeAnnotation as Node, scope)
+    case 'TSTypeOperator':
+      return type.operator === 'readonly' && isColumnListType(type.typeAnnotation as Node, scope)
+    case 'TSArrayType':
+      return literalTypes(type.elementType as Node) !== undefined
+    case 'TSTupleType':
+      return (type.elementTypes as Node[]).every((t) => literalTypes(t) !== undefined)
+    case 'TSTypeReference': {
+      const name = type.typeName as Node
+      const args = type.typeArguments?.params as Node[] | undefined
+      return (
+        name.type === 'Identifier' &&
+        (name.name === 'Array' || name.name === 'ReadonlyArray') &&
+        !scope.hasType(name.name) &&
+        args?.length === 1 &&
+        literalTypes(args[0]) !== undefined
+      )
+    }
+    default:
+      return false
+  }
+}
+
+/**
+ * Declares a required identifier parameter by what its annotation says: string literal types are its values, a list of
+ * them (directly, or through a type parameter of the function constrained to one) a column list. Any other parameter
+ * (optional, with a default, destructured, rest, or of another type) is declared bare.
+ */
+function declareParam(scope: Scope, param: Node, constraints: ReadonlyMap<string, Node>): void {
+  if (param.type !== 'Identifier' || param.optional) return declarePattern(scope, param)
+  let type = param.typeAnnotation?.typeAnnotation as Node | undefined
+  const values = literalTypes(type)
+  if (values) {
+    scope.declare(param.name, { type: LITERAL_TYPES, start: param.start, end: param.end, values })
+    return
+  }
+  if (type?.type === 'TSTypeReference' && type.typeName?.type === 'Identifier') {
+    type = constraints.get(type.typeName.name as string) ?? type
+  }
+  if (isColumnListType(type, scope)) {
+    scope.declare(param.name, { type: COLUMN_LIST, start: param.start, end: param.end })
+  } else {
+    scope.declare(param.name)
   }
 }
 
@@ -166,17 +230,25 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
         }
         break
       case 'FunctionDeclaration':
+        if (stmt.id?.type === 'Identifier') scope.declare(stmt.id.name)
+        break
       case 'ClassDeclaration':
       case 'TSEnumDeclaration':
       case 'TSImportEqualsDeclaration':
-        if (stmt.id?.type === 'Identifier') scope.declare(stmt.id.name)
-        break
       case 'TSModuleDeclaration':
-        if (stmt.id?.type === 'Identifier') scope.declare(stmt.id.name)
+        if (stmt.id?.type === 'Identifier') {
+          scope.declare(stmt.id.name)
+          scope.types.add(stmt.id.name)
+        }
+        break
+      case 'TSTypeAliasDeclaration':
+      case 'TSInterfaceDeclaration':
+        if (stmt.id?.type === 'Identifier') scope.types.add(stmt.id.name)
         break
       case 'ImportDeclaration':
         for (const s of (stmt.specifiers ?? []) as Node[]) {
           if (s.local?.type !== 'Identifier') continue
+          scope.types.add(s.local.name)
           const specifier = stmt.source?.value
           if (
             typeof specifier !== 'string' ||
@@ -222,7 +294,12 @@ export function enterScope(node: Node, parent: Scope): Scope {
     case 'ArrowFunctionExpression':
     case 'TSDeclareFunction': {
       const s = new Scope(parent)
-      for (const p of node.params as Node[]) declarePattern(s, p)
+      const constraints = new Map<string, Node>()
+      for (const t of (node.typeParameters?.params ?? []) as Node[]) {
+        s.types.add(t.name.name)
+        if (t.constraint) constraints.set(t.name.name, t.constraint)
+      }
+      for (const p of node.params as Node[]) declareParam(s, p, constraints)
       if (node.type === 'FunctionExpression' && node.id?.type === 'Identifier') {
         s.declare(node.id.name)
       }

@@ -84,6 +84,7 @@ export const NOT_A_CLIENT = new Set([
   'Set',
   'Iterator',
   'Readable',
+  'ReadableStream',
   'Writable',
   'Duplex',
   'Transform',
@@ -103,6 +104,14 @@ export const NOT_A_CLIENT = new Set([
   'Float64Array',
   'BigInt64Array',
   'BigUint64Array',
+])
+
+/**
+ * Members that are never a client only when reached through their namespace, by member name and the name of the
+ * object it is read from (`Temporal.Instant.from(x)`): another `.Instant` can be anything.
+ */
+export const NOT_A_CLIENT_NAMESPACED: ReadonlyMap<string, string> = new Map([
+  ['Instant', 'Temporal'],
 ])
 
 /**
@@ -136,6 +145,12 @@ export const BUILDER_METHODS: ReadonlySet<string> = new Set([
 
 /** Past this many alternatives (nested conditionals) a value counts as unresolved. */
 export const MAX_RESOLVED_VALUES = 256
+
+/**
+ * Past this many requests (relations x selects x columns) one call plans, the call counts as unresolved: each of
+ * the alternatives of a call is planned against each of the other's, so three small unions multiply.
+ */
+export const MAX_CALL_REQUESTS = 1024
 
 /** Fallback pairs planned per file (v5 §4.2). */
 export const FALLBACK_PAIR_LIMIT = 64
