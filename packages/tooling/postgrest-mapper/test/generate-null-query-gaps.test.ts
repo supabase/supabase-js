@@ -33,6 +33,11 @@ const FUNCTIONS = [
   's42_grouped_other_arithmetic',
   's42_case_numeric_vs_bigint',
   's42_where_numeric_vs_bigint',
+  's44_grouped_integer_spelling',
+  's44_grouped_other_integer',
+  's44_grouped_meaningful_cast',
+  's44_star_rollup_identity_cast',
+  's44_star_rollup_meaningful_cast',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -265,6 +270,56 @@ ${declare('s42_case_numeric_vs_bigint', { ok: '' })}  }
     const kept = await run(`export type Overrides = {
   functions: {
 ${declare('s42_where_numeric_vs_bigint', { x: '' })}  }
+}
+`)
+    expect(conflicts(kept)).toEqual([])
+  }, 360_000)
+})
+
+describe('grouping items however they are written, and casts that make another expression (c15a: F2, F3, F5)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F2: an integer constant is its value, so another spelling of it is the same grouping item', () => {
+    expect(rowOf('s44_grouped_integer_spelling')).toBe('id: number; ok: boolean | null')
+    // the control: another integer is another expression
+    expect(rowOf('s44_grouped_other_integer')).toBe('id: number; ok: boolean')
+  })
+
+  it('F3: a cast that changes the type may match the item, and proves nothing', () => {
+    expect(rowOf('s44_grouped_meaningful_cast')).toBe('id: number; amount: number | null')
+  })
+
+  it('F5: a column of `*` behind an identity cast of the item is NULL in the subtotal row', () => {
+    expect(rowOf('s44_star_rollup_identity_cast')).toBe(
+      'id: number | null; bio: string | null; n: number'
+    )
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s44_grouped_integer_spelling', { ok: '' })}${declare('s42_grouped_identity_cast', { amount: '' })}${declare('s44_star_rollup_identity_cast', { id: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(3)
+    for (const field of ['ok', 'amount', 'id']) {
+      expect(
+        messages.filter(
+          (m) => m.includes(`'${field}'`) && /grouping column under GROUPING SETS/.test(m)
+        )
+      ).toHaveLength(1)
+    }
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s44_grouped_other_integer', { ok: '' })}${declare('s44_grouped_meaningful_cast', { amount: '' })}${declare('s44_star_rollup_meaningful_cast', { name: '' })}  }
 }
 `)
     expect(conflicts(kept)).toEqual([])

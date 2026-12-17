@@ -126,12 +126,14 @@ interface Grouping {
    * leaves out, which are NULL in its rows. `unresolved` is set when a grouping item names something the tracer cannot
    * resolve (a column of a relation whose columns are unknown, a name that is no column and no output alias), so that
    * any expression may be one of the grouping expressions a set leaves out. `omittedLoose` holds the keys of the omitted
-   * ones with every cast taken off (`groupingKey`).
+   * ones with every cast taken off (`groupingKey`). `omittedCasts` maps the key of what an omitted item casts to the
+   * types it casts it to: where the item casts an expression to the type the expression has, the item is the expression.
    */
   sets?: {
     every: ReadonlySet<string>
     omitted: ReadonlySet<string>
     omittedLoose: ReadonlySet<string>
+    omittedCasts: ReadonlyMap<string, ReadonlySet<string>>
     unresolved: boolean
   }
   /** A plain GROUP BY on an input column: the query has no group without a row */
@@ -419,6 +421,19 @@ const INTEGER_SPELLING = /^(?:0x(?:_?[0-9a-f])+|0o(?:_?[0-7])+|0b(?:_?[01])+|\d+
 const DECIMAL_SPELLING =
   /^(?:\d+(?:_\d+)*\.?(?:\d+(?:_\d+)*)?|\.\d+(?:_\d+)*)(?:e[+-]?\d+(?:_\d+)*)?$/i
 
+/** The value of a whole-number literal, however it is spelled (`ival`, or an `fval` of `INTEGER_SPELLING`) */
+function integerValue(constant: Node): bigint | undefined {
+  if (constant.ival !== undefined) return BigInt(constant.ival.ival ?? 0)
+  if (constant.fval === undefined) return undefined
+  const text: string = constant.fval.fval
+  const negative = text.startsWith('-')
+  const digits = negative ? text.slice(1) : text
+  if (!INTEGER_SPELLING.test(digits)) return undefined
+  // BigInt reads the prefixes, not the underscores
+  const magnitude = BigInt(digits.replaceAll('_', ''))
+  return negative ? -magnitude : magnitude
+}
+
 /**
  * The type of a literal that is not a string: PostgreSQL types it `int4`, `int8`, `numeric`, `bool` or `bit`. A number
  * the lexer cannot read as an `int4` (`ival`) is an `fval`, which keeps the token as written: a whole number
@@ -427,20 +442,19 @@ const DECIMAL_SPELLING =
  * no spelling the tracer knows has no type.
  */
 function literalType(constant: Node): string | undefined {
-  if (constant.ival !== undefined) return 'int4'
-  if (constant.fval !== undefined) {
-    const text: string = constant.fval.fval
-    const negative = text.startsWith('-')
-    const digits = negative ? text.slice(1) : text
-    if (!INTEGER_SPELLING.test(digits)) return DECIMAL_SPELLING.test(digits) ? 'numeric' : undefined
-    // BigInt reads the prefixes, not the underscores
-    const magnitude = BigInt(digits.replaceAll('_', ''))
-    const value = negative ? -magnitude : magnitude
+  const value = integerValue(constant)
+  if (value !== undefined) {
     return value >= -(2n ** 31n) && value < 2n ** 31n
       ? 'int4'
       : value >= -(2n ** 63n) && value < 2n ** 63n
         ? 'int8'
         : 'numeric'
+  }
+  if (constant.fval !== undefined) {
+    const text: string = constant.fval.fval
+    return DECIMAL_SPELLING.test(text.startsWith('-') ? text.slice(1) : text)
+      ? 'numeric'
+      : undefined
   }
   if (constant.boolval !== undefined) return 'bool'
   if (constant.bsval !== undefined) return 'bit'
@@ -1236,25 +1250,19 @@ class Run {
       const { key, loose } = groupingKey(node, this.lookup(scope))
       const here = { ...grouping, sets: undefined }
       if (grouping.sets.every.has(key)) return this.expr(node, scope, ctx, here)
-      // PostgreSQL drops a cast to the type the expression has, so an expression that is an omitted one up to its casts
-      // may be it: no proof reads it as a different expression
-      const omitted = grouping.sets.omitted.has(key) || grouping.sets.omittedLoose.has(loose)
+      const match = omission(grouping.sets, key, loose)
       // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
       // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
       // not be resolved, any expression but a call (`count`) may be that item.
       const maybeGrouped = grouping.sets.unresolved && kind !== 'FuncCall'
-      if (
-        omitted ||
-        maybeGrouped ||
-        kind === 'ColumnRef' ||
-        GROUPING_SETS_WITHHELD.includes(kind)
-      ) {
+      if (match || maybeGrouped || kind === 'ColumnRef' || GROUPING_SETS_WITHHELD.includes(kind)) {
         const verdict = await this.expr(node, scope, ctx, here)
+        const definite = queryNulls(grouping.sets, match, key, verdict.type)
         return {
           ...verdict,
           nullable: true,
-          reason: verdict.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
-          ...(omitted ? { queryNull: GROUPING_REASON } : {}),
+          reason: verdict.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
+          ...(definite ? { queryNull: GROUPING_REASON } : {}),
         }
       }
     }
@@ -1688,7 +1696,8 @@ const columnKey = (id: number): string => JSON.stringify(columnTag(id))
 function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   const key = c.id === undefined ? undefined : columnKey(c.id)
   if (key !== undefined && sets.every.has(key)) return c
-  const omitted = key !== undefined && sets.omitted.has(key)
+  const match = key === undefined ? undefined : omission(sets, key, key)
+  const definite = key !== undefined && queryNulls(sets, match, key, c.type)
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
   const { guarded, joinNull, ...rest } = c
@@ -1697,9 +1706,39 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
     ...rest,
     ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
-    reason: c.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
-    ...(omitted ? { queryNull: GROUPING_REASON } : {}),
+    reason: c.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
+    ...(definite ? { queryNull: GROUPING_REASON } : {}),
   }
+}
+
+/**
+ * Whether an expression is a grouping expression that some set leaves out: `exact` when it is one as written, `loose`
+ * when it is one up to its casts. PostgreSQL drops a cast to the type the expression has, so the latter may be it, and
+ * no proof may read it as another expression.
+ */
+function omission(
+  sets: NonNullable<Grouping['sets']>,
+  key: string,
+  loose: string
+): 'exact' | 'loose' | undefined {
+  return sets.omitted.has(key) ? 'exact' : sets.omittedLoose.has(loose) ? 'loose' : undefined
+}
+
+/**
+ * Whether the expression `key` of type `type` is, for certain, NULL in the rows of a set that leaves it out: it is the
+ * omitted item as written, or an omitted item casts it to the type it has. A merely possible match is no more than
+ * nullable, as a contradiction of a declaration needs the NULL to be certain.
+ */
+function queryNulls(
+  sets: NonNullable<Grouping['sets']>,
+  match: 'exact' | 'loose' | undefined,
+  key: string,
+  type: string | undefined
+): boolean {
+  return (
+    match === 'exact' ||
+    (match === 'loose' && type !== undefined && sets.omittedCasts.get(key)?.has(type) === true)
+  )
 }
 
 /**
@@ -1707,7 +1746,8 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
  * a column is the column it names (`id` and `a.id` are one key). A column that does not resolve to one column of the
  * scope stays as written and makes the key `unresolved`; a subquery is read as written, its columns are its own.
  * `loose` is the key with every cast taken off: a cast to the type the expression has is no part of the expression
- * PostgreSQL matches, and the tracer does not know which casts those are.
+ * PostgreSQL matches, and a key knows no types, so `groupingSets` and `omission` say which casts those are. A whole
+ * number is its value, not its spelling.
  */
 function groupingKey(
   node: Node,
@@ -1718,6 +1758,9 @@ function groupingKey(
   const key = JSON.stringify(node, (k, v) => {
     if (k === 'location') return undefined
     while (uncast && v?.TypeCast) v = v.TypeCast.arg
+    // PostgreSQL compares constants by value: `2_147_483_648` and `2147483648` are one integer
+    const integer = v?.A_Const ? integerValue(v.A_Const) : undefined
+    if (integer !== undefined) return { A_Const: { integer: integer.toString() } }
     if (v?.SubLink) return JSON.stringify(v, (name, w) => (name === 'location' ? undefined : w))
     if (v?.ColumnRef) {
       const fields: unknown[] = (v.ColumnRef.fields ?? []).map((f: Node) => f.String?.sval)
@@ -1746,9 +1789,12 @@ function groupingSets(
   type Keys = { all: Set<string>; some: Set<string> }
   let unresolved = false
   const looseOf = new Map<string, string>()
-  const keyOfOutput = (o: OutputItem): { key: string; loose: string; unresolved: boolean } =>
+  const castOf = new Map<string, { inner: string; target: string }>()
+  const keyOfOutput = (
+    o: OutputItem
+  ): { key: string; loose: string; unresolved: boolean; node?: Node } =>
     o.node
-      ? groupingKey(o.node, lookup)
+      ? { ...groupingKey(o.node, lookup), node: o.node }
       : { key: o.key ?? '', loose: o.key ?? '', unresolved: o.key === undefined }
   const keyOf = (item: Node): string => {
     const ordinal = item?.A_Const?.ival?.ival
@@ -1762,6 +1808,10 @@ function groupingSets(
     }
     unresolved ||= resolved.unresolved
     looseOf.set(resolved.key, resolved.loose)
+    const cast = resolved.node?.TypeCast
+    const target = cast && castTarget(cast.typeName)
+    if (cast && target)
+      castOf.set(resolved.key, { inner: groupingKey(cast.arg, lookup).key, target })
     return resolved.key
   }
   const keys = (item: Node): Keys => {
@@ -1793,10 +1843,17 @@ function groupingSets(
     k.some.forEach((key) => some.add(key))
   }
   const omitted = new Set([...some].filter((k) => !every.has(k)))
+  const omittedCasts = new Map<string, Set<string>>()
+  for (const k of omitted) {
+    const cast = castOf.get(k)
+    if (cast)
+      omittedCasts.set(cast.inner, (omittedCasts.get(cast.inner) ?? new Set()).add(cast.target))
+  }
   return {
     every,
     omitted,
     omittedLoose: new Set([...omitted].map((k) => looseOf.get(k) ?? k)),
+    omittedCasts,
     unresolved,
   }
 }
