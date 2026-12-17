@@ -555,7 +555,7 @@ export class FileScanner {
   private discardedWidening(name: string, args: Node[], scope: Scope): string | undefined {
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
       const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
-      if ('tables' in ref && ref.tables.length > 0 && !ref.root) {
+      if ('tables' in ref) {
         return `\`${name}\` with referencedTable changes the request, not the builder's type`
       }
     }
