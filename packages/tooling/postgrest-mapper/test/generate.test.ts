@@ -125,7 +125,7 @@ describe('generated declarations of a project', () => {
       /'r\|public\|users\|username, nope\(id\)': \{\n\s+error: "PGRST200: Could not find a relationship between 'users' and 'nope'/
     )
     // every source-backed leaf names its column, through the embed's own relation
-    expect(result.text).toContain("slug: string | null")
+    expect(result.text).toContain('slug: string | null')
     const checked: ConsumerResult = typecheckConsumer({
       files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': APP },
     })
@@ -171,9 +171,7 @@ describe('generated declarations of a project', () => {
     expect(specifiers(def.text)).toEqual(['@supabase/postgrest-js'])
 
     const sdk = await run({ importFrom: '@supabase/supabase-js' })
-    expect(sdk.text).toContain(
-      "import type { Json, JsonIn } from '@supabase/supabase-js'"
-    )
+    expect(sdk.text).toContain("import type { Json, JsonIn } from '@supabase/supabase-js'")
     expect(sdk.text).toContain("import('@supabase/supabase-js').PgrstJson<")
     expect(specifiers(sdk.text)).toEqual(['@supabase/supabase-js'])
     expect(sdk.identity).not.toBe(def.identity)
@@ -601,7 +599,7 @@ describe('caching and identity', () => {
     }
   }, 120_000)
 
-  it('serves the last valid module while the overrides file has an error, and the unclaimed one before any', async () => {
+  it('serves the module without declarations while the overrides file has an error', async () => {
     const declared = (reason: string) =>
       `export type Overrides = {\n  columns: {\n    'public.users.data': { read: { nullable: false }, ${reason} },\n  }\n}\n`
     const p = await project({
@@ -616,7 +614,7 @@ describe('caching and identity', () => {
       compilerOptions: {},
     }
     try {
-      // no reason: the declaration is not applied, and there is no module to keep yet
+      // no reason: the declaration is not applied
       const first = await generate(params)
       expect(first.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
 
@@ -629,7 +627,55 @@ describe('caching and identity', () => {
       p.write('src/supabase.overrides.ts', declared(''))
       const broken = await generate(params)
       expect(broken.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
-      expect(broken.text).toBe(valid.text)
+      expect(broken.text).toBe(first.text)
+    } finally {
+      await generate.close()
+    }
+  }, 120_000)
+
+  it('does not keep a module that imports a declaration the overrides file no longer holds', async () => {
+    const MESSAGE = "'public.messages.message'"
+    const CLAIM = (value: string, reason: string) =>
+      `${MESSAGE}: { read: { value: ${value} }, ${reason} },`
+    const declared = (...claims: string[]) =>
+      `export type Overrides = {\n  columns: {\n    ${claims.join('\n    ')}\n  }\n}\n`
+    const p = await project({
+      'src/app.ts': `supabase.from('messages').select('message')`,
+      'src/supabase.overrides.ts': declared(CLAIM("'a' | 'b'", "reason: 'two words'")),
+    })
+    const generate = createProjectGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    const params = {
+      configFileName: p.configFileName,
+      projectHandle: 'a',
+      options: optionsOf(p, { overrides: 'src/supabase.overrides.ts' }) as never,
+      compilerOptions: {},
+    }
+    const references = (text: string): boolean => text.includes("Overrides['columns']")
+    try {
+      const valid = await generate(params)
+      expect(valid.diagnostics).toEqual([])
+      expect(references(valid.text)).toBe(true)
+
+      // the value is edited and the reason removed: the module kept would read the edited value through its import
+      p.write('src/supabase.overrides.ts', declared(CLAIM("'a'", '')))
+      const edited = await generate(params)
+      expect(edited.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesMissingReason])
+      expect(references(edited.text)).toBe(false)
+
+      // the declaration is deleted, and another one is wrong: the kept module would index a key that is gone
+      p.write(
+        'src/supabase.overrides.ts',
+        declared("'public.users.data': { read: { nullable: false } },")
+      )
+      const deleted = await generate(params)
+      expect(deleted.diagnostics.map((d) => d.code)).toEqual([
+        DiagnosticCode.OverridesMissingReason,
+      ])
+      expect(references(deleted.text)).toBe(false)
+
+      // positive control: a valid file is served as ever
+      p.write('src/supabase.overrides.ts', declared(CLAIM("'a' | 'b'", "reason: 'two words'")))
+      expect(references((await generate(params)).text)).toBe(true)
     } finally {
       await generate.close()
     }
