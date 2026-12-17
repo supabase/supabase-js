@@ -1,6 +1,7 @@
 import { relationKey } from '../keys'
 import { normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
+import { pgCatalogOwns } from './pg-catalog-types'
 import type { RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
@@ -251,10 +252,11 @@ const exactOfType = (type: string | undefined): { exact?: ExactType } => {
  * `select_common_type` for the type, then `select_common_typmod` for the modifier. Inputs that are all of one type keep
  * it, a domain included. Otherwise a domain is read as its base type and an input of no type yet (a string literal, a
  * NULL, the NULL an absent ELSE is: `implicitNull`) is skipped: the type is the base type they share, the widest of
- * several numeric ones, `text` when none has a type, and unknown for any other mix (text and varchar give the type of
- * the first). The modifier is theirs only where every input is of the common type itself and agrees on it: a domain read
- * as its base, an input of no type and an absent ELSE have none. An input of a type the tracer does not know leaves
- * the type unknown.
+ * several numeric ones, the first of several of `text`, `varchar` and `bpchar` (each converts to the others implicitly,
+ * so none replaces the one before it), `text` when none has a type, and unknown for any other mix. The modifier is
+ * theirs only where every input is of the common type itself and agrees on it: a domain read as its base, an input of no
+ * type and an absent ELSE have none. An input of a type the tracer does not know leaves the type unknown. The inputs are
+ * in the order PostgreSQL reads them: that of the arguments, the rows, and for a CASE its ELSE before its results.
  */
 function commonExact(
   index: CatalogIndex,
@@ -281,19 +283,20 @@ function commonExact(
     bases.push(base)
   }
   const head = bases[0]!
-  const numbers = bases.every(
-    (b) => b.schema === 'pg_catalog' && b.dims === 0 && WIDENING.includes(b.name)
-  )
+  const of = (names: readonly string[]): boolean =>
+    bases.every((b) => b.schema === 'pg_catalog' && b.dims === 0 && names.includes(b.name))
   const common = bases.every((b) => typeKey(b) === typeKey(head))
     ? head
-    : numbers
+    : of(WIDENING)
       ? { ...head, name: WIDENING[Math.max(...bases.map((b) => WIDENING.indexOf(b.name)))]! }
-      : undefined
+      : of(TEXTUAL)
+        ? head
+        : undefined
   return common === undefined ? {} : { exact: { ...common, modifier: '' } }
 }
 /**
- * The `type` and `exact` of what `commonExact` settles on. The built-in `type` is the join of the inputs' (`joinTypes`),
- * or, where one is a type the join does not read (a domain), the common type's own when that is a built-in one.
+ * The `type` and `exact` of what `commonExact` settles on: one type, so the built-in `type` is the exact type's own
+ * where that is a built-in one. Where `commonExact` settles nothing the `type` is the join of the inputs' (`joinTypes`).
  */
 function commonTyped(
   index: CatalogIndex,
@@ -306,7 +309,7 @@ function commonTyped(
     exact?.schema === 'pg_catalog' && BUILTIN_TYPES.has(exact.name)
       ? exact.name + '[]'.repeat(exact.dims)
       : undefined
-  const type = joined ?? own
+  const type = exact === undefined ? joined : own
   return { ...(type === undefined ? {} : { type }), ...(exact === undefined ? {} : { exact }) }
 }
 const BOOL = { type: 'bool', exact: { schema: 'pg_catalog', name: 'bool', modifier: '', dims: 0 } }
@@ -496,32 +499,36 @@ const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
 export const TRUSTED_AGGREGATES = [...KEEPS_NULL_INPUT, ...SKIPS_NULL_INPUT]
 
 /**
- * The type of such an aggregate over arguments of the types `args`, when it is a built-in one. `string_agg` has the
- * overloads (text, text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a
- * value and a delimiter that are both of no type give `text`.
+ * The type of such an aggregate over arguments `args`, when it is a built-in one. `string_agg` has the overloads (text,
+ * text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a value and a
+ * delimiter that are both of no type give `text`. An argument is read by its exact type, a domain by its base type: only
+ * an argument whose type the tracer does not have at all is of no known family.
  */
 function groupedAggregateType(
+  index: CatalogIndex,
   name: string,
-  args: readonly (string | undefined)[]
+  args: readonly Pick<Verdict, 'type' | 'exact'>[]
 ): string | undefined {
   switch (name) {
     case 'array_agg': {
-      const [arg] = args
+      const arg = args[0]?.type
       return arg !== undefined && arg !== UNKNOWN && !arg.endsWith('[]') ? `${arg}[]` : undefined
     }
     case 'json_agg':
     case 'jsonb_agg':
       return name.slice(0, -4)
     case 'string_agg': {
-      const families = args.map((t) =>
-        t === 'bytea'
+      const families = args.map((v) => {
+        const base = v.exact === undefined ? undefined : baseType(index, v.exact)
+        const t = v.exact === undefined ? v.type : base?.dims === 0 ? base.name : undefined
+        return t === 'bytea'
           ? t
           : t === UNKNOWN
             ? t
             : t !== undefined && TEXTUAL.includes(t)
               ? 'text'
               : undefined
-      )
+      })
       if (families.length !== 2 || families.includes(undefined)) return undefined
       const typed = new Set(families.filter((f) => f !== UNKNOWN))
       return typed.size > 1 ? undefined : (typed.values().next().value ?? 'text')
@@ -627,11 +634,12 @@ interface TargetType {
 /**
  * The type a cast target names. A name with a schema is that type. A bare name is the first schema of the function's
  * search path that defines it, where the catalog lists that: the schemas before `pg_catalog` (`UserDefinitions.types`;
- * a path that does not name it searches it first, so none), then, for a name that is no built-in one, those after it
- * (`typesAfter`). Else it is the `pg_catalog` type of that name. A catalog without a function's path (a view's
- * definition qualifies every name) has no schema to search. A schema the catalog does not list entirely may define the
- * name, and a name nothing lists that is no built-in one may be a type of any schema: `undefined`. An array is one type
- * whatever rank is written: `int8[][]` is `int8[]`.
+ * a path that does not name it searches it first, so none), then, for a name `pg_catalog` does not own, those after it
+ * (`typesAfter`). Else it is the `pg_catalog` type of that name, none the tracer reads where `pg_catalog` owns the name
+ * and the tracer does not know the type. A catalog without a function's path (a view's definition qualifies every name)
+ * has no schema to search. A schema the catalog does not list entirely may define the name, and a name nothing lists
+ * that is no built-in one may be a type of any schema: `undefined`. An array is one type whatever rank is written:
+ * `int8[][]` is `int8[]`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -643,14 +651,17 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const name = names[0] as string
   const defined = ctx.userDefinitions
   if (defined?.types === null) return undefined
-  // `pg_catalog` has the built-in names, so the search for one ends there
-  const builtin = BUILTIN_TYPES.has(name)
-  const path = [...(defined?.types ?? []), ...(builtin ? [] : (defined?.typesAfter ?? []))]
+  // `pg_catalog` owns its names, the ones the tracer does not read among them: the search for one ends there, after the
+  // schemas the path lists before it
+  const path = [
+    ...(defined?.types ?? []),
+    ...(pgCatalogOwns(name) ? [] : (defined?.typesAfter ?? [])),
+  ]
   for (const searched of path) {
     if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
     if (!searched.complete) return undefined
   }
-  return builtin ? { schema: 'pg_catalog', name, dims } : undefined
+  return BUILTIN_TYPES.has(name) ? { schema: 'pg_catalog', name, dims } : undefined
 }
 
 /** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */
@@ -999,11 +1010,14 @@ class Run {
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           const own = l.queryNull ?? r.queryNull
+          // the NULLs the query makes are a CASE's condition's where the arms that make any have them so
+          const conditional = (!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(own ? { queryNull: own } : {}),
+            ...(own && conditional ? { conditional: true as const } : {}),
             ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
@@ -1021,6 +1035,9 @@ class Run {
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
+            // the NULLs of the rows are among those of each arm, so those of either arm being a condition's are enough
+            ...(own && (l.conditional || r.conditional) ? { conditional: true as const } : {}),
+            ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -1053,6 +1070,9 @@ class Run {
         nullable: !!bad,
         ...(bad ? { reason: bad.reason } : {}),
         ...(own ? { queryNull: own } : {}),
+        ...(own && verdicts.every((v) => !v.queryNull || v.conditional)
+          ? { conditional: true as const }
+          : {}),
         ...(verdicts.every((v) => v.alwaysNull) ? { alwaysNull: true as const } : {}),
         ...typed,
       })
@@ -1090,11 +1110,12 @@ class Run {
         }
         continue
       }
-      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own
-      const { groupNull, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
+      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own, and no CASE's
+      const { groupNull, conditional, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
+        ...(conditional && !groupNull ? { conditional } : {}),
         ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
         ...(verdict.type === undefined ? {} : { type: settle(verdict.type) }),
       })
@@ -1688,6 +1709,10 @@ class Run {
         return {
           ...nullable(reason),
           ...(own ? { queryNull: own } : {}),
+          // the NULLs it has are those of the one argument that can be NULL
+          ...(own && live.length === 1 && live[0]!.conditional
+            ? { conditional: true as const }
+            : {}),
           ...(live.length === 0 ? { alwaysNull: true as const } : {}),
           ...(groupNull ? { groupNull } : {}),
           ...typed,
@@ -1725,10 +1750,7 @@ class Run {
           // (`coalesce(array_agg(x), '{}'::text[])`) needs to know the type of its result
           const typed = TRUSTED_AGGREGATES.includes(name) && n.args?.length && !n.agg_star
           const type = typed
-            ? groupedAggregateType(
-                name,
-                (await this.operands(n, scope, ctx, grouping)).map((v) => v.type)
-              )
+            ? groupedAggregateType(this.catalog, name, await this.operands(n, scope, ctx, grouping))
             : undefined
           if (type !== undefined)
             return { ...nullable(`aggregate ${name}()`), type, ...exactOfType(type) }
@@ -1786,7 +1808,12 @@ class Run {
           always &&= v.alwaysNull === true
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
-        const typed = commonTyped(this.catalog, results, !n.defresult)
+        // select_common_type reads the ELSE first, then the results in order
+        const typed = commonTyped(
+          this.catalog,
+          n.defresult ? [results.at(-1)!, ...results.slice(0, -1)] : results,
+          !n.defresult
+        )
         return bad
           ? {
               ...nullable(bad.reason ?? 'CASE branch is nullable'),
@@ -1938,10 +1965,7 @@ class Run {
     if (!call.args?.length) return undefined
     const inputs = await this.operands(call, scope, ctx, grouping)
     if (skips && inputs[0]!.nullable) return undefined
-    const type = groupedAggregateType(
-      name,
-      inputs.map((v) => v.type)
-    )
+    const type = groupedAggregateType(this.catalog, name, inputs)
     return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
   }
 
@@ -2081,8 +2105,9 @@ class Run {
    * and a cast to the exact type of its operand, modifier included, is dropped, since PostgreSQL removes it. Any other
    * cast stays, as the type it converts to where the tracer knows that (`int8`, `bigint` and `pg_catalog.int8` are one).
    * One whose target or whose operand's type it does not know may be the identity PostgreSQL removes: it is marked
-   * `maybe`, and `compareTrees` reads it either way. `loose` is the key with every cast taken off. The same walk keys
-   * the items and the selected expressions, so a cast anywhere inside one, on either side, is read alike.
+   * `maybe`, and `compareTrees` reads it either way. A cast between two types it reads that an operator or a function may
+   * make on its own is marked `implicit`. `loose` is the key with every cast taken off. The same walk keys the items and
+   * the selected expressions, so a cast anywhere inside one, on either side, is read alike.
    */
   private async groupingKey(node: Node, scope: Scope, ctx: Ctx): Promise<GroupingKey> {
     const lookup = this.lookup(scope)
@@ -2104,7 +2129,11 @@ class Run {
           TypeCast: {
             arg: await walk(arg, false),
             ...(target === undefined ? { typeName: await walk(typeName, false) } : { target }),
-            ...(target === undefined || operand === undefined ? { maybe: true } : {}),
+            ...(target === undefined || operand === undefined
+              ? { maybe: true }
+              : mayBeImplicit(operand, target)
+                ? { implicit: true }
+                : {}),
           },
         }
       }
@@ -2302,10 +2331,12 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   if (match?.kept) return c
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
-  const { guarded, joinNull, ...rest } = c
+  const { guarded, joinNull, conditional, ...rest } = c
   const matched = [...(guarded ?? []), ...(joinNull ?? []), ...(c.impliesMatch ?? [])]
   return {
     ...rest,
+    // the NULL a set makes is no CASE's
+    ...(conditional && !match?.nullIn ? { conditional } : {}),
     ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
     reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
@@ -2326,6 +2357,21 @@ interface CastTree {
   target?: ExactType
   typeName?: unknown
   maybe?: true
+  implicit?: true
+}
+
+/**
+ * Whether PostgreSQL may insert the conversion from `from` to `to` itself where an operator or a function takes an
+ * operand of the other type: an implicit cast, `pg_cast` and the casts of the user's own. Only the pairs known to need a
+ * written cast are not: a narrowing among the numbers (or a change of modifier), and the numbers to and from the text
+ * types. Any other pair may be one.
+ */
+function mayBeImplicit(from: ExactType, to: ExactType): boolean {
+  if (from.schema !== 'pg_catalog' || to.schema !== 'pg_catalog' || from.dims || to.dims)
+    return true
+  const [f, t] = [WIDENING.indexOf(from.name), WIDENING.indexOf(to.name)]
+  if (f >= 0 && t >= 0) return f < t
+  return !((f >= 0 && TEXTUAL.includes(to.name)) || (t >= 0 && TEXTUAL.includes(from.name)))
 }
 
 const castOf = (tree: unknown): CastTree | undefined =>
@@ -2345,12 +2391,18 @@ function readings(tree: unknown): unknown[] {
  * Whether two trees of `Run.groupingKey` are one expression, PostgreSQL's `equal()`, node by node: one that differs
  * anywhere is another expression, whatever else the tracer could not read. A cast it could not read (`maybe`) is read
  * both ways, and a target it could not read may be any type, so the two are only `unknown` where nothing else shows them
- * to differ.
+ * to differ. `nested` is for a tree that is an operand of an expression: an operator or a function may convert it itself
+ * (`implicit`), so a cast one side has and the other lacks is no difference then (`abs(n)::numeric + 1.5::float8` is
+ * `abs(n)::float8 + 1.5::float8` for a numeric `n`). At the root, which no operator converts, two casts to different
+ * types are two expressions of different types, whatever they convert, and a cast that only one side has is a difference.
  */
-function compareTrees(a: unknown, b: unknown): Likeness {
+function compareTrees(a: unknown, b: unknown, nested = false): Likeness {
   if (JSON.stringify(a) === JSON.stringify(b)) return 'same'
+  const [left, right] = [castOf(a)?.target, castOf(b)?.target]
+  if (!nested && left !== undefined && right !== undefined && typeKey(left) !== typeKey(right))
+    return 'different'
   const [as, bs] = [readings(a), readings(b)]
-  const parts = as.flatMap((x) => bs.map((y) => compareReadings(x, y)))
+  const parts = as.flatMap((x) => bs.map((y) => compareReadings(x, y, nested)))
   return parts.every((p) => p === 'same')
     ? 'same'
     : parts.every((p) => p === 'different')
@@ -2359,10 +2411,16 @@ function compareTrees(a: unknown, b: unknown): Likeness {
 }
 
 /** `compareTrees` of two readings, neither of which is a cast that may be the identity */
-function compareReadings(a: unknown, b: unknown): Likeness {
+function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
   const [x, y] = [castOf(a), castOf(b)]
   if (x !== undefined || y !== undefined) {
-    if (x === undefined || y === undefined) return 'different'
+    if (x === undefined || y === undefined) {
+      // a conversion that the other side's operator or function may make itself is no difference
+      const cast = x ?? y!
+      return nested && cast.implicit
+        ? together(['unknown', compareTrees(cast.arg, x === undefined ? a : b, nested)])
+        : 'different'
+    }
     const target =
       x.target !== undefined && y.target !== undefined
         ? sameExact(x.target, y.target)
@@ -2371,18 +2429,24 @@ function compareReadings(a: unknown, b: unknown): Likeness {
         : JSON.stringify(x.typeName ?? x.target) === JSON.stringify(y.typeName ?? y.target)
           ? 'same'
           : 'unknown'
-    return together([target, compareTrees(x.arg, y.arg)])
+    return together([target, compareTrees(x.arg, y.arg, nested)])
   }
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 'different'
-    return together(a.map((item, i) => compareTrees(item, b[i])))
+    return together(a.map((item, i) => compareTrees(item, b[i], nested)))
   }
   if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
     const fields = Object.keys(a)
     if (fields.length !== Object.keys(b).length) return 'different'
     const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>]
+    // a node (`NullTest`) says whether its fields are operands that an operator or a function may convert; a field goes on
+    // with that. A `NullTest` takes its operand as it is: PostgreSQL converts none, so `x::int8 IS NULL` is not `x IS NULL`.
     return together(
-      fields.map((f) => (Object.hasOwn(right, f) ? compareTrees(left[f], right[f]) : 'different'))
+      fields.map((f) =>
+        Object.hasOwn(right, f)
+          ? compareTrees(left[f], right[f], /^[A-Z]/.test(f) ? f !== 'NullTest' : nested)
+          : 'different'
+      )
     )
   }
   return a === b ? 'same' : 'different'
