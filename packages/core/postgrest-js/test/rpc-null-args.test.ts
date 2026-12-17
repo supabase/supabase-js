@@ -138,7 +138,10 @@ describe('an argument that defaults to NULL (migration 00000000000034_rpc_null_d
     >(true)
     const sent = await postgrest.rpc('s34_strict_mixed', { a: 1, b: 2, d: 'green' })
     expect(sent.data).toBe(6)
-    const omitted = await postgrest.rpc('s34_strict_mixed', { a: 1, d: 'red' } as never)
+    const omitted = await postgrest.rpc('s34_strict_mixed', {
+      a: 1,
+      d: 'red',
+    } as Fns['s34_strict_mixed']['Args'])
     expect(omitted.data).toBeNull()
   })
 
