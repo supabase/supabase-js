@@ -885,6 +885,35 @@ export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; s55_a
   }, 180_000)
 })
 
+describe('a declaration about an embed of the row a DELETE an INSTEAD rule takes', () => {
+  // both relationships hold for every stored row, which the declaration says: the account is present when its region is.
+  // The rule returns no key, so the response row has no account whatever the stored one has (and a declaration about
+  // the stored rows cannot say otherwise); the same declaration holds where the response is the stored row
+  const OVERRIDES_TEXT = `export type Overrides = {
+  embeds: [
+    { origin: 'public.s55_orders', via: 's55_orders_account_id_fkey', target: 'public.s55_accounts', nullable: false, requires: [{ via: 's55_accounts_region_id_fkey', target: 'public.s55_regions' }], reason: 'every order has an account with a region' },
+    { origin: 'public.s55_plain_orders', via: 's55_plain_orders_account_id_fkey', target: 'public.s55_accounts', nullable: false, requires: [{ via: 's55_accounts_region_id_fkey', target: 'public.s55_regions' }], reason: 'every order has an account with a region' },
+  ]
+}
+`
+  const APP = `
+type Account = { id: number; s55_regions: { id: number } }
+// the response of the rule: the key is the rule's, so the declaration about the stored rows removes nothing
+const taken = supabase.from('s55_orders').delete().eq('id', 1).select('account_id, s55_accounts(id, s55_regions!inner(id))')
+export type Taken = Expect<Equal<Data<typeof taken>, { account_id: number | null; s55_accounts: Account | null }[]>>
+const takenOnly = supabase.from('s55_orders').delete().eq('id', 1).select('s55_accounts(id, s55_regions!inner(id))')
+export type TakenOnly = Expect<Equal<Data<typeof takenOnly>, { s55_accounts: Account | null }[]>>
+// the controls: the same declaration holds for a read of the table, and for a DELETE nothing takes
+const read = supabase.from('s55_orders').select('account_id, s55_accounts(id, s55_regions!inner(id))')
+export type Read = Expect<Equal<Data<typeof read>, { account_id: number; s55_accounts: Account }[]>>
+const plain = supabase.from('s55_plain_orders').delete().eq('id', 1).select('account_id, s55_accounts(id, s55_regions!inner(id))')
+export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; s55_accounts: Account }[]>>
+`
+  it('restores no presence on the response of the rule, and keeps it where the row is the stored one', async () => {
+    expect(await rejected(APP, acquired, OVERRIDES_TEXT)).toEqual([])
+  }, 180_000)
+})
+
 describe('the JSON of the row a DELETE an INSTEAD rule takes', () => {
   /** A CHECK that says the `data` of `table` holds a string (the test database has no JSON Schema extension) */
   const stringCheck = (table: string) => ({
