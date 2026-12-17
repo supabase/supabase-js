@@ -1,5 +1,5 @@
 {
-  "format": 6,
+  "format": 7,
   "postgrest": {
     "release": "16.8"
   },
@@ -224,6 +224,14 @@
       },
       {
         "labels": [
+          "red",
+          "green"
+        ],
+        "name": "s34_color",
+        "schema": "public"
+      },
+      {
+        "labels": [
           "ONLINE",
           "OFFLINE"
         ],
@@ -419,6 +427,12 @@
         "defaults": 4,
         "language": "plpgsql",
         "name": "graphql",
+        "nullDefaults": [
+          true,
+          true,
+          true,
+          true
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -443,6 +457,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "ext_defaulted",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -467,6 +484,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "ext_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -491,6 +511,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "ext_va_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -517,6 +540,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_status",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -541,6 +567,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -561,6 +590,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "message_ids",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -586,6 +616,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "underscore_mood",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -612,6 +643,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "username_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -638,6 +672,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "amount",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -662,6 +699,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "amount",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -686,6 +726,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "arity_child",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -715,6 +758,10 @@
         "defaults": 0,
         "language": "sql",
         "name": "arity_child",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -739,6 +786,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "blurb_message",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -763,6 +813,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "cast_mood_text",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -789,6 +842,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "claim_joined_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -815,6 +871,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "claim_untraced_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -839,6 +898,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "computed_child",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -865,6 +927,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "computed_child",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -889,6 +954,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "computed_only_child",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -909,6 +977,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "count_mood_plain",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "n",
@@ -934,6 +1003,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "count_mood_shadowed",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "n",
@@ -963,6 +1033,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "created_ago",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -992,6 +1065,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "da_default_first",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1016,6 +1093,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "da_exact_first",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1048,6 +1128,11 @@
         "defaults": 1,
         "language": "sql",
         "name": "da_partial",
+        "nullDefaults": [
+          false,
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1077,6 +1162,10 @@
         "defaults": 0,
         "language": "sql",
         "name": "da_required",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1101,6 +1190,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "da_same_schema",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1130,6 +1222,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "da_same_schema",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1154,6 +1250,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "days_since_event",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1180,6 +1279,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "describe_remote_user",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1206,6 +1308,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "describe_status_count",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1232,6 +1337,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "echo_address",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1258,6 +1366,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "echo_bigint_as_text",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1284,6 +1395,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "extract_jsonb_bigint_as_text",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1304,6 +1418,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "fc_addresses",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1330,6 +1445,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "fc_billing_subscriptions",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1356,6 +1474,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "fc_computed_subscriptions",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1388,6 +1509,11 @@
         "defaults": 2,
         "language": "sql",
         "name": "fc_find_messages",
+        "nullDefaults": [
+          false,
+          true,
+          true
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1414,6 +1540,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "fc_org_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1440,6 +1569,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "fc_org_profile",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1466,6 +1598,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "fc_settings",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1486,6 +1621,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_returning_row",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1506,6 +1642,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_returning_set_of_rows",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1532,6 +1669,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_returning_single_row",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1558,6 +1698,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_using_setof_rows_one",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1584,6 +1727,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_using_table_returns",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1610,6 +1756,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "function_with_array_param",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1636,6 +1785,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "function_with_optional_param",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1662,6 +1814,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_active_user_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1688,6 +1843,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1714,6 +1872,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1740,6 +1901,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_messages_by_username",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1760,6 +1924,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_personal_users",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1786,6 +1951,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_recent_messages_by_username",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1806,6 +1974,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "get_remote_users",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1832,6 +2001,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_status",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -1858,6 +2030,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_first_message",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1884,6 +2059,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1910,6 +2088,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_profile",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1936,6 +2117,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_profile_non_nullable",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1962,6 +2146,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_recent_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -1988,6 +2175,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_recent_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -2008,6 +2198,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_user_status_counts",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -2034,6 +2225,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "get_username_and_status",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "username",
@@ -2069,6 +2263,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "inference_case_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2095,6 +2292,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "int_array_upto",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2119,6 +2319,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "line_items_with_quantity",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2145,6 +2348,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "message_channel",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -2165,6 +2371,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "note",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2191,6 +2398,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "offline_user",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2211,6 +2421,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "out_composite",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "u",
@@ -2236,6 +2447,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "out_domain",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "u",
@@ -2267,6 +2479,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "out_inout",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "n",
@@ -2298,6 +2513,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "out_single",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "doubled",
@@ -2329,6 +2547,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "out_table_one_column",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "doubled",
@@ -2354,6 +2575,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "output_base_type_of_domain",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "b",
@@ -2379,6 +2601,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "output_same_domain",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "b",
@@ -2404,6 +2627,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "output_text_and_bigint_from_varchar_and_integer",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "label",
@@ -2433,6 +2657,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "output_text_from_jsonb",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "payload",
@@ -2458,6 +2683,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "output_time_from_timestamptz",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "t",
@@ -2491,6 +2717,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_different_return",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2515,6 +2744,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_different_return",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2539,6 +2771,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_different_return",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2565,6 +2800,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2589,6 +2827,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_named_and_unnamed_jsonb",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2609,6 +2850,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_no_params_or_unnamed",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2633,6 +2875,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_no_params_or_unnamed",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2657,6 +2902,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_no_params_or_unnamed",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2677,6 +2925,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2701,6 +2950,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2725,6 +2977,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2745,6 +3000,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default_overload",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2769,6 +3025,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default_overload",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2793,6 +3052,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default_overload",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2817,6 +3079,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_default_overload",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2841,6 +3106,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_integer",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2865,6 +3133,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_json",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2889,6 +3160,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_jsonb",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2913,6 +3187,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_jsonb_and_text_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2937,6 +3214,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_jsonb_and_text_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2961,6 +3241,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_jsonb_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -2985,6 +3268,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_text",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3009,6 +3295,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "polymorphic_function_with_unnamed_xml",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3029,6 +3318,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3055,6 +3345,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3081,6 +3374,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3107,6 +3403,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3136,6 +3435,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3162,6 +3465,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_resolvable_with_override_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3182,6 +3488,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_unresolvable_function",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3208,6 +3515,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_unresolvable_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3234,6 +3544,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "postgrest_unresolvable_function",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3260,6 +3573,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_coalesce_default",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3286,6 +3602,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_count_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3312,6 +3631,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_exists_and_flag",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3332,6 +3654,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_grouped_count",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3352,6 +3675,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_has_messages",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3372,6 +3696,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_having_count",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3398,6 +3723,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_is_not_three",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3418,6 +3746,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_limited_count",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3438,6 +3767,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_message_ids",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3458,6 +3788,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_message_texts",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3478,6 +3809,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "proof_plpgsql_count",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3504,6 +3836,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_size_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3530,6 +3865,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "proof_strict_count",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3550,6 +3888,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "result_form_ints",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3570,6 +3909,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "result_form_record",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3590,6 +3930,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "result_form_records",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3616,6 +3957,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "return_only",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3636,6 +3980,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "return_only_amount_of_one",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3656,6 +4001,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "return_only_amounts",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3676,6 +4022,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_active_bypassing_view",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3696,6 +4043,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_active_through_view",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3722,6 +4070,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_bypassing_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3748,6 +4099,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_thing_bypassing_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3774,6 +4128,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_thing_via_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3800,6 +4157,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_thing_via_view_coalesced",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3826,6 +4186,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_through_and_bypassing_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3852,6 +4215,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s14_untraced_messages",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3878,6 +4244,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s14_via_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3904,6 +4273,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s15_OrgPlans",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3928,6 +4300,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s15_orgs_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -3952,6 +4327,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s15_orgs_subscriptions",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -3981,6 +4359,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "s16_orgs_tag",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4001,6 +4383,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s18_all_subscriptions",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4027,6 +4410,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s18_orgs_bypassing_view",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4053,6 +4439,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s18_orgs_latest",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4079,6 +4468,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s18_orgs_subscriptions",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4105,6 +4497,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s18_orgs_unmatched",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4125,6 +4520,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s19_first_message",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4160,6 +4556,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s19_overloaded",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4186,6 +4585,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s19_overloaded",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4206,6 +4608,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s20_write_account",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4226,6 +4629,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s21_account_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4263,6 +4667,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s21_first_account_name",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4283,6 +4688,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s22_write_thing",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4309,6 +4715,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s23_owner",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4335,6 +4744,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s23_rows",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4361,6 +4773,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s23_rows",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4387,6 +4802,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_base_arg",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4416,6 +4834,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "s24_default_arg",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4442,6 +4864,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_domain_arg",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4468,6 +4893,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_domain_chain_arg",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4494,6 +4922,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_strict_double",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4520,6 +4951,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_strict_rows",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4546,6 +4980,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s24_strict_triple",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4566,6 +5003,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s24_write_item",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4592,6 +5030,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_checked_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4612,6 +5053,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_flag_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "flagged",
@@ -4641,6 +5083,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_identity_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4670,6 +5113,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_label_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4703,6 +5147,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_marker_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "marker",
@@ -4732,6 +5177,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_noted_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "body",
@@ -4771,6 +5217,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s26_plain_label",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -4795,6 +5244,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s27_f",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4819,6 +5271,9 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s27_f",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4843,6 +5298,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s27_g",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4863,6 +5321,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s27_last_id",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "last_id",
@@ -4888,6 +5347,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s27_notes",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4917,6 +5377,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s27_one",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4937,6 +5398,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s28_all_bio_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -4970,6 +5432,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s28_json_table_peer",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -4990,6 +5455,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s28_matched_bio_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5019,6 +5485,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s28_write_profile",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5039,6 +5506,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_after_inner_join",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5064,6 +5532,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_after_outer_join",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5089,6 +5558,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_aliased_columns",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5114,6 +5584,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_deferrable_key",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5139,6 +5610,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_extra_conjunct",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5164,6 +5636,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_guarded_key",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5189,6 +5662,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_nullable_key",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5214,6 +5688,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_one_of_two",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5239,6 +5714,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_other_column",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5264,6 +5740,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_pair_names",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5295,6 +5772,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_repo_names",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5320,6 +5800,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_repo_names_right",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5345,6 +5826,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_subquery_side",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5370,6 +5852,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_unvalidated_key",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5395,6 +5878,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s29_view_side",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5420,6 +5904,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s30_cross_join_one_alias",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5445,6 +5930,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s30_self_join_subquery",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5470,6 +5956,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s30_split_aliases",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5495,6 +5982,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_bio_matched_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5524,6 +6012,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_case_rows",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5565,6 +6054,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_one_row_twice",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5590,6 +6080,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_only_parent",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5615,6 +6106,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_partition_child",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5640,6 +6132,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_partitioned_parent",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5665,6 +6158,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_star_kept",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5698,6 +6192,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_star_ordinal",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5735,6 +6230,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_star_rollup",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "id",
@@ -5768,6 +6264,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "s31_two_rows_one_column",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "repo_name",
@@ -5793,6 +6290,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s32_write_normalized",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5813,6 +6311,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "s32_write_thing",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5839,6 +6338,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_domain_ip",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5865,6 +6367,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_domain_json",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5891,6 +6396,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_plain_ip",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5917,6 +6425,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_plain_json",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5943,6 +6454,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_strict_ip",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5969,6 +6483,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "s33_strict_json",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -5987,6 +6504,192 @@
           "in"
         ],
         "argNames": [
+          "a"
+        ],
+        "argTypes": [
+          "public.s34_amount"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s34_domain_amount",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_domain_amount(public.s34_amount)",
+        "source": "\n  SELECT a;\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s34_plain_null_default",
+        "nullDefaults": [
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_plain_null_default(integer)",
+        "source": "\n  SELECT coalesce(n, -1);\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in",
+          "in",
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "a",
+          "b",
+          "c",
+          "d"
+        ],
+        "argTypes": [
+          "integer",
+          "integer",
+          "integer",
+          "public.s34_color"
+        ],
+        "defaults": 3,
+        "language": "sql",
+        "name": "s34_strict_mixed",
+        "nullDefaults": [
+          false,
+          true,
+          false,
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_strict_mixed(integer,integer,integer,public.s34_color)",
+        "source": "\n  SELECT a + b + c + CASE d WHEN 'red' THEN 100 ELSE 0 END;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s34_strict_null_default",
+        "nullDefaults": [
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_strict_null_default(integer)",
+        "source": "\n  SELECT n * 2;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s34_strict_open_default",
+        "nullDefaults": [
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_strict_open_default(integer)",
+        "source": "\n  SELECT n * 2;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s34_strict_value_default",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s34_strict_value_default(integer)",
+        "source": "\n  SELECT n * 2;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
           "name_param"
         ],
         "argTypes": [
@@ -5995,6 +6698,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "set_users_offline",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -6015,6 +6721,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "single_unnamed_out",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "pgrst_call",
@@ -6049,6 +6756,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "sum_scores",
+        "nullDefaults": [
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6105,6 +6816,19 @@
         "defaults": 10,
         "language": "sql",
         "name": "ten_default_args",
+        "nullDefaults": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6131,6 +6855,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "unnamed_out",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": [
           {
             "name": "column1",
@@ -6160,6 +6887,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "user_statuses_online",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6180,6 +6908,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "user_statuses_online_set",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6200,6 +6929,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "users_payload_and_name",
+        "nullDefaults": [],
         "outColumns": [
           {
             "name": "payload",
@@ -6229,6 +6959,7 @@
         "defaults": 0,
         "language": "sql",
         "name": "void_func",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6249,6 +6980,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "vw_checked_trigger_notes_insert",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -6269,6 +7001,7 @@
         "defaults": 0,
         "language": "plpgsql",
         "name": "write_users_through_view",
+        "nullDefaults": [],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -16938,6 +17671,22 @@
       },
       {
         "base": null,
+        "element": "public.s34_amount",
+        "kind": "b",
+        "name": "_s34_amount",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s34_color",
+        "kind": "b",
+        "name": "_s34_color",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -18046,6 +18795,22 @@
         "kind": "d",
         "name": "s33_required_json",
         "notNull": true,
+        "schema": "public"
+      },
+      {
+        "base": "integer",
+        "element": null,
+        "kind": "d",
+        "name": "s34_amount",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "e",
+        "name": "s34_color",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -24650,6 +25415,42 @@
       ],
       [
         {
+          "qiName": "s34_plain_null_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_plain_null_default",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "count_mood_shadowed",
           "qiSchema": "public"
         },
@@ -24801,6 +25602,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s34_strict_null_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_strict_null_default",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
           }
         ]
       ],
@@ -25576,6 +26413,99 @@
       ],
       [
         {
+          "qiName": "s34_strict_mixed",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_strict_mixed",
+            "pdParams": [
+              {
+                "ppName": "a",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "b",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "c",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              },
+              {
+                "ppName": "d",
+                "ppReq": false,
+                "ppType": "public.s34_color",
+                "ppTypeMaxLength": "public.s34_color",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s34_strict_value_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_strict_value_default",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s23_rows",
           "qiSchema": "public"
         },
@@ -26041,6 +26971,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s34_domain_amount",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_domain_amount",
+            "pdParams": [
+              {
+                "ppName": "a",
+                "ppReq": true,
+                "ppType": "public.s34_amount",
+                "ppTypeMaxLength": "public.s34_amount",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
           }
         ]
       ],
@@ -26678,6 +27644,42 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s34_strict_open_default",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s34_strict_open_default",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": false,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
           }
         ]
       ],

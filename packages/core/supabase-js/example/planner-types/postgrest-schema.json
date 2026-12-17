@@ -1,5 +1,5 @@
 {
-  "format": 6,
+  "format": 7,
   "postgrest": {
     "release": "16.8"
   },
@@ -98,6 +98,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "author_post_count",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -124,6 +127,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "excerpt",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "scalar",
@@ -150,6 +156,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "find_posts",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -179,6 +188,10 @@
         "defaults": 1,
         "language": "sql",
         "name": "find_posts",
+        "nullDefaults": [
+          false,
+          true
+        ],
         "outColumns": [
           {
             "name": "id",
@@ -218,6 +231,9 @@
         "defaults": 0,
         "language": "sql",
         "name": "posts_matching",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",
@@ -244,6 +260,9 @@
         "defaults": 1,
         "language": "sql",
         "name": "recent_posts",
+        "nullDefaults": [
+          false
+        ],
         "outColumns": null,
         "returns": {
           "kind": "composite",

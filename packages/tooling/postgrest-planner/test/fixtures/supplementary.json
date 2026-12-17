@@ -1211,6 +1211,20 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s34_amount",
+            "schema": "public",
+            "element": "public.s34_amount"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s34_color",
+            "schema": "public",
+            "element": "public.s34_color"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2178,6 +2192,20 @@
             "base": "jsonb",
             "kind": "d",
             "name": "s33_required_json",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "integer",
+            "kind": "d",
+            "name": "s34_amount",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "e",
+            "name": "s34_color",
             "schema": "public",
             "element": null
         },
@@ -5995,6 +6023,99 @@
                 "jsonb"
             ],
             "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_domain_amount",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s34_amount"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_plain_null_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_strict_mixed",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer",
+                "integer",
+                "integer",
+                "public.s34_color"
+            ],
+            "defaults": 3,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_strict_null_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_strict_open_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s34_strict_value_default",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
             "outColumns": null,
             "volatility": "i"
         },

@@ -1,9 +1,9 @@
 {
-  "generator": 34,
-  "schemaInputFingerprint": "58accc9491f5255506f547ee33a1c163e27821fa168301a5457201fa5cfe78ea",
+  "generator": 35,
+  "schemaInputFingerprint": "6278bf00c679bc9dd9b4dab63d8bccd33c6aa6dda4dd9ec24383bf9a8f7d6649",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "1c14ffed9c03f148800034e4606a4e898df41a0b39e3f9e562fef7f4c29ec0ee"
+    "fingerprint": "96bb6ae8eafc8906faa5cd07aefa480c46b289ac5881214e9f850b70208592a1"
   },
   "proofs": {
     "columns": [
@@ -658,6 +658,10 @@
       {
         "routine": "public.s33_plain_json(jsonb)",
         "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s34_plain_null_default(integer)",
+        "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -770,14 +774,59 @@
         "database public.s33_strict_json(jsonb) Returns",
         "select f|public|s33_strict_json|* @ calls[allowed: 'j'; method: 'POST']"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s34_strict_mixed(integer,integer,integer,public.s34_color)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests always pass b and d, which a STRICT function answers with NULL when they are left out",
+      "redundant": false,
+      "applied": [
+        "database public.s34_strict_mixed(integer,integer,integer,public.s34_color) Args",
+        "database public.s34_strict_mixed(integer,integer,integer,public.s34_color) Returns",
+        "select f|public|s34_strict_mixed|* @ calls[allowed: 'a' | 'b' | 'c' | 'd'; method: 'POST']"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s34_strict_null_default(integer)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests always pass n, which a STRICT function answers with NULL when it is left out",
+      "redundant": false,
+      "applied": [
+        "database public.s34_strict_null_default(integer) Args",
+        "database public.s34_strict_null_default(integer) Returns",
+        "select f|public|s34_strict_null_default|* @ calls[allowed: 'n'; method: 'POST']"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s34_strict_value_default(integer)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests never pass NULL, which a STRICT function answers with NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s34_strict_value_default(integer) Args",
+        "database public.s34_strict_value_default(integer) Returns",
+        "select f|public|s34_strict_value_default|* @ calls[allowed: 'n'; method: 'POST']"
+      ]
     }
   ],
   "coverage": {
     "relations": 126,
-    "proofs": 158,
-    "claims": 5,
+    "proofs": 159,
+    "claims": 8,
     "redundant": 0,
-    "applications": 49,
+    "applications": 58,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

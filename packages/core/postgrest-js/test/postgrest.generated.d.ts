@@ -4869,6 +4869,45 @@ declare global {
           }
           Returns: string
         }
+        s34_domain_amount: {
+          Args: {
+            a: number | null
+          }
+          Returns: number | null
+        }
+        s34_plain_null_default: {
+          Args: {
+            n?: number | null
+          }
+          Returns: number
+        }
+        s34_strict_mixed: {
+          Args: {
+            a: number
+            b: number
+            c?: number
+            d: SupabaseDatabase['public']['Enums']['s34_color']
+          }
+          Returns: number
+        }
+        s34_strict_null_default: {
+          Args: {
+            n: number
+          }
+          Returns: number
+        }
+        s34_strict_open_default: {
+          Args: {
+            n?: number | null
+          }
+          Returns: number | null
+        }
+        s34_strict_value_default: {
+          Args: {
+            n?: number
+          }
+          Returns: number
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -4959,6 +4998,7 @@ declare global {
       }
       Enums: {
         cast_mood: 'ok' | 'bad'
+        s34_color: 'red' | 'green'
         user_status: 'ONLINE' | 'OFFLINE'
       }
       CompositeTypes: {
@@ -5848,6 +5888,61 @@ declare global {
           method: 'POST'
           form: 'single-scalar'
           row: string
+          source: never
+        },
+      ]
+    }
+    'f|public|s34_plain_null_default|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|s34_strict_mixed|*': {
+      calls: [
+        {
+          allowed: 'a' | 'b' | 'c' | 'd'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|s34_strict_null_default|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
+    'f|public|s34_strict_open_default|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s34_strict_value_default|*': {
+      calls: [
+        {
+          allowed: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
           source: never
         },
       ]
