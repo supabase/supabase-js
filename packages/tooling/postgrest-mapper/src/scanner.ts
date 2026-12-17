@@ -682,6 +682,12 @@ export class FileScanner {
     mergeLocations(existing.locations, location)
   }
 
+  /** Each of a call's targets is planned in every schema the chain names: one more factor once there are several */
+  private schemaFactor(chain: Chain): readonly (readonly [string, number])[] {
+    const schemas = this.scopeOf(chain.schemas)
+    return Array.isArray(schemas) && schemas.length > 1 ? [['schemas', schemas.length]] : []
+  }
+
   /**
    * Whether a call that plans every combination of `parts` (alternatives of each kind) stays within
    * `MAX_CALL_REQUESTS`. When it does not, nothing is planned for it: it is reported at `at` instead.
@@ -713,6 +719,7 @@ export class FileScanner {
       const targets = this.targets(recv)
       const parts = [
         ['relations or functions', targets.length],
+        ...this.schemaFactor(recv),
         ['selects', values.length],
       ] as const
       if (!this.withinBudget('unresolved-select', at, parts)) return
@@ -814,6 +821,7 @@ export class FileScanner {
     const reads = recv.root?.type === 'relation' && recv.root.method === 'GET'
     const parts = [
       ['relations or functions', targets.length],
+      ...this.schemaFactor(recv),
       ['selects', recv.select.length],
       ['columns', candidates.length],
     ] as const
