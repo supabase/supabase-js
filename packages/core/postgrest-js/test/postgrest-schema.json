@@ -8607,6 +8607,396 @@
         "volatility": "v"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_coalesce_case_over_omitted",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_coalesce_case_over_omitted()",
+        "source": "\n  SELECT coalesce(CASE WHEN t.id IS NOT NULL THEN t.id END, t.id) AS k, count(*) AS n\n  FROM public.s20_notes t GROUP BY ROLLUP (t.id)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_coalesce_conditional_case",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_coalesce_conditional_case()",
+        "source": "\n  SELECT coalesce(CASE WHEN t.id IS NOT NULL THEN t.id END, t.account_id) AS k, count(*) AS n\n  FROM public.s20_notes t GROUP BY GROUPING SETS ((t.id), (t.account_id))\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_count_kept_by_item",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_count_kept_by_item()",
+        "source": "\n  WITH s AS (SELECT count(*) AS x FROM public.s20_notes)\n  SELECT x, count(*) AS n FROM s GROUP BY x::bigint, ROLLUP (x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_count_rollup_cast",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_count_rollup_cast()",
+        "source": "\n  WITH s AS (SELECT count(*) AS x FROM public.s20_notes)\n  SELECT x, count(*) AS n FROM s GROUP BY ROLLUP (x::bigint)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_dotted_other_domain",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "s50_d.\"a.b\""
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_dotted_other_domain()",
+        "source": "\n  SELECT t.x, count(*) AS n FROM public.s50_group_labels t GROUP BY t.x::\"s50_d.a\".b, ROLLUP (t.x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_dotted_own_domain",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "s50_d.\"a.b\""
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_dotted_own_domain()",
+        "source": "\n  SELECT t.x, count(*) AS n FROM public.s50_group_labels t GROUP BY t.x::s50_d.\"a.b\", ROLLUP (t.x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_enum_text_case_without_else",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_enum_text_case_without_else()",
+        "source": "\n  SELECT (CASE WHEN u.status IS NOT NULL THEN u.status END)::text AS label, count(*) AS n\n  FROM public.users u GROUP BY ROLLUP (u.status)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_enum_text_redundant_cast",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_enum_text_redundant_cast()",
+        "source": "\n  SELECT (u.status::public.user_status)::text AS label, count(*) AS n\n  FROM public.users u WHERE u.status IS NOT NULL GROUP BY ROLLUP (u.status)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_private_domain_cast",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "online",
+            "type": "boolean"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_private_domain_cast()",
+        "source": "\n  SELECT s.status::boolean AS online, count(*) AS n\n  FROM public.s50_private_values s GROUP BY ROLLUP (s.status)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_private_domain_text",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "character varying"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_private_domain_text()",
+        "source": "\n  SELECT s.label::varchar AS label, count(*) AS n\n  FROM public.s50_private_values s GROUP BY ROLLUP (s.label)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_unknown_target_identity",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "cast_c, pg_catalog",
+        "signature": "public.s50_unknown_target_identity()",
+        "source": "\n  SELECT a.id, count(*) AS n FROM public.s20_accounts a GROUP BY a.id::int8, ROLLUP (a.id)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_values_kept_by_item",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_values_kept_by_item()",
+        "source": "\n  WITH s(x) AS (VALUES (1::bigint), (2::bigint))\n  SELECT x, count(*) AS n FROM s GROUP BY x::bigint, ROLLUP (x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s50_values_rollup_cast",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "x",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s50_values_rollup_cast()",
+        "source": "\n  WITH s(x) AS (VALUES (1::bigint), (2::bigint))\n  SELECT x, count(*) AS n FROM s GROUP BY ROLLUP (x::bigint)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -10479,6 +10869,30 @@
         "name": "int4",
         "notNull": false,
         "schema": "cast_c"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "a.b",
+        "notNull": false,
+        "schema": "s50_d"
+      },
+      {
+        "base": "text",
+        "element": null,
+        "kind": "d",
+        "name": "label_value",
+        "notNull": false,
+        "schema": "s50_private"
+      },
+      {
+        "base": "public.user_status",
+        "element": null,
+        "kind": "d",
+        "name": "status_value",
+        "notNull": false,
+        "schema": "s50_private"
       }
     ],
     "relations": [
@@ -19027,6 +19441,721 @@
             "identity": null,
             "name": "id",
             "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "x",
+            "notNull": true,
+            "type": "s50_d.\"a.b\"",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s50_group_labels",
+        "rowSecurity": false,
+        "rowType": "public.s50_group_labels",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "s50_private.status_value",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "s50_private.label_value",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s50_private_values",
+        "rowSecurity": false,
+        "rowType": "public.s50_private_values",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_both_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_both_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s47_ruled;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_both_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s51_both_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted;"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s51_checked_over_both_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_checked_over_both_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_both_intercepted\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_checked_over_both_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s51_checked_over_both_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_both_ruled\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_checked_over_insert_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_checked_over_insert_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_insert_intercepted\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_checked_over_plain",
+        "rowSecurity": false,
+        "rowType": "public.s51_checked_over_plain",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_plain\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s51_checked_over_update_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_checked_over_update_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_update_intercepted\n  WHERE (note IS NOT NULL);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_insert_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_insert_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s51_update_ruled;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_plain",
+        "rowSecurity": false,
+        "rowType": "public.s51_plain",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted;"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_ruled_wrapper",
+        "rowSecurity": false,
+        "rowType": "public.s51_ruled_wrapper",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s49_ruled_subquery\n  WHERE (id < 9970);"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s51_triggered_wrapper",
+        "rowSecurity": false,
+        "rowType": "public.s51_triggered_wrapper",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s49_triggered_subquery\n  WHERE (id < 9970);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_update_intercepted",
+        "rowSecurity": false,
+        "rowType": "public.s51_update_intercepted",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s47_ruled;"
+      },
+      {
+        "checkOption": "cascaded",
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": true,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s51_update_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s51_update_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted\n  WHERE (id > 0);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
             "type": "integer",
             "updatable": true
           },
@@ -22476,6 +23605,126 @@
       },
       {
         "base": null,
+        "element": "public.s50_group_labels",
+        "kind": "b",
+        "name": "_s50_group_labels",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s50_private_values",
+        "kind": "b",
+        "name": "_s50_private_values",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_both_intercepted",
+        "kind": "b",
+        "name": "_s51_both_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_both_ruled",
+        "kind": "b",
+        "name": "_s51_both_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_checked_over_both_intercepted",
+        "kind": "b",
+        "name": "_s51_checked_over_both_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_checked_over_both_ruled",
+        "kind": "b",
+        "name": "_s51_checked_over_both_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_checked_over_insert_intercepted",
+        "kind": "b",
+        "name": "_s51_checked_over_insert_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_checked_over_plain",
+        "kind": "b",
+        "name": "_s51_checked_over_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_checked_over_update_intercepted",
+        "kind": "b",
+        "name": "_s51_checked_over_update_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_insert_intercepted",
+        "kind": "b",
+        "name": "_s51_insert_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_plain",
+        "kind": "b",
+        "name": "_s51_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_ruled_wrapper",
+        "kind": "b",
+        "name": "_s51_ruled_wrapper",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_triggered_wrapper",
+        "kind": "b",
+        "name": "_s51_triggered_wrapper",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_update_intercepted",
+        "kind": "b",
+        "name": "_s51_update_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s51_update_ruled",
+        "kind": "b",
+        "name": "_s51_update_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -23975,6 +25224,126 @@
         "element": null,
         "kind": "c",
         "name": "s49_user_columns",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s50_group_labels",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s50_private_values",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_both_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_both_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_checked_over_both_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_checked_over_both_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_checked_over_insert_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_checked_over_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_checked_over_update_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_insert_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_ruled_wrapper",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_triggered_wrapper",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_update_intercepted",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s51_update_ruled",
         "notNull": false,
         "schema": "public"
       },
@@ -33769,6 +35138,37 @@
       ],
       [
         {
+          "qiName": "s50_values_kept_by_item",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_values_kept_by_item",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "int_array_upto",
           "qiSchema": "public"
         },
@@ -35127,6 +36527,37 @@
       ],
       [
         {
+          "qiName": "s50_count_kept_by_item",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_count_kept_by_item",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s29_guarded_key",
           "qiSchema": "public"
         },
@@ -35307,6 +36738,37 @@
                   {
                     "qiName": "messages",
                     "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_dotted_other_domain",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_dotted_other_domain",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
                   },
                   false
                 ],
@@ -36349,6 +37811,37 @@
       ],
       [
         {
+          "qiName": "s50_enum_text_redundant_cast",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_enum_text_redundant_cast",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s31_partitioned_parent",
           "qiSchema": "public"
         },
@@ -36644,6 +38137,37 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_values_rollup_cast",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_values_rollup_cast",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -36973,6 +38497,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s48_matview_enum_star",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_private_domain_cast",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_private_domain_cast",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -37445,6 +39000,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s46_star_scale_change",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_unknown_target_identity",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_unknown_target_identity",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -38571,6 +40157,37 @@
       ],
       [
         {
+          "qiName": "s50_coalesce_conditional_case",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_coalesce_conditional_case",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s14_active_through_view",
           "qiSchema": "public"
         },
@@ -39647,6 +41264,68 @@
       ],
       [
         {
+          "qiName": "s50_private_domain_text",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_private_domain_text",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_coalesce_case_over_omitted",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_coalesce_case_over_omitted",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s14_bypassing_view",
           "qiSchema": "public"
         },
@@ -40408,6 +42087,37 @@
       ],
       [
         {
+          "qiName": "s50_count_rollup_cast",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_count_rollup_cast",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s36_org_plain",
           "qiSchema": "public"
         },
@@ -41020,6 +42730,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s50_dotted_own_domain",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_dotted_own_domain",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -42048,6 +43789,37 @@
       ],
       [
         {
+          "qiName": "s50_enum_text_case_without_else",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s50_enum_text_case_without_else",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "output_time_from_timestamptz",
           "qiSchema": "public"
         },
@@ -42185,6 +43957,46 @@
       ]
     ],
     "dbTables": [
+      [
+        {
+          "qiName": "s51_ruled_wrapper",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_ruled_wrapper",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
       [
         {
           "qiName": "s20_accounts",
@@ -42968,6 +44780,59 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s38_checked_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s50_private_values",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "s50_private.label_value",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "s50_private.status_value",
+              "colNullable": true,
+              "colType": "s50_private.status_value"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s50_private_values",
           "tablePKCols": [
             "id"
           ],
@@ -43836,6 +45701,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s28_plain_profiles",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_insert_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_insert_intercepted",
           "tablePKCols": [
             "id"
           ],
@@ -44982,6 +46887,46 @@
       ],
       [
         {
+          "qiName": "s50_group_labels",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "x": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "x",
+              "colNominalType": "s50_d.\"a.b\"",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s50_group_labels",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "hotel",
           "qiSchema": "public"
         },
@@ -45013,6 +46958,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "hotel",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_both_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_both_ruled",
           "tablePKCols": [
             "id"
           ],
@@ -46178,6 +48163,46 @@
       ],
       [
         {
+          "qiName": "s51_checked_over_both_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_checked_over_both_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vo_pair_transitions",
           "qiSchema": "public"
         },
@@ -46628,6 +48653,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "channels",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_plain",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_plain",
           "tablePKCols": [
             "id"
           ],
@@ -47389,6 +49454,46 @@
       ],
       [
         {
+          "qiName": "s51_update_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_update_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s38_display_wrapper",
           "qiSchema": "public"
         },
@@ -47480,6 +49585,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s43_noted",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_checked_over_update_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_checked_over_update_intercepted",
           "tablePKCols": [
             "id"
           ],
@@ -47932,6 +50077,46 @@
       ],
       [
         {
+          "qiName": "s51_checked_over_insert_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_checked_over_insert_intercepted",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s22_plain_things",
           "qiSchema": "public"
         },
@@ -48228,6 +50413,46 @@
       ],
       [
         {
+          "qiName": "s51_checked_over_plain",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_checked_over_plain",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "fc_projects",
           "qiSchema": "public"
         },
@@ -48388,6 +50613,86 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "cast_cases",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_both_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_both_intercepted",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_update_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_update_intercepted",
           "tablePKCols": [
             "id"
           ],
@@ -48656,6 +50961,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s18_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_checked_over_both_intercepted",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_checked_over_both_intercepted",
           "tablePKCols": [
             "id"
           ],
@@ -50272,6 +52617,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s32_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s51_triggered_wrapper",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s51_triggered_wrapper",
           "tablePKCols": [
             "id"
           ],

@@ -44,9 +44,9 @@ interface Col {
    * The exact type of the value, modifier included (`exactOf`): the schema, name, modifier and array dimensions that
    * `format_type` and a cast target spell. Present only where it is a fact: the declared type of a catalog column, a
    * cast target, or the result of a construct whose type the tracer knows. Absent means unknown, never "no modifier": a
-   * value with no modifier says so (`pg_catalog.numeric`), as `price::numeric` does.
+   * value with no modifier says so (`modifier: ''`), as `price::numeric` does.
    */
-  exact?: string
+  exact?: ExactType
   /**
    * Identifies the column of a range table entry (`Run.single` stamps it). The copies an outer join makes of it keep the
    * id, so a predicate that rejects the column's NULLs finds every copy.
@@ -126,23 +126,28 @@ interface Ctx {
   userDefinitions?: UserDefinitions
 }
 
+/** A grouping expression: the key of `Run.groupingKey`, with what that says of how it may be read */
+interface GroupingItem {
+  /** The key with every cast taken off: an expression whose loose key is this one differs from it by its casts only */
+  loose: string
+  /** The item names something the tracer cannot resolve, so it may be any expression */
+  unresolved: boolean
+  /** A cast of it may be the identity, which PostgreSQL removes: the tracer does not know */
+  uncertain: boolean
+  /** The sets that keep it: bit `i` is the `i`-th set of the query */
+  present: bigint
+}
+
 /** What the GROUP BY of the SELECT an expression belongs to says about it */
 interface Grouping {
   /**
-   * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`Run.groupingKey`) that every set keeps, and those that a set
-   * leaves out, which are NULL in its rows. `unresolved` is set when a grouping item names something the tracer cannot
-   * resolve (a column of a relation whose columns are unknown, a name that is no column and no output alias), so that
-   * any expression may be one of the grouping expressions a set leaves out. `omittedLoose` holds the keys of the omitted
-   * ones with every cast taken off: an expression whose loose key is one of them may be an omitted item.
+   * GROUPING SETS, ROLLUP or CUBE: every grouping expression (`Run.groupingKey`) with the sets that keep it. A set leaves
+   * an expression out when none of the items it keeps is that expression, and the expression is NULL in its rows.
+   * `unresolved` is set when a grouping item names something the tracer cannot resolve (a column of a relation whose
+   * columns are unknown, a name that is no column and no output alias): it may be any expression.
    */
   sets?: {
-    every: ReadonlySet<string>
-    /**
-     * Each grouping expression that some set leaves out, with the sets that do: bit `i` is the `i`-th set of the query
-     * (`count` of them), the sets in which the expression is NULL for certain
-     */
-    omitted: ReadonlyMap<string, bigint>
-    omittedLoose: ReadonlySet<string>
+    items: ReadonlyMap<string, GroupingItem>
     count: number
     unresolved: boolean
   }
@@ -157,8 +162,9 @@ type Verdict = Pick<
   'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull' | 'exact'
 > & {
   /**
-   * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain because the set
-   * leaves a grouping expression it reads out. Never set on a column: `simple` turns it into `queryNull` where it is not
+   * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain: the set leaves
+   * a grouping expression it reads out, or the value is a NULL constant. A NULL only some rows have (an absent ELSE)
+   * has no bit. Never set on a column: `simple` turns it into `queryNull` where it is not
    * empty, as the sets of one SELECT mean nothing to the query around it.
    */
   groupNull?: bigint
@@ -178,18 +184,53 @@ const nulls = (v: Verdict): Pick<Verdict, 'queryNull' | 'groupNull'> => ({
 /** Every grouping set of the SELECT, as the bits of `Verdict.groupNull` */
 const everySet = (grouping: Grouping): bigint =>
   grouping.sets ? (1n << BigInt(grouping.sets.count)) - 1n : 0n
-/** The grouping sets in which `v` is NULL: all of them for a NULL the query makes whatever the set, else its own */
-const nullIn = (v: Verdict, all: bigint): bigint =>
-  v.queryNull !== undefined ? all : (v.groupNull ?? 0n)
-/** The exact type of a value of the built-in type `type` that has no modifier: a constant, the result of an operator */
-const exactOfType = (type: string | undefined): { exact?: string } =>
-  type === undefined || type === UNKNOWN ? {} : { exact: `pg_catalog.${type}` }
-/** The exact type the verdicts share: PostgreSQL gives the arguments of a COALESCE or the results of a CASE one modifier only when they agree */
-const sharedExact = (verdicts: readonly Verdict[]): { exact?: string } => {
-  const first = verdicts[0]?.exact
-  return first !== undefined && verdicts.every((v) => v.exact === first) ? { exact: first } : {}
+/**
+ * A type as `format_type` spells it: its schema and name, its modifier (`''` for none, else `(10,2)`) and its array
+ * dimensions. Two types are the same one when `sameExact`; `typeKey` is what a lookup of the type, whatever its
+ * modifier, goes by.
+ */
+interface ExactType {
+  schema: string
+  name: string
+  modifier: string
+  dims: number
 }
-const BOOL = { type: 'bool', exact: 'pg_catalog.bool' }
+/** The key of a type without its modifier: a name with a dot or a bracket in it cannot be mistaken for another */
+const typeKey = (t: Pick<ExactType, 'schema' | 'name' | 'dims'>): string =>
+  JSON.stringify([t.schema, t.name, t.dims])
+const sameExact = (a: ExactType | undefined, b: ExactType | undefined): boolean =>
+  a !== undefined && b !== undefined && typeKey(a) === typeKey(b) && a.modifier === b.modifier
+/** The key of the cast from one type to another, whatever their modifiers */
+const castKey = (from: ExactType, to: ExactType): string =>
+  JSON.stringify([typeKey(from), typeKey(to)])
+/** The exact type of a value of the built-in type `type` that has no modifier: a constant, the result of an operator */
+const exactOfType = (type: string | undefined): { exact?: ExactType } => {
+  if (type === undefined || type === UNKNOWN) return {}
+  const name = type.replace(/(\[\])+$/, '')
+  return {
+    exact: { schema: 'pg_catalog', name, modifier: '', dims: (type.length - name.length) / 2 },
+  }
+}
+/**
+ * The exact type PostgreSQL gives the arguments of a COALESCE, the results of a CASE or the values of a VALUES column
+ * (`select_common_typmod`): their type when they are of one, with their modifier only when they all agree on it, else
+ * none. A value of no type yet (a NULL, a string literal) takes the type and has no modifier, as does the NULL an absent
+ * ELSE is (`implicitNull`). Any value of unknown type leaves the type unknown.
+ */
+const commonExact = (verdicts: readonly Verdict[], implicitNull = false): { exact?: ExactType } => {
+  const typed: ExactType[] = []
+  let modifierless = implicitNull
+  for (const v of verdicts) {
+    if (v.exact !== undefined) typed.push(v.exact)
+    else if (v.type === UNKNOWN) modifierless = true
+    else return {}
+  }
+  const first = typed[0]
+  if (first === undefined || typed.some((t) => typeKey(t) !== typeKey(first))) return {}
+  const agree = !modifierless && typed.every((t) => t.modifier === first.modifier)
+  return { exact: { ...first, modifier: agree ? first.modifier : '' } }
+}
+const BOOL = { type: 'bool', exact: { schema: 'pg_catalog', name: 'bool', modifier: '', dims: 0 } }
 
 /**
  * What a boolean expression being true (or not true) leaves non-null in the row it was evaluated on: the columns that
@@ -438,7 +479,7 @@ function typeOf(type: string | undefined): { type?: string } {
 }
 
 /** The `type` and `exact` fields of a column whose catalog type is `type` */
-function declared(type: string | undefined): { type?: string; exact?: string } {
+function declared(type: string | undefined): { type?: string; exact?: ExactType } {
   const exact = exactOf(type)
   return { ...typeOf(type), ...(exact === undefined ? {} : { exact }) }
 }
@@ -461,11 +502,11 @@ function modifierOf(name: string, modifiers: readonly string[] | undefined): str
 }
 
 /**
- * The exact type of a catalog spelling (`format_type` with a modifier): `schema.name`, the modifier and `[]` for each
- * array dimension, `pg_catalog` for a built-in name. `undefined` where the spelling does not say which type it is (a
- * bare name that is no built-in one) or its modifier is not a plain pair of whole numbers (`numeric(10,-2)`).
+ * The exact type of a catalog spelling (`format_type` with a modifier), `pg_catalog` for a built-in name. `undefined`
+ * where the spelling does not say which type it is (a bare name that is no built-in one) or its modifier is not a plain
+ * pair of whole numbers (`numeric(10,-2)`).
  */
-function exactOf(type: string | undefined): string | undefined {
+function exactOf(type: string | undefined): ExactType | undefined {
   if (type === undefined) return undefined
   const { schema, name, dims } = normalizeType(type)
   if (schema === undefined && !BUILTIN_TYPES.has(name)) return undefined
@@ -478,11 +519,8 @@ function exactOf(type: string | undefined): string | undefined {
   )
   return modifier === undefined
     ? undefined
-    : `${schema ?? 'pg_catalog'}.${name}${modifier}${'[]'.repeat(dims)}`
+    : { schema: schema ?? 'pg_catalog', name, modifier, dims }
 }
-
-/** The type of an exact type without its modifier: what a cast function is looked up by */
-const baseOf = (exact: string): string => exact.replace(/\(-?\d+(?:,-?\d+)?\)/, '')
 
 interface TargetType {
   schema: string
@@ -493,8 +531,9 @@ interface TargetType {
 /**
  * The type a cast target names. A name with a schema is that type. A bare name is the `pg_catalog` one when it is a
  * built-in name and no schema the function's search path reaches before `pg_catalog` defines a type of that name
- * (`UserDefinitions.types`; a catalog without a function's path, a view's definition, qualifies every name). Any other
- * bare name may be a type of any schema: `undefined`.
+ * (`UserDefinitions.types`; a catalog without a function's path, a view's definition, qualifies every name): the first
+ * schema of the path that defines it, when the catalog lists that, is the type. A schema the catalog does not list
+ * entirely may define it, and any other bare name may be a type of any schema: `undefined`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -504,9 +543,14 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const dims: number = typeName.arrayBounds?.length ?? 0
   if (names.length === 2) return { schema: names[0] as string, name: names[1] as string, dims }
   const name = names[0] as string
-  const defined = ctx.userDefinitions
-  const hidden = defined !== undefined && (defined.types === null || defined.types.includes(name))
-  return BUILTIN_TYPES.has(name) && !hidden ? { schema: 'pg_catalog', name, dims } : undefined
+  if (!BUILTIN_TYPES.has(name)) return undefined
+  const path = ctx.userDefinitions === undefined ? [] : ctx.userDefinitions.types
+  if (path === null) return undefined
+  for (const searched of path) {
+    if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
+    if (!searched.complete) return undefined
+  }
+  return { schema: 'pg_catalog', name, dims }
 }
 
 /** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */
@@ -523,7 +567,7 @@ function castTarget(typeName: Node, ctx: Ctx): string | undefined {
  * (`coerce_type_typmod`) and keeps every other one, a bare name over a typed operand (`price::numeric` over
  * `numeric(10,2)`) included, so equal exact types are the identity.
  */
-function castExact(typeName: Node, ctx: Ctx): string | undefined {
+function castExact(typeName: Node, ctx: Ctx): ExactType | undefined {
   const target = targetType(typeName, ctx)
   if (target === undefined) return undefined
   const modifiers: string[] = []
@@ -532,10 +576,8 @@ function castExact(typeName: Node, ctx: Ctx): string | undefined {
     if (value === undefined) return undefined
     modifiers.push(value.toString())
   }
-  const spelled = modifierOf(target.name, modifiers)
-  return spelled === undefined
-    ? undefined
-    : `${target.schema}.${target.name}${spelled}${'[]'.repeat(target.dims)}`
+  const modifier = modifierOf(target.name, modifiers)
+  return modifier === undefined ? undefined : { ...target, modifier }
 }
 
 /**
@@ -709,9 +751,12 @@ export interface CatalogIndex {
   lookup(schema: string, name: string): CatalogRelation | undefined
   searchPath: string[]
   aggregateOverloads: AggregateOverloads | undefined
-  /** The domains of the covered schemas by `baseOf` their exact type, with the same of the type each is over */
-  domains: ReadonlyMap<string, string>
-  /** The casts that are a function with a user type on a side, as `source\u0000target` of `baseOf` exact types */
+  /**
+   * The domains the catalog lists (those of the covered schemas and the reachable ones outside them) by `typeKey`, with
+   * the type each is over: `null` where that type is not one the tracer reads
+   */
+  domains: ReadonlyMap<string, ExactType | null>
+  /** The casts that are a function with a user type on a side, by `castKey` */
   functionCasts: ReadonlySet<string>
 }
 
@@ -728,17 +773,15 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
       searchPath: catalog.searchPath ?? ['public'],
       aggregateOverloads: catalog.aggregateOverloads,
       domains: new Map(
-        (catalog.aggregateOverloads?.domains ?? []).flatMap((d): [string, string][] => {
-          const base = exactOf(d.base)
-          return base === undefined ? [] : [[`${d.schema}.${d.name}`, baseOf(base)]]
-        })
+        (catalog.aggregateOverloads?.domains ?? []).map((d) => [
+          typeKey({ schema: d.schema, name: d.name, dims: 0 }),
+          exactOf(d.base) ?? null,
+        ])
       ),
       functionCasts: new Set(
         (catalog.functionCasts ?? []).flatMap((c): string[] => {
           const [source, target] = [exactOf(c.source), exactOf(c.target)]
-          return source === undefined || target === undefined
-            ? []
-            : [`${baseOf(source)}\u0000${baseOf(target)}`]
+          return source === undefined || target === undefined ? [] : [castKey(source, target)]
         })
       ),
     }
@@ -814,7 +857,7 @@ class Run {
       const type = joinTypes(l.type, r.type)
       const typed = {
         ...(type === undefined ? {} : { type }),
-        ...(l.exact !== undefined && l.exact === r.exact ? { exact: l.exact } : {}),
+        ...(sameExact(l.exact, r.exact) ? { exact: l.exact } : {}),
       }
       switch (op) {
         case 'SETOP_UNION': {
@@ -869,7 +912,11 @@ class Run {
       const bad = verdicts.find((v) => v.nullable)
       const own = verdicts.find((v) => v.queryNull)?.queryNull
       const type = verdicts.map((v) => v.type).reduce(joinTypes)
-      const typed = type === undefined ? {} : { type: settle(type) }
+      // the rows are coerced to one type and modifier, which is theirs only where they agree
+      const typed = {
+        ...(type === undefined ? {} : { type: settle(type) }),
+        ...commonExact(verdicts),
+      }
       cols.push({
         name: `column${i + 1}`,
         nullable: !!bad,
@@ -1279,7 +1326,7 @@ class Run {
         reason: 'unresolved USING column',
       }
       // both sides are coerced to one type and modifier, which is theirs only where they agree
-      if (kept.exact === undefined || l?.exact === r?.exact) return kept
+      if (kept.exact === undefined || sameExact(l?.exact, r?.exact)) return kept
       const { exact: _exact, ...merged } = kept
       return merged
     })
@@ -1400,34 +1447,40 @@ class Run {
     if (!sets) return this.evaluate(node, scope, ctx, grouping)
     // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of the
     // others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
-    const { key, loose } = await this.groupingKey(node, scope, ctx)
+    const { key, loose, uncertain } = await this.groupingKey(node, scope, ctx)
     const here = { ...grouping, sets: undefined }
-    if (sets.every.has(key)) return this.evaluate(node, scope, ctx, here)
-    const match = omission(sets, key, loose)
-    if (match === 'exact') {
+    // an item the tracer cannot resolve names a column or an output column, never a call (`count`)
+    const kind = Object.keys(node ?? {})[0]
+    const match = groupingMatch(sets, key, loose, uncertain, kind !== 'FuncCall')
+    if (match.kept) return this.evaluate(node, scope, ctx, here)
+    if (sets.items.has(key)) {
       const verdict = await this.evaluate(node, scope, ctx, here)
       return {
         ...verdict,
         nullable: true,
         reason: verdict.reason ?? GROUPING_REASON,
-        groupNull: sets.omitted.get(key),
+        ...(match.nullIn ? { groupNull: match.nullIn } : {}),
       }
     }
     // The operands still see the sets: an omitted item inside the expression gives it its NULL, a certain one where the
     // match is no more than possible too (`a.id::text` over `ROLLUP (a.id)`)
     const verdict = await this.evaluate(node, scope, ctx, grouping)
-    const kind = Object.keys(node ?? {})[0]
     // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
     // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
     // not be resolved, any expression but a call (`count`) may be that item.
     const maybeGrouped = sets.unresolved && kind !== 'FuncCall'
-    if (!match && !maybeGrouped && kind !== 'ColumnRef' && !GROUPING_SETS_WITHHELD.includes(kind)) {
+    if (
+      !match.possible &&
+      !maybeGrouped &&
+      kind !== 'ColumnRef' &&
+      !GROUPING_SETS_WITHHELD.includes(kind)
+    ) {
       return verdict
     }
     return {
       ...verdict,
       nullable: true,
-      reason: verdict.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
+      reason: verdict.reason ?? (match.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
     }
   }
 
@@ -1438,7 +1491,15 @@ class Run {
       case 'ColumnRef':
         return this.columnRef(n, scope, ctx)
       case 'A_Const': {
-        if (n.isnull) return { ...queryNull('NULL constant'), type: UNKNOWN }
+        // a NULL constant is NULL in every set
+        if (n.isnull) {
+          const every = everySet(grouping)
+          return {
+            ...queryNull('NULL constant'),
+            type: UNKNOWN,
+            ...(every ? { groupNull: every } : {}),
+          }
+        }
         const type = literalType(n)
         return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
       }
@@ -1464,7 +1525,8 @@ class Run {
         }
         // Only the planner's pairs between built-in types are proven: any other cast may call a function of
         // `pg_cast` that returns NULL for a non-NULL value (`timestamptz::time` does for infinity).
-        if (target === undefined) return nullable('cast to a type that is not built in')
+        if (target === undefined)
+          return { ...nullable('cast to a type that is not built in'), ...typed }
         if (inner.type === undefined) {
           return { ...nullable('cast of a value whose type is not known to be built in'), ...typed }
         }
@@ -1483,8 +1545,7 @@ class Run {
         let every = true
         let type: string | undefined = UNKNOWN
         // COALESCE is NULL in the sets where all its arguments are
-        const all = everySet(grouping)
-        let groupNull = all
+        let groupNull = everySet(grouping)
         const verdicts: Verdict[] = []
         for (const arg of n.args ?? []) {
           const v = await this.expr(arg, scope, ctx, grouping)
@@ -1493,10 +1554,10 @@ class Run {
           else if (!proven) reason = v.reason ?? reason
           own ??= v.queryNull
           every &&= v.nullable && v.queryNull !== undefined
-          groupNull &= nullIn(v, all)
+          groupNull &= v.groupNull ?? 0n
           type = joinTypes(type, v.type)
         }
-        const typed = { ...(type === undefined ? {} : { type }), ...sharedExact(verdicts) }
+        const typed = { ...(type === undefined ? {} : { type }), ...commonExact(verdicts) }
         return proven
           ? { nullable: false, ...typed }
           : {
@@ -1522,7 +1583,7 @@ class Run {
               'a function named count of the search path may be called instead of the builtin aggregate'
             )
           }
-          return { nullable: false, type: 'int8' }
+          return { nullable: false, type: 'int8', ...exactOfType('int8') }
         }
         if (n.over) return nullable(`window function ${name}()`)
         // a function of the search path may be called instead of the aggregate the name says
@@ -1540,7 +1601,8 @@ class Run {
           const type = typed
             ? groupedAggregateType(name, (await this.expr(n.args[0], scope, ctx, grouping)).type)
             : undefined
-          if (type !== undefined) return { ...nullable(`aggregate ${name}()`), type }
+          if (type !== undefined)
+            return { ...nullable(`aggregate ${name}()`), type, ...exactOfType(type) }
         }
         const aggregate =
           n.agg_star || n.agg_distinct || n.agg_filter || n.agg_within_group || n.agg_order?.length
@@ -1569,8 +1631,7 @@ class Run {
         let own: string | undefined = bad?.queryNull
         let type: string | undefined = UNKNOWN
         // the sets in which every result is NULL (the absent ELSE is NULL in all of them)
-        const all = everySet(grouping)
-        let groupNull = all
+        let groupNull = everySet(grouping)
         const results: Verdict[] = []
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
@@ -1588,14 +1649,13 @@ class Run {
             own ??= v.queryNull
           }
           results.push(v)
-          groupNull &= nullIn(v, all)
+          groupNull &= v.groupNull ?? 0n
           type = joinTypes(type, v.type)
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
-        // without an ELSE the result has no modifier of its own
         const typed = {
           ...(type === undefined ? {} : { type }),
-          ...(n.defresult ? sharedExact(results) : {}),
+          ...commonExact(results, !n.defresult),
         }
         return bad
           ? {
@@ -1692,34 +1752,37 @@ class Run {
    * `pg_catalog` types every cast function is strict (an array is cast element by element, a NULL array stays NULL), and
    * a user type is reached by a binary coercion, an I/O conversion (both keep NULL) or a cast function, which may be
    * called for NULL: one that `CatalogIndex.functionCasts` lists is not followed. The cast of a domain is that of its
-   * base type. A cast whose side is not known keeps nothing.
+   * base type, which a domain the tracer cannot follow down to a type keeps nothing of. A cast whose side is not known
+   * keeps nothing.
    */
   private preservesNull(
     operand: Verdict,
-    target: string | undefined,
+    target: ExactType | undefined,
     arg: Node,
     _ctx: Ctx
   ): boolean {
     if (arg?.A_Const?.isnull) return true
     const source =
       operand.exact ??
-      (operand.type === undefined ? undefined : `pg_catalog.${settle(operand.type)}`)
+      (operand.type === undefined ? undefined : exactOfType(settle(operand.type)).exact)
     if (source === undefined || target === undefined) return false
-    const from = this.baseType(baseOf(source))
-    const to = this.baseType(baseOf(target))
-    if (from.startsWith('pg_catalog.') && to.startsWith('pg_catalog.')) return true
-    if (from.endsWith(']') || to.endsWith(']')) return false
-    return !this.catalog.functionCasts.has(`${from}\u0000${to}`)
+    const from = this.baseType(source)
+    const to = this.baseType(target)
+    if (from === undefined || to === undefined) return false
+    if (from.schema === 'pg_catalog' && to.schema === 'pg_catalog') return true
+    if (from.dims > 0 || to.dims > 0) return false
+    return !this.catalog.functionCasts.has(castKey(from, to))
   }
 
-  /** The type a domain is over, down to one that is none (`CatalogIndex.domains`) */
-  private baseType(type: string): string {
+  /** The type a domain is over, down to one that is none (`CatalogIndex.domains`); `undefined` where the chain ends in one the tracer cannot read */
+  private baseType(type: ExactType): ExactType | undefined {
     for (let depth = 0; depth < 8; depth++) {
-      const base = this.catalog.domains.get(type)
-      if (base === undefined) break
+      const base = this.catalog.domains.get(typeKey(type))
+      if (base === undefined) return type
+      if (base === null) return undefined
       type = base
     }
-    return type
+    return undefined
   }
 
   /**
@@ -1743,7 +1806,7 @@ class Run {
     const input = await this.expr(call.args[0], scope, ctx, grouping)
     if (skips && input.nullable) return undefined
     const type = groupedAggregateType(name, input.type)
-    return type === undefined ? NON_NULL : { nullable: false, type }
+    return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
   }
 
   /**
@@ -1877,18 +1940,21 @@ class Run {
    * without positions, where PostgreSQL's matching of `equal()` trees is followed. A column is the column it names (`id`
    * and `a.id` are one key; one that does not resolve to one column of the scope stays as written and makes the key
    * `unresolved`), a whole number is its value, not its spelling, a subquery is read as written, its columns are its own,
-   * and a cast to the exact type of its operand, modifier included, is dropped, since PostgreSQL removes it. A cast that is
-   * not provably that stays. `loose` is the key with every cast taken off: where it is the key of an omitted item, the
-   * expression may be that item. The same walk keys the items and the selected expressions, so a cast anywhere inside
-   * one, on either side, is read alike.
+   * and a cast to the exact type of its operand, modifier included, is dropped, since PostgreSQL removes it. Any other
+   * cast stays, as the type it converts to where the tracer knows that (`int8`, `bigint` and `pg_catalog.int8` are one).
+   * One whose target or whose operand's type it does not know may be the identity PostgreSQL removes: the key is
+   * `uncertain`, and may be that of an expression it differs from by casts only. `loose` is the key with every cast
+   * taken off. The same walk keys the items and the selected expressions, so a cast anywhere inside one, on either side,
+   * is read alike.
    */
   private async groupingKey(
     node: Node,
     scope: Scope,
     ctx: Ctx
-  ): Promise<{ key: string; loose: string; unresolved: boolean }> {
+  ): Promise<{ key: string; loose: string; unresolved: boolean; uncertain: boolean }> {
     const lookup = this.lookup(scope)
     let unresolved = false
+    let uncertain = false
     const walk = async (v: Node, uncast: boolean): Promise<unknown> => {
       if (v === null || typeof v !== 'object') return v
       if (Array.isArray(v)) {
@@ -1899,15 +1965,16 @@ class Run {
       if (v.TypeCast) {
         const { arg, typeName } = v.TypeCast
         if (uncast) return walk(arg, true)
-        // PostgreSQL removes a cast of a value to the exact type it has, modifier included: the tracer, where it knows
-        // both. Any other cast stays, and so does one it cannot decide.
         const target = castExact(typeName, ctx)
-        if (
-          target !== undefined &&
-          target === (await this.expr(arg, scope, ctx, NO_GROUPING)).exact
-        )
-          return walk(arg, false)
-        return { TypeCast: { arg: await walk(arg, false), typeName: await walk(typeName, false) } }
+        const operand = (await this.expr(arg, scope, ctx, NO_GROUPING)).exact
+        if (sameExact(target, operand)) return walk(arg, false)
+        if (target === undefined || operand === undefined) uncertain = true
+        return {
+          TypeCast: {
+            arg: await walk(arg, false),
+            ...(target === undefined ? { typeName: await walk(typeName, false) } : { target }),
+          },
+        }
       }
       // PostgreSQL compares constants by value: `2_147_483_648` and `2147483648` are one integer
       const integer = v.A_Const ? integerValue(v.A_Const) : undefined
@@ -1928,14 +1995,14 @@ class Run {
       return copy
     }
     const key = JSON.stringify(await walk(node, false))
-    return { key, loose: JSON.stringify(await walk(node, true)), unresolved }
+    return { key, loose: JSON.stringify(await walk(node, true)), unresolved, uncertain }
   }
 
   /**
    * The grouping sets of a SELECT with GROUPING SETS, ROLLUP or CUBE, each as the grouping expressions it keeps: the
    * items of the GROUP BY multiply (`group by a, rollup (b)` has the sets `(a, b)` and `(a)`), `ROLLUP` keeps the
-   * prefixes of its units and `CUBE` the subsets, and the items of `SETS` are the sets. What every set keeps is kept, an
-   * expression some set leaves out is NULL in the rows of that set. An ordinal (`group by 1`) is the expression of the
+   * prefixes of its units and `CUBE` the subsets, and the items of `SETS` are the sets. An expression some set leaves
+   * out is NULL in the rows of that set (`groupingMatch`). An ordinal (`group by 1`) is the expression of the
    * target list it names, and a bare name that is no input column is the output column of that name (an input column
    * wins, as in PostgreSQL).
    */
@@ -1947,13 +2014,18 @@ class Run {
     const lookup = this.lookup(scope)
     const outputs = this.outputItems(stmt, scope)
     let unresolved = false
-    const looseOf = new Map<string, string>()
+    const known = new Map<string, Omit<GroupingItem, 'present'>>()
     const keyOfOutput = async (
       o: OutputItem
-    ): Promise<{ key: string; loose: string; unresolved: boolean }> =>
+    ): Promise<{ key: string; loose: string; unresolved: boolean; uncertain: boolean }> =>
       o.node
         ? this.groupingKey(o.node, scope, ctx)
-        : { key: o.key ?? '', loose: o.key ?? '', unresolved: o.key === undefined }
+        : {
+            key: o.key ?? '',
+            loose: o.key ?? '',
+            unresolved: o.key === undefined,
+            uncertain: false,
+          }
     const keyOf = async (item: Node): Promise<string> => {
       const ordinal = item?.A_Const?.ival?.ival
       let resolved = await keyOfOutput(
@@ -1967,8 +2039,9 @@ class Run {
         if (new Set(named.map((o) => o.key)).size === 1) resolved = named[0]
       }
       unresolved ||= resolved.unresolved
-      looseOf.set(resolved.key, resolved.loose)
-      return resolved.key
+      const { key, ...facts } = resolved
+      known.set(key, { ...facts, uncertain: facts.uncertain || !!known.get(key)?.uncertain })
+      return key
     }
     // PostgreSQL allows 4096 sets, and 12 units in a CUBE
     const limit = (count: number): void => {
@@ -2018,25 +2091,15 @@ class Run {
       limit(members.length * own.length)
       members = members.flatMap((m) => own.map((o) => union([m, o])))
     }
-    const every = new Set(
-      members.length ? [...members[0]].filter((k) => members.every((m) => m.has(k))) : []
-    )
-    const omitted = new Map<string, bigint>()
-    for (const key of union(members)) {
-      if (every.has(key)) continue
-      let bits = 0n
-      members.forEach((m, i) => {
-        if (!m.has(key)) bits |= 1n << BigInt(i)
-      })
-      omitted.set(key, bits)
-    }
-    return {
-      every,
-      omitted,
-      omittedLoose: new Set([...omitted.keys()].map((k) => looseOf.get(k) ?? k)),
-      count: members.length,
-      unresolved,
-    }
+    const items = new Map<string, GroupingItem>()
+    members.forEach((m, i) => {
+      for (const key of m) {
+        const item = items.get(key) ?? { ...known.get(key)!, present: 0n }
+        item.present |= 1n << BigInt(i)
+        items.set(key, item)
+      }
+    })
+    return { items, count: members.length, unresolved }
   }
 
   private findRel(scope: Scope, qualifier: string[]): Rel | undefined {
@@ -2102,8 +2165,8 @@ const columnKey = (id: number): string => JSON.stringify(columnTag(id))
  */
 function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   const key = c.id === undefined ? undefined : columnKey(c.id)
-  if (key !== undefined && sets.every.has(key)) return c
-  const match = key === undefined ? undefined : omission(sets, key, key)
+  const match = key === undefined ? undefined : groupingMatch(sets, key, key, false, true)
+  if (match?.kept) return c
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
   const { guarded, joinNull, ...rest } = c
@@ -2112,23 +2175,49 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
     ...rest,
     ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
-    reason: c.reason ?? (match ? GROUPING_REASON : GROUPING_UNKNOWN),
-    ...(match === 'exact' ? { queryNull: GROUPING_REASON } : {}),
+    reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
+    ...(match?.nullIn ? { queryNull: GROUPING_REASON } : {}),
   }
 }
 
 /**
- * Whether an expression is a grouping expression that some set leaves out: `exact` when it is one as written (its
- * canonical key, `Run.groupingKey`, is the item's), so that it is NULL in the rows of that set for certain, `loose` when
- * it is one up to its remaining casts, which may be one: no proof may read it as another expression, and it is no
- * certain NULL, as a contradiction of a declaration needs the NULL to be certain.
+ * How an expression (its `Run.groupingKey`) relates to the grouping items, set by set. PostgreSQL merges the items it
+ * finds equal, and an expression is the item it equals. An item is the expression, is another one, or may be either: one
+ * with an unresolved column, or one that differs from the expression by casts only where one of them may be an identity
+ * the tracer cannot see (`GroupingItem.uncertain`). What is not known never shows two expressions to differ.
+ *  - `kept`: the expression is an item of every set, so a grouping set never replaces it by NULL
+ *  - `nullIn`: the sets in which it is NULL for certain, as the bits of `Verdict.groupNull`: it is an item the set leaves
+ *    out and no item of the set may be it
+ *  - `possible`: it may be an item that some set leaves out, one that differs from it by casts only included: the
+ *    tracer proves no non-null value on a cast it reads, only a certain NULL
  */
-function omission(
+function groupingMatch(
   sets: NonNullable<Grouping['sets']>,
   key: string,
-  loose: string
-): 'exact' | 'loose' | undefined {
-  return sets.omitted.has(key) ? 'exact' : sets.omittedLoose.has(loose) ? 'loose' : undefined
+  loose: string,
+  uncertain: boolean,
+  mayBeUnresolved: boolean
+): { kept: boolean; nullIn: bigint; possible: boolean } {
+  const all = (1n << BigInt(sets.count)) - 1n
+  const own = sets.items.get(key)
+  if (own?.present === all) return { kept: true, nullIn: 0n, possible: false }
+  // the sets that keep an item that may be the expression, and so keep it
+  let unknown = 0n
+  let possible = own !== undefined
+  for (const [other, item] of sets.items) {
+    if (other === key) continue
+    if (item.unresolved) {
+      if (!mayBeUnresolved) continue
+      unknown |= item.present
+      possible ||= item.present !== all
+    } else if (item.loose === loose) {
+      // it differs from the expression by casts only: it may be the expression, whatever the casts are, and it is for
+      // certain another one only where the tracer reads both identities
+      possible ||= item.present !== all
+      if (item.uncertain || uncertain) unknown |= item.present
+    }
+  }
+  return { kept: false, nullIn: own ? all & ~own.present & ~unknown : 0n, possible }
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {

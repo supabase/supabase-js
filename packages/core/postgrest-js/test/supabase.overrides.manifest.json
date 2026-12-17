@@ -1,6 +1,6 @@
 {
   "generator": 41,
-  "schemaInputFingerprint": "1616224d8c18f3559d217b9aef35976122ec3e9f87f6b4bcc83fdf9118d30674",
+  "schemaInputFingerprint": "ef8065d53c6432c502961e80c65557d4e34fb9c1fde97841d875cbbd5bad463b",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2ed135fb5a4b3a7efcf07f4b21d789b51bc6fc814ddde364f492e245570441ff"
@@ -666,6 +666,110 @@
       {
         "column": "public.s49_user_columns.username",
         "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.s51_both_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_both_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_both_ruled.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_both_ruled.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_checked_over_both_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_checked_over_both_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_checked_over_both_ruled.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_checked_over_both_ruled.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_checked_over_insert_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_checked_over_insert_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_checked_over_plain.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_checked_over_plain.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_checked_over_update_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_checked_over_update_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_insert_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_insert_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_plain.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_plain.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_ruled_wrapper.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_ruled_wrapper.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_triggered_wrapper.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_triggered_wrapper.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_update_intercepted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_update_intercepted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s51_update_ruled.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s51_update_ruled.note",
+        "basis": "view trace: passes through public.s43_notes.note"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -1353,8 +1457,8 @@
     }
   ],
   "coverage": {
-    "relations": 173,
-    "proofs": 251,
+    "relations": 188,
+    "proofs": 277,
     "claims": 20,
     "redundant": 0,
     "applications": 78,

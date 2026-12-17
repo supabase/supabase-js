@@ -161,12 +161,19 @@ export interface UserDefinitions {
   /** The names of the functions and aggregates outside `pg_catalog` in the schemas of the path */
   functions: string[]
   /**
-   * The names of the types in the schemas the path searches before `pg_catalog` (all of the path when it does not
-   * list `pg_catalog`, which is then searched first, so none): a bare type name of the body that is one of them is
-   * not the builtin type. `null`: some of those schemas is one the catalog does not list the types of (or the path
-   * cannot be named), so any bare name may be a type of theirs.
+   * The schemas the path searches before `pg_catalog`, in order (all of the path when it does not list `pg_catalog`,
+   * which is then searched first, so none), with the types of each the catalog knows: a bare type name of the body that
+   * one of them defines is that type, not the builtin one. `null`: the path cannot be named.
    */
-  types: string[] | null
+  types: ShadowingSchema[] | null
+}
+
+/** A schema of the search path that is searched before `pg_catalog`, with the names of its types the catalog lists */
+interface ShadowingSchema {
+  schema: string
+  names: string[]
+  /** The catalog lists every type of the schema: a name not in `names` is not a type of it */
+  complete: boolean
 }
 
 /** Plain, JSON-serialisable facts about the database. */

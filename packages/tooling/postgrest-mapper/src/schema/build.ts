@@ -98,7 +98,7 @@ function aggregateOverloadsOf(
   path: readonly string[] | null,
   covered: ReadonlySet<string>
 ): AggregateOverloads {
-  const domains = supplementary.types
+  const domains = [...supplementary.types, ...supplementary.referencedTypes]
     .filter((t) => t.base != null && t.element == null)
     .map((t) => ({ schema: t.schema, name: t.name, base: t.base! }))
   const implicitCasts = supplementary.implicitCasts.map((c) => ({
@@ -143,14 +143,21 @@ function userDefinitionsOf(
   ]
   // `pg_catalog` is searched first unless the path lists it: only a schema before its place can hide a builtin type
   const before = path.includes('pg_catalog') ? path.slice(0, path.indexOf('pg_catalog')) : []
-  const shadowing = new Set(before)
+  // the types of a schema outside the covered ones are those that an exposed relation or function reaches
+  const listed = [
+    ...supplementary.types,
+    ...supplementary.referencedTypes,
+    ...supplementary.referencedEnums,
+  ]
   return {
     unknownSchema: false,
     operators: named(supplementary.userOperators),
     functions: named(supplementary.userFunctions),
-    types: before.every((s) => covered.has(s))
-      ? [...new Set(supplementary.types.filter((t) => shadowing.has(t.schema)).map((t) => t.name))]
-      : null,
+    types: before.map((schema) => ({
+      schema,
+      names: [...new Set(listed.filter((t) => t.schema === schema).map((t) => t.name))],
+      complete: covered.has(schema),
+    })),
   }
 }
 
