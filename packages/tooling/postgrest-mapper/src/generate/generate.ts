@@ -178,6 +178,11 @@ export interface GenerateOutput extends GenerateProjectResult {
    */
   overrides?: OverridesOutput
   /**
+   * The fingerprint of the overrides file the run read, valid or not. Absent when there was none to read: a module
+   * printed with one is not the module of a run without it
+   */
+  overridesFingerprint?: string
+  /**
    * Absolute paths of the check files and manifests the generator wrote for an overrides file that no longer exists,
    * found next to the tsconfig and next to the overrides file the run looked for. Only what the generator provably
    * wrote is listed. Absent when the run stopped before the overrides file was looked for
@@ -1136,6 +1141,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedSources,
       coverage: judged.failures,
       ...(overrides ? { overrides } : {}),
+      ...(overridesSource ? { overridesFingerprint: overridesSource.fingerprint } : {}),
       obsoleteSidecars,
       warnings: [
         ...planned.warnings,
@@ -1204,8 +1210,12 @@ export function createProjectGenerator(
   deps: GeneratorDeps = {}
 ): ProjectGenerator & { close(): Promise<void> } {
   const generator = createGenerator(deps)
-  /** The text of the last complete scan per handle: what an incomplete one keeps serving */
-  const lastGood = new Map<string, string>()
+  /**
+   * The text of the last complete scan per handle, with the fingerprint of the overrides file it was printed with: what
+   * an incomplete one keeps serving, while the overrides file is that one. The text imports the live file, so against
+   * another one it indexes declarations that may be gone
+   */
+  const lastGood = new Map<string, { text: string; overrides: string | undefined }>()
   /**
    * The latest open per handle: one that was superseded or closed while it generated describes a state the project
    * has left, and must not become what an incomplete scan keeps serving
@@ -1216,6 +1226,7 @@ export function createProjectGenerator(
     latest.set(projectHandle, turn)
     const generated = await generator.generate({ configFileName, options, holder: projectHandle })
     const { identity, watchedFiles, diagnostics, optionDiagnostics, warnings, coverage } = generated
+    const overrides = generated.overridesFingerprint
     // the module is checked by TypeScript itself here, so the assertions on the declared values are part of it
     const text = generated.overrides?.inline
       ? `${generated.text}\n${generated.overrides.inline}`
@@ -1231,9 +1242,13 @@ export function createProjectGenerator(
       optionDiagnostics.length === 0 &&
       latest.get(projectHandle) === turn
     ) {
-      lastGood.set(projectHandle, text)
+      lastGood.set(projectHandle, { text, overrides })
     }
-    const kept = incomplete && !rejected ? lastGood.get(projectHandle) : undefined
+    const last = lastGood.get(projectHandle)
+    const kept =
+      incomplete && !rejected && last !== undefined && last.overrides === overrides
+        ? last.text
+        : undefined
     return {
       // the identity covers the text served: the retained text is not the one it was computed from, and two scans
       // that kept different declarations must not look alike to a consumer that re-transforms only on a change

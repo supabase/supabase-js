@@ -681,6 +681,105 @@ describe('caching and identity', () => {
     }
   }, 120_000)
 
+  describe('while a source file has a syntax error', () => {
+    const MESSAGE = "'public.messages.message'"
+    const declared = (...claims: string[]) =>
+      `export type Overrides = {\n  columns: {\n    ${claims.join('\n    ')}\n  }\n}\n`
+    const VALUE = declared(`${MESSAGE}: { read: { value: 'a' | 'b' }, reason: 'two words' },`)
+    const references = (text: string): boolean => text.includes("Overrides['columns']")
+    const BROKEN = `supabase.from('channels').select('id'\n`
+
+    async function opened(overrides: string | undefined, option: boolean) {
+      const p = await project({
+        'src/app.ts': `supabase.from('messages').select('message')`,
+        ...(overrides !== undefined
+          ? { [option ? 'src/supabase.overrides.ts' : 'supabase.overrides.ts']: overrides }
+          : {}),
+      })
+      const generate = createProjectGenerator({
+        wasmPath: plannerWasmPath(),
+        cacheDirectory: false,
+      })
+      const params = {
+        configFileName: p.configFileName,
+        projectHandle: 'a',
+        options: optionsOf(p, option ? { overrides: 'src/supabase.overrides.ts' } : {}) as never,
+        compilerOptions: {},
+      }
+      return { p, generate, params }
+    }
+
+    it('does not serve a module that indexes a declaration a rejected generation removed', async () => {
+      const { p, generate, params } = await opened(VALUE, true)
+      try {
+        const valid = await generate(params)
+        expect(valid.diagnostics).toEqual([])
+        expect(references(valid.text)).toBe(true)
+
+        // the declaration is removed and another one is malformed: the rejected generation serves no declaration
+        p.write(
+          'src/supabase.overrides.ts',
+          declared("'public.users.data': { read: { nullable: false } },")
+        )
+        expect((await generate(params)).diagnostics.map((d) => d.code)).toEqual([
+          DiagnosticCode.OverridesMissingReason,
+        ])
+
+        // the file is corrected to hold only the other declaration while another source has a syntax error: what the
+        // first generation printed indexes a declaration the file no longer has
+        p.write(
+          'src/supabase.overrides.ts',
+          declared(
+            "'public.users.data': { read: { nullable: false }, reason: 'every user has data' },"
+          )
+        )
+        p.write('src/broken.ts', BROKEN)
+        const incomplete = await generate(params)
+        expect(incomplete.diagnostics.map((d) => d.messageText.split(':')[0])).toEqual([
+          'src/broken.ts has syntax errors',
+        ])
+        expect(references(incomplete.text)).toBe(false)
+      } finally {
+        await generate.close()
+      }
+    }, 120_000)
+
+    it('does not serve a module that imports a default overrides file deleted since', async () => {
+      const { p, generate, params } = await opened(VALUE, false)
+      try {
+        const valid = await generate(params)
+        expect(valid.diagnostics).toEqual([])
+        expect(references(valid.text)).toBe(true)
+
+        rmSync(join(p.dir, 'supabase.overrides.ts'))
+        p.write('src/broken.ts', BROKEN)
+        const incomplete = await generate(params)
+        expect(incomplete.diagnostics.map((d) => d.messageText.split(':')[0])).toEqual([
+          'src/broken.ts has syntax errors',
+        ])
+        expect(references(incomplete.text)).toBe(false)
+      } finally {
+        await generate.close()
+      }
+    }, 120_000)
+
+    it('still serves the last complete module while the overrides file is as it was', async () => {
+      const { p, generate, params } = await opened(VALUE, true)
+      try {
+        const valid = await generate(params)
+        p.write('src/broken.ts', BROKEN)
+        const incomplete = await generate(params)
+        expect(incomplete.diagnostics.map((d) => d.messageText.split(':')[0])).toEqual([
+          'src/broken.ts has syntax errors',
+        ])
+        expect(incomplete.text).toBe(valid.text)
+        expect(references(incomplete.text)).toBe(true)
+      } finally {
+        await generate.close()
+      }
+    }, 120_000)
+  })
+
   it('does not let a superseded open that finishes late replace the declarations an incomplete scan keeps', async () => {
     const p = await project({ 'src/app.ts': `supabase.from('users').select('username')` })
     const appPath = join(p.dir, 'src/app.ts')
