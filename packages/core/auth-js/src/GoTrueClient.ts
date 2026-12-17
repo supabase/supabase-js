@@ -198,7 +198,7 @@ polyfillGlobalThis() // Make "globalThis" available
 
 const DEFAULT_OPTIONS: Omit<
   Required<GoTrueClientOptions>,
-  'fetch' | 'storage' | 'userStorage' | 'lock'
+  'fetch' | 'storage' | 'userStorage' | 'lock' | 'autoRefreshMaxFailures' | 'onAutoRefreshError'
 > = {
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
@@ -291,6 +291,9 @@ export default class GoTrueClient {
   }
 
   protected autoRefreshToken: boolean
+  protected autoRefreshMaxFailures: number | null = null
+  protected onAutoRefreshError: ((error: AuthError) => void) | null = null
+  protected consecutiveAutoRefreshFailures = 0
   protected persistSession: boolean
   protected storage: SupportedStorage
   /**
@@ -436,6 +439,14 @@ export default class GoTrueClient {
 
     this.persistSession = settings.persistSession
     this.autoRefreshToken = settings.autoRefreshToken
+    this.autoRefreshMaxFailures =
+      typeof settings.autoRefreshMaxFailures === 'number' &&
+      Number.isFinite(settings.autoRefreshMaxFailures) &&
+      settings.autoRefreshMaxFailures >= 1
+        ? Math.floor(settings.autoRefreshMaxFailures)
+        : null
+    this.onAutoRefreshError =
+      typeof settings.onAutoRefreshError === 'function' ? settings.onAutoRefreshError : null
     this.experimental = settings.experimental ?? {}
     this.admin = new GoTrueAdminApi({
       url: settings.url,
@@ -552,6 +563,7 @@ export default class GoTrueClient {
         // refresh attempt.
         if (event.data.event === 'TOKEN_REFRESHED' || event.data.event === 'SIGNED_IN') {
           this.lastRefreshFailure = null
+          this.consecutiveAutoRefreshFailures = 0
         }
 
         try {
@@ -5171,6 +5183,7 @@ export default class GoTrueClient {
       // Refresh succeeded — clear any cached failure so the next caller
       // (including the auto-refresh ticker) attempts a real refresh again.
       this.lastRefreshFailure = null
+      this.consecutiveAutoRefreshFailures = 0
 
       this.refreshingDeferred.resolve(result)
 
@@ -5290,6 +5303,7 @@ export default class GoTrueClient {
     // _saveSession is always called whenever a new session has been acquired
     // so we can safely suppress the warning returned by future getSession calls
     this.suppressGetSessionWarning = true
+    this.consecutiveAutoRefreshFailures = 0
     // Create a shallow copy to work with, to avoid mutating the original session object if it's used elsewhere
     const sessionToProcess = { ...session }
 
@@ -5335,6 +5349,7 @@ export default class GoTrueClient {
     // The session is gone — no point holding on to a cached refresh failure
     // for a token that no longer exists. Synchronous, before any `await`.
     this.lastRefreshFailure = null
+    this.consecutiveAutoRefreshFailures = 0
 
     this.suppressGetSessionWarning = false
 
@@ -5484,6 +5499,7 @@ export default class GoTrueClient {
    */
   async startAutoRefresh() {
     this._removeVisibilityChangedCallback()
+    this.consecutiveAutoRefreshFailures = 0
     await this._startAutoRefresh()
   }
 
@@ -5560,6 +5576,75 @@ export default class GoTrueClient {
     this.stateChangeEmitters.clear()
   }
 
+  private _isAutoRefreshFailureCapReached(): boolean {
+    return (
+      this.autoRefreshMaxFailures !== null &&
+      this.consecutiveAutoRefreshFailures >= this.autoRefreshMaxFailures
+    )
+  }
+
+  private async _runAutoRefreshTickSessionCheck(now: number) {
+    const failureBefore = this.lastRefreshFailure
+    let tickError: unknown = null
+
+    try {
+      await this._useSession(async (result) => {
+        const {
+          data: { session },
+        } = result
+
+        if (!session || !session.refresh_token || !session.expires_at) {
+          this._debug('#_autoRefreshTokenTick()', 'no session')
+          return
+        }
+
+        // session will expire in this many ticks (or has already expired if <= 0)
+        const expiresInTicks = Math.floor(
+          (session.expires_at * 1000 - now) / AUTO_REFRESH_TICK_DURATION_MS
+        )
+
+        this._debug(
+          '#_autoRefreshTokenTick()',
+          `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${AUTO_REFRESH_TICK_THRESHOLD} ticks`
+        )
+
+        if (expiresInTicks <= AUTO_REFRESH_TICK_THRESHOLD) {
+          await this._callRefreshToken(session.refresh_token)
+        }
+      })
+    } catch (e) {
+      tickError = e
+    }
+
+    const latestFailure = this.lastRefreshFailure
+    if (
+      latestFailure !== null &&
+      latestFailure !== failureBefore &&
+      latestFailure.result.error &&
+      isAuthRetryableFetchError(latestFailure.result.error)
+    ) {
+      this.consecutiveAutoRefreshFailures += 1
+      if (this._isAutoRefreshFailureCapReached()) {
+        this._debug(
+          '#_autoRefreshTokenTick()',
+          `reached autoRefreshMaxFailures (${this.autoRefreshMaxFailures}), stopping auto refresh`
+        )
+        await this._stopAutoRefresh()
+        if (this.onAutoRefreshError) {
+          try {
+            this.onAutoRefreshError(latestFailure.result.error)
+          } catch (callbackError) {
+            console.error('onAutoRefreshError callback threw an error', callbackError)
+          }
+        }
+      }
+    }
+
+    if (tickError !== null) {
+      throw tickError
+    }
+  }
+
   /**
    * Runs the auto refresh token tick.
    */
@@ -5576,29 +5661,7 @@ export default class GoTrueClient {
           try {
             const now = Date.now()
             try {
-              return await this._useSession(async (result) => {
-                const {
-                  data: { session },
-                } = result
-
-                if (!session || !session.refresh_token || !session.expires_at) {
-                  this._debug('#_autoRefreshTokenTick()', 'no session')
-                  return
-                }
-
-                const expiresInTicks = Math.floor(
-                  (session.expires_at * 1000 - now) / AUTO_REFRESH_TICK_DURATION_MS
-                )
-
-                this._debug(
-                  '#_autoRefreshTokenTick()',
-                  `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${AUTO_REFRESH_TICK_THRESHOLD} ticks`
-                )
-
-                if (expiresInTicks <= AUTO_REFRESH_TICK_THRESHOLD) {
-                  await this._callRefreshToken(session.refresh_token)
-                }
-              })
+              return await this._runAutoRefreshTickSessionCheck(now)
             } catch (e) {
               console.error(
                 'Auto refresh tick failed with error. This is likely a transient error.',
@@ -5631,30 +5694,7 @@ export default class GoTrueClient {
       const now = Date.now()
 
       try {
-        await this._useSession(async (result) => {
-          const {
-            data: { session },
-          } = result
-
-          if (!session || !session.refresh_token || !session.expires_at) {
-            this._debug('#_autoRefreshTokenTick()', 'no session')
-            return
-          }
-
-          // session will expire in this many ticks (or has already expired if <= 0)
-          const expiresInTicks = Math.floor(
-            (session.expires_at * 1000 - now) / AUTO_REFRESH_TICK_DURATION_MS
-          )
-
-          this._debug(
-            '#_autoRefreshTokenTick()',
-            `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${AUTO_REFRESH_TICK_THRESHOLD} ticks`
-          )
-
-          if (expiresInTicks <= AUTO_REFRESH_TICK_THRESHOLD) {
-            await this._callRefreshToken(session.refresh_token)
-          }
-        })
+        await this._runAutoRefreshTickSessionCheck(now)
       } catch (e) {
         console.error('Auto refresh tick failed with error. This is likely a transient error.', e)
       }
@@ -5707,7 +5747,7 @@ export default class GoTrueClient {
     this._debug(methodName, 'visibilityState', document.visibilityState)
 
     if (document.visibilityState === 'visible') {
-      if (this.autoRefreshToken) {
+      if (this.autoRefreshToken && !this._isAutoRefreshFailureCapReached()) {
         // in browser environments the refresh token ticker runs only on focused tabs
         // which prevents race conditions
         this._startAutoRefresh()

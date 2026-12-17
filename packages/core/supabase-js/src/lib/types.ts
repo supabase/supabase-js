@@ -151,6 +151,16 @@ export type SupabaseClientOptions<SchemaName> = {
      */
     autoRefreshToken?: boolean
     /**
+     * Maximum number of consecutive retryable auto-refresh failures before
+     * stopping background auto-refresh. Defaults to `undefined` (keep retrying).
+     */
+    autoRefreshMaxFailures?: SupabaseAuthClientOptions['autoRefreshMaxFailures']
+    /**
+     * Optional callback invoked when background auto-refresh stops after
+     * reaching `autoRefreshMaxFailures` consecutive retryable failures.
+     */
+    onAutoRefreshError?: SupabaseAuthClientOptions['onAutoRefreshError']
+    /**
      * Optional key name used for storing tokens in local storage.
      */
     storageKey?: string
