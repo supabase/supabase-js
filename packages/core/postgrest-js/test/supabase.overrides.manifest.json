@@ -1,6 +1,6 @@
 {
-  "generator": 26,
-  "schemaInputFingerprint": "bd4929cc73cf8fbfb7fcd245454a76a3eb580c9011a4c165956cb7ec9af113be",
+  "generator": 27,
+  "schemaInputFingerprint": "b202d78703a5f667422cf32edb2bff64cafb0c4c38ae09fe87a97e36878aad0c",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2e6430941b9ac19b2869665b4e59d3fc2a6a00d2281e39671f82193d92f2eae7"
@@ -74,6 +74,14 @@
       {
         "column": "public.s14_things_view.parent_id",
         "basis": "view trace: passes through public.s14_things.parent_id"
+      },
+      {
+        "column": "public.s18_subscriptions.id",
+        "basis": "view trace: passes through public.s18_plans.id"
+      },
+      {
+        "column": "public.s18_subscriptions.org_id",
+        "basis": "view trace: passes through public.s18_plans.org_id"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -443,31 +451,43 @@
         "database public.users_payload_and_name() Returns",
         "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->>en",
         "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->record",
-        "select f|public|function_returning_row|*",
-        "select f|public|function_returning_set_of_rows|*",
-        "select r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*)",
-        "select r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*)",
-        "select r|public|best_friends|users!first_user(*)",
-        "select r|public|best_friends|users!first_user(*), users!second_user(*)",
-        "select r|public|messages|user:users(*)",
-        "select r|public|user_profiles|*,users!left(*)",
-        "select r|public|user_profiles|user:username(*)",
-        "select r|public|user_profiles|username(*)",
-        "select r|public|user_profiles|users!left(*)",
-        "select r|public|user_profiles|users(*)",
-        "select r|public|users|data",
-        "select r|public|users|data->foo->bar, data->foo->>baz",
-        "select r|public|users|first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)",
-        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x"
+        "select f|public|function_returning_row|* @ calls[allowed: never; method: 'POST'] @ data",
+        "select f|public|function_returning_set_of_rows|* @ calls[allowed: never; method: 'POST'] @ data",
+        "select r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*) @ first_user.data",
+        "select r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*) @ second_user.data",
+        "select r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*) @ third_wheel.data",
+        "select r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*) @ first_user.data",
+        "select r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*) @ second_user.data",
+        "select r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*) @ third_wheel.data",
+        "select r|public|best_friends|users!first_user(*) @ users.data",
+        "select r|public|best_friends|users!first_user(*), users!second_user(*) @ users.data",
+        "select r|public|messages|user:users(*) @ user.data",
+        "select r|public|user_profiles|*,users!left(*) @ users.data",
+        "select r|public|user_profiles|user:username(*) @ user.data",
+        "select r|public|user_profiles|username(*) @ username.data",
+        "select r|public|user_profiles|users!left(*) @ users.data",
+        "select r|public|user_profiles|users(*) @ users.data",
+        "select r|public|users|data @ data",
+        "select r|public|users|data->foo->bar, data->foo->>baz @ bar",
+        "select r|public|users|data->foo->bar, data->foo->>baz @ baz",
+        "select r|public|users|first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*) @ first_friend_of.first_user.data",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ a",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ b",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ i",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ j",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ k",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ n",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ r",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x @ t"
       ]
     }
   ],
   "coverage": {
-    "relations": 80,
-    "proofs": 50,
+    "relations": 85,
+    "proofs": 97,
     "claims": 2,
     "redundant": 0,
-    "applications": 27,
+    "applications": 39,
     "calls": {
       "escaped-builder": 43,
       "speculative-select": 4,

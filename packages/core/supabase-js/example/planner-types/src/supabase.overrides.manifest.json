@@ -1,9 +1,9 @@
 {
-  "generator": 24,
+  "generator": 27,
   "schemaInputFingerprint": "29a1bd1f429f32fd0651fa9f1a8e6c86fc2798e8aeac5fb68ec48b69449fe93e",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "52ff4802e2d00a742dd21c1305414de895a7c797b8a83f35f63187f0fcaa4ba2"
+    "fingerprint": "ea9bfa554f4db564f8a4352b3f5b97c8cf27cbee0820e11dec0224c981caf3a5"
   },
   "proofs": {
     "columns": [
@@ -72,6 +72,46 @@
     },
     {
       "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "insert",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Insert"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, socials @ socials"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.authors.socials",
+      "dimension": "update",
+      "declares": [
+        "value"
+      ],
+      "reason": "the profile form writes these two keys",
+      "redundant": false,
+      "applied": [
+        "database public.authors Update"
+      ]
+    },
+    {
+      "kind": "column",
       "column": "public.comments.likes",
       "dimension": "insert",
       "declares": [
@@ -129,9 +169,9 @@
   "coverage": {
     "relations": 4,
     "proofs": 9,
-    "claims": 5,
+    "claims": 8,
     "redundant": 0,
-    "applications": 10,
+    "applications": 14,
     "calls": {
       "unresolved-select": 1
     },

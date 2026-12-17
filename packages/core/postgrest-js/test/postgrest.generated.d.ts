@@ -1255,6 +1255,110 @@ declare global {
             }
           ]
         }
+        s18_accounts: {
+          Row: {
+            id: number
+            name: string
+          }
+          Insert: {
+            id: number
+            name: string
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s18_invoices: {
+          Row: {
+            id: number
+            plan_id: number | null
+          }
+          Insert: {
+            id: number
+            plan_id?: number | null
+          }
+          Update: {
+            id?: number
+            plan_id?: number | null
+          }
+          FactColumns: 'id' | 'plan_id'
+          Relationships: [
+            {
+              foreignKeyName: 's18_invoices_plan_id_fkey'
+              columns: ['plan_id']
+              isOneToOne: false
+              referencedRelation: 's18_plans'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's18_invoices_plan_id_fkey'
+              columns: ['plan_id']
+              isOneToOne: false
+              referencedRelation: 's18_subscriptions'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s18_orgs: {
+          Row: {
+            id: number
+            account_id: number
+            name: string
+          }
+          Insert: {
+            id: number
+            account_id: number
+            name: string
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            name?: string
+          }
+          FactColumns: 'account_id' | 'id' | 'name'
+          Relationships: [
+            {
+              foreignKeyName: 's18_orgs_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's18_accounts'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s18_plans: {
+          Row: {
+            id: number
+            org_id: number
+            metadata: Json
+            note: string | null
+          }
+          Insert: {
+            id: number
+            org_id: number
+            metadata: Json
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            org_id?: number
+            metadata?: Json
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 's18_plans_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's18_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: number
@@ -1694,6 +1798,34 @@ declare global {
           }
           FactColumns: 'id' | 'parent_id' | 'tier'
           Relationships: []
+        }
+        s18_subscriptions: {
+          Row: {
+            id: number
+            org_id: number
+            tier: string | null
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            org_id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            org_id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note' | 'org_id' | 'tier'
+          Relationships: [
+            {
+              foreignKeyName: 's18_plans_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's18_orgs'
+              referencedColumns: ['id']
+            }
+          ]
         }
         trigger_writable_view: {
           Row: {
@@ -2999,6 +3131,64 @@ declare global {
             prefix?: string
           }
           Returns: string | null
+        }
+        s18_all_subscriptions: {
+          Args: Record<string, never>
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_bypassing_view: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_latest: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_subscriptions: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_unmatched: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         set_users_offline: {
           Args: {

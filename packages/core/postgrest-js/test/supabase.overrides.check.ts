@@ -3,36 +3,47 @@
 // a declaration that does not fit is not reported.
 import type { Json } from '@supabase/postgrest-js'
 
-type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = []> =
+type OverrideSeen<T, S extends unknown[]> = S extends [infer H, ...infer R]
+  ? (<G>() => G extends T ? 1 : 2) extends <G>() => G extends H ? 1 : 2
+    ? true
+    : OverrideSeen<T, R>
+  : false
+
+type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = [], S extends unknown[] = []> =
   0 extends 1 & T
     ? 'any'
     : unknown extends T
       ? Mode extends 'write'
         ? 'unknown'
         : never
-      : T extends string | number | boolean | null
+      : OverrideSeen<T, S> extends true
         ? never
-        : T extends undefined
-          ? Mode extends 'plain'
-            ? never
-            : 'undefined'
-          : T extends (...args: never[]) => unknown
-            ? Mode extends 'plain'
-              ? never
-              : 'function'
-            : D['length'] extends 12
-              ? 'nested too deep to inspect'
-              : T extends readonly unknown[]
-                ? OverrideProblem<T[number], Mode, [...D, 0]>
-                : T extends object
-                  ? [keyof T] extends [never]
-                    ? Mode extends 'plain'
-                      ? never
-                      : 'object'
-                    : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0]> }[keyof T]
-                  : Mode extends 'plain'
-                    ? never
-                    : 'unsupported'
+        : OverrideMember<T, Mode, D, [...S, T]>
+
+type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
+  T extends string | number | boolean | null
+    ? never
+    : T extends undefined
+      ? Mode extends 'plain'
+        ? never
+        : 'undefined'
+      : T extends (...args: never[]) => unknown
+        ? Mode extends 'plain'
+          ? never
+          : 'function'
+        : D['length'] extends 12
+          ? 'nested too deep to inspect'
+          : T extends readonly unknown[]
+            ? OverrideProblem<T[number], Mode, [...D, 0], S>
+            : T extends object
+              ? [keyof T] extends [never]
+                ? Mode extends 'plain'
+                  ? never
+                  : 'object'
+                : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> }[keyof T]
+              : Mode extends 'plain'
+                ? never
+                : 'unsupported'
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
