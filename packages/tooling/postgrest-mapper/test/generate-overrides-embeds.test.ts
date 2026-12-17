@@ -849,13 +849,23 @@ export const other = supabase.from('messages').select('id, ${NESTED_DETAILS}')
     expect((await run(declare(REQUIRING('')), INNER)).diagnostics).toEqual([])
   }, 180_000)
 
-  it('refuses an empty list of selects with one diagnostic: it is no narrowing', async () => {
-    const r = await run(
-      declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', `queries: [], `))
-    )
-    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesInvalid])
-    expect(messagesOf(r)[0]).toMatch(/'queries' is empty: leave it out to declare for every select/)
-    // an errored declaration set never reaches the printer
-    expect(r.overrides).toBeUndefined()
-  }, 180_000)
+  it.each([
+    ['[]', `queries: [], `],
+    ['readonly []', `queries: readonly [], `],
+  ])(
+    'refuses an empty list of selects, written %s, with one diagnostic: it is no narrowing',
+    async (_, field) => {
+      const r = await run(
+        declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', field))
+      )
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesInvalid])
+      expect(messagesOf(r)).toHaveLength(1)
+      expect(messagesOf(r)[0]).toMatch(
+        /'queries' is empty: leave it out to declare for every select/
+      )
+      // an errored declaration set never reaches the printer
+      expect(r.overrides).toBeUndefined()
+    },
+    180_000
+  )
 })
