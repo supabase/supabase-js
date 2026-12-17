@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { ProjectFs } from '../generate/project'
 import { checkFileHeader } from './check'
 import { checkFileOf, manifestFileOf } from './index'
@@ -59,14 +59,20 @@ async function sourceOf(
  * provably wrote it (the header of a check file, the shape of a manifest), it names an overrides file whose own
  * sidecar path is this file, and that file does not exist: a sidecar of an overrides file that is still there is the
  * user's to keep, and so is every file that merely looks alike. A sidecar of a moved overrides file is found only
- * in a directory that is looked at.
+ * in a directory that is looked at: the ones given, and the ones of the project's files that are check files, where
+ * a moved overrides file left its own.
  */
 export async function findObsoleteSidecars(
   fs: Pick<ProjectFs, 'readFile' | 'readdir'>,
-  directories: readonly string[]
+  directories: readonly string[],
+  projectFiles: readonly string[]
 ): Promise<string[]> {
   const found: string[] = []
-  for (const directory of new Set(directories.map((d) => resolve(d)))) {
+  const looked = [
+    ...directories,
+    ...projectFiles.filter((file) => CHECK_FILE.test(basename(file))).map((file) => dirname(file)),
+  ]
+  for (const directory of new Set(looked.map((d) => resolve(d)))) {
     const entries = await fs.readdir(directory).catch(() => [])
     for (const entry of entries) {
       if (entry.isDirectory) continue

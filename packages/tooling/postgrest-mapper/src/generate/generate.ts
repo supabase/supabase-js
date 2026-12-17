@@ -852,8 +852,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         }
       }
     }
-    // what a removed overrides file left behind, next to the tsconfig and next to where it was looked for
-    const leftBehind = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
+    // what a removed overrides file left behind: next to the tsconfig, next to where it was looked for, and next to
+    // the check files the project includes
+    const leftBehind = await findObsoleteSidecars(
+      fs,
+      [projectDir, dirname(overridesFile)],
+      resolved.files
+    )
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
