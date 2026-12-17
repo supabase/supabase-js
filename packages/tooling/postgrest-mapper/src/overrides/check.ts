@@ -17,6 +17,8 @@ import type { ValidClaim } from './validate'
  *   says no more than the database does), and is not one in an insert or an update, where the value is stored and has
  *   to be assignable to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would
  *   refuse.
+ *   Each position of a tuple, and each member an object declares beside an index signature, is inspected on its own: the
+ *   element type and the index signature type are unions that can absorb a member (`unknown` absorbs everything).
  * - A recursive type (a `Json` alias, a tree) is inspected once: a type met again inside itself is one the check is
  *   already inspecting, so it adds nothing to see. Apart from that, a value nested more than twelve levels is not
  *   inspected, and is rejected: a check that cannot see all of a value cannot vouch for it.
@@ -62,16 +64,24 @@ type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknow
         : D['length'] extends 12
           ? 'nested too deep to inspect'
           : T extends readonly unknown[]
-            ? OverrideProblem<T[number], Mode, [...D, 0], S>
+            ? { [I in keyof T]: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
             : T extends object
               ? [keyof T] extends [never]
                 ? Mode extends 'plain'
                   ? never
                   : 'object'
                 : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> }[keyof T]
+                  | OverrideDeclared<T, Mode, D, S>
               : Mode extends 'plain'
                 ? never
                 : 'unsupported'
+
+type OverrideDeclared<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
+  number extends keyof T
+    ? { [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> } extends infer M
+      ? M[keyof M]
+      : never
+    : never
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
