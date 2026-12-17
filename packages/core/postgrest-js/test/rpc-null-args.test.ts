@@ -115,3 +115,46 @@ describe('an argument whose type holds NULL itself (migration 00000000000033_rpc
     expect(none.data).toBe('none')
   })
 })
+
+describe('an argument that defaults to NULL (migration 00000000000034_rpc_null_defaults.sql)', () => {
+  test('a STRICT function declared never NULL takes the argument: leaving it out answers NULL', async () => {
+    expectType<TypeEqual<Fns['s34_strict_null_default']['Args'], { n: number }>>(true)
+    const sent = await postgrest.rpc('s34_strict_null_default', { n: 2 })
+    if (sent.error) throw sent.error
+    expectType<TypeEqual<typeof sent.data, number>>(true)
+    expect(sent.data).toBe(4)
+    // what the type rules out is what the database answers NULL
+    const omitted = await postgrest.rpc('s34_strict_null_default', {} as { n: number })
+    expect(omitted.error).toBeNull()
+    expect(omitted.data).toBeNull()
+  })
+
+  test('the NULL of a user type is one too, a default that is a value stays optional', async () => {
+    expectType<
+      TypeEqual<
+        Fns['s34_strict_mixed']['Args'],
+        { a: number; b: number; c?: number; d: SupabaseDatabase['public']['Enums']['s34_color'] }
+      >
+    >(true)
+    const sent = await postgrest.rpc('s34_strict_mixed', { a: 1, b: 2, d: 'green' })
+    expect(sent.data).toBe(6)
+    const omitted = await postgrest.rpc('s34_strict_mixed', { a: 1, d: 'red' } as never)
+    expect(omitted.data).toBeNull()
+  })
+
+  test('a default that is a value, or a function that is not STRICT, leaves the argument optional', async () => {
+    expectType<TypeEqual<Fns['s34_strict_value_default']['Args'], { n?: number }>>(true)
+    const value = await postgrest.rpc('s34_strict_value_default')
+    if (value.error) throw value.error
+    expectType<TypeEqual<typeof value.data, number>>(true)
+    expect(value.data).toBe(10)
+    expectType<TypeEqual<Fns['s34_plain_null_default']['Args'], { n?: number | null }>>(true)
+    const plain = await postgrest.rpc('s34_plain_null_default')
+    expect(plain.data).toBe(-1)
+    // without the declaration the argument is optional and the result may be NULL: it is, when it is left out
+    expectType<TypeEqual<Fns['s34_strict_open_default']['Args'], { n?: number | null }>>(true)
+    const open = await postgrest.rpc('s34_strict_open_default')
+    expectType<TypeEqual<typeof open.data, number | null>>(true)
+    expect(open.data).toBeNull()
+  })
+})

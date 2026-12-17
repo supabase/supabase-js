@@ -26,5 +26,17 @@ export type Overrides = {
       returns: { nullable: false }
       reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
     }
+    'public.s34_strict_null_default(integer)': {
+      returns: { nullable: false }
+      reason: 'the tests always pass n, which a STRICT function answers with NULL when it is left out'
+    }
+    'public.s34_strict_mixed(integer,integer,integer,public.s34_color)': {
+      returns: { nullable: false }
+      reason: 'the tests always pass b and d, which a STRICT function answers with NULL when they are left out'
+    }
+    'public.s34_strict_value_default(integer)': {
+      returns: { nullable: false }
+      reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
+    }
   }
 }
