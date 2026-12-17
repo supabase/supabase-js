@@ -294,6 +294,20 @@ export default class GoTrueClient {
   protected autoRefreshMaxFailures: number | null = null
   protected onAutoRefreshError: ((error: AuthError) => void) | null = null
   protected consecutiveAutoRefreshFailures = 0
+  /**
+   * Incremented whenever the auto-refresh failure budget is reset: a successful
+   * refresh, session save/removal, explicit `startAutoRefresh()`, or a cross-tab
+   * `SIGNED_IN`/`TOKEN_REFRESHED` event. Auto-refresh ticks capture this value
+   * before awaiting a refresh, so a failure from a request that started before
+   * the reset cannot consume the new budget.
+   */
+  protected autoRefreshGeneration = 0
+  /**
+   * Set when `autoRefreshMaxFailures` stops the ticker. A later successful reset
+   * clears it and resumes background refresh when `autoRefreshToken` is enabled
+   * and the tab is visible (or the platform has no visibility concept).
+   */
+  protected autoRefreshStoppedByFailureCap = false
   protected persistSession: boolean
   protected storage: SupportedStorage
   /**
@@ -563,7 +577,7 @@ export default class GoTrueClient {
         // refresh attempt.
         if (event.data.event === 'TOKEN_REFRESHED' || event.data.event === 'SIGNED_IN') {
           this.lastRefreshFailure = null
-          this.consecutiveAutoRefreshFailures = 0
+          this._resetAutoRefreshFailureState()
         }
 
         try {
@@ -5183,7 +5197,7 @@ export default class GoTrueClient {
       // Refresh succeeded — clear any cached failure so the next caller
       // (including the auto-refresh ticker) attempts a real refresh again.
       this.lastRefreshFailure = null
-      this.consecutiveAutoRefreshFailures = 0
+      this._resetAutoRefreshFailureState()
 
       this.refreshingDeferred.resolve(result)
 
@@ -5303,7 +5317,7 @@ export default class GoTrueClient {
     // _saveSession is always called whenever a new session has been acquired
     // so we can safely suppress the warning returned by future getSession calls
     this.suppressGetSessionWarning = true
-    this.consecutiveAutoRefreshFailures = 0
+    this._resetAutoRefreshFailureState()
     // Create a shallow copy to work with, to avoid mutating the original session object if it's used elsewhere
     const sessionToProcess = { ...session }
 
@@ -5349,7 +5363,9 @@ export default class GoTrueClient {
     // The session is gone — no point holding on to a cached refresh failure
     // for a token that no longer exists. Synchronous, before any `await`.
     this.lastRefreshFailure = null
-    this.consecutiveAutoRefreshFailures = 0
+    // Do not restart the ticker on sign-out, but keep the cap flag so a later
+    // sign-in/session save can resume background refresh if the cap had stopped it.
+    this._resetAutoRefreshFailureState(false)
 
     this.suppressGetSessionWarning = false
 
@@ -5391,6 +5407,7 @@ export default class GoTrueClient {
    */
   private async _startAutoRefresh() {
     await this._stopAutoRefresh()
+    this.autoRefreshStoppedByFailureCap = false
 
     this._debug('#_startAutoRefresh()')
 
@@ -5499,7 +5516,7 @@ export default class GoTrueClient {
    */
   async startAutoRefresh() {
     this._removeVisibilityChangedCallback()
-    this.consecutiveAutoRefreshFailures = 0
+    this._resetAutoRefreshFailureState(false)
     await this._startAutoRefresh()
   }
 
@@ -5583,8 +5600,43 @@ export default class GoTrueClient {
     )
   }
 
+  /**
+   * Resets the failure budget and invalidates failures from refreshes that
+   * started before this point. When the cap had stopped the ticker, resume it
+   * only if `autoRefreshToken` is enabled and the tab is visible.
+   */
+  private _resetAutoRefreshFailureState(resumeIfCapped = true): void {
+    this.autoRefreshGeneration += 1
+    this.consecutiveAutoRefreshFailures = 0
+
+    if (!resumeIfCapped || !this.autoRefreshStoppedByFailureCap) {
+      return
+    }
+
+    this.autoRefreshStoppedByFailureCap = false
+    this._resumeAutoRefreshIfVisible()
+  }
+
+  private _resumeAutoRefreshIfVisible(): void {
+    if (
+      !this.autoRefreshToken ||
+      this._isAutoRefreshFailureCapReached() ||
+      this.autoRefreshTicker !== null
+    ) {
+      return
+    }
+    if (isBrowser() && document.visibilityState !== 'visible') {
+      return
+    }
+
+    this._startAutoRefresh().catch((error) => {
+      this._debug('#_resumeAutoRefreshIfVisible()', 'error', error)
+    })
+  }
+
   private async _runAutoRefreshTickSessionCheck(now: number) {
     const failureBefore = this.lastRefreshFailure
+    const generationAtStart = this.autoRefreshGeneration
     let tickError: unknown = null
 
     try {
@@ -5618,6 +5670,7 @@ export default class GoTrueClient {
 
     const latestFailure = this.lastRefreshFailure
     if (
+      generationAtStart === this.autoRefreshGeneration &&
       latestFailure !== null &&
       latestFailure !== failureBefore &&
       latestFailure.result.error &&
@@ -5629,10 +5682,14 @@ export default class GoTrueClient {
           '#_autoRefreshTokenTick()',
           `reached autoRefreshMaxFailures (${this.autoRefreshMaxFailures}), stopping auto refresh`
         )
+        this.autoRefreshStoppedByFailureCap = true
         await this._stopAutoRefresh()
         if (this.onAutoRefreshError) {
           try {
-            this.onAutoRefreshError(latestFailure.result.error)
+            const callbackResult: unknown = this.onAutoRefreshError(latestFailure.result.error)
+            Promise.resolve(callbackResult).catch((callbackError) => {
+              console.error('onAutoRefreshError callback threw an error', callbackError)
+            })
           } catch (callbackError) {
             console.error('onAutoRefreshError callback threw an error', callbackError)
           }
@@ -5747,12 +5804,6 @@ export default class GoTrueClient {
     this._debug(methodName, 'visibilityState', document.visibilityState)
 
     if (document.visibilityState === 'visible') {
-      if (this.autoRefreshToken && !this._isAutoRefreshFailureCapReached()) {
-        // in browser environments the refresh token ticker runs only on focused tabs
-        // which prevents race conditions
-        this._startAutoRefresh()
-      }
-
       if (!calledFromInitialize) {
         // called when the visibility has changed, i.e. the browser
         // transitioned from hidden -> visible so we need to see if the session
@@ -5779,6 +5830,18 @@ export default class GoTrueClient {
           // recover the session
           await this._recoverAndRefresh()
         }
+      }
+
+      // Decide after recovery: a successful _recoverAndRefresh() can clear the
+      // failure cap that stopped the ticker while this tab was hidden.
+      if (
+        this.autoRefreshToken &&
+        !this._isAutoRefreshFailureCapReached() &&
+        document.visibilityState === 'visible'
+      ) {
+        // in browser environments the refresh token ticker runs only on focused tabs
+        // which prevents race conditions
+        await this._startAutoRefresh()
       }
     } else if (document.visibilityState === 'hidden') {
       if (this.autoRefreshToken) {

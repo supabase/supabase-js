@@ -441,4 +441,172 @@ describe('autoRefreshMaxFailures', () => {
       await client.dispose()
     }
   })
+
+  it('isolates async onAutoRefreshError rejections instead of leaking unhandled rejections', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('async-callback', -10)),
+    })
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandledRejection = jest.fn()
+    process.on('unhandledRejection', unhandledRejection)
+    const callbackError = new Error('async callback failure')
+
+    const client = createClient(storage, jest.fn(), {
+      autoRefreshMaxFailures: 1,
+      onAutoRefreshError: async () => {
+        throw callbackError
+      },
+    })
+
+    // @ts-expect-error stub private method for deterministic test
+    client._refreshAccessToken = jest.fn(async () => ({
+      data: { session: null, user: null },
+      error: Object.assign(new AuthError('Offline', 0), {
+        name: 'AuthRetryableFetchError',
+        __isAuthError: true,
+      }),
+    }))
+
+    try {
+      await client.initialize()
+      await client.startAutoRefresh()
+      await jest.advanceTimersByTimeAsync(0)
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'onAutoRefreshError callback threw an error',
+        callbackError
+      )
+      expect(unhandledRejection).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandledRejection)
+      consoleErrorSpy.mockRestore()
+      await client.dispose()
+    }
+  })
+
+  it('ignores a stale in-flight failure after startAutoRefresh resets the budget', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('stale-in-flight', -10)),
+    })
+    const onAutoRefreshError = jest.fn()
+    const client = createClient(storage, jest.fn(), {
+      autoRefreshMaxFailures: 1,
+      onAutoRefreshError,
+    })
+
+    let resolveRefresh!: (value: unknown) => void
+    const pendingRefresh = new Promise((resolve) => {
+      resolveRefresh = resolve
+    })
+    // @ts-expect-error stub private method for deterministic test
+    client._refreshAccessToken = jest.fn(() => pendingRefresh)
+
+    try {
+      await client.initialize()
+      await client.startAutoRefresh()
+      await jest.advanceTimersByTimeAsync(0)
+
+      // The old tick is awaiting the in-flight refresh.
+      // @ts-expect-error inspect protected field in test
+      expect(client.refreshingDeferred).not.toBeNull()
+
+      // Reset the budget and replace the ticker while the old request is pending.
+      await client.startAutoRefresh()
+      await jest.advanceTimersByTimeAsync(0)
+
+      resolveRefresh({
+        data: { session: null, user: null },
+        error: Object.assign(new AuthError('Stale failure', 0), {
+          name: 'AuthRetryableFetchError',
+          __isAuthError: true,
+        }),
+      })
+      await pendingRefresh
+      await jest.advanceTimersByTimeAsync(0)
+      await Promise.resolve()
+
+      // The stale failure must not consume the new budget or stop the new ticker.
+      expect(onAutoRefreshError).not.toHaveBeenCalled()
+      // @ts-expect-error inspect protected field in test
+      expect(client.consecutiveAutoRefreshFailures).toBe(0)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).not.toBeNull()
+    } finally {
+      await client.dispose()
+    }
+  })
+
+  it('restarts the ticker after a visible-tab recovery clears the failure cap', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('visible-capped', 120)),
+    })
+    const onAutoRefreshError = jest.fn()
+    const client = createClient(storage, jest.fn(), {
+      autoRefreshToken: true,
+      autoRefreshMaxFailures: 1,
+      onAutoRefreshError,
+    })
+
+    let shouldFail = true
+    // @ts-expect-error stub private method for deterministic test
+    client._refreshAccessToken = jest.fn(async () => {
+      if (shouldFail) {
+        return {
+          data: { session: null, user: null },
+          error: Object.assign(new AuthError('Offline', 0), {
+            name: 'AuthRetryableFetchError',
+            __isAuthError: true,
+          }),
+        }
+      }
+      const recovered = makeSession('visible-recovered', 3600)
+      return {
+        data: { session: recovered, user: recovered.user },
+        error: null,
+      }
+    })
+
+    const globalObject = globalThis as unknown as { window?: unknown; document?: unknown }
+    const originalWindow = globalObject.window
+    const originalDocument = globalObject.document
+
+    try {
+      await client.initialize()
+      // The first tick is outside the refresh margin; advance one tick so the
+      // retryable failure is a fresh request (not a cooldown-cached result).
+      await jest.advanceTimersByTimeAsync(AUTO_REFRESH_TICK_DURATION_MS)
+      expect(onAutoRefreshError).toHaveBeenCalledTimes(1)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+
+      // Let the failed refresh cooldown expire, then recover from the visible tab.
+      shouldFail = false
+      await jest.advanceTimersByTimeAsync(REFRESH_FAILURE_COOLDOWN_MS + 1)
+      globalObject.window = { addEventListener: jest.fn(), removeEventListener: jest.fn() }
+      globalObject.document = { visibilityState: 'visible' }
+
+      // @ts-expect-error exercise the private visibility handler directly
+      await client._onVisibilityChanged(false)
+
+      // @ts-expect-error inspect protected field in test
+      expect(client.consecutiveAutoRefreshFailures).toBe(0)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).not.toBeNull()
+      const stored = JSON.parse((await storage.getItem(STORAGE_KEY)) as string)
+      expect(stored.refresh_token).toBe('refresh-token-visible-recovered')
+    } finally {
+      if (originalWindow === undefined) {
+        delete globalObject.window
+      } else {
+        globalObject.window = originalWindow
+      }
+      if (originalDocument === undefined) {
+        delete globalObject.document
+      } else {
+        globalObject.document = originalDocument
+      }
+      await client.dispose()
+    }
+  })
 })
