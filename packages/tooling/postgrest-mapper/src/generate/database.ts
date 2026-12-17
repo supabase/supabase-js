@@ -194,11 +194,15 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
       .map((r) => relationKey(r.schema, r.name))
   )
   const traces = new Map<string, Map<string, TracedColumn>>()
-  for (const r of relations) {
+  // the views of schemas that are not exposed are traced too: the columns a write passes through them are read from the traces
+  for (const r of [
+    ...relations.filter((r) => plans.has(relationKey(r.schema, r.name))),
+    ...supplementary.referencedRelations,
+  ]) {
     // a materialized view is not traced: its stored rows can predate constraints of its base tables (its columns stay
     // nullable and keep their own key, so no base-table JSON Schema applies)
     const key = relationKey(r.schema, r.name)
-    if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
+    if (r.kind !== 'v' || !r.viewDefinition) continue
     const input = buildViewTraceInput({ ...r, viewDefinition: r.viewDefinition }, catalog)
     const traced = await tracer.trace(input)
     if (traced.error)
@@ -216,9 +220,10 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   // say nothing of, so the view is traced again with each of their triggers' views opaque. What the view enforces
   // itself (a CHECK OPTION: the returned row is checked against it) stays. A view with a trigger of its own has none:
   // its own columns are the trigger's, each NULL
+  const response = buildTraceCatalog(supplementary, { triggerResponse: true })
   const opaque = {
-    ...catalog,
-    relations: catalog.relations.map((c) =>
+    ...response,
+    relations: response.relations.map((c) =>
       c.kind === 'view' && triggered.has(relationKey(c.schema, c.name))
         ? { ...c, kind: 'other' as const }
         : c
@@ -229,7 +234,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
     if (r.insteadTriggers.insert || r.insteadTriggers.update) continue
     if (!r.insteadTriggersBelow.insert && !r.insteadTriggersBelow.update) continue
-    const input = buildViewTraceInput({ ...r, viewDefinition: r.viewDefinition }, opaque)
+    const input = buildViewTraceInput({ ...r, viewDefinition: r.viewDefinition }, opaque, true)
     const traced = await tracer.trace(input)
     traces.set(
       triggerTraceKey(key),

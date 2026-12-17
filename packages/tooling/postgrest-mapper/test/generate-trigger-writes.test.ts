@@ -15,6 +15,8 @@ beforeAll(async () => {
   acquired = await acquireFromStack()
 }, 120_000)
 
+const OVERRIDES = 'src/supabase.overrides.ts'
+
 const HELPERS = `${TYPE_HELPERS}
 type Ok<P> = Awaited<P> extends infer R ? (R extends { error: null } ? R : never) : never
 export type Data<P> = Ok<P> extends { data: infer D } ? D : never
@@ -25,14 +27,26 @@ declare const supabase: PostgrestClient
 `
 
 /** The names of the `export type Name = Expect<...>` assertions of `app` that fail, and the other errors of the program */
-async function rejected(app: string, schema: AcquiredSchema = acquired): Promise<string[]> {
+async function rejected(
+  app: string,
+  schema: AcquiredSchema = acquired,
+  overrides?: string
+): Promise<string[]> {
   const source = `${PRELUDE}${app}`
-  const p = await createTempProject(schema, { 'src/app.ts': source })
+  const p = await createTempProject(schema, {
+    'src/app.ts': source,
+    ...(overrides === undefined ? {} : { [OVERRIDES]: overrides }),
+  })
   let result
   try {
     result = await generateDeclarations({
       configFileName: p.configFileName,
-      options: { ...p.options, defaultSchema: 'public', unplanned: 'error' },
+      options: {
+        ...p.options,
+        defaultSchema: 'public',
+        unplanned: 'error',
+        ...(overrides === undefined ? {} : { overrides: OVERRIDES }),
+      },
       deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
     })
   } finally {
@@ -40,7 +54,15 @@ async function rejected(app: string, schema: AcquiredSchema = acquired): Promise
   }
   expect(result.diagnostics.map((d) => String(d.messageText))).toEqual([])
   const checked = typecheckConsumer({
-    files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': source },
+    files: {
+      'db.d.ts': result.text.replaceAll(
+        /import\('[^']*supabase\.overrides\.js'\)/g,
+        "import('./supabase.overrides.js')"
+      ),
+      ...(overrides === undefined ? {} : { 'supabase.overrides.ts': overrides }),
+      'helpers.ts': HELPERS,
+      'app.ts': source,
+    },
   })
   const lines = source.split('\n')
   return [...checked.byFile.entries()].flatMap(([file, errors]) =>
@@ -337,6 +359,70 @@ const triggerAlone = supabase.from('s22_trigger_things').insert({ id: 1, label: 
 export type TriggerAlone = Expect<Equal<Data<typeof triggerAlone>, { id: number | null; marker: number | null }[]>>
 `
   it('plans each member by the statement that answers it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A read applies the predicate of a view over a trigger view; only the row a write answers with escapes it. `marker` of
+// `s40_trigger_things` is a CASE with no ELSE (NULL for an `id` that is not positive), and `s40_unchecked_things` keeps
+// the rows with a `marker`, with no CHECK OPTION: its reads have a `marker`, and the response of the trigger below is
+// whatever the trigger returns. `s40_nested_things` selects from it.
+describe('the read predicate of a view over a trigger view with a marker that can be NULL', () => {
+  const APP = `
+// a read keeps the rows the predicate keeps, whatever the view below it makes NULL
+const read = supabase.from('s40_unchecked_things').select('id, label, marker')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; label: string; marker: number }[]>>
+const nestedRead = supabase.from('s40_nested_things').select('id, label, marker')
+export type NestedRead = Expect<Equal<Data<typeof nestedRead>, { id: number; label: string; marker: number }[]>>
+// the response of a write is the row the trigger returns: the predicate is not looked at without a CHECK OPTION
+const inserted = supabase.from('s40_unchecked_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+const updated = supabase.from('s40_unchecked_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type Updated = Expect<Equal<Data<typeof updated>, { id: number | null; marker: number | null }[]>>
+const nestedInserted = supabase.from('s40_nested_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type NestedInserted = Expect<Equal<Data<typeof nestedInserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+// the control: the view below the predicate reads the NULL its CASE makes
+const below = supabase.from('s40_trigger_things').select('id, marker')
+export type Below = Expect<Equal<Data<typeof below>, { id: number; marker: number | null }[]>>
+`
+  it('keeps the proofs of a read, and the response of a write stays the wire type', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  it('accepts a declaration that the marker is never NULL in a read, and leaves the response alone', async () => {
+    const declared = `export type Overrides = {
+  columns: {
+    'public.s40_unchecked_things.marker': { read: { nullable: false }, reason: 'every row the predicate keeps has a marker' },
+  }
+}
+`
+    // the predicate proves what the declaration says: no conflict is reported, and a write still answers with NULL
+    expect(await rejected(APP, acquired, declared)).toEqual([])
+  }, 180_000)
+})
+
+// What a write to a view takes is the columns that pass through every layer down to the view with the trigger, in a layer
+// of a schema PostgREST does not expose as well. `s40_outer_display` selects from `s40_private.display_things`, which
+// adds `upper(label)` to the trigger view; `s40_outer_passthrough` selects from a private layer that adds nothing.
+describe('a layer of a schema PostgREST does not expose between a view and a trigger view', () => {
+  const APP = `
+// a private layer that computes a column does not pass it to the trigger
+// @ts-expect-error display is an expression of the private view below
+supabase.from('s40_outer_display').insert({ id: 1, label: 'a', display: 'A' })
+// @ts-expect-error display is an expression of the private view below
+supabase.from('s40_outer_display').update({ display: 'A' })
+// the columns that pass through are the trigger's, NULL included
+supabase.from('s40_outer_display').insert({ id: null, label: null, marker: null })
+supabase.from('s40_outer_display').update({ id: null, label: null, marker: null })
+const inserted = supabase.from('s40_outer_display').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+// the control: a private layer that passes every column through
+supabase.from('s40_outer_passthrough').insert({ id: null, label: null, marker: null })
+supabase.from('s40_outer_passthrough').update({ id: null, label: null, marker: null })
+const passed = supabase.from('s40_outer_passthrough').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Passed = Expect<Equal<Data<typeof passed>, { id: number | null; label: string | null; marker: number | null }[]>>
+`
+  it('takes the columns that pass through it, and no expression it computes', async () => {
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })

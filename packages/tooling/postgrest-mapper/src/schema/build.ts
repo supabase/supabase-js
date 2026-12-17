@@ -25,11 +25,13 @@ import type {
  * leaves the predicates unenforced whatever the option says. So does an INSTEAD rule on a relation below the view: it
  * rewrites the write again, and PostgreSQL ignores every check option of the rewritten query. Otherwise the view takes
  * INSERT or UPDATE automatically and has no CHECK OPTION to refuse such a row. A view that takes no write, or one
- * whose writes its CHECK OPTION guards, returns only rows its predicates keep. A write an INSTEAD OF trigger below
- * takes is answered with the row the trigger returns, which only a CHECK OPTION looks at: a predicate without one
- * proves nothing of it, the same as for a view PostgreSQL updates by itself.
+ * whose writes its CHECK OPTION guards, returns only rows its predicates keep.
+ *
+ * With `triggerResponse` it is the answer to a statement an INSTEAD OF trigger below takes, which is the row the trigger
+ * returns: only a CHECK OPTION looks at it, so a predicate without one proves nothing of it, the same as for a view
+ * PostgreSQL updates by itself. A read of the view does not go through the trigger, and keeps its predicates.
  */
-function predicatesUnenforced(r: SupplementaryRelation): boolean {
+function predicatesUnenforced(r: SupplementaryRelation, triggerResponse: boolean): boolean {
   return (
     r.kind === 'v' &&
     (r.insteadTriggers.insert ||
@@ -39,12 +41,11 @@ function predicatesUnenforced(r: SupplementaryRelation): boolean {
       (!r.checkOption &&
         (r.updatable.insert ||
           r.updatable.update ||
-          r.insteadTriggersBelow.insert ||
-          r.insteadTriggersBelow.update)))
+          (triggerResponse && (r.insteadTriggersBelow.insert || r.insteadTriggersBelow.update)))))
   )
 }
 
-function toCatalogRelation(r: SupplementaryRelation): CatalogRelation {
+function toCatalogRelation(r: SupplementaryRelation, triggerResponse: boolean): CatalogRelation {
   // A materialized view's stored rows can predate a NOT NULL or CHECK its base tables gained since the last refresh,
   // so its definition proves nothing about them: like a foreign table, it is opaque (all columns nullable).
   const kind = r.kind === 'r' || r.kind === 'p' ? 'table' : r.kind === 'v' ? 'view' : 'other'
@@ -55,23 +56,27 @@ function toCatalogRelation(r: SupplementaryRelation): CatalogRelation {
     columns: r.columns.map((c) => ({ name: c.name, notNull: c.notNull, type: c.type })),
   }
   if (kind === 'view' && r.viewDefinition) relation.definition = r.viewDefinition
-  if (predicatesUnenforced(r)) relation.predicatesUnenforced = true
+  if (predicatesUnenforced(r, triggerResponse)) relation.predicatesUnenforced = true
   if (r.rowSecurity) relation.rowSecurity = true
   if (r.enforcedKeys.length > 0) relation.enforcedKeys = r.enforcedKeys
   return relation
 }
 
-/** The tracer input of a view's own definition: its columns in attribute order, and what its writes can bypass */
+/**
+ * The tracer input of a view's own definition: its columns in attribute order, and what its writes can bypass.
+ * `triggerResponse` for the view traced as the statement an INSTEAD OF trigger below takes (`BuildTraceCatalogOptions`).
+ */
 export function buildViewTraceInput(
   relation: SupplementaryRelation & { viewDefinition: string },
-  catalog: TraceCatalog
+  catalog: TraceCatalog,
+  triggerResponse = false
 ): TraceInput {
   const columns = [...relation.columns].sort((a, b) => a.attnum - b.attnum).map((c) => c.name)
   return {
     sql: relation.viewDefinition,
     columns,
     catalog,
-    ...(predicatesUnenforced(relation) ? { predicatesUnenforced: true } : {}),
+    ...(predicatesUnenforced(relation, triggerResponse) ? { predicatesUnenforced: true } : {}),
   }
 }
 
@@ -89,6 +94,12 @@ export interface BuildTraceCatalogOptions {
    * exposed schemas. `null` when it cannot be named statically. Defaults to `searchPath`.
    */
   functionPath?: string[] | null
+  /**
+   * The catalog of a view traced as a statement an INSTEAD OF trigger below takes: a view over such a trigger view that
+   * no CHECK OPTION guards does not enforce its predicates on the row the trigger returns. The reads of the same views
+   * keep them, so the default is the catalog of a read.
+   */
+  triggerResponse?: boolean
 }
 
 /**
@@ -159,8 +170,8 @@ export function buildTraceCatalog(
   supplementary: Supplementary,
   options: BuildTraceCatalogOptions = {}
 ): TraceCatalog {
-  const relations = [...supplementary.relations, ...supplementary.referencedRelations].map(
-    toCatalogRelation
+  const relations = [...supplementary.relations, ...supplementary.referencedRelations].map((r) =>
+    toCatalogRelation(r, options.triggerResponse === true)
   )
   const searchPath = options.searchPath ?? ['public']
   const covered = new Set([

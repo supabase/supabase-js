@@ -1267,6 +1267,62 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s40_layer_trigger_things",
+            "schema": "public",
+            "element": "public.s40_layer_trigger_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_layered",
+            "schema": "public",
+            "element": "public.s40_layered"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_nested_things",
+            "schema": "public",
+            "element": "public.s40_nested_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_outer_display",
+            "schema": "public",
+            "element": "public.s40_outer_display"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_outer_passthrough",
+            "schema": "public",
+            "element": "public.s40_outer_passthrough"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_things",
+            "schema": "public",
+            "element": "public.s40_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_trigger_things",
+            "schema": "public",
+            "element": "public.s40_trigger_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s40_unchecked_things",
+            "schema": "public",
+            "element": "public.s40_unchecked_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2296,6 +2352,62 @@
         {
             "base": null,
             "kind": "c",
+            "name": "s40_layer_trigger_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_layered",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_nested_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_outer_display",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_outer_passthrough",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_trigger_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s40_unchecked_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
             "name": "shops",
             "schema": "public",
             "element": null
@@ -2501,6 +2613,21 @@
             "defaults": 4,
             "outColumns": null,
             "volatility": "v"
+        },
+        {
+            "name": "count",
+            "schema": "personal",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": false
+            },
+            "argTypes": [
+                "bigint"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
         },
         {
             "name": "ext_defaulted",
@@ -6393,6 +6520,174 @@
             "volatility": "v"
         },
         {
+            "name": "s39_case_mixed_family",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "numeric"
+                },
+                {
+                    "name": "kept",
+                    "type": "numeric"
+                },
+                {
+                    "name": "plain",
+                    "type": "numeric"
+                },
+                {
+                    "name": "floats",
+                    "type": "double precision"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s39_count_bigint_literal",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "bare",
+                    "type": "bigint"
+                },
+                {
+                    "name": "via_case",
+                    "type": "bigint"
+                },
+                {
+                    "name": "negative",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s39_count_numeric_literal",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "huge",
+                    "type": "bigint"
+                },
+                {
+                    "name": "fraction",
+                    "type": "bigint"
+                },
+                {
+                    "name": "exponent",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s39_star_matched_by_omitted",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bio",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s40_write_layered",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s40_write_thing",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
+            "name": "s41_org_tag",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s41_org_value",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -8673,6 +8968,154 @@
             ]
         },
         {
+            "kind": "v",
+            "name": "s40_layer_trigger_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s40_layered",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s40_nested_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s40_outer_display",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                },
+                {
+                    "name": "display",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s40_outer_passthrough",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s40_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s40_trigger_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s40_unchecked_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
             "kind": "r",
             "name": "shops",
             "schema": "public",
@@ -9269,6 +9712,14 @@
         }
     ],
     "implicitCasts": [
+        {
+            "source": "integer",
+            "target": "bigint"
+        },
+        {
+            "source": "smallint",
+            "target": "bigint"
+        }
     ],
     "inheritanceParents": [
         {

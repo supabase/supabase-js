@@ -58,12 +58,18 @@ export function printedRelations(
       triggerColumns: { insert: new Set(), update: new Set() },
     })
   }
+  const layers = new Map(
+    [...input.supplementary.relations, ...input.supplementary.referencedRelations].map((r) => [
+      relationKey(r.schema, r.name),
+      r,
+    ])
+  )
   for (const p of printed.values()) {
     for (const mode of ['insert', 'update'] as const) {
       if (p.placement !== 'Views' || !takenByTrigger(p.relation, mode)) continue
       const columns = p.triggerColumns[mode] as Set<string>
       for (const c of p.relation.columns)
-        if (reachesTrigger(printed, p, c.name, mode)) columns.add(c.name)
+        if (reachesTrigger(layers, input.traces, p.relation, c.name, mode)) columns.add(c.name)
     }
   }
   return printed
@@ -72,20 +78,22 @@ export function printedRelations(
 /**
  * Whether the column of a view is the very column of the view below it, through every layer down to the view with the
  * INSTEAD OF trigger for the statement. A layer PostgreSQL rewrites a write through hands on the columns it passes
- * through; one it computes (`upper(label)`) is not a column of the layer below, and the trigger does not receive it. A
- * layer that is not printed (a view of a private schema) has no trace: its columns are taken to pass through.
+ * through; one it computes (`upper(label)`) is not a column of the layer below, and the trigger does not receive it. The
+ * layers are the exposed views and the ones of a schema that is not exposed, whichever the outer view selects from; a
+ * layer without a trace passes nothing through.
  */
 function reachesTrigger(
-  printed: ReadonlyMap<string, PrintedRelation>,
-  p: PrintedRelation,
+  layers: ReadonlyMap<string, SupplementaryRelation>,
+  traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>,
+  relation: SupplementaryRelation,
   column: string,
   mode: 'insert' | 'update'
 ): boolean {
-  if (p.relation.insteadTriggers[mode]) return true
-  const via = p.traces?.get(column)?.via
+  if (relation.insteadTriggers[mode]) return true
+  const via = traces.get(relationKey(relation.schema, relation.name))?.get(column)?.via
   if (via === undefined) return false
-  const next = printed.get(relationKey(via.schema, via.relation))
-  return next === undefined || reachesTrigger(printed, next, via.column, mode)
+  const next = layers.get(relationKey(via.schema, via.relation))
+  return next !== undefined && reachesTrigger(layers, traces, next, via.column, mode)
 }
 
 /**
