@@ -1,5 +1,5 @@
 {
-  "format": 9,
+  "format": 10,
   "postgrest": {
     "release": "16.8"
   },
@@ -352,6 +352,8 @@
           }
         ],
         "enforcedKeys": [],
+        "insteadDeleteRules": false,
+        "insteadDeleteRulesBelow": false,
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -450,6 +452,8 @@
             "referencedTable": "posts"
           }
         ],
+        "insteadDeleteRules": false,
+        "insteadDeleteRulesBelow": false,
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -547,6 +551,8 @@
           }
         ],
         "enforcedKeys": [],
+        "insteadDeleteRules": false,
+        "insteadDeleteRulesBelow": false,
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -705,6 +711,8 @@
             "referencedTable": "authors"
           }
         ],
+        "insteadDeleteRules": false,
+        "insteadDeleteRulesBelow": false,
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {

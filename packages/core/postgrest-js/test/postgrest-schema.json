@@ -9092,6 +9092,36 @@
         "argTypes": [],
         "defaults": 0,
         "language": "sql",
+        "name": "s52_bare_builtin_target_implicit",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "public",
+        "signature": "public.s52_bare_builtin_target_implicit()",
+        "source": "\n  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::int8, ROLLUP (t.id)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
         "name": "s52_bare_domain_target",
         "nullDefaults": [],
         "outColumns": [
@@ -9112,6 +9142,66 @@
         "schema": "public",
         "searchPath": "public, pg_catalog",
         "signature": "public.s52_bare_domain_target()",
+        "source": "\n  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::s52_amount, ROLLUP (t.id)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s52_bare_domain_target_catalog_first",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "pg_catalog, public",
+        "signature": "public.s52_bare_domain_target_catalog_first()",
+        "source": "\n  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::s52_amount, ROLLUP (t.id)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s52_bare_domain_target_implicit",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "public",
+        "signature": "public.s52_bare_domain_target_implicit()",
         "source": "\n  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::s52_amount, ROLLUP (t.id)\n",
         "strict": false,
         "volatility": "s"
@@ -9173,6 +9263,32 @@
         "searchPath": "\"\"",
         "signature": "public.s52_coalesce_domain_literal()",
         "source": "\n  WITH s AS MATERIALIZED (SELECT coalesce(t.tag, 'none') AS x FROM public.s52_notes t)\n  SELECT x AS label, count(*) AS n FROM s GROUP BY ROLLUP (x::text)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s52_coalesce_join_and_case",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s52_coalesce_join_and_case()",
+        "source": "\n  SELECT coalesce(a.body, CASE WHEN a.id IS NULL THEN t.body END) AS label\n  FROM public.s52_notes t LEFT JOIN public.s52_notes a ON a.id = t.id + 1\n",
         "strict": false,
         "volatility": "s"
       },
@@ -9263,6 +9379,32 @@
         "searchPath": "\"\"",
         "signature": "public.s52_coalesce_two_cases()",
         "source": "\n  SELECT coalesce(\n    (CASE WHEN u.status IS NOT NULL THEN u.status END)::text,\n    (CASE WHEN u.status IS NULL THEN 'OFFLINE'::public.user_status END)::text\n  ) AS label, count(*) AS n\n  FROM public.s52_statuses u GROUP BY ROLLUP (u.status)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s52_coalesce_two_joins",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "label",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s52_coalesce_two_joins()",
+        "source": "\n  SELECT coalesce(a.body, b.body) AS label\n  FROM public.s52_notes t\n  LEFT JOIN public.s52_notes a ON a.id = t.id + 1\n  LEFT JOIN public.s52_notes b ON b.id = t.id + 2\n",
         "strict": false,
         "volatility": "s"
       },
@@ -38864,6 +39006,37 @@
       ],
       [
         {
+          "qiName": "s52_bare_domain_target_implicit",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s52_bare_domain_target_implicit",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_messages",
           "qiSchema": "public"
         },
@@ -40060,6 +40233,37 @@
                 "contents": [
                   {
                     "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s52_bare_builtin_target_implicit",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s52_bare_builtin_target_implicit",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -42905,6 +43109,68 @@
       ],
       [
         {
+          "qiName": "s52_coalesce_two_joins",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s52_coalesce_two_joins",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s52_bare_domain_target_catalog_first",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s52_bare_domain_target_catalog_first",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_strict_count",
           "qiSchema": "public"
         },
@@ -45042,6 +45308,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s52_coalesce_join_and_case",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s52_coalesce_join_and_case",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
                     "qiSchema": "pg_catalog"
                   },
                   false
