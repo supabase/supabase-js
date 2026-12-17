@@ -52,6 +52,13 @@ interface Col {
    * per range table entry (`Run.single` renumbers them), so a column of one use of a CTE says nothing about another.
    */
   guarded?: number[]
+  /**
+   * Why the query itself makes this column NULL, set only on a nullable column: a NULL the data cannot take away (a NULL
+   * constant, a CASE with no ELSE, the nullable side of an outer join, a grouping set or a set operation arm that leaves
+   * it out), whatever the stored columns hold. A nullable stored column and the result of a function or operator that
+   * can return NULL for non-NULL input are the data's, and do not set it.
+   */
+  queryNull?: string
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -106,12 +113,14 @@ interface Grouping {
 
 const NO_GROUPING: Grouping = { sets: false, nonEmpty: false }
 
-type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'via' | 'type'>
+type Verdict = Pick<Col, 'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull'>
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
 const nullable = (reason: string, source?: ColumnSource): Verdict =>
   source ? { nullable: true, reason, source } : { nullable: true, reason }
+/** A NULL the query makes itself (`Col.queryNull`) */
+const queryNull = (reason: string): Verdict => ({ nullable: true, reason, queryNull: reason })
 
 /**
  * What a boolean expression being true (or not true) leaves non-null in the row it was evaluated on: the columns that
@@ -396,8 +405,8 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
-        ? c
-        : { ...c, nullable: true, reason, guarded: [join] }
+        ? { ...c, queryNull: c.queryNull ?? reason }
+        : { ...c, nullable: true, reason, queryNull: reason, guarded: [join] }
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(mark) })),
     visible: scope.visible.map(mark),
@@ -410,7 +419,7 @@ function narrow(scope: Scope, ids: ReadonlySet<number>): Scope {
   if (ids.size === 0) return scope
   const prove = (c: Col): Col => {
     if (!c.nullable || c.id === undefined || !ids.has(c.id)) return c
-    const { reason: _reason, guarded: _guarded, ...rest } = c
+    const { reason: _reason, guarded: _guarded, queryNull: _queryNull, ...rest } = c
     return { ...rest, nullable: false }
   }
   return {
@@ -432,7 +441,7 @@ function assume(scope: Scope, facts: Facts): Scope {
       (c.id !== undefined && facts.ids.has(c.id)) ||
       (c.guarded !== undefined && c.guarded.every((j) => facts.joins.has(j)))
     if (!known) return c
-    const { reason: _reason, guarded: _guarded, ...rest } = c
+    const { reason: _reason, guarded: _guarded, queryNull: _queryNull, ...rest } = c
     return { ...rest, nullable: false }
   }
   return {
@@ -592,10 +601,12 @@ class Run {
           const via = sameSource(l.via, r.via)
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
+          const own = l.queryNull ?? r.queryNull
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
+            ...(own ? { queryNull: own } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -605,10 +616,13 @@ class Run {
           const source = sameSource(l.source, r.source)
           const via = sameSource(l.via, r.via)
           const isNullable = l.nullable && r.nullable
+          // an INTERSECT row is NULL only where both arms have it
+          const own = l.queryNull && r.queryNull
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
+            ...(own ? { queryNull: own } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -630,12 +644,14 @@ class Run {
       const verdicts: Verdict[] = []
       for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
       const bad = verdicts.find((v) => v.nullable)
+      const own = verdicts.find((v) => v.queryNull)?.queryNull
       const type = verdicts.map((v) => v.type).reduce(joinTypes)
       const typed = type === undefined ? {} : { type: settle(type) }
       cols.push({
         name: `column${i + 1}`,
         nullable: !!bad,
         ...(bad ? { reason: bad.reason } : {}),
+        ...(own ? { queryNull: own } : {}),
         ...typed,
       })
     }
@@ -666,7 +682,14 @@ class Run {
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
           out.push(
-            grouping.sets && !c.nullable ? { ...c, nullable: true, reason: GROUPING_REASON } : c
+            grouping.sets
+              ? {
+                  ...c,
+                  nullable: true,
+                  reason: c.reason ?? GROUPING_REASON,
+                  queryNull: GROUPING_REASON,
+                }
+              : c
           )
         }
         continue
@@ -882,6 +905,9 @@ class Run {
                 ? { reason: traced[i].reason ?? 'nullable in the traced view' }
                 : {}),
               ...(traced[i].source ? { source: traced[i].source } : {}),
+              ...(traced[i].nullable && traced[i].queryNull
+                ? { queryNull: traced[i].queryNull }
+                : {}),
               ...typeOf(c.type),
             }))
           )
@@ -1035,20 +1061,25 @@ class Run {
     const n = node?.[kind]
     // Under grouping sets an expression that is itself a grouping expression is replaced by NULL in the rows of a set
     // that leaves it out (a CASE, a cast or an operator over the grouped columns, a COALESCE of one), whatever it proves.
-    if (grouping.sets && GROUPING_SETS_WITHHELD.includes(kind)) return nullable(GROUPING_REASON)
+    if (grouping.sets && GROUPING_SETS_WITHHELD.includes(kind)) return queryNull(GROUPING_REASON)
     switch (kind) {
       case 'ColumnRef': {
         const verdict = this.columnRef(n, scope, ctx)
-        return grouping.sets && !verdict.nullable
-          ? { ...verdict, nullable: true, reason: GROUPING_REASON }
+        return grouping.sets
+          ? {
+              ...verdict,
+              nullable: true,
+              reason: verdict.reason ?? GROUPING_REASON,
+              queryNull: GROUPING_REASON,
+            }
           : verdict
       }
       case 'A_Const': {
-        if (n.isnull) return { ...nullable('NULL constant'), type: UNKNOWN }
+        if (n.isnull) return { ...queryNull('NULL constant'), type: UNKNOWN }
         const type = literalType(n)
         // A constant is a grouping expression too (`group by rollup (1, 2)` over `select 2026 as year, ...`)
         if (grouping.sets)
-          return { ...nullable(GROUPING_REASON), ...(type === undefined ? {} : { type }) }
+          return { ...queryNull(GROUPING_REASON), ...(type === undefined ? {} : { type }) }
         return type === undefined ? NON_NULL : { nullable: false, type }
       }
       case 'TypeCast': {
@@ -1061,7 +1092,11 @@ class Run {
         const inner = await this.expr(n.arg, scope, ctx, grouping)
         // The cast replaces the value, so the inner provenance is dropped.
         if (inner.nullable) {
-          return { ...nullable(inner.reason ?? 'cast of a nullable expression'), ...typed }
+          return {
+            ...nullable(inner.reason ?? 'cast of a nullable expression'),
+            ...(inner.queryNull ? { queryNull: inner.queryNull } : {}),
+            ...typed,
+          }
         }
         // Only the planner's pairs between built-in types are proven: any other cast may call a function of
         // `pg_cast` that returns NULL for a non-NULL value (`timestamptz::time` does for infinity).
@@ -1079,15 +1114,22 @@ class Run {
       case 'CoalesceExpr': {
         let reason = 'COALESCE without a non-null argument'
         let proven = false
+        // the first argument that is NULL by the query's doing, when every argument is
+        let own: string | undefined
+        let every = true
         let type: string | undefined = UNKNOWN
         for (const arg of n.args ?? []) {
           const v = await this.expr(arg, scope, ctx, grouping)
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
+          own ??= v.queryNull
+          every &&= v.nullable && v.queryNull !== undefined
           type = joinTypes(type, v.type)
         }
         const typed = type === undefined ? {} : { type }
-        return proven ? { nullable: false, ...typed } : { ...nullable(reason), ...typed }
+        return proven
+          ? { nullable: false, ...typed }
+          : { ...nullable(reason), ...(every && own ? { queryNull: own } : {}), ...typed }
       }
       case 'FuncCall': {
         const names = strings(n.funcname)
@@ -1143,13 +1185,14 @@ class Run {
         return nullable('subquery')
       case 'CaseExpr': {
         // An absent ELSE is NULL; the conditions only pick a branch
-        if (!n.defresult) return nullable('CASE without an ELSE')
+        if (!n.defresult) return queryNull('CASE without an ELSE')
         // A branch is read where its own condition is true and every condition before it is not. A searched CASE says
         // what that leaves non-null (a joined column once the join matched, `col IS NULL` being false); a simple one
         // (`CASE x WHEN ...`) compares values, which proves nothing about columns.
         const searched = !n.arg
         const before = noFacts()
         let bad: Verdict | undefined
+        let own: string | undefined
         let type: string | undefined = UNKNOWN
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
@@ -1162,13 +1205,20 @@ class Run {
             if (when) addFacts(facts, await this.nonNullWhenTrue(when, scope, ctx))
           }
           const v = await this.expr(result, assume(scope, facts), ctx, grouping)
-          if (v.nullable) bad ??= v
+          if (v.nullable) {
+            bad ??= v
+            own ??= v.queryNull
+          }
           type = joinTypes(type, v.type)
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
         }
         const typed = type === undefined ? {} : { type }
         return bad
-          ? { ...nullable(bad.reason ?? 'CASE branch is nullable'), ...typed }
+          ? {
+              ...nullable(bad.reason ?? 'CASE branch is nullable'),
+              ...(own ? { queryNull: own } : {}),
+              ...typed,
+            }
           : { nullable: false, ...typed }
       }
       case 'BoolExpr': {
@@ -1348,6 +1398,7 @@ class Run {
           source: found.source,
           via: found.via,
           type: found.type,
+          queryNull: found.queryNull,
         }
       }
       // A single name that is a range table entry is a whole-row reference.
@@ -1580,5 +1631,6 @@ function toTraced(c: Col): TracedColumn {
     ...(c.source ? { source: c.source } : {}),
     ...(c.via ? { via: c.via } : {}),
     ...(c.nullable ? { reason: c.reason ?? 'not proven non-null' } : {}),
+    ...(c.nullable && c.queryNull ? { queryNull: c.queryNull } : {}),
   }
 }

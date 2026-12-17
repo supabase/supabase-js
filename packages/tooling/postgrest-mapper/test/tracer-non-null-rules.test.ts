@@ -363,3 +363,186 @@ describe('null-rejecting predicates', () => {
     )
   })
 })
+
+/**
+ * `TracedColumn.queryNull`: a NULL the query makes itself, whatever the stored columns hold.
+ *
+ * - `query`: the tracer marks the column (it is nullable), and a returned row holds a NULL there.
+ * - `data`: the column is nullable and the tracer leaves it unmarked: its NULLs come from the stored columns or from a
+ *   function or an operator over them.
+ * - `nn`: the tracer proves the column non-null, which carries no mark.
+ */
+async function checkQueryNull(
+  sql: string,
+  expected: Record<string, 'query' | 'data' | 'nn'>,
+  relations: CatalogRelation[] = []
+): Promise<void> {
+  const names = Object.keys(expected)
+  const traced = await tracer.trace({
+    sql,
+    columns: names,
+    catalog: { ...catalog, relations: [...catalog.relations, ...relations] },
+  })
+  expect(traced.error).toBeUndefined()
+  const executed =
+    relations.length === 0 ? await client.query({ text: sql, rowMode: 'array' }) : undefined
+  const verdicts = names.map((_, i) => {
+    const column = traced.columns[i]!
+    if (!column.nullable) {
+      expect(column.queryNull).toBeUndefined()
+      return 'nn'
+    }
+    if (column.queryNull === undefined) return 'data'
+    // the mark is not an empty claim: the sample rows really hold the NULL
+    if (executed) expect(executed.rows.map((row) => row[i])).toContain(null)
+    return 'query'
+  })
+  expect(Object.fromEntries(names.map((n, i) => [n, verdicts[i]]))).toEqual(expected)
+}
+
+describe('NULLs the query makes (queryNull)', () => {
+  it('marks a NULL constant, a cast of one, and a CASE with no ELSE or an ELSE NULL, with the reason', async () => {
+    const sql = `select null as a, null::text as b, case when flag then note end as c,
+                        case when flag then label else null end as d from accounts`
+    await checkQueryNull(sql, { a: 'query', b: 'query', c: 'query', d: 'query' })
+    const traced = await tracer.trace({ sql, columns: ['a', 'b', 'c', 'd'], catalog })
+    expect(traced.columns.map((c) => c.queryNull)).toEqual([
+      'NULL constant',
+      'NULL constant',
+      'CASE without an ELSE',
+      'NULL constant',
+    ])
+  })
+
+  it('marks a CASE whose result is one, at any depth, and one whose other results are nullable', async () => {
+    await checkQueryNull(
+      `select case when flag then label else (case when qty > 4 then label end) end as a,
+              case when flag then note else (case when qty > 2 then null::text else note end) end as b,
+              (case when flag then label end)::text as c
+         from accounts`,
+      { a: 'query', b: 'query', c: 'query' }
+    )
+  })
+
+  it('does not mark a NULL the stored columns hold, nor one of a function, an operator or a cast', async () => {
+    await checkQueryNull(
+      `select note as a, case when flag then note else 'x' end as b, case when flag then label else note end as c,
+              note::text as d, lower(note) as e, note || 'x' as f, (select max(note) from accounts) as g,
+              label as h, case when flag then label else 'x' end as i
+         from accounts`,
+      {
+        a: 'data',
+        b: 'data',
+        c: 'data',
+        d: 'data',
+        e: 'data',
+        f: 'data',
+        g: 'data',
+        h: 'nn',
+        i: 'nn',
+      }
+    )
+  })
+
+  it('clears it where COALESCE has a non-null argument, and keeps it where every argument is the query’s', async () => {
+    await checkQueryNull(
+      `select coalesce(case when flag then label end, 'x') as a,
+              coalesce(case when flag then label end, note) as b,
+              coalesce(case when flag then label end, null) as c,
+              coalesce(null::text, case when flag then label end) as d
+         from accounts`,
+      { a: 'nn', b: 'data', c: 'query', d: 'query' }
+    )
+  })
+
+  it('marks the nullable side of an outer join, a stored NOT NULL column or a nullable one, until a WHERE proves it', async () => {
+    await checkQueryNull(
+      `select a.id as a, o.id as b, o.name as c from accounts a left join owners o on o.id = a.owner_id`,
+      { a: 'nn', b: 'query', c: 'query' }
+    )
+    await checkQueryNull(
+      `select o.id as a, a.note as b from owners o right join accounts a on a.owner_id = o.id and a.note > 'a'`,
+      { a: 'query', b: 'data' }
+    )
+    await checkQueryNull(
+      `select a.id as a, o.id as b from accounts a full join owners o on o.id = a.owner_id`,
+      { a: 'query', b: 'query' }
+    )
+    await checkQueryNull(
+      `select o.id as a from accounts a left join owners o on o.id = a.owner_id where o.id = 1`,
+      { a: 'nn' }
+    )
+  })
+
+  it('marks a column of a set operation arm that makes one, a VALUES that holds one, and a column grouping sets leave out', async () => {
+    await checkQueryNull(
+      `select note as a, label as b from accounts union all select null::text, label from accounts`,
+      { a: 'query', b: 'nn' }
+    )
+    await checkQueryNull(`select note as a from accounts union all select label from accounts`, {
+      a: 'data',
+    })
+    await checkQueryNull(`select note as a from accounts except select null::text`, { a: 'data' })
+    await checkQueryNull(`select null::text as a intersect select null::text`, { a: 'query' })
+    await checkQueryNull(`select note as a from accounts intersect select null::text`, {
+      a: 'data',
+    })
+    await checkQueryNull(`select v from (values ('a'), (null)) t(v)`, { v: 'query' })
+    await checkQueryNull(`select label as a, count(*) as c from accounts group by rollup (label)`, {
+      a: 'query',
+      c: 'nn',
+    })
+  })
+
+  it('is kept through a view that reads it, a precomputed trace of one too, and cleared where the outer query proves it', async () => {
+    const view = (definition: string, columns: [string, string][]): CatalogRelation => ({
+      schema: 'pg_temp',
+      name: 'v',
+      kind: 'view',
+      columns: columns.map(([name, type]) => ({ name, type, notNull: false })),
+      definition,
+    })
+    const traced = view(
+      `SELECT case when a.flag then a.label end AS shown, a.note AS stored, null::text AS nothing FROM accounts a`,
+      [
+        ['shown', 'text'],
+        ['stored', 'text'],
+        ['nothing', 'text'],
+      ]
+    )
+    await checkQueryNull(
+      `select shown as a, stored as b, nothing as c from v`,
+      { a: 'query', b: 'data', c: 'query' },
+      [traced]
+    )
+    // a view over that view
+    const over: CatalogRelation = {
+      ...view(`SELECT shown AS outer_shown, stored AS outer_stored FROM v`, [
+        ['outer_shown', 'text'],
+        ['outer_stored', 'text'],
+      ]),
+      name: 'w',
+    }
+    await checkQueryNull(
+      `select outer_shown as a, outer_stored as b from w`,
+      { a: 'query', b: 'data' },
+      [traced, over]
+    )
+    // a trace the caller already has carries its marks
+    const precomputed: CatalogRelation = {
+      ...view('', [
+        ['shown', 'text'],
+        ['stored', 'text'],
+      ]),
+      traced: [
+        { nullable: true, reason: 'NULL constant', queryNull: 'NULL constant' },
+        { nullable: true, reason: 'nullable column' },
+      ],
+    }
+    await checkQueryNull(`select shown as a, stored as b from v`, { a: 'query', b: 'data' }, [
+      precomputed,
+    ])
+    // a WHERE that rejects the NULL proves the column
+    await checkQueryNull(`select shown as a from v where shown = 'a'`, { a: 'nn' }, [traced])
+  })
+})
