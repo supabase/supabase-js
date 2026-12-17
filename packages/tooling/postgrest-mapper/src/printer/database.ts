@@ -243,11 +243,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
         classified?.kind === 'relation'
           ? { schema: classified.schema ?? DEFAULT_SCHEMA, relation: classified.name, column: name }
           : undefined
+      const refs = traced ? declarableBy(exposed, traced) : []
       const declared = overrides.declaredRow(
-        traced ? declarableBy(exposed, traced) : [],
+        refs,
         ts,
         true,
-        traced ? rowFloor(traced, rows) : false,
+        traced ? rowFloor(overrides, refs, traced, rows) : false,
         { routine, column: name }
       )
       return { name, type: declared ?? `${ts} | null`, declared: declared !== undefined }

@@ -136,6 +136,17 @@ mut test/types/fixture/overrides.d.ts "/^          WriteRow: {\$/,/^          }\
 mut test/types/fixture/overrides.d.ts "/^          WriteRow: {\$/,/^          }\$/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" strict "the WriteRow of a view takes the declaration of the reads: the label loses its null (strict)"
 mut test/types/fixture/overrides.d.ts "/'w|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" loose "the planned row of a write through a view regains the declaration of the reads"
 mut test/types/fixture/overrides.d.ts "/'w|ovr|cases_view|/,/base:/s/^\( *\)label: \(.*\) | null\$/\1label: \2/" strict "the planned row of a write through a view regains the declaration of the reads (strict)"
+# a claim on a view column is the type of the column in every select position that reads it (fixture/view-claims.d.ts,
+# declared in fixture/supabase.overrides.ts): nested, in the rows of a computed relationship and of an rpc, as a filter
+# operand; what the query adds itself (a left spread's null) stays
+mut test/types/fixture/view-claims.d.ts "s/^type Subscription = PgrstObject<{ tier: Tier; note: Note }>/type Subscription = PgrstObject<{ tier: Tier | null; note: Note }>/" loose "a claimed view column nested under embeds and in a computed relationship regains its null"
+mut test/types/fixture/view-claims.d.ts "s/^type Subscription = PgrstObject<{ tier: Tier; note: Note }>/type Subscription = PgrstObject<{ tier: string | null; note: Note }>/" strict "a claimed view column nested under embeds and in a computed relationship is the catalog's again (strict)"
+mut test/types/fixture/view-claims.d.ts "/'f|vcl|all_subscriptions|id, tier, note': {/,/source:/s/^\( *\)tier: Tier\$/\1tier: Tier | null/" loose "a claimed view column regains its null in the rows of an rpc that returns the view"
+mut test/types/fixture/view-claims.d.ts "/'r|vcl|invoices|id, \.\.\.subscriptions(tier, note)': {/,/base:/s/tier: Tier | null/tier: Tier/" loose "a left spread loses the null the query adds when the parent has no match"
+mut test/types/fixture/view-claims.d.ts "/'r|vcl|invoices|id, \.\.\.subscriptions!inner(tier, note)': {/,/base:/s/tier: Tier\$/tier: Tier | null/" loose "an inner spread of a claimed view column regains its null"
+mut test/types/fixture/view-claims.d.ts "/|orgs.subscriptions.tier': {/,/embed:/s/type: Tier/type: string/" loose "the operand of a filter on the nested path is the catalog's type, not the claim"
+mut test/types/common/52-view-column-claims.test-d.ts "s/^type Tier = 'free' | 'pro'\$/type Tier = 'free' | 'pro' | null/" loose "view column claim expectation flipped"
+mut test/types/common/52-view-column-claims.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejection of a value the claim does not list is no longer expected"
 # column lists (`.select([...])`, src/types/planner/columns.ts): the tuple, the union, the partial array and the empty
 # list each have a rule, and a column reads as the select string reads it
 mut $P/columns.ts "s/^    : EmptyListMessage\$/    : unknown/" loose "an empty tuple is no longer rejected"

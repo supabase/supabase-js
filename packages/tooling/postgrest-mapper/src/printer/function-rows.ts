@@ -110,12 +110,24 @@ export function rowNullable(traced: TracedColumn, rows: FunctionRows | undefined
 }
 
 /**
- * What is left of the NULL of a column of the rows of a function once the stored column's own is gone: the column's own
- * NULL goes when the trace found every NULL of it is the stored column's (`storedNull`); what the query adds (an outer
- * join, a null single composite) stays.
+ * What is left of the NULL of a column of the rows of a function once the NULL the file declares away is gone: the
+ * column's own NULL goes when the trace found every NULL of it belongs to the column the declaration is about, the
+ * view's own (`viewNull`) for the column of the view the body read, the stored column's (`storedNull`) for the table's;
+ * what the query adds (an outer join, a null single composite) stays. `refs` are the columns that may declare it
+ * (`declarableBy`), the first the file declares winning.
  */
-export function rowFloor(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
-  return traced.storedNull ? rowNullable({ nullable: false }, rows) : rowNullable(traced, rows)
+export function rowFloor(
+  overrides: { declares(ref: ColumnRef): boolean },
+  refs: readonly ColumnRef[],
+  traced: TracedColumn,
+  rows: FunctionRows | undefined
+): boolean {
+  const winner = refs.find((ref) => overrides.declares(ref))
+  const own =
+    winner !== undefined && traced.via !== undefined && columnKey(winner) === columnKey(traced.via)
+      ? traced.viewNull
+      : traced.storedNull
+  return own ? rowNullable({ nullable: false }, rows) : rowNullable(traced, rows)
 }
 
 /**

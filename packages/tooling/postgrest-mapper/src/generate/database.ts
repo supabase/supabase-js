@@ -87,6 +87,44 @@ async function storedNulls(
   )
 }
 
+/**
+ * The columns of `traced` whose NULLs are all the NULLs of the view column the body read them through
+ * (`TracedColumn.viewNull`): the body traced again with every column of a traced view NOT NULL still finds them
+ * non-null, so no NULL is the query's. What the view says of its column is the claim about that column to answer: the
+ * view's own NULLs, not a NULL the body adds (an outer join, a set operation).
+ */
+async function viewNulls(
+  tracer: Tracer,
+  input: TraceInput,
+  traced: readonly TracedColumn[],
+  views: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
+): Promise<(TracedColumn | undefined)[]> {
+  if (!traced.some((c) => c.nullable && c.via)) return []
+  const assumed = await tracer.trace({
+    ...input,
+    catalog: {
+      ...input.catalog,
+      relations: input.catalog.relations.map((r) => {
+        const columns = r.kind === 'view' ? views.get(relationKey(r.schema, r.name)) : undefined
+        return columns
+          ? {
+              ...r,
+              traced: r.columns.map((c) => {
+                const source = columns.get(c.name)?.source
+                return { nullable: false, ...(source ? { source } : {}) }
+              }),
+            }
+          : r
+      }),
+    },
+  })
+  return traced.map((c, i) =>
+    c.nullable && c.via && assumed.columns[i]?.nullable === false
+      ? { ...c, viewNull: true }
+      : undefined
+  )
+}
+
 /** Upstream's code for a relation outside the schema cache (a partition, or one the role cannot see). */
 const NOT_IN_SCHEMA_CACHE = 'PGRST205'
 
@@ -197,6 +235,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     const key = relationKey(f.schema, f.name)
     const overloads = functions.get(key) ?? []
     const stored = await storedNulls(tracer, f.input, traced.columns)
+    const viewed = await viewNulls(tracer, f.input, traced.columns, traces)
     overloads.push({
       argNames: fn.argNames ?? fn.argTypes.map(() => ''),
       argTypes: fn.argTypes,
@@ -204,7 +243,10 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
       snapshot: fn.volatility === 'i' || fn.volatility === 's',
       columns: f.input.columns.map((c, i) => [
         c,
-        stored[i] ?? traced.columns[i] ?? { nullable: true },
+        {
+          ...(stored[i] ?? traced.columns[i] ?? { nullable: true }),
+          ...(viewed[i] ? { viewNull: true as const } : {}),
+        },
       ]),
     })
     functions.set(key, overloads)

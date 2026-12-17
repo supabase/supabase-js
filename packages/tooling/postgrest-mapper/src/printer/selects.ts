@@ -755,7 +755,7 @@ class ShapePrinter {
     valueOnly: boolean
   ): string {
     const nullable = !valueOnly && rowNullable(traced, rows)
-    const floor = !valueOnly && rowFloor(traced, rows)
+    const floor = !valueOnly && rowFloor(this.context.overrides, refs, traced, rows)
     return this.context.overrides.rowType(refs, column, nullable, floor, routine)
   }
 
