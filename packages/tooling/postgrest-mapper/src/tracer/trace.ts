@@ -53,6 +53,12 @@ interface Col {
    */
   guarded?: number[]
   /**
+   * The outer joins that are the reason for `queryNull` of a column that is nullable anyway (a nullable stored column on
+   * the nullable side of an outer join). A row where every one of them matched has the data's own NULL only, so the
+   * column keeps its nullability and loses `queryNull` there (`Facts.joins`). Numbered like `guarded`.
+   */
+  joinNull?: number[]
+  /**
    * Why the query itself makes this column NULL, set only on a nullable column: a NULL the data cannot take away (a NULL
    * constant, a CASE with no ELSE, the nullable side of an outer join, a grouping set or a set operation arm that leaves
    * it out), whatever the stored columns hold. A nullable stored column and the result of a function or operator that
@@ -410,7 +416,11 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
-        ? { ...c, queryNull: c.queryNull ?? reason }
+        ? c.queryNull === undefined
+          ? { ...c, queryNull: reason, joinNull: [join] }
+          : c.joinNull
+            ? { ...c, joinNull: [...c.joinNull, join] }
+            : c
         : { ...c, nullable: true, reason, queryNull: reason, guarded: [join] }
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(mark) })),
@@ -431,8 +441,19 @@ function assume(scope: Scope, facts: Facts): Scope {
     const known =
       (c.id !== undefined && facts.ids.has(c.id)) ||
       (c.guarded !== undefined && c.guarded.every((j) => facts.joins.has(j)))
-    if (!known) return c
-    const { reason: _reason, guarded: _guarded, queryNull: _queryNull, ...rest } = c
+    if (!known) {
+      // the data's own NULLs stay, the outer joins' do not
+      if (c.joinNull === undefined || !c.joinNull.every((j) => facts.joins.has(j))) return c
+      const { joinNull: _joinNull, queryNull: _queryNull, ...rest } = c
+      return rest
+    }
+    const {
+      reason: _reason,
+      guarded: _guarded,
+      joinNull: _joinNull,
+      queryNull: _queryNull,
+      ...rest
+    } = c
     return { ...rest, nullable: false }
   }
   return {
@@ -822,6 +843,7 @@ class Run {
         ...c,
         id: ++this.columnIds,
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
+        ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
       }))
     return { rels: [{ alias, schema, cols: stamped }], visible: stamped ?? [], open: cols === null }
   }

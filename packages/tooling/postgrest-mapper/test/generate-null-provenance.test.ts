@@ -363,3 +363,43 @@ describe('a NULL the query makes is kept through every step of the trace (c10a)'
     })
   })
 })
+
+// The nullable side of an outer join is NULL where no row matched. A WHERE that rejects the NULL of a column of that side
+// says every row matched, so the join adds no NULL to any column of the side, a stored nullable one (`bio`) included: its
+// own NULLs stay, and are the data's to declare. A join nothing proves matched adds one to each. The objects are those
+// of migration 28 (`s28_matched_*` has the WHERE, `s28_all_*` does not).
+describe('a stored nullable column of the nullable side of an outer join a WHERE proved matched', () => {
+  const SOURCE_28 = `
+supabase.from('s28_matched_bios').select('id, bio')
+supabase.from('s28_all_bios').select('id, bio')
+supabase.rpc('s28_matched_bio_rows')
+supabase.rpc('s28_all_bio_rows')
+`
+  const OVERRIDES_28 = (view: string, fn: string): string => `export type Overrides = {
+  columns: {
+    'public.${view}.bio': { read: { nullable: false }, reason: 'every author has a bio' },
+  }
+  functions: {
+    'public.${fn}()': { returns: { fields: { bio: { nullable: false } } }, reason: 'every author has a bio' },
+  }
+}
+`
+
+  it('takes the declaration that the column is never NULL: the join makes none', async () => {
+    const r = await run(OVERRIDES_28('s28_matched_bios', 's28_matched_bio_rows'), SOURCE_28)
+    expect(conflicts(r)).toEqual([])
+    expect(r.diagnostics).toEqual([])
+    expect(/row: PgrstObject<\{ (.*?) \}>/.exec(entryOf(r.text, 'r|public|s28_matched_bios|id, bio'))?.[1]).toBe(
+      'id: number; bio: string'
+    )
+    expect(functionEntry(r.text, 's28_matched_bio_rows')).toContain('bio: string\n')
+  }, 180_000)
+
+  it('refuses it where nothing says the join matched: the NULL is the query’s', async () => {
+    const r = await run(OVERRIDES_28('s28_all_bios', 's28_all_bio_rows'), SOURCE_28)
+    const messages = conflicts(r)
+    expect(messages).toHaveLength(2)
+    expect(messages.filter((m) => /s28_all_bios\.bio/.test(m))).toHaveLength(1)
+    expect(messages.filter((m) => /s28_all_bio_rows/.test(m))).toHaveLength(1)
+  }, 180_000)
+})
