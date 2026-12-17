@@ -1,6 +1,6 @@
 import { generateDeclarations, type AcquiredSchema } from '../src'
 import { relationKey } from '../src/keys'
-import { createWriteTargets, writeEnforcement } from '../src/schema'
+import { anyOfEnforcements, createWriteTargets, writeEnforcement } from '../src/schema'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { withThemeCheck } from './support/declarations'
@@ -701,18 +701,90 @@ ${[
   }, 180_000)
 })
 
+// An interception of one statement is not one of the other: PostgreSQL asks whether the layer has a trigger for the event of
+// the statement it rewrites (`view_has_instead_trigger`), and rewrites every other statement through the layer, down to
+// whatever the chain holds below it, a rule that drops the check options of the query included. The views are those of
+// migration 51, all over `s43_noted` (the rows with a `note`): the CASCADED option over each keeps the rows with a `note`,
+// and what it enforces of a statement depends on where that statement is taken.
+describe('a trigger for one statement over a rule, below a CHECK OPTION', () => {
+  /** The surfaces of each statement of a write through `view` (`id`, `note`), and the row each answers with */
+  const perStatement = (name: string, view: string, insert: string, update: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, call: string, row: string): string => `
+const ${name}${suffix} = supabase.from('${view}')${call}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('InsertBare', `.insert({ id: 1 }).select()`, insert),
+      surface('InsertColumns', `.insert({ id: 1 }).select(['id', 'note'] as const)`, insert),
+      surface('InsertString', `.insert({ id: 1 }).select('id, note')`, insert),
+      surface('UpdateBare', `.update({ id: 1 }).eq('id', 1).select()`, update),
+      surface(
+        'UpdateColumns',
+        `.update({ id: 1 }).eq('id', 1).select(['id', 'note'] as const)`,
+        update
+      ),
+      surface('UpdateString', `.update({ id: 1 }).eq('id', 1).select('id, note')`, update),
+    ].join('')
+  }
+  /** What the statements accept of a `note`: the option refuses a NULL one only where it checks the row the write stores */
+  const accepts = (view: string, insert: boolean, update: boolean): string => {
+    const reason = '// @ts-expect-error the CHECK OPTION refuses a row without a note'
+    return `
+${insert ? '' : `${reason}\n`}supabase.from('${view}').insert({ id: 1, note: null })
+${update ? '' : `${reason}\n`}supabase.from('${view}').update({ note: null })
+`
+  }
+  const CHECKED = '{ id: number | null; note: string }'
+  const RULED = '{ id: number; note: string | null }'
+  const APP = [
+    // the trigger takes the UPDATE, whose row the option checks. The INSERT is rewritten through the view to the INSERT rule
+    // of `s47_ruled`, which drops the option and answers with the note as written
+    perStatement('updateIntercepted', 's51_checked_over_update_intercepted', RULED, CHECKED),
+    accepts('s51_checked_over_update_intercepted', true, true),
+    // the reverse: the trigger takes the INSERT, the UPDATE is rewritten to the UPDATE rule
+    perStatement('insertIntercepted', 's51_checked_over_insert_intercepted', CHECKED, RULED),
+    accepts('s51_checked_over_insert_intercepted', true, true),
+    // the controls: a trigger for both statements takes both, a rule for both takes both out of the chain ...
+    perStatement('bothIntercepted', 's51_checked_over_both_intercepted', CHECKED, CHECKED),
+    accepts('s51_checked_over_both_intercepted', true, true),
+    perStatement('bothRuled', 's51_checked_over_both_ruled', RULED, RULED),
+    accepts('s51_checked_over_both_ruled', true, true),
+    // ... and where nothing intercepts, the option enforces the predicate of the chain for both
+    perStatement(
+      'plain',
+      's51_checked_over_plain',
+      '{ id: number; note: string }',
+      '{ id: number; note: string }'
+    ),
+    accepts('s51_checked_over_plain', false, false),
+  ].join('')
+
+  it('answers each statement by what it is rewritten through, and not by what the other is taken at', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
 // The walk behind the types above, read directly where a type cannot tell: a layer an INSTEAD OF trigger takes answers with
 // the row the trigger returns, and the statement answers through a trace in which the trigger view is opaque, so the
 // closure of what it reads is invisible in a consumer. The same walk over the chains of the tests above: the views a write
 // does not enforce, and whether it bypasses anything.
 describe('the views a write through a chain leaves unenforced', () => {
-  const enforcement = async (name: string): Promise<{ unenforced: string[]; bypass: boolean }> => {
+  const walk = async (
+    name: string,
+    ...statements: ('insert' | 'update')[]
+  ): Promise<{ unenforced: string[]; bypass: boolean }> => {
     const all = [...acquired.supplementary.relations, ...acquired.supplementary.referencedRelations]
     const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
     const view = byKey.get(relationKey('public', name))!
-    const { unenforced, bypass } = await writeEnforcement(view, byKey, await createWriteTargets())
+    const targetOf = await createWriteTargets()
+    const walks = []
+    for (const statement of statements)
+      walks.push(await writeEnforcement(view, byKey, targetOf, statement))
+    const { unenforced, bypass } = anyOfEnforcements(walks)
     return { unenforced: [...unenforced].map((key) => key.replace(/^public\./, '')).sort(), bypass }
   }
+  /** What a relation that answers both statements alike is asked: the union of the two walks */
+  const enforcement = (name: string) => walk(name, 'insert', 'update')
 
   it('takes in everything a layer an INSTEAD rule or trigger takes reads, in any shape', async () => {
     expect(await enforcement('s49_ruled_subquery')).toEqual({
@@ -773,5 +845,73 @@ describe('the views a write through a chain leaves unenforced', () => {
       unenforced: ['active_users'],
       bypass: true,
     })
+  })
+
+  // Each statement is walked on its own (migration 51): the layer a trigger takes one statement at is a layer the other
+  // statement is rewritten through, so what lies below it (a rule that drops the option above) is as much part of the
+  // chain of that statement as if the trigger was not there.
+  it('walks past a trigger for the other statement, to the rule that drops the option above', async () => {
+    // the INSERT: `s51_update_intercepted` has an UPDATE trigger only, so the rule of `s47_ruled` takes the INSERT and
+    // the CASCADED option of the view above it is dropped, `note IS NOT NULL` with it
+    expect(await walk('s51_checked_over_update_intercepted', 'insert')).toEqual({
+      unenforced: ['s43_noted', 's47_ruled', 's51_checked_over_update_intercepted'],
+      bypass: true,
+    })
+    // the UPDATE: the trigger takes it, the option above checks the row it returns, and what the trigger view reads is
+    // not enforced
+    expect(await walk('s51_checked_over_update_intercepted', 'update')).toEqual({
+      unenforced: ['s43_noted', 's47_ruled', 's51_update_intercepted'],
+      bypass: true,
+    })
+    // the reverse: the INSERT is taken at the trigger, the UPDATE rewritten to the UPDATE rule below
+    expect(await walk('s51_checked_over_insert_intercepted', 'insert')).toEqual({
+      unenforced: ['s43_noted', 's51_insert_intercepted', 's51_update_ruled'],
+      bypass: true,
+    })
+    expect(await walk('s51_checked_over_insert_intercepted', 'update')).toEqual({
+      unenforced: ['s43_noted', 's51_checked_over_insert_intercepted', 's51_update_ruled'],
+      bypass: true,
+    })
+  })
+
+  it('answers where one answer is consumed with what either statement leaves unenforced', async () => {
+    expect(await enforcement('s51_checked_over_update_intercepted')).toEqual({
+      unenforced: [
+        's43_noted',
+        's47_ruled',
+        's51_checked_over_update_intercepted',
+        's51_update_intercepted',
+      ],
+      bypass: true,
+    })
+    expect(await enforcement('s51_checked_over_insert_intercepted')).toEqual({
+      unenforced: [
+        's43_noted',
+        's51_checked_over_insert_intercepted',
+        's51_insert_intercepted',
+        's51_update_ruled',
+      ],
+      bypass: true,
+    })
+  })
+
+  it('leaves the statements alike where the interception is, and bypasses nothing where there is none', async () => {
+    // a trigger for both statements takes both at the layer
+    for (const statement of ['insert', 'update'] as const) {
+      expect(await walk('s51_checked_over_both_intercepted', statement)).toEqual({
+        unenforced: ['s43_noted', 's47_ruled', 's51_both_intercepted'],
+        bypass: true,
+      })
+      // a rule for both drops the option from both
+      expect(await walk('s51_checked_over_both_ruled', statement)).toEqual({
+        unenforced: ['s43_noted', 's51_both_ruled', 's51_checked_over_both_ruled'],
+        bypass: true,
+      })
+      // nothing intercepts: the CASCADED option enforces every predicate of the chain
+      expect(await walk('s51_checked_over_plain', statement)).toEqual({
+        unenforced: [],
+        bypass: false,
+      })
+    }
   })
 })
