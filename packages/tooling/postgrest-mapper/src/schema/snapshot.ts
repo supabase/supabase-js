@@ -34,8 +34,11 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * `insteadDeleteRulesBelow` for the `delete` of those: a snapshot of format 10 would read as a catalog in which no rule
  * takes an INSERT or an UPDATE of its own, and one an INSTEAD rule takes would be answered with the row the relation
  * stores, which the rule's RETURNING list does not have to.
+ * Format 12 added `catalogTypes` to the supplementary, the names of the types `pg_catalog` has: a snapshot of format 11
+ * has no inventory, so a bare type name of a function body that the catalog owns and the tracer does not read could not
+ * be told from an application type of a lookalike name (`pg_tag`, `_void`).
  */
-export const SNAPSHOT_FORMAT = 11
+export const SNAPSHOT_FORMAT = 12
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -248,6 +251,9 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
     const schemas = supplementary.schemas
     if (!Array.isArray(schemas) || schemas.some((s) => typeof s !== 'string'))
       bad('supplementary.schemas', 'an array of schema names')
+    const catalogTypes = supplementary.catalogTypes
+    if (!Array.isArray(catalogTypes) || catalogTypes.some((s) => typeof s !== 'string'))
+      bad('supplementary.catalogTypes', 'an array of type names')
     for (const key of SUPPLEMENTARY_ARRAYS) {
       const list = supplementary[key]
       if (!Array.isArray(list)) bad(`supplementary.${key}`, 'an array')

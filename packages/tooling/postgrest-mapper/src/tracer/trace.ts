@@ -1,7 +1,6 @@
 import { relationKey } from '../keys'
 import { normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
-import { pgCatalogOwns } from './pg-catalog-types'
 import type { RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
@@ -90,6 +89,25 @@ interface Col {
    * have (an absent ELSE next to a value) is only `queryNull`. It survives a projection, where a per-set fact does not.
    */
   alwaysNull?: true
+  /**
+   * The grouping sets of the SELECT this column is a column of that leave it out, where that SELECT has GROUPING SETS,
+   * ROLLUP or CUBE: what `queryNull` of the column says as a whole (NULL in the rows of a set that omits it) is this per
+   * set, and a COALESCE of columns of one SELECT reads it so (`coalesceNull`). Dropped by what is not a pass-through of
+   * the column (an expression, a join's nullable side, a set operation).
+   */
+  omitted?: Omitted
+}
+
+/** The grouping sets of one SELECT that omit a column, and what the sets that keep it say of it */
+interface Omitted {
+  /** The SELECT the sets are those of, per use of it (`Run.single` numbers it again for each range table entry) */
+  select: number
+  /** The number of sets of the SELECT */
+  count: number
+  /** The sets that leave the column out, as the bits of `Verdict.groupNull`: the column is NULL for certain in them */
+  sets: bigint
+  /** What the column is in the other sets: the NULLs of the expression it is (`queryNull`, `conditional`) */
+  kept: { queryNull?: string; conditional?: true }
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -187,6 +205,7 @@ type Verdict = Pick<
   | 'conditional'
   | 'exact'
   | 'alwaysNull'
+  | 'omitted'
 > & {
   /**
    * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain because a set
@@ -499,28 +518,52 @@ const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
 export const TRUSTED_AGGREGATES = [...KEEPS_NULL_INPUT, ...SKIPS_NULL_INPUT]
 
 /**
- * The type of such an aggregate over arguments `args`, when it is a built-in one. `string_agg` has the overloads (text,
- * text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a value and a
- * delimiter that are both of no type give `text`. An argument is read by its exact type, a domain by its base type: only
- * an argument whose type the tracer does not have at all is of no known family.
+ * The type of such an aggregate over arguments `args`, when it is a built-in one. `array_agg` is the array of its
+ * input's exact type, a domain's own (`array_agg(d)` is `d[]`, not the array of its base type). `string_agg` has the
+ * overloads (text, text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a
+ * value and a delimiter that are both of no type give `text`. An argument is read by its exact type, a domain by its base
+ * type, and the family is a `pg_catalog` type's: a user type that is named `bytea` or `text` is no member of it. Only an
+ * argument whose type the tracer does not have at all is of no known family.
  */
 function groupedAggregateType(
   index: CatalogIndex,
   name: string,
   args: readonly Pick<Verdict, 'type' | 'exact'>[]
-): string | undefined {
+): Pick<Verdict, 'type' | 'exact'> {
   switch (name) {
     case 'array_agg': {
-      const arg = args[0]?.type
-      return arg !== undefined && arg !== UNKNOWN && !arg.endsWith('[]') ? `${arg}[]` : undefined
+      const arg = args[0]
+      if (arg?.exact !== undefined) {
+        // an input that is an array (or a domain over one) makes an array of one more dimension, which is its type
+        // again: the tracer does not name it
+        const base = baseType(index, arg.exact)
+        if (base === undefined || base.dims !== 0 || arg.exact.dims !== 0) return {}
+        const exact = { ...arg.exact, modifier: '', dims: 1 }
+        return {
+          ...(exact.schema === 'pg_catalog' && BUILTIN_TYPES.has(exact.name)
+            ? { type: `${exact.name}[]` }
+            : {}),
+          exact,
+        }
+      }
+      const type = arg?.type
+      if (type === undefined || type === UNKNOWN || type.endsWith('[]')) return {}
+      return { type: `${type}[]`, ...exactOfType(`${type}[]`) }
     }
     case 'json_agg':
-    case 'jsonb_agg':
-      return name.slice(0, -4)
+    case 'jsonb_agg': {
+      const type = name.slice(0, -4)
+      return { type, ...exactOfType(type) }
+    }
     case 'string_agg': {
       const families = args.map((v) => {
         const base = v.exact === undefined ? undefined : baseType(index, v.exact)
-        const t = v.exact === undefined ? v.type : base?.dims === 0 ? base.name : undefined
+        const t =
+          v.exact === undefined
+            ? v.type
+            : base?.dims === 0 && base.schema === 'pg_catalog'
+              ? base.name
+              : undefined
         return t === 'bytea'
           ? t
           : t === UNKNOWN
@@ -529,12 +572,13 @@ function groupedAggregateType(
               ? 'text'
               : undefined
       })
-      if (families.length !== 2 || families.includes(undefined)) return undefined
+      if (families.length !== 2 || families.includes(undefined)) return {}
       const typed = new Set(families.filter((f) => f !== UNKNOWN))
-      return typed.size > 1 ? undefined : (typed.values().next().value ?? 'text')
+      const type = typed.size > 1 ? undefined : (typed.values().next().value ?? 'text')
+      return type === undefined ? {} : { type, ...exactOfType(type) }
     }
     default:
-      return 'bool'
+      return { type: 'bool', ...exactOfType('bool') }
   }
 }
 
@@ -632,14 +676,16 @@ interface TargetType {
 }
 
 /**
- * The type a cast target names. A name with a schema is that type. A bare name is the first schema of the function's
- * search path that defines it, where the catalog lists that: the schemas before `pg_catalog` (`UserDefinitions.types`;
- * a path that does not name it searches it first, so none), then, for a name `pg_catalog` does not own, those after it
- * (`typesAfter`). Else it is the `pg_catalog` type of that name, none the tracer reads where `pg_catalog` owns the name
- * and the tracer does not know the type. A catalog without a function's path (a view's definition qualifies every name)
- * has no schema to search. A schema the catalog does not list entirely may define the name, and a name nothing lists
- * that is no built-in one may be a type of any schema: `undefined`. An array is one type whatever rank is written:
- * `int8[][]` is `int8[]`.
+ * The type a cast target names. A name with a schema is that type, except that `pg_catalog` names the array type of a
+ * type `_name` (`pg_catalog._int8` is `int8[]`, as the catalog lists it, `UserDefinitions.catalogTypes`): one it does
+ * not list is no type the tracer reads. A bare name is the first schema of the function's search path that defines it,
+ * where the catalog lists that: the schemas before `pg_catalog` (`UserDefinitions.types`; a path that does not name it
+ * searches it first, so none), then, for a name `pg_catalog` does not own, those after it (`typesAfter`). The names it
+ * owns are the builtin ones and the inventory the catalog lists (`catalogTypes`): else it is the `pg_catalog` type of that
+ * name, none the tracer reads where `pg_catalog` owns the name and it is neither a builtin type nor an array of one. A
+ * catalog without a function's path (a view's definition qualifies every name) has no schema to search. A schema the
+ * catalog does not list entirely may define the name, and a name nothing lists that is no built-in one may be a type of
+ * any schema: `undefined`. An array is one type whatever rank is written: `int8[][]` is `int8[]`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -647,21 +693,37 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (names.length === 0 || names.length > 2 || names.some((n) => typeof n !== 'string'))
     return undefined
   const dims = Math.min(1, typeName.arrayBounds?.length ?? 0)
-  if (names.length === 2) return { schema: names[0] as string, name: names[1] as string, dims }
-  const name = names[0] as string
   const defined = ctx.userDefinitions
+  // the type `pg_catalog` has an array type `_name` of, which it has for each type it lists
+  const elementOf = (name: string): string | undefined => {
+    const element = name.slice(1)
+    return name.startsWith('_') &&
+      defined?.catalogTypes.includes(name) &&
+      (BUILTIN_TYPES.has(element) || defined.catalogTypes.includes(element))
+      ? element
+      : undefined
+  }
+  if (names.length === 2) {
+    const [schema, name] = names as [string, string]
+    if (schema !== 'pg_catalog' || !name.startsWith('_')) return { schema, name, dims }
+    const element = elementOf(name)
+    return element === undefined || dims > 0 ? undefined : { schema, name: element, dims: 1 }
+  }
+  const name = names[0] as string
   if (defined?.types === null) return undefined
   // `pg_catalog` owns its names, the ones the tracer does not read among them: the search for one ends there, after the
   // schemas the path lists before it
-  const path = [
-    ...(defined?.types ?? []),
-    ...(pgCatalogOwns(name) ? [] : (defined?.typesAfter ?? [])),
-  ]
+  const owned = BUILTIN_TYPES.has(name) || (defined?.catalogTypes.includes(name) ?? false)
+  const path = [...(defined?.types ?? []), ...(owned ? [] : (defined?.typesAfter ?? []))]
   for (const searched of path) {
     if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
     if (!searched.complete) return undefined
   }
-  return BUILTIN_TYPES.has(name) ? { schema: 'pg_catalog', name, dims } : undefined
+  if (BUILTIN_TYPES.has(name)) return { schema: 'pg_catalog', name, dims }
+  const element = elementOf(name)
+  return element !== undefined && BUILTIN_TYPES.has(element) && dims === 0
+    ? { schema: 'pg_catalog', name: element, dims: 1 }
+    : undefined
 }
 
 /** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */
@@ -752,8 +814,9 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
 
 /** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
 function nullify(scope: Scope, reason: string, join: number): Scope {
-  // the join's NULL is no CASE's: a column that had only a CASE's has another now
-  const mark = ({ conditional: _conditional, ...c }: Col): Col =>
+  // the join's NULL is no CASE's: a column that had only a CASE's has another now, and where no row matches every column
+  // of the entry is NULL, whatever set of a grouping it was in
+  const mark = ({ conditional: _conditional, omitted: _omitted, ...c }: Col): Col =>
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
@@ -795,6 +858,7 @@ function assume(scope: Scope, facts: Facts): Scope {
       queryNull: _queryNull,
       conditional: _conditional,
       alwaysNull: _alwaysNull,
+      omitted: _omitted,
       ...rest
     } = c
     return { ...rest, nullable: false }
@@ -939,6 +1003,7 @@ class Run {
   private readonly views = new Map<string, Promise<Col[]>>()
   private columnIds = 0
   private joinIds = 0
+  private selectIds = 0
   /** What each SELECT (or VALUES) the run read guarantees about its rows; see `rowGuarantee` */
   private readonly guarantees = new WeakMap<Node, string>()
 
@@ -1028,16 +1093,19 @@ class Run {
           const source = sameSource(l.source, r.source)
           const via = sameSource(l.via, r.via)
           const isNullable = l.nullable && r.nullable
-          // an INTERSECT row is NULL only where both arms have it
-          const own = l.queryNull && r.queryNull
+          // a column that one arm has NULL in every row is NULL in every row that survives, whatever the other arm says
+          // of it: that outranks a NULL that is only a CASE's
+          const sure = isNullable && (l.alwaysNull === true || r.alwaysNull === true)
+          // else a row is NULL only where both arms have it, and the NULLs of the rows are among those of each arm, so
+          // those of either arm being a condition's are enough
+          const own = sure ? (l.alwaysNull ? l.queryNull : r.queryNull) : l.queryNull && r.queryNull
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
-            // the NULLs of the rows are among those of each arm, so those of either arm being a condition's are enough
-            ...(own && (l.conditional || r.conditional) ? { conditional: true as const } : {}),
-            ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
+            ...(own && !sure && (l.conditional || r.conditional) ? { conditional: true as const } : {}),
+            ...(sure ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -1100,23 +1168,35 @@ class Run {
       ? await this.groupingSets(stmt, scope, ctx)
       : undefined
     const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
+    // the columns this SELECT leaves out of some sets are the columns of one SELECT (`Col.omitted`)
+    const select = ++this.selectIds
     const out: Col[] = []
     for (const target of stmt.targetList ?? []) {
       const rt = target.ResTarget
       const fields: Node[] | undefined = rt.val?.ColumnRef?.fields
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
-          out.push(grouping.sets ? starColumn(c, grouping.sets) : c)
+          out.push(grouping.sets ? starColumn(c, grouping.sets, select) : c)
         }
         continue
       }
       // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own, and no CASE's
-      const { groupNull, conditional, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
+      const {
+        groupNull,
+        conditional,
+        omitted: inner,
+        ...verdict
+      } = await this.expr(rt.val, scope, ctx, grouping)
+      const omitted =
+        groupNull && sets
+          ? omission(select, sets.count, groupNull, verdict.queryNull, conditional)
+          : inner
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
         ...(conditional && !groupNull ? { conditional } : {}),
         ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
+        ...(omitted ? { omitted } : {}),
         ...(verdict.type === undefined ? {} : { type: settle(verdict.type) }),
       })
     }
@@ -1265,11 +1345,19 @@ class Run {
       if (fresh === undefined) joins.set(j, (fresh = ++this.joinIds))
       return fresh
     }
+    // the columns of one SELECT's grouping sets stay the columns of one SELECT in this entry, and of no other use of it
+    const selects = new Map<number, number>()
+    const reselect = (o: Omitted): Omitted => {
+      let fresh = selects.get(o.select)
+      if (fresh === undefined) selects.set(o.select, (fresh = ++this.selectIds))
+      return { ...o, select: fresh }
+    }
     const stamped =
       cols &&
       cols.map((c) => ({
         ...c,
         id: ++this.columnIds,
+        ...(c.omitted ? { omitted: reselect(c.omitted) } : {}),
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
         ...(c.impliesMatch ? { impliesMatch: c.impliesMatch.map(renumber) } : {}),
@@ -1700,19 +1788,11 @@ class Run {
         }
         const typed = commonTyped(this.catalog, verdicts)
         if (proven) return { nullable: false, ...typed }
-        // The NULL is the query's own where every argument that can be NULL has one that is: of two of them that are a
-        // CASE condition's one can have a value where the other has not (two CASE without an ELSE), which an outer join's
-        // or a constant's NULL has not
-        const own = live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
-          ? (live[0] ?? verdicts[0]).queryNull
-          : undefined
+        const own = coalesceNull(live, verdicts[0]!)
         return {
           ...nullable(reason),
-          ...(own ? { queryNull: own } : {}),
-          // the NULLs it has are those of the one argument that can be NULL
-          ...(own && live.length === 1 && live[0]!.conditional
-            ? { conditional: true as const }
-            : {}),
+          ...(own ? { queryNull: own.queryNull } : {}),
+          ...(own?.conditional ? { conditional: true as const } : {}),
           ...(live.length === 0 ? { alwaysNull: true as const } : {}),
           ...(groupNull ? { groupNull } : {}),
           ...typed,
@@ -1749,11 +1829,11 @@ class Run {
           // Where the aggregate can be NULL its type is still known, which a COALESCE with a typed fallback
           // (`coalesce(array_agg(x), '{}'::text[])`) needs to know the type of its result
           const typed = TRUSTED_AGGREGATES.includes(name) && n.args?.length && !n.agg_star
-          const type = typed
+          const result = typed
             ? groupedAggregateType(this.catalog, name, await this.operands(n, scope, ctx, grouping))
-            : undefined
-          if (type !== undefined)
-            return { ...nullable(`aggregate ${name}()`), type, ...exactOfType(type) }
+            : {}
+          if (result.type !== undefined || result.exact !== undefined)
+            return { ...nullable(`aggregate ${name}()`), ...result }
         }
         const aggregate =
           n.agg_star || n.agg_distinct || n.agg_filter || n.agg_within_group || n.agg_order?.length
@@ -1965,8 +2045,7 @@ class Run {
     if (!call.args?.length) return undefined
     const inputs = await this.operands(call, scope, ctx, grouping)
     if (skips && inputs[0]!.nullable) return undefined
-    const type = groupedAggregateType(this.catalog, name, inputs)
-    return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
+    return { nullable: false, ...groupedAggregateType(this.catalog, name, inputs) }
   }
 
   /**
@@ -2074,6 +2153,7 @@ class Run {
           queryNull: found.queryNull,
           conditional: found.conditional,
           alwaysNull: found.alwaysNull,
+          omitted: found.omitted,
         }
       }
       // A single name that is a range table entry is a whole-row reference.
@@ -2152,6 +2232,11 @@ class Run {
       const copy: Record<string, unknown> = {}
       for (const [name, value] of Object.entries(v)) {
         if (name !== 'location') copy[name] = await walk(value, uncast)
+      }
+      // the type an operator or a function results in is part of what the expression is
+      if (!uncast && (v.A_Expr || v.FuncCall)) {
+        const result = (await this.expr(v, scope, ctx, NO_GROUPING)).exact
+        if (result !== undefined) (copy as { [RESULT]?: ExactType })[RESULT] = result
       }
       return copy
     }
@@ -2326,13 +2411,16 @@ function columnGroupingKey(id: number | undefined): GroupingKey {
  * A column of `*` in a query with grouping sets: a bare column, which a grouping expression of every set keeps, and which
  * is NULL, by the query, in the rows of a set that leaves it out
  */
-function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
+function starColumn(c: Col, sets: NonNullable<Grouping['sets']>, select: number): Col {
   const match = c.id === undefined ? undefined : groupingMatch(sets, columnGroupingKey(c.id), true)
   if (match?.kept) return c
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
-  const { guarded, joinNull, conditional, ...rest } = c
+  const { guarded, joinNull, conditional, omitted: inner, ...rest } = c
   const matched = [...(guarded ?? []), ...(joinNull ?? []), ...(c.impliesMatch ?? [])]
+  const omitted = match?.nullIn
+    ? omission(select, sets.count, match.nullIn, c.queryNull, conditional)
+    : inner
   return {
     ...rest,
     // the NULL a set makes is no CASE's
@@ -2341,7 +2429,60 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
     nullable: true,
     reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
     ...(match?.nullIn ? { queryNull: GROUPING_REASON } : {}),
+    ...(omitted ? { omitted } : {}),
   }
+}
+
+/**
+ * The NULL a COALESCE makes of its arguments `live` (those that are not NULL in every row; `first` is the first argument,
+ * which decides when none is): the query's own where every argument that can be NULL has one that is. Of two of them
+ * that are a CASE condition's one can have a value where the other has not (two CASE without an ELSE), which an outer
+ * join's or a constant's NULL has not, so those make no NULL of the COALESCE. A single argument's NULLs are the
+ * COALESCE's, a condition's included, and the result is then conditional.
+ *
+ * Arguments that are columns of one SELECT's grouping sets (`Col.omitted`) are read set by set, as the rows of one set
+ * are all they say: a set that omits an argument has NULL for it, and one that keeps it has what it keeps. The NULL is
+ * the query's where some set leaves no argument that can have a value, or none that two of them could cover.
+ */
+function coalesceNull(
+  live: readonly Verdict[],
+  first: Verdict
+): { queryNull: string; conditional: boolean } | undefined {
+  const origin = live.find((v) => v.omitted)?.omitted
+  if (!origin || live.some((v) => v.omitted && v.omitted.select !== origin.select)) {
+    const reason = (live[0] ?? first).queryNull
+    return reason && live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
+      ? { queryNull: reason, conditional: live.length === 1 && live[0]!.conditional === true }
+      : undefined
+  }
+  let lone: string | undefined
+  for (let set = 0; set < origin.count; set++) {
+    // what each argument is in this set: nothing where it is left out, what the sets that keep it say where it is not
+    const bit = 1n << BigInt(set)
+    const facts = live.flatMap((v) =>
+      v.omitted ? (v.omitted.sets & bit ? [] : [v.omitted.kept]) : [v]
+    )
+    if (facts.every((f) => f.queryNull && !f.conditional)) {
+      return { queryNull: facts[0]?.queryNull ?? GROUPING_REASON, conditional: false }
+    }
+    if (facts.length === 1) lone ??= facts[0]!.queryNull
+  }
+  return lone ? { queryNull: lone, conditional: true } : undefined
+}
+
+/**
+ * The sets of the SELECT `select` that leave a column out (`nullIn`), and what the column is in the others. One that was a
+ * column of another SELECT's sets has those of this one only: the rest of it is what its NULLs say.
+ */
+function omission(
+  select: number,
+  count: number,
+  nullIn: bigint,
+  queryNull: string | undefined,
+  conditional: true | undefined
+): Omitted {
+  const kept = queryNull ? { queryNull, ...(conditional ? { conditional } : {}) } : {}
+  return { select, count, sets: nullIn, kept }
 }
 
 /** Whether two trees of `groupingKey` are one expression, differ, or may be either where the tracer cannot read a cast */
@@ -2351,6 +2492,16 @@ type Likeness = 'same' | 'different' | 'unknown'
 function together(parts: readonly Likeness[]): Likeness {
   return parts.includes('different') ? 'different' : parts.includes('unknown') ? 'unknown' : 'same'
 }
+
+/**
+ * The key of a tree of `Run.groupingKey` that holds the exact type an operator or a function call results in, where the
+ * tracer knows it: not a field of the JSON the key is made of, so no part of what makes two trees one expression
+ */
+const RESULT = Symbol('result')
+const resultOf = (tree: unknown): ExactType | undefined =>
+  typeof tree === 'object' && tree !== null
+    ? (tree as { [RESULT]?: ExactType })[RESULT]
+    : undefined
 
 interface CastTree {
   arg: unknown
@@ -2398,6 +2549,11 @@ function readings(tree: unknown): unknown[] {
  */
 function compareTrees(a: unknown, b: unknown, nested = false): Likeness {
   if (JSON.stringify(a) === JSON.stringify(b)) return 'same'
+  // an operator or a function call that results in another type is another expression, whatever conversion its operands
+  // may be given
+  const [resultA, resultB] = [resultOf(a), resultOf(b)]
+  if (resultA !== undefined && resultB !== undefined && !sameExact(resultA, resultB))
+    return 'different'
   const [left, right] = [castOf(a)?.target, castOf(b)?.target]
   if (!nested && left !== undefined && right !== undefined && typeKey(left) !== typeKey(right))
     return 'different'
@@ -2410,26 +2566,33 @@ function compareTrees(a: unknown, b: unknown, nested = false): Likeness {
       : 'unknown'
 }
 
-/** `compareTrees` of two readings, neither of which is a cast that may be the identity */
+/**
+ * `compareTrees` of two readings, neither of which is a cast that may be the identity. Where `nested`, a cast that
+ * converts the way an operator or a function may (`implicit`) may be that conversion, which the other side does not
+ * write: one layer of either side may be no difference, so the pair is `unknown` where the rest of the trees is not
+ * different (`abs(n)::numeric + 1.5::float8` is `abs(n)::float8 + 1.5::float8` for a numeric `n`; `sin(x::numeric::float8)`
+ * is `sin(x::numeric)`).
+ */
 function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
   const [x, y] = [castOf(a), castOf(b)]
   if (x !== undefined || y !== undefined) {
-    if (x === undefined || y === undefined) {
-      // a conversion that the other side's operator or function may make itself is no difference
-      const cast = x ?? y!
-      return nested && cast.implicit
-        ? together(['unknown', compareTrees(cast.arg, x === undefined ? a : b, nested)])
-        : 'different'
+    let direct: Likeness = 'different'
+    if (x !== undefined && y !== undefined) {
+      const target =
+        x.target !== undefined && y.target !== undefined
+          ? sameExact(x.target, y.target)
+            ? 'same'
+            : 'different'
+          : JSON.stringify(x.typeName ?? x.target) === JSON.stringify(y.typeName ?? y.target)
+            ? 'same'
+            : 'unknown'
+      direct = together([target, compareTrees(x.arg, y.arg, nested)])
     }
-    const target =
-      x.target !== undefined && y.target !== undefined
-        ? sameExact(x.target, y.target)
-          ? 'same'
-          : 'different'
-        : JSON.stringify(x.typeName ?? x.target) === JSON.stringify(y.typeName ?? y.target)
-          ? 'same'
-          : 'unknown'
-    return together([target, compareTrees(x.arg, y.arg, nested)])
+    if (!nested || direct === 'same') return direct
+    const peeled: Likeness[] = []
+    if (x?.implicit) peeled.push(together(['unknown', compareTrees(x.arg, b, nested)]))
+    if (y?.implicit) peeled.push(together(['unknown', compareTrees(a, y.arg, nested)]))
+    return [direct, ...peeled].every((l) => l === 'different') ? 'different' : 'unknown'
   }
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 'different'

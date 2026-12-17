@@ -171,6 +171,13 @@ export interface UserDefinitions {
    * that is no builtin one is the first of them that defines it. Absent: none.
    */
   typesAfter?: SearchedSchema[]
+  /**
+   * The names of the types `pg_catalog` has, as the server lists them (`typname`): the builtin ones and the others it
+   * owns, each array type as `_name`. A bare type name of the list is `pg_catalog`'s wherever a schema after it defines
+   * one of that name, and `pg_catalog._name` is the array type of `name`. A name not on it is not `pg_catalog`'s, however
+   * it is spelled (an application type named `pg_tag` or `_void`).
+   */
+  catalogTypes: string[]
 }
 
 /** A schema of the search path, with the names of its types the catalog lists */

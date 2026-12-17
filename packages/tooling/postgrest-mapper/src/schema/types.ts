@@ -227,6 +227,12 @@ export interface Supplementary {
    * exposed relation or function, in a schema the catalog does not cover.
    */
   referencedTypes: SupplementaryType[]
+  /**
+   * The names of the types of `pg_catalog` (`pg_type.typname`, array types as `_name`) (mapper-only): the tracer tells a
+   * type `pg_catalog` owns from an application type of a lookalike name (`pg_tag`, `_void`) by this list, not by the
+   * spelling.
+   */
+  catalogTypes: string[]
   jsonSchemaChecks: SupplementaryJsonSchemaCheck[]
 }
 

@@ -26,6 +26,7 @@ export const supplementary = (over: Partial<Supplementary>): Supplementary => ({
   enums: [],
   referencedEnums: [],
   referencedTypes: [],
+  catalogTypes: [],
   jsonSchemaChecks: [],
   ...over,
 })
