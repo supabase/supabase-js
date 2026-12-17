@@ -1,6 +1,6 @@
 {
   "generator": 29,
-  "schemaInputFingerprint": "4a8d4e26dccd8241206119bd33de7e59c5b0fd18a90f7f53ff267eeb9387ba8e",
+  "schemaInputFingerprint": "d66afc17287dc79425fd184f25feffc017951355298ede47f8aaac12bd209402",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2e6430941b9ac19b2869665b4e59d3fc2a6a00d2281e39671f82193d92f2eae7"
@@ -114,6 +114,42 @@
       {
         "column": "public.s20_visible_accounts.name",
         "basis": "view trace: passes through public.s20_accounts.name"
+      },
+      {
+        "column": "public.s21_account_labels.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s21_account_labels.safe_label",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s21_account_rollup.n",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s22_plain_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s22_plain_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s22_plain_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s22_trigger_things.id",
+        "basis": "view trace: passes through public.s22_things.id"
+      },
+      {
+        "column": "public.s22_trigger_things.label",
+        "basis": "view trace: passes through public.s22_things.label"
+      },
+      {
+        "column": "public.s22_trigger_things.marker",
+        "basis": "view trace: an expression that is never null"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -479,6 +515,7 @@
         "database public.function_returning_single_row(public.messages) Returns",
         "database public.s14_active_bypassing_view() Returns",
         "database public.s14_active_through_view() Returns",
+        "database public.s23_owner(public.\"order\") Returns",
         "database public.users Row",
         "database public.users_payload_and_name() Returns",
         "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->>en",
@@ -515,11 +552,11 @@
     }
   ],
   "coverage": {
-    "relations": 92,
-    "proofs": 105,
+    "relations": 98,
+    "proofs": 114,
     "claims": 2,
     "redundant": 0,
-    "applications": 39,
+    "applications": 40,
     "calls": {
       "escaped-builder": 43,
       "speculative-select": 4,

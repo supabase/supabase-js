@@ -1047,6 +1047,22 @@ declare global {
           FactColumns: 'id'
           Relationships: []
         }
+        order: {
+          Row: {
+            id: number
+            owner: string
+          }
+          Insert: {
+            id: number
+            owner: string
+          }
+          Update: {
+            id?: number
+            owner?: string
+          }
+          FactColumns: 'id' | 'owner'
+          Relationships: []
+        }
         out_domain_users: {
           Row: {
             id: number | null
@@ -1443,8 +1459,38 @@ declare global {
               isOneToOne: false
               referencedRelation: 's20_visible_accounts'
               referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's21_account_labels'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's21_account_rollup'
+              referencedColumns: ['id']
             }
           ]
+        }
+        s22_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
         }
         shops: {
           Row: {
@@ -1995,6 +2041,62 @@ declare global {
             secret?: string | null
           }
           FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s21_account_labels: {
+          Row: {
+            id: number
+            label: string | null
+            secret_label: string | null
+            safe_label: string
+          }
+          FactColumns: 'id' | 'label' | 'safe_label' | 'secret_label'
+          Relationships: []
+        }
+        s21_account_rollup: {
+          Row: {
+            id: number | null
+            secret: string | null
+            name: string | null
+            n: number
+          }
+          FactColumns: 'id' | 'n' | 'name' | 'secret'
+          Relationships: []
+        }
+        s22_plain_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          Insert: {
+            id?: number
+            label?: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s22_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          Insert: {
+            id?: number
+            label?: string
+            marker?: number
+          }
+          Update: {
+            id?: number
+            label?: string
+            marker?: number
+          }
+          FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
         }
         trigger_writable_view: {
@@ -3395,6 +3497,62 @@ declare global {
           | {
             Args: {
               p: string
+            }
+            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
+        s21_account_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            constant_null: string | null
+            joined_body: string | null
+            secret: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s21_first_account_name: {
+          Args: Record<string, never>
+          Returns: string | null
+        }
+        s23_owner: {
+          Args: {
+            o: { id: number | null; owner: string | null }
+          }
+          Returns: {
+            username: string | null
+            data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null
+            age_range: unknown | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            catchphrase: unknown | null
+          }
+        }
+        s23_rows: 
+          | {
+            Args: {
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
+            }
+            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
+          | {
+            Args: {
+              p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }
             }
             Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
             SetofOptions: {
