@@ -107,3 +107,48 @@ export type G = Expect<Equal<Data<typeof g>, { id: number; label: string; note: 
     expect(checked.byFile.get('app.ts') ?? []).toEqual([])
   }, 180_000)
 })
+
+describe('F9: a file declares the field of a traced SQL function nothing stored proves', () => {
+  it('removes the NULL of an empty-input aggregate and of a computed value, over the rows of a set', async () => {
+    const r = await run(`export type Overrides = {
+  functions: {
+    'public.s27_last_id()': { returns: { fields: { last_id: { nullable: false } } }, reason: 'there is always an item' },
+    'public.s27_notes()': { returns: { fields: { note_label: { nullable: false } } }, reason: 'every item has a note' },
+  }
+}
+`)
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings).toEqual([])
+    expect(plannedRow(r.text, 'f|public|s27_last_id|*')).toBe('last_id: number')
+    expect(plannedRow(r.text, 'f|public|s27_notes|*')).toBe('id: number; note_label: string')
+    expect(functionEntry(r.text, 's27_last_id')).toContain('last_id: number\n')
+    expect(functionEntry(r.text, 's27_notes')).toContain('note_label: string\n')
+    expect(manifestOf(r).claims.map((c: { redundant: boolean }) => c.redundant)).toEqual([
+      false,
+      false,
+    ])
+  }, 180_000)
+
+  it('still refuses a NULL the query makes', async () => {
+    const r = await run(`export type Overrides = {
+  functions: {
+    'public.s21_account_rows()': { returns: { fields: { constant_null: { nullable: false } } }, reason: 'r' },
+  }
+}
+`)
+    expect(messages(r, DiagnosticCode.OverridesConflict)).toEqual([
+      expect.stringMatching(/constant_null.*query/),
+    ])
+  }, 180_000)
+
+  it('keeps the null row of a single composite', async () => {
+    const r = await run(`export type Overrides = {
+  functions: {
+    'public.s27_one()': { returns: { fields: { label: { nullable: false } } }, reason: 'r' },
+  }
+}
+`)
+    expect(r.warnings).toEqual([expect.stringMatching(/'label' is not kept/)])
+    expect(plannedRow(r.text, 'f|public|s27_one|*')).toContain('label: string | null')
+  }, 180_000)
+})

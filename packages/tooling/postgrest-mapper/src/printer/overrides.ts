@@ -67,6 +67,19 @@ export interface RoutineColumn {
   column: string
 }
 
+/**
+ * What a declaration that a column of the rows of a function is never NULL cannot remove, when the column can be null:
+ * `column` for one about a stored column the trace found the column is unchanged, `field` for one about the function's
+ * field itself.
+ */
+export interface NullFloor {
+  column: boolean
+  field: boolean
+}
+
+/** No NULL the query is known to add: a declaration removes the column's NULL */
+export const NO_FLOOR: NullFloor = { column: false, field: false }
+
 /** An `!inner` descendant of an embed a declaration vouches for, reached by the relationship `via` to `target`. */
 export interface EmbedRequirement {
   /** The foreign key constraint, or the signature of the function of a computed relationship */
@@ -398,15 +411,15 @@ export class PrintedOverrides {
    * has a declaration winning: the stored column the trace of the function's body found it is unchanged, and the column
    * of the relation the function returns when that one is the stored column unchanged too (a view over a table the API
    * does not serve). `routine` is the column of the function (what the file declares of it wins). `nullable` is what the
-   * rows leave of its NULL, `floor` what is left once the stored column's own NULL is gone: a declaration that the
-   * column is never NULL, of the column or of the function's field, lowers `nullable` to `floor`, no further. A column
-   * the trace has no verdict on has none the query is known to add: its `floor` is false.
+   * rows leave of its NULL, `floor` what is left of it once the NULL a declaration removes is gone: a declaration that
+   * the column is never NULL lowers `nullable` to the floor of its kind, the column's or the function's field's, no
+   * further. A column the trace has no verdict on has none the query is known to add: its floor is `NO_FLOOR`.
    */
   rowType(
     refs: readonly ColumnRef[],
     base: string,
     nullable: boolean,
-    floor: boolean,
+    floor: NullFloor,
     routine?: RoutineColumn
   ): string {
     return (
@@ -420,15 +433,15 @@ export class PrintedOverrides {
     refs: readonly ColumnRef[],
     base: string,
     nullable: boolean,
-    floor: boolean,
+    floor: NullFloor,
     routine?: RoutineColumn
   ): string | undefined {
     const column = refs.map((ref) => this.claim(ref, 'read')).find((c) => c)
     const fn = routine && this.functions.get(routine.routine)
     const declared = routine && fn?.returns?.fields.get(routine.column)
     if (!column && !declared) return undefined
-    const byColumn = column?.nullable === false && nullable && !floor
-    const byFunction = declared?.nonNull === true && nullable && !floor
+    const byColumn = column?.nullable === false && nullable && !floor.column
+    const byFunction = declared?.nonNull === true && nullable && !floor.field
     // a declaration never removes a null the query adds: the file is told when that is all it said of the column
     if (declared?.nonNull === true && nullable) {
       this.add({
