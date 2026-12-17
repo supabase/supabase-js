@@ -14,7 +14,8 @@
     "fixture/status-loose.d.ts",
     "fixture/overrides.d.ts",
     "fixture/embed-overrides.d.ts",
-    "fixture/function-overrides.d.ts"
+    "fixture/function-overrides.d.ts",
+    "fixture/view-claims.d.ts"
   ],
   "include": ["common/*.ts", "loose/*.ts", "client.ts", "helpers.ts"]
 }

@@ -53,6 +53,12 @@ export type Overrides = {
       read: { nullable: false }
       reason: 'the view filters out the rows without a label'
     }
+    // a view column that is an expression (`metadata ->> 'tier'`): no constraint proves it non-null, and the claim is the
+    // only thing that says what it holds. Every select position that reads it takes the claim
+    'vcl.subscriptions.tier': {
+      read: { value: 'free' | 'pro'; nullable: false }
+      reason: 'every plan names a tier'
+    }
   }
   // the `fno` schema of fixture/function-overrides.d.ts
   functions: {
