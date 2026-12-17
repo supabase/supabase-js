@@ -2485,6 +2485,13 @@ declare global {
           FactColumns: 'id'
           Relationships: []
         }
+        s29_catalog_probe: {
+          Row: {
+            id: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -4320,6 +4327,188 @@ declare global {
           Returns: {
             id: number
             bio: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_after_inner_join: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_after_outer_join: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_aliased_columns: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_deferrable_key: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_extra_conjunct: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_guarded_key: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_nullable_key: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_one_of_two: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_other_column: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_pair_names: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_repo_names: {
+          Args: {
+            p: number | null
+          }
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_repo_names_right: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_subquery_side: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_unvalidated_key: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s29_view_side: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
           }[]
           SetofOptions: {
             from: '*'

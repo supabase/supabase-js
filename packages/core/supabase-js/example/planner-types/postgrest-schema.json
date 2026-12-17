@@ -1,5 +1,5 @@
 {
-  "format": 5,
+  "format": 6,
   "postgrest": {
     "release": "16.8"
   },
@@ -332,6 +332,7 @@
             "updatable": true
           }
         ],
+        "enforcedKeys": [],
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -344,6 +345,7 @@
         },
         "kind": "r",
         "name": "authors",
+        "rowSecurity": false,
         "rowType": "public.authors",
         "schema": "public",
         "updatable": {
@@ -417,6 +419,18 @@
             "updatable": true
           }
         ],
+        "enforcedKeys": [
+          {
+            "columns": [
+              "post_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ],
+            "referencedSchema": "public",
+            "referencedTable": "posts"
+          }
+        ],
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -429,6 +443,7 @@
         },
         "kind": "r",
         "name": "comments",
+        "rowSecurity": false,
         "rowType": "public.comments",
         "schema": "public",
         "updatable": {
@@ -512,6 +527,7 @@
             "updatable": false
           }
         ],
+        "enforcedKeys": [],
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -524,6 +540,7 @@
         },
         "kind": "v",
         "name": "post_summaries",
+        "rowSecurity": false,
         "rowType": "public.post_summaries",
         "schema": "public",
         "updatable": {
@@ -657,6 +674,18 @@
             "updatable": true
           }
         ],
+        "enforcedKeys": [
+          {
+            "columns": [
+              "author_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ],
+            "referencedSchema": "public",
+            "referencedTable": "authors"
+          }
+        ],
         "insteadRules": false,
         "insteadRulesBelow": false,
         "insteadTriggers": {
@@ -669,6 +698,7 @@
         },
         "kind": "r",
         "name": "posts",
+        "rowSecurity": false,
         "rowType": "public.posts",
         "schema": "public",
         "updatable": {
