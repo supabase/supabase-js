@@ -3346,11 +3346,6 @@ declare global {
             label: string
             marker: number
           }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
-          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3453,11 +3448,6 @@ declare global {
             label: string
             marker: number
           }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
-          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3527,11 +3517,6 @@ declare global {
             id: number
             label: string
             marker: number
-          }
-          WriteRow: {
-            id: number
-            label: string
-            marker: number | null
           }
           TriggerRow: {
             id: number | null
@@ -3859,10 +3844,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number
             note: string | null
@@ -4036,10 +4017,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
@@ -4076,10 +4053,6 @@ declare global {
           Row: {
             id: number
             note: string
-          }
-          WriteRow: {
-            id: number
-            note: string | null
           }
           TriggerRow: {
             id: number | null
@@ -4163,6 +4136,10 @@ declare global {
             id: number
             note: string
           }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
           TriggerRow: {
             id: number | null
             note: string
@@ -4174,7 +4151,7 @@ declare global {
           }
           Update: {
             id?: number
-            note?: string
+            note?: string | null
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -4200,6 +4177,10 @@ declare global {
             id: number
             note: string
           }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
           TriggerRow: {
             id: number | null
             note: string
@@ -4207,7 +4188,7 @@ declare global {
           InsteadOf: 'update'
           Insert: {
             id?: number
-            note?: string
+            note?: string | null
           }
           Update: {
             id?: number | null
@@ -4285,10 +4266,6 @@ declare global {
           Row: {
             id: number
             note: string
-          }
-          WriteRow: {
-            id: number
-            note: string | null
           }
           TriggerRow: {
             id: number
@@ -4622,10 +4599,6 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
@@ -4637,7 +4610,7 @@ declare global {
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -9384,6 +9357,12 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    'r|public|s43_notes|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'r|public|s43_unchecked_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
@@ -10237,6 +10216,30 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s51_checked_over_both_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_checked_over_insert_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_checked_over_update_intercepted|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s51_triggered_wrapper|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -10483,7 +10486,7 @@ declare global {
       embeds: {}
     }
     'w|public|s40_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
@@ -10501,7 +10504,7 @@ declare global {
       embeds: {}
     }
     'w|public|s43_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
@@ -10543,7 +10546,7 @@ declare global {
       embeds: {}
     }
     'w|public|s49_cascaded_over_triggered_subquery|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -10567,7 +10570,37 @@ declare global {
       embeds: {}
     }
     'w|public|s49_triggered_subquery|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_both_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_both_ruled|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_insert_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_checked_over_update_intercepted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s51_triggered_wrapper|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -10614,7 +10647,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
