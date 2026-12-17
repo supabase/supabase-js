@@ -1,9 +1,9 @@
 {
   "generator": 44,
-  "schemaInputFingerprint": "a9252984c850d7441f0b01ef62753708f39e91965b560b7549fca234ea6823e6",
+  "schemaInputFingerprint": "0463a816b32d6bc94c4348fcc241d15a353884383e9d5aca5387f02986f859e0",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "2ed135fb5a4b3a7efcf07f4b21d789b51bc6fc814ddde364f492e245570441ff"
+    "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
   },
   "proofs": {
     "columns": [
@@ -960,6 +960,38 @@
         "basis": "view trace: passes through public.s56_plain.note"
       },
       {
+        "column": "public.s58_rule_only.id",
+        "basis": "view trace: passes through public.s56_insert_ruled.id"
+      },
+      {
+        "column": "public.s58_rule_only.note",
+        "basis": "view trace: passes through public.s56_insert_ruled.note"
+      },
+      {
+        "column": "public.s58_rule_over_trigger_predicate.id",
+        "basis": "view trace: passes through public.s56_insert_ruled.id"
+      },
+      {
+        "column": "public.s58_rule_over_trigger_predicate.note",
+        "basis": "view trace: passes through public.s56_insert_ruled.note"
+      },
+      {
+        "column": "public.s58_trigger_only.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s58_trigger_only.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
+        "column": "public.s58_trigger_over_rule_predicate.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s58_trigger_over_rule_predicate.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1484,6 +1516,41 @@
       ]
     },
     {
+      "kind": "embed",
+      "origin": "public.s55_orders",
+      "via": "s55_orders_account_id_fkey",
+      "target": "public.s55_accounts",
+      "requires": [
+        {
+          "via": "s55_accounts_region_id_fkey",
+          "target": "public.s55_regions"
+        }
+      ],
+      "reason": "every stored order has an account, and every account has a region",
+      "redundant": false,
+      "applied": [
+        "select r|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id)) @ s55_accounts",
+        "select w|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id)) @ s55_accounts"
+      ]
+    },
+    {
+      "kind": "embed",
+      "origin": "public.s55_plain_orders",
+      "via": "s55_plain_orders_account_id_fkey",
+      "target": "public.s55_accounts",
+      "requires": [
+        {
+          "via": "s55_accounts_region_id_fkey",
+          "target": "public.s55_regions"
+        }
+      ],
+      "reason": "every stored order has an account, and every account has a region",
+      "redundant": false,
+      "applied": [
+        "select w|public|s55_plain_orders|account_id, s55_accounts(id, s55_regions!inner(id)) @ s55_accounts"
+      ]
+    },
+    {
       "kind": "function",
       "routine": "public.s24_strict_double(integer)",
       "dimension": "returns",
@@ -1657,11 +1724,11 @@
     }
   ],
   "coverage": {
-    "relations": 240,
-    "proofs": 326,
-    "claims": 20,
+    "relations": 244,
+    "proofs": 334,
+    "claims": 22,
     "redundant": 0,
-    "applications": 78,
+    "applications": 81,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,
