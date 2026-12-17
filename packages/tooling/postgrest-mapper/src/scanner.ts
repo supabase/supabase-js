@@ -164,6 +164,9 @@ function nameOf(node: Node): string | undefined {
   return node.type === 'Identifier' ? node.name : memberName(node)
 }
 
+/** A filter column that belongs to an embed: `channels.id`, `channels.metadata->>tier`; the dots of a JSON path do not count */
+const onEmbed = (column: string): boolean => column.split('->', 1)[0]!.includes('.')
+
 /**
  * `Readable.from(x)`, `client.storage.from(x)`, `Temporal.Instant.from(x)`: a receiver that is never a PostgREST client
  * (`NOT_A_CLIENT`, `NOT_A_CLIENT_NAMESPACED`).
@@ -524,19 +527,30 @@ export class FileScanner {
    * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
    * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an embedded
    * `limit` / `range` / `order` with `referencedTable`. A discarded root-column filter is not reported: it narrows
-   * rows, not the shape the planner types.
+   * rows, not the shape the planner types. Every call of the chain is read, not only the last: the result of
+   * `q.match({ 'channels.id': 1 }).eq('id', 1)` is dropped with its `match`.
    */
   private checkDiscarded(expression: Node, scope: Scope): void {
-    let call = expression
-    while (call.type === 'ChainExpression' || call.type === 'TSNonNullExpression') {
-      call = call.expression as Node
+    let call = unwrapReceiver(expression)
+    while (call.type === 'CallExpression') {
+      const callee = unwrapReceiver(call.callee as Node)
+      const name = memberName(callee)
+      if (!name) return
+      const receiver = unwrapReceiver(callee.object as Node)
+      if (isForeignReceiver(receiver)) return
+      const reason = this.discardedWidening(name, call.arguments as Node[], scope)
+      if (reason !== undefined) {
+        this.addCoverage(
+          'discarded-widening',
+          this.locateCall(call),
+          `${reason}: its result is discarded, so the builder keeps its old type`
+        )
+      }
+      call = receiver
     }
-    if (call.type !== 'CallExpression') return
-    const callee = unwrapReceiver(call.callee as Node)
-    const name = memberName(callee)
-    if (!name || isForeignReceiver(unwrapReceiver(callee.object as Node))) return
-    const args = call.arguments as Node[]
-    let reason: string | undefined
+  }
+
+  private discardedWidening(name: string, args: Node[], scope: Scope): string | undefined {
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
       const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
       if (
@@ -546,22 +560,18 @@ export class FileScanner {
         name !== 'or' &&
         name !== 'filter'
       ) {
-        reason = `\`${name}\` with referencedTable changes the request, not the builder's type`
+        return `\`${name}\` with referencedTable changes the request, not the builder's type`
       }
     }
     const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
-    if (reason === undefined && (columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
+    if ((columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
       const columns = columnMethod ? resolveStrings(args[0], scope) : objectKeys(args[0], scope)
-      if (columns?.some((c) => c.includes('.') && !c.includes('->'))) {
-        reason = `a filter on an embed (\`${columns.find((c) => c.includes('.'))}\`) changes the request, not the builder's type`
+      const embedded = columns?.find(onEmbed)
+      if (embedded !== undefined) {
+        return `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`
       }
     }
-    if (reason === undefined) return
-    this.addCoverage(
-      'discarded-widening',
-      this.locateCall(call),
-      `${reason}: its result is discarded, so the builder keeps its old type`
-    )
+    return undefined
   }
 
   // -------------------------------------------------------------- recording
@@ -587,8 +597,15 @@ export class FileScanner {
         }
         for (const n of root.names) this.useName(root.type, n, after.schemas)
         if (root.type === 'function') {
+          // the select the call has until `.select()` sets another: counted like one written out
           const at = this.locateCall(call)
-          for (const target of this.targets(after)) this.addSelect(target, '*', at)
+          const targets = this.targets(after)
+          const parts = [
+            ['relations or functions', targets.length],
+            ...this.schemaFactor(after),
+          ] as const
+          if (!this.withinBudget('unresolved-select', at, parts)) return
+          for (const target of targets) this.addSelect(target, '*', at)
         }
         return
       }
