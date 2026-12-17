@@ -906,3 +906,47 @@ export const other = supabase.from('messages').select('id, ${NESTED_DETAILS}')
     180_000
   )
 })
+
+describe('embed overrides: a member the reader rejects is told once', () => {
+  // the declaration is otherwise valid: only the member is wrong, so nothing else of it is said
+  const OK = {
+    origin: "'public.vo_branches'",
+    via: `'${VIA_FKEY}'`,
+    target: "'public.vo_projects'",
+  }
+  const written = (fields: Record<string, string>): string =>
+    `{ ${Object.entries({ ...OK, ...fields })
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(', ')} }`
+
+  it.each([
+    [
+      'a reason that is not a literal',
+      { nullable: 'false', reason: 'string' },
+      /'reason' must be a string literal/,
+    ],
+    [
+      'a nullable that is not a literal',
+      { nullable: 'boolean', reason: "'r'" },
+      /'nullable' must be the literal type true or false/,
+    ],
+    ['a nullable that is true', { nullable: 'true', reason: "'r'" }, /'nullable' must be false/],
+  ])(
+    'says only the invalid member for %s',
+    async (_name, fields, message) => {
+      const r = await run(declare(written(fields)))
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesInvalid])
+      expect(messagesOf(r)[0]).toMatch(message)
+      expect(warningsOf(r)).toEqual([])
+    },
+    180_000
+  )
+
+  it('still says a reason is missing, and that it declares nothing, when nothing was rejected', async () => {
+    const missing = await run(declare(written({ nullable: 'false' })))
+    expect(codesOf(missing)).toEqual([DiagnosticCode.OverridesMissingReason])
+    const nothing = await run(declare(written({ reason: "'r'" })))
+    expect(codesOf(nothing)).toEqual([])
+    expect(warningsOf(nothing)[0]).toMatch(/declares nothing/)
+  }, 180_000)
+})

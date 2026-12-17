@@ -477,7 +477,7 @@ function validateArgs(
   if (declared.variants) {
     const sets = new Set<string>()
     const { allowedKeys, requiredKeys } = routine
-    if (declared.variants.sets.length === 0) {
+    if (declared.variants.sets.length === 0 && !declared.rejected) {
       refuse(
         DiagnosticCode.OverridesInvalidVariant,
         "'variants' lists no key set, which no call fits",

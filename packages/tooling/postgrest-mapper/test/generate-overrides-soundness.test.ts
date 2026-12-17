@@ -181,10 +181,9 @@ type Returned = SupabaseDatabase['public']['Functions']['claim_joined_messages']
 export type JoinedReturns = Expect<Equal<Returned['message'], string | null>>
 `
   it('keeps the null of an outer join and removes the one nothing proves', async () => {
-    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so,
-    // and why
+    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so
+    // once: by the reason, not by a second warning that it changes nothing
     const warned = [
-      "src/supabase.overrides.ts:3:5 'public.claim_joined_messages(public.users)' (returns) changes nothing: no generated type or call is affected by it",
       "src/supabase.overrides.ts:3:85 nullable: false for 'message' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove",
     ]
     expect(await rejected(OVERRIDES_TEXT, APP, warned)).toEqual([])
