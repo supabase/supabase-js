@@ -503,3 +503,100 @@ export type CheckedString = Expect<Equal<Data<typeof checkedString>, { id: numbe
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// What a write enforces is what the layers it is rewritten through say, not what the outermost view says: a CHECK OPTION
+// enforces the predicate of its own view, a CASCADED one that of every view below it as well, and an option anywhere in
+// the chain counts. An INSTEAD rule takes the write out of the chain and PostgreSQL drops every check option of the
+// query, the ones above the rule too. The views are those of migration 47 over `s43_noted` (the rows with a `note`, no
+// option), `s45_local_noted` and `s45_cascaded_noted`. The types of every surface a write answers through, and of the
+// input it takes, follow the chain: a bare select, a column list, a select string, and the update of the same row.
+describe('the CHECK OPTIONs along the write chain of a view', () => {
+  const capitalized = (name: string): string => name[0]!.toUpperCase() + name.slice(1)
+  /** The surfaces of a write through `view` (`id`, `note`) and what each answers with for `note` */
+  const answers = (name: string, view: string, note: string, update = true): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, call: string): string => `
+const ${name}${suffix} = supabase.from('${view}')${call}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, { id: number; note: ${note} }[]>>`
+    return [
+      surface('Bare', `.insert({ id: 1 }).select()`),
+      surface('Columns', `.insert({ id: 1 }).select(['id', 'note'] as const)`),
+      surface('String', `.insert({ id: 1 }).select('id, note')`),
+      ...(update ? [surface('Updated', `.update({ id: 1 }).eq('id', 1).select()`)] : []),
+    ].join('')
+  }
+  /** What the statements take: a view that enforces the predicate refuses a row without a `note`, so the types do too */
+  const takes = (view: string, refused: boolean, update = true): string => {
+    const reason = '// @ts-expect-error the CHECK OPTION refuses a row without a note'
+    const insert = `supabase.from('${view}').insert({ id: 1, note: null })`
+    const updated = `supabase.from('${view}').update({ note: null })`
+    return `
+${refused ? `${reason}\n` : ''}${insert}${update ? `\n${refused ? `${reason}\n` : ''}${updated}` : ''}
+`
+  }
+  const APP = [
+    // LOCAL over CASCADED over unchecked: the option of the middle view enforces `s43_noted`
+    answers('localOverCascaded', 's47_local_over_cascaded', 'string'),
+    takes('s47_local_over_cascaded', true),
+    // the control: nothing in LOCAL over LOCAL over unchecked reaches `s43_noted`
+    answers('localOverLocal', 's47_local_over_local', 'string | null'),
+    takes('s47_local_over_local', false),
+    // CASCADED over LOCAL over unchecked, and over a layer with no option: the outer option reaches every layer
+    answers('cascadedOverLocal', 's47_cascaded_over_local', 'string'),
+    takes('s47_cascaded_over_local', true),
+    answers('cascadedOverPlain', 's47_cascaded_over_plain', 'string'),
+    takes('s47_cascaded_over_plain', true),
+    // an INSTEAD rule takes the insert before any option is looked at: its own view's, and the one above it
+    answers('ruled', 's47_ruled', 'string | null', false),
+    takes('s47_ruled', false, false),
+    answers('overRuled', 's47_over_ruled', 'string | null', false),
+    takes('s47_over_ruled', false, false),
+    // the control: no rule, the CASCADED option of the same view enforces `s43_noted`
+    answers('cascaded', 's45_cascaded_noted', 'string'),
+    takes('s45_cascaded_noted', true),
+  ].join('')
+
+  it('follows every option of the chain, and the rule that takes the write out of it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A declaration of what a view reads is a claim about the rows a read returns. The row a write answers with is one the
+// view's predicates need not accept when its option does not enforce them: `s47_named_active_users` has a LOCAL option
+// over `active_users`, whose predicate (the online users) the option does not enforce. The raw nullability of the row is
+// the same in a read and in the write the database cannot prove either, so only the chain says the claim does not carry
+// over to the write. The CASCADED view enforces the predicate, and keeps the claim.
+describe('a declaration of what a view reads, over a view a write does not enforce', () => {
+  const declared = `export type Overrides = {
+  columns: {
+    'public.s47_named_active_users.status': { read: { nullable: false }, reason: 'the view below keeps the online users' },
+    'public.s47_named_active_users_cascaded.status': { read: { nullable: false }, reason: 'the view below keeps the online users' },
+  }
+}
+`
+  const APP = `
+type Status = 'ONLINE' | 'OFFLINE'
+// a read keeps the declaration
+const read = supabase.from('s47_named_active_users').select('username, status')
+export type Read = Expect<Equal<Data<typeof read>, { username: string; status: Status }[]>>
+// the LOCAL option does not enforce the predicate of the view below: the write answers with what it stored
+const localBare = supabase.from('s47_named_active_users').insert({ username: 'a', status: null }).select()
+export type LocalBare = Expect<Equal<Data<typeof localBare>, { username: string; status: Status | null }[]>>
+const localColumns = supabase.from('s47_named_active_users').insert({ username: 'a', status: null }).select(['username', 'status'] as const)
+export type LocalColumns = Expect<Equal<Data<typeof localColumns>, { username: string; status: Status | null }[]>>
+const localString = supabase.from('s47_named_active_users').insert({ username: 'a', status: null }).select('username, status')
+export type LocalString = Expect<Equal<Data<typeof localString>, { username: string; status: Status | null }[]>>
+const localUpdated = supabase.from('s47_named_active_users').update({ status: null }).eq('username', 'a').select('status')
+export type LocalUpdated = Expect<Equal<Data<typeof localUpdated>, { status: Status | null }[]>>
+// the control: CASCADED enforces it, so the claim holds of the write too
+const cascadedRead = supabase.from('s47_named_active_users_cascaded').select('username, status')
+export type CascadedRead = Expect<Equal<Data<typeof cascadedRead>, { username: string; status: Status }[]>>
+const cascadedBare = supabase.from('s47_named_active_users_cascaded').insert({ username: 'a' }).select()
+export type CascadedBare = Expect<Equal<Data<typeof cascadedBare>, { username: string; status: Status }[]>>
+const cascadedString = supabase.from('s47_named_active_users_cascaded').insert({ username: 'a' }).select('username, status')
+export type CascadedString = Expect<Equal<Data<typeof cascadedString>, { username: string; status: Status }[]>>
+`
+  it('is not claimed of the row a write answers with, and is where the option enforces the predicate', async () => {
+    expect(await rejected(APP, acquired, declared)).toEqual([])
+  }, 180_000)
+})

@@ -23,7 +23,10 @@ export interface PrintedRelation {
   placement: Placement
   fields: readonly ShapeField[]
   traces: ReadonlyMap<string, TracedColumn> | undefined
-  /** The view traced as the row a write answers with and takes (`writeTraceKey`): its predicates may not hold of it */
+  /**
+   * The view traced as the row a write answers with and takes (`writeTraceKey`): the predicates its write bypasses do not
+   * hold of it. The read trace for a view whose write bypasses none.
+   */
   writeTraces: ReadonlyMap<string, TracedColumn> | undefined
   /** The view traced as the statement an INSTEAD OF trigger below takes writes it (`triggerTraceKey`), when it has one */
   triggerTraces: ReadonlyMap<string, TracedColumn> | undefined
@@ -37,9 +40,10 @@ export interface PrintedRelation {
 
 /**
  * The key the traces of a view take under for a write PostgreSQL carries out: the view's own query traced without the
- * predicates a write does not enforce (`predicatesUnenforced`). The way a select entry of such a statement is keyed
- * (`w|`). The trace keys of a write and of a trigger start with a NUL, which no PostgreSQL identifier holds: no
- * `relationKey` can be one, whatever the schema is called (`"w|public"`).
+ * predicates the write does not enforce (`predicatesUnenforced`, from `writeEnforcement`). A view has one only when its
+ * write bypasses a predicate: that is what `SelectsContext.unenforcedViews` says. The way a select entry of such a
+ * statement is keyed (`w|`). The trace keys of a write and of a trigger start with a NUL, which no PostgreSQL identifier
+ * holds: no `relationKey` can be one, whatever the schema is called (`"w|public"`).
  */
 export const writeTraceKey = (relation: string): string => `\0w|${relation}`
 
@@ -48,21 +52,6 @@ export const writeTraceKey = (relation: string): string => `\0w|${relation}`
  * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns.
  */
 export const triggerTraceKey = (relation: string): string => `\0t|${relation}`
-
-/**
- * Whether the row a write to the view answers with can have a column NULL that a read of it proves non-null: a
- * predicate the write bypasses, the view's own or one of a view below it that no CHECK OPTION of the view reaches. The
- * traces say so (`writeTraceKey`): the one source of what a write can bypass, whichever layer it is in.
- */
-export function writeAnswersWiderThanRead(
-  traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>,
-  relation: string
-): boolean {
-  const read = traces.get(relation)
-  const write = traces.get(writeTraceKey(relation))
-  if (!read || !write) return false
-  return [...write].some(([name, traced]) => read.get(name)?.nullable !== traced.nullable)
-}
 
 /** The relations that are printed: exposed, and in the schema cache (they have a plan), by `relationKey`. */
 export function printedRelations(
@@ -78,7 +67,9 @@ export function printedRelations(
       placement: placementOf(relation),
       fields,
       traces: isTraced(relation) ? input.traces.get(k) : undefined,
-      writeTraces: isTraced(relation) ? input.traces.get(writeTraceKey(k)) : undefined,
+      writeTraces: isTraced(relation)
+        ? (input.traces.get(writeTraceKey(k)) ?? input.traces.get(k))
+        : undefined,
       triggerTraces: isTraced(relation) ? input.traces.get(triggerTraceKey(k)) : undefined,
       triggerColumns: { insert: new Set(), update: new Set() },
     })

@@ -1,10 +1,10 @@
-import { PgParser } from '@supabase/pg-parser'
 import { relationKey } from '../keys'
 import { OPERATOR_NAMES, TRUSTED_AGGREGATES } from '../tracer/trace'
 import { SchemaAcquisitionError } from './errors'
 import { withReadOnlyTransaction } from './db'
 import { SUPPLEMENTARY_FORMAT } from './types'
 import type { DbClient, Supplementary } from './types'
+import { createWriteTargets } from './write-chain'
 
 /**
  * The supplementary catalog query. `$1` is the exposed schema list (`text[]`), `$2` the `db-extra-search-path` list
@@ -123,8 +123,9 @@ rel as (
                     from (select pg_relation_is_updatable(c.oid, false) as ev) u),
       -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
       -- not for the rows a write produces)
-      -- 'local' or 'cascaded' (the option a WITH CHECK OPTION without a kind stores), null for a view without one
-      'checkOption', (select substring(o from length('check_option=') + 1)
+      -- 'local' or 'cascaded' (the option a WITH CHECK OPTION without a kind stores), null for a view without one.
+      -- PostgreSQL reads the value of the option in any case and stores the spelling it was given (check_option=CASCADED)
+      'checkOption', (select lower(substring(o from length('check_option=') + 1))
                       from unnest(c.reloptions) o where o like 'check_option=%'),
       -- only a trigger that fires in a normal session counts: 'O' (origin) and 'A' (always), not 'D' (disabled) or 'R'
       -- (replica only)
@@ -462,29 +463,6 @@ export async function querySupplementary(
   return supplementary
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any
-
-/**
- * The relation a view selects from when it is nothing but `SELECT ... FROM one_relation [WHERE ...]`: the one
- * PostgreSQL rewrites a write to the view to. A join, a set operation or a subquery in FROM has none. A relation only
- * the WHERE or a target-list sublink mentions is read, never written. `null`: no single relation (a join, a set
- * operation, a subquery in FROM); `undefined`: the definition could not be parsed.
- */
-async function writeTargetOf(
-  parser: PgParser<17>,
-  viewDefinition: string
-): Promise<string | null | undefined> {
-  const parsed = await parser.parse(viewDefinition)
-  if (parsed.error) return undefined
-  const stmts = parsed.tree.stmts as Node[] | undefined
-  const select: Node = stmts?.length === 1 ? stmts[0]?.stmt?.SelectStmt : undefined
-  const from: Node[] | undefined = select?.fromClause
-  if (!select || select.larg || select.rarg || from?.length !== 1) return null
-  const range: Node = from[0]?.RangeVar
-  return range?.schemaname && range.relname ? relationKey(range.schemaname, range.relname) : null
-}
-
 /**
  * The SQL says a relation below the view has a trigger (`reach`, which also holds what a WHERE or a sublink reads) and
  * that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to the trigger's view: a view
@@ -501,15 +479,8 @@ async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
       (r.insteadTriggersBelow?.insert || r.insteadTriggersBelow?.update)
   )
   if (candidates.length === 0) return
-  const parser = new PgParser<17>({ version: 17 })
-  await parser.ready
+  const targetOf = await createWriteTargets()
   const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
-  const targets = new Map<string, string | null | undefined>()
-  const targetOf = async (r: (typeof all)[number]): Promise<string | null | undefined> => {
-    const key = relationKey(r.schema, r.name)
-    if (!targets.has(key)) targets.set(key, await writeTargetOf(parser, r.viewDefinition ?? ''))
-    return targets.get(key)
-  }
   for (const root of candidates) {
     for (const mode of ['insert', 'update'] as const) {
       if (!root.insteadTriggersBelow[mode]) continue

@@ -20,6 +20,8 @@ const UPDATABLE_FILTERED = [9701, -9701, 9702]
 const NOTED = [9703, 9704, 9705]
 // the rows of migration 45, in `s43_notes` as well: what the views over `s43_noted` and over `s43_notes` write
 const CHECKED_NOTED = [9801, 9802, 9803, 9804, 9805]
+// the rows of migration 47, in `s43_notes` as well, and the users it writes (named `s47_user_...`)
+const CHAINED_NOTED = [9811, 9812, 9813, 9814, 9815, 9816, 9817, 9818, 9819, 9820]
 
 const release = async () => {
   const results = [
@@ -38,7 +40,8 @@ const release = async () => {
     await postgrest
       .from('s43_notes')
       .delete()
-      .in('id', [...NOTED, ...CHECKED_NOTED]),
+      .in('id', [...NOTED, ...CHECKED_NOTED, ...CHAINED_NOTED]),
+    await postgrest.from('users').delete().like('username', 's47_user_%'),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -819,5 +822,209 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
     expect(inserted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
     expect(inserted.data).toEqual([{ id: 9804, note: 'kept' }])
+  })
+})
+
+// What a write through a view enforces depends on every layer it is rewritten through (migration 47). A CHECK OPTION
+// enforces its own predicate, a CASCADED one that of every view below it too; an INSTEAD rule takes the write and PostgreSQL
+// drops every option of the query. `s43_noted` keeps the rows with a note and has no option. A write the database refuses
+// answers with SQLSTATE 44000 (with_check_option_violation), and the types of the input refuse it first where they can.
+describe('the CHECK OPTIONs along the chain a write is rewritten through', () => {
+  const CHECK_OPTION_VIOLATION = '44000'
+
+  test('LOCAL over CASCADED over an unchecked view: the middle option enforces the view below it', async () => {
+    const refused = await postgrest
+      .from('s47_local_over_cascaded')
+      // @ts-expect-error the types prove the note of every row a write answers with
+      .insert({ id: 9811, note: null })
+    expect(refused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const inserted = await postgrest
+      .from('s47_local_over_cascaded')
+      .insert({ id: 9811, note: 'kept' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9811, note: 'kept' }])
+
+    const listed = await postgrest
+      .from('s47_local_over_cascaded')
+      .update({ note: 'again' })
+      .eq('id', 9811)
+      .select(['id', 'note'] as const)
+    expectType<TypeEqual<Exclude<typeof listed.data, null>, { id: number; note: string }[]>>(true)
+    expect(listed.data).toEqual([{ id: 9811, note: 'again' }])
+
+    const planned = await postgrest
+      .from('s47_local_over_cascaded')
+      .update({ note: 'planned' })
+      .eq('id', 9811)
+      .select('id, note')
+    expectType<TypeEqual<Exclude<typeof planned.data, null>, { id: number; note: string }[]>>(true)
+    expect(planned.data).toEqual([{ id: 9811, note: 'planned' }])
+
+    const unset = await postgrest
+      .from('s47_local_over_cascaded')
+      // @ts-expect-error the update is checked against the views below as well
+      .update({ note: null })
+      .eq('id', 9811)
+    expect(unset.error?.code).toBe(CHECK_OPTION_VIOLATION)
+  })
+
+  test('LOCAL over LOCAL over an unchecked view: no option reaches the predicate below, so the row can have no note', async () => {
+    const inserted = await postgrest
+      .from('s47_local_over_local')
+      .insert({ id: 9812, note: null })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9812, note: null }])
+
+    // an update reaches the rows the view reads: the one stored above is not among them, a row with a note is
+    const stored = await postgrest.from('s47_local_over_local').insert({ id: 9818, note: 'kept' })
+    expect(stored.error).toBeNull()
+    const planned = await postgrest
+      .from('s47_local_over_local')
+      .update({ note: null })
+      .eq('id', 9818)
+      .select('id, note')
+    expect(planned.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof planned.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(planned.data).toEqual([{ id: 9818, note: null }])
+
+    const read = await postgrest.from('s47_local_over_local').select().eq('id', 9812)
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; note: string }[]>>(true)
+    expect(read.data).toEqual([])
+  })
+
+  test('CASCADED over LOCAL, and over a view with no option: the outer option reaches every layer', async () => {
+    const overLocal = await postgrest
+      .from('s47_cascaded_over_local')
+      // @ts-expect-error the cascade reaches `s43_noted` through the LOCAL view
+      .insert({ id: 9813, note: null })
+    expect(overLocal.error?.code).toBe(CHECK_OPTION_VIOLATION)
+    const overPlain = await postgrest
+      .from('s47_cascaded_over_plain')
+      // @ts-expect-error the cascade reaches `s43_noted` through the view with no option
+      .insert({ id: 9814, note: null })
+    expect(overPlain.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const local = await postgrest
+      .from('s47_cascaded_over_local')
+      .insert({ id: 9813, note: 'kept' })
+      .select()
+    expectType<TypeEqual<Exclude<typeof local.data, null>, { id: number; note: string }[]>>(true)
+    expect(local.data).toEqual([{ id: 9813, note: 'kept' }])
+    const plain = await postgrest
+      .from('s47_cascaded_over_plain')
+      .insert({ id: 9814, note: 'kept' })
+      .select('id, note')
+    expectType<TypeEqual<Exclude<typeof plain.data, null>, { id: number; note: string }[]>>(true)
+    expect(plain.data).toEqual([{ id: 9814, note: 'kept' }])
+  })
+
+  test('an INSTEAD rule takes the write: the options above it are dropped, and the rule answers with what it stored', async () => {
+    const ruled = await postgrest.from('s47_ruled').insert({ id: 9815, note: null }).select()
+    expect(ruled.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof ruled.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(ruled.data).toEqual([{ id: 9815, note: null }])
+
+    const columns = await postgrest
+      .from('s47_over_ruled')
+      .insert({ id: 9816, note: null })
+      .select(['id', 'note'] as const)
+    expect(columns.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof columns.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(columns.data).toEqual([{ id: 9816, note: null }])
+
+    const planned = await postgrest
+      .from('s47_over_ruled')
+      .insert({ id: 9817, note: null })
+      .select('id, note')
+    expect(planned.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof planned.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(planned.data).toEqual([{ id: 9817, note: null }])
+  })
+})
+
+// `s47_named_active_users` selects `username, status` of `active_users` (the online users) WITH LOCAL CHECK OPTION: the option
+// enforces its own predicate, not the one of `active_users`, so a write stores and answers with a user that is not online.
+// What the overrides file declares of what the view reads (`status` is never NULL) is true of a read only. The CASCADED one
+// enforces the predicate of `active_users` too.
+describe('what a view is declared to read, over a view whose predicate a write does not enforce', () => {
+  test('LOCAL: the row a write answers with can be a user that is not online, which a read leaves out', async () => {
+    const inserted = await postgrest
+      .from('s47_named_active_users')
+      .insert({ username: 's47_user_a', status: 'OFFLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's47_user_a', status: 'OFFLINE' }])
+
+    // an update reaches the rows the view reads: a user who is online, whom the update takes offline
+    const stored = await postgrest
+      .from('s47_named_active_users')
+      .insert({ username: 's47_user_c', status: 'ONLINE' })
+    expect(stored.error).toBeNull()
+    const planned = await postgrest
+      .from('s47_named_active_users')
+      .update({ status: 'OFFLINE' })
+      .eq('username', 's47_user_c')
+      .select('username, status')
+    expect(planned.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof planned.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' | null }[]
+      >
+    >(true)
+    expect(planned.data).toEqual([{ username: 's47_user_c', status: 'OFFLINE' }])
+
+    const read = await postgrest
+      .from('s47_named_active_users')
+      .select('username, status')
+      .eq('username', 's47_user_a')
+    expectType<
+      TypeEqual<
+        Exclude<typeof read.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(read.data).toEqual([])
+  })
+
+  test('CASCADED: the database refuses a user that is not online, so the declaration holds of the row a write answers with', async () => {
+    const refused = await postgrest
+      .from('s47_named_active_users_cascaded')
+      .insert({ username: 's47_user_b', status: 'OFFLINE' })
+    expect(refused.error?.code).toBe('44000')
+
+    const inserted = await postgrest
+      .from('s47_named_active_users_cascaded')
+      .insert({ username: 's47_user_b', status: 'ONLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's47_user_b', status: 'ONLINE' }])
   })
 })
