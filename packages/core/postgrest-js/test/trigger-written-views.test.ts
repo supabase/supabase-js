@@ -10,14 +10,17 @@ const ACCOUNTS = [9001, 9002, 9003]
 const THINGS = [9201, 9202, 9203]
 const ITEMS = [9301, 9302, 9303]
 const CHAINED = [9204, 9205, 9206]
+const BELOW = [9401, 9402, 9403, 9404, 9405, 9406]
 
 const release = async () => {
   await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS)
   await postgrest
     .from('s22_things')
     .delete()
-    .in('id', [...THINGS, ...CHAINED])
+    .in('id', [...THINGS, ...CHAINED, ...BELOW])
   await postgrest.from('s24_items').delete().in('id', ITEMS)
+  await postgrest.from('s32_things').delete().in('id', BELOW)
+  await postgrest.from('s32_checked_rows').delete().in('id', BELOW)
 }
 beforeEach(release)
 afterEach(release)
@@ -267,6 +270,142 @@ describe('a view over a view that an INSTEAD OF trigger takes', () => {
     const rejected = await postgrest
       .from('s28_checked_things')
       .insert({ id: 9204, label: 'unchecked' })
-    expect(rejected.error).not.toBeNull()
+    expect(rejected.error?.code).toBe('44000')
+    expect(rejected.error?.message).toMatch(/violates check option for view "s28_checked_things"/)
+  })
+})
+
+// What a trigger of a view below takes reaches the views above it only as far as PostgreSQL rewrites a write to them. The
+// views of migration 32 hang a trigger on a view of a schema PostgREST does not expose, an aggregate and an expression
+// over the trigger view of migration 22, a CHECK OPTION above a trigger that normalizes its input, and a relation union.
+describe('a trigger on a view of a schema PostgREST does not expose', () => {
+  test('answers a write to the exposed view over it with the row the trigger returns', async () => {
+    const inserted = await postgrest
+      .from('s32_outer_private_things')
+      .insert({ id: 9401, label: 'private' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9401, label: 'private', marker: null }])
+
+    // the control: a read goes through the queries, and the constant holds
+    const read = await postgrest
+      .from('s32_outer_private_things')
+      .select('id, marker')
+      .eq('id', 9401)
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; marker: number }[]>>(true)
+    expect(read.data).toEqual([{ id: 9401, marker: 1 }])
+  })
+})
+
+describe('a view PostgreSQL cannot update by itself over a trigger view', () => {
+  test('takes no write when it aggregates', async () => {
+    const inserted = await postgrest
+      .from('s32_thing_summary')
+      // @ts-expect-error no write to an aggregate view is rewritten to the view below, whose trigger never sees it
+      .insert({ n: 1 })
+    expect(inserted.error?.code).toBe('55000')
+    expect(inserted.error?.message).toMatch(/cannot insert into view "s32_thing_summary"/)
+  })
+
+  test('takes the columns that pass through, and no expression', async () => {
+    const inserted = await postgrest
+      .from('s32_display_things')
+      .insert({ id: 9402, label: 'shown' })
+      .select('id, label')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number | null; label: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9402, label: 'shown' }])
+
+    const expression = await postgrest
+      .from('s32_display_things')
+      // @ts-expect-error `display` is an expression of the view: no column of the trigger view below receives it
+      .insert({ id: 9402, label: 'shown', display: 'SHOWN' })
+    expect(expression.error?.code).toBe('0A000')
+    expect(expression.error?.message).toMatch(/cannot insert into column "display" of view/)
+  })
+})
+
+describe('a CHECK OPTION above an INSTEAD OF trigger', () => {
+  test('proves the response and leaves the input of the trigger alone', async () => {
+    // the trigger takes a NULL `marker`, stores 1 for it, and returns what the CHECK OPTION accepts
+    const inserted = await postgrest
+      .from('s32_checked_normalized_things')
+      .insert({ id: 9403, label: 'normalized', marker: null })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9403, label: 'normalized', marker: 1 }])
+
+    // leaving the column out is the same write
+    const left = await postgrest
+      .from('s32_checked_normalized_things')
+      .insert({ id: 9404, label: 'left out' })
+      .select('marker')
+    expect(left.error).toBeNull()
+    expect(left.data).toEqual([{ marker: 1 }])
+
+    const updated = await postgrest
+      .from('s32_checked_normalized_things')
+      .update({ marker: null, label: 'again' })
+      .eq('id', 9403)
+      .select('label, marker')
+    expect(updated.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof updated.data, null>, { label: string | null; marker: number }[]>
+    >(true)
+    expect(updated.data).toEqual([{ label: 'again', marker: 1 }])
+  })
+})
+
+describe('a union of a trigger view and a view PostgreSQL updates', () => {
+  type Union = ({ id: number | null; marker: number | null } | { id: number; marker: number })[]
+  // one call site for both members: the type is the union, the answer is the one of the member the flag picks
+  const insert = async (trigger: boolean, id: number) => {
+    const result = await postgrest
+      .from(trigger ? 's22_trigger_things' : 's22_plain_things')
+      .insert({ id, label: 'union' })
+      .select('id, marker')
+    return result
+  }
+  const remove = async (trigger: boolean, id: number) => {
+    const result = await postgrest
+      .from(trigger ? 's22_trigger_things' : 's22_plain_things')
+      .delete()
+      .eq('id', id)
+      .select('id')
+    return result
+  }
+
+  test('answers with the row of the trigger for its member, and with the proofs of the view for the other', async () => {
+    // the trigger returns NEW, the view PostgreSQL writes through proves the constant
+    const viaTrigger = await insert(true, 9405)
+    expect(viaTrigger.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof viaTrigger.data, null>, Union>>(true)
+    expect(viaTrigger.data).toEqual([{ id: 9405, marker: null }])
+
+    const viaView = await insert(false, 9406)
+    expect(viaView.error).toBeNull()
+    expect(viaView.data).toEqual([{ id: 9406, marker: 1 }])
+  })
+
+  test('keeps the proofs of both for a statement no trigger takes', async () => {
+    await postgrest.from('s22_things').insert({ id: 9405, label: 'union' })
+    const deleted = await remove(true, 9405)
+    expect(deleted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deleted.data, null>[number]['id'], number>>(true)
+    expect(deleted.data).toEqual([{ id: 9405 }])
   })
 })
