@@ -117,10 +117,14 @@ supabase.from('users').select('username, get_messages(id, message)')
     generated = await run(DECLARED, SOURCE)
   }, 180_000)
 
-  it('accepts the declarations: no diagnostic, and a warning only for the one the generator already proves', () => {
+  it('accepts the declarations: no diagnostic, and a warning only for the two the generator already proves', () => {
     expect(generated.diagnostics).toEqual([])
-    expect(generated.warnings).toHaveLength(1)
+    expect(generated.warnings).toHaveLength(2)
+    // a scalar the trace proves, and a field of the rows of a set the trace proves (`username` is a primary key)
     expect(generated.warnings[0]).toMatch(
+      /'public\.get_username_and_status\(text\)' \(returns\): nullable: false for 'username' says what the generator already proves/
+    )
+    expect(generated.warnings[1]).toMatch(
       /'public\.proof_count_messages\(text\)' \(returns\): nullable: false says what the generator already proves/
     )
   })

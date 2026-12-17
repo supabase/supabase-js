@@ -152,3 +152,44 @@ describe('F9: a file declares the field of a traced SQL function nothing stored 
     expect(plannedRow(r.text, 'f|public|s27_one|*')).toContain('label: string | null')
   }, 180_000)
 })
+
+describe('F15: the declaration of a field of a function is judged by what the trace proves of it', () => {
+  it('refuses nullable: true over a field the trace proves never NULL', async () => {
+    const r = await run(`export type Overrides = {
+  functions: {
+    'public.s21_account_rows()': { returns: { fields: { id: { nullable: true }, secret: { nullable: true } } }, reason: 'r' },
+  }
+}
+`)
+    // `id` is the stored primary key, `secret` can be NULL: the acknowledgement of the first contradicts the trace
+    const conflicts = messages(r, DiagnosticCode.OverridesConflict)
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0]).toMatch(/'id'.*never NULL/)
+    expect(r.warnings).toEqual([expect.stringMatching(/nullable: true for 'secret'.*already says/)])
+  }, 180_000)
+
+  it('classifies nullable: false over a field the trace proves never NULL as redundant, a field it does not as effective', async () => {
+    const proven = await run(`export type Overrides = {
+  functions: {
+    'public.s21_account_rows()': { returns: { fields: { id: { nullable: false } } }, reason: 'r' },
+  }
+}
+`)
+    expect(proven.warnings).toEqual([expect.stringMatching(/'id'.*already proves/)])
+    const [claim] = manifestOf(proven).claims
+    expect(claim).toMatchObject({ routine: 'public.s21_account_rows()', redundant: true })
+    expect(claim.applied).toEqual([])
+
+    const open = await run(`export type Overrides = {
+  functions: {
+    'public.s21_account_rows()': { returns: { fields: { secret: { nullable: false } } }, reason: 'r' },
+  }
+}
+`)
+    expect(open.diagnostics).toEqual([])
+    expect(open.warnings).toEqual([])
+    const [effective] = manifestOf(open).claims
+    expect(effective).toMatchObject({ routine: 'public.s21_account_rows()', redundant: false })
+    expect(effective.applied.length).toBeGreaterThan(0)
+  }, 240_000)
+})
