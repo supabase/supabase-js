@@ -1,9 +1,9 @@
 {
   "generator": 35,
-  "schemaInputFingerprint": "6278bf00c679bc9dd9b4dab63d8bccd33c6aa6dda4dd9ec24383bf9a8f7d6649",
+  "schemaInputFingerprint": "0a5cfc87ab7ae513e9fd6bec3118d48031c2ee2983a3ba545afcbb8cd69052fe",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "96bb6ae8eafc8906faa5cd07aefa480c46b289ac5881214e9f850b70208592a1"
+    "fingerprint": "04f7cd045b3f6eccdbd752d0d80845d551b527dfa24c472fe5dc322e4cd2613a"
   },
   "proofs": {
     "columns": [
@@ -662,6 +662,10 @@
       {
         "routine": "public.s34_plain_null_default(integer)",
         "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s36_strict_body(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -819,14 +823,72 @@
         "database public.s34_strict_value_default(integer) Returns",
         "select f|public|s34_strict_value_default|* @ calls[allowed: 'n'; method: 'POST']"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s36_org_plain(public.s15_orgs,text)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the body never answers NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s36_org_plain(public.s15_orgs,text) Returns",
+        "select r|public|s15_orgs|id, s36_org_tag, s36_org_value, s36_org_plain @ s36_org_plain"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s36_org_tag(public.s15_orgs,text)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests always pass prefix, which a STRICT function answers with NULL when it is left out",
+      "redundant": false,
+      "applied": [
+        "database public.s36_org_tag(public.s15_orgs,text) Args",
+        "database public.s36_org_tag(public.s15_orgs,text) Returns"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s36_org_value(public.s15_orgs,text)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the prefix defaults to a value, so the function never answers NULL",
+      "redundant": false,
+      "applied": [
+        "database public.s36_org_value(public.s15_orgs,text) Args",
+        "database public.s36_org_value(public.s15_orgs,text) Returns",
+        "select r|public|s15_orgs|id, s36_org_tag, s36_org_value, s36_org_plain @ s36_org_value"
+      ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s36_strict_body(integer)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests pass n where they name the overload, which a STRICT function answers with NULL when it is left out",
+      "redundant": false,
+      "applied": [
+        "database public.s36_strict_body(integer) Args",
+        "database public.s36_strict_body(integer) Returns",
+        "select f|public|s36_strict_body|* @ calls[keys: 'n'; method: 'POST']"
+      ]
     }
   ],
   "coverage": {
     "relations": 126,
-    "proofs": 159,
-    "claims": 8,
+    "proofs": 160,
+    "claims": 12,
     "redundant": 0,
-    "applications": 58,
+    "applications": 68,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

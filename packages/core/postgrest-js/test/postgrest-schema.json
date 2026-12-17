@@ -6687,6 +6687,161 @@
       },
       {
         "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "org",
+          "prefix"
+        ],
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s36_org_plain",
+        "nullDefaults": [
+          false,
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s36_org_plain(public.s15_orgs,text)",
+        "source": "\n  SELECT coalesce(prefix, '') || org.name;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "org",
+          "prefix"
+        ],
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s36_org_tag",
+        "nullDefaults": [
+          false,
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s36_org_tag(public.s15_orgs,text)",
+        "source": "\n  SELECT prefix || org.name;\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "org",
+          "prefix"
+        ],
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s36_org_value",
+        "nullDefaults": [
+          false,
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s36_org_value(public.s15_orgs,text)",
+        "source": "\n  SELECT prefix || org.name;\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s36_strict_body",
+        "nullDefaults": [
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s36_strict_body(integer)",
+        "source": "\n  SELECT n * 2;\n",
+        "strict": true,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "jsonb"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s36_strict_body",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s36_strict_body(jsonb)",
+        "source": "\n  SELECT 42;\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
           "in"
         ],
         "argNames": [
@@ -25674,6 +25829,49 @@
       ],
       [
         {
+          "qiName": "s36_org_value",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s36_org_value",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.s15_orgs",
+                "ppTypeMaxLength": "public.s15_orgs",
+                "ppVar": false
+              },
+              {
+                "ppName": "prefix",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s26_marker_rows",
           "qiSchema": "public"
         },
@@ -26649,6 +26847,70 @@
               {
                 "ppName": "n",
                 "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s36_strict_body",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s36_strict_body",
+            "pdParams": [
+              {
+                "ppName": "",
+                "ppReq": true,
+                "ppType": "jsonb",
+                "ppTypeMaxLength": "jsonb",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Immutable"
+          },
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s36_strict_body",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": false,
                 "ppType": "integer",
                 "ppTypeMaxLength": "integer",
                 "ppVar": false
@@ -28658,6 +28920,49 @@
       ],
       [
         {
+          "qiName": "s36_org_tag",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s36_org_tag",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.s15_orgs",
+                "ppTypeMaxLength": "public.s15_orgs",
+                "ppVar": false
+              },
+              {
+                "ppName": "prefix",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s31_two_rows_one_column",
           "qiSchema": "public"
         },
@@ -30649,6 +30954,49 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s36_org_plain",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s36_org_plain",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.s15_orgs",
+                "ppTypeMaxLength": "public.s15_orgs",
+                "ppVar": false
+              },
+              {
+                "ppName": "prefix",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
