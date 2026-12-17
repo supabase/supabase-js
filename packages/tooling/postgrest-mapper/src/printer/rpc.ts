@@ -180,13 +180,9 @@ function scalarRow(
   // send every argument that defaults to NULL. A call of a key set that leaves one out (the `{}` an unnamed json
   // overload admits) sends NULL: the one overload of a function is planned at the ends of its signature, which its
   // typed calls do not take (`keys` is `undefined`)
-  const sendsNull = keys !== undefined && leavesOutNullDefault(routine, keys)
-  const declared = context.overrides.returned(
-    routine.signature.id,
-    row,
-    result.nullable,
-    sendsNull
-  )
+  const sendsNull =
+    keys !== undefined && leavesOutNullDefault(routine, (a) => keys.includes(a.name))
+  const declared = context.overrides.returned(routine.signature.id, row, result.nullable, sendsNull)
   if (declared) return declared.nullable ? orNull(declared.value) : declared.value
   return result.nullable ? orNull(row) : row
 }

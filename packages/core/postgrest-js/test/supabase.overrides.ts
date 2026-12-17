@@ -54,5 +54,13 @@ export type Overrides = {
       returns: { nullable: false }
       reason: 'the body never answers NULL'
     }
+    'public.s41_org_tag(public.s15_orgs,text)': {
+      returns: { nullable: false }
+      reason: 'the tests always pass the argument, which a STRICT function answers with NULL when it is left out'
+    }
+    'public.s41_org_value(public.s15_orgs,text)': {
+      returns: { nullable: false }
+      reason: 'the argument defaults to a value, so the function never answers NULL'
+    }
   }
 }

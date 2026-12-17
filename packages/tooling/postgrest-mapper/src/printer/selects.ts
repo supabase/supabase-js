@@ -731,8 +731,9 @@ class ShapePrinter {
     const routine = computedRoutine(this.context, prov.function, prov.relation)
     if (!routine || routine.result.kind === 'table') return undefined
     const row = resultRowType(routine.result, this.context.types)
-    // the select supplies the row and leaves out every other argument: one that defaults to NULL is sent as NULL
-    const sendsNull = leavesOutNullDefault(routine, [routine.args[0]!.name])
+    // the select supplies the row, the first argument, and leaves out every other: one that defaults to NULL is sent as
+    // NULL (arguments are told apart by position, as an unnamed one has no name)
+    const sendsNull = leavesOutNullDefault(routine, (_, i) => i === 0)
     return this.context.overrides.returned(routine.signature.id, row, nullable, sendsNull)
   }
 
