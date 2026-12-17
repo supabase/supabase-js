@@ -896,6 +896,55 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s20_accounts",
+            "schema": "public",
+            "element": "public.s20_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_accounts_notes",
+            "schema": "public",
+            "element": "public.s20_accounts_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_column_nulls",
+            "schema": "public",
+            "element": "public.s20_column_nulls"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_notes",
+            "schema": "public",
+            "element": "public.s20_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_untriggered_accounts",
+            "schema": "public",
+            "element": "public.s20_untriggered_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_update_only_accounts",
+            "schema": "public",
+            "element": "public.s20_update_only_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s20_visible_accounts",
+            "schema": "public",
+            "element": "public.s20_visible_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -1548,6 +1597,55 @@
             "base": null,
             "kind": "c",
             "name": "s18_subscriptions",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_accounts_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_column_nulls",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_untriggered_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_update_only_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s20_visible_accounts",
             "schema": "public",
             "element": null
         },
@@ -4103,6 +4201,20 @@
             "volatility": "s"
         },
         {
+            "name": "s20_write_account",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -5531,6 +5643,159 @@
         },
         {
             "kind": "r",
+            "name": "s20_accounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                },
+                {
+                    "name": "visible",
+                    "attnum": 4
+                },
+                {
+                    "name": "metadata",
+                    "attnum": 5
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s20_accounts_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "body",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s20_column_nulls",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "else_null",
+                    "attnum": 2
+                },
+                {
+                    "name": "no_else",
+                    "attnum": 3
+                },
+                {
+                    "name": "constant_null",
+                    "attnum": 4
+                },
+                {
+                    "name": "stored_null",
+                    "attnum": 5
+                },
+                {
+                    "name": "tier",
+                    "attnum": 6
+                },
+                {
+                    "name": "non_null_else",
+                    "attnum": 7
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s20_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "account_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "body",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s20_untriggered_accounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s20_update_only_accounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s20_visible_accounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -6093,6 +6358,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "s18_plans_org_id_fkey"
+        },
+        {
+            "table": "s20_notes",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s20_notes_account_id_fkey"
         },
         {
             "table": "user_profiles",

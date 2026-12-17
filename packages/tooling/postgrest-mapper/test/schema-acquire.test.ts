@@ -91,22 +91,30 @@ describe('schema acquisition from the supabase-local stack', () => {
     // DISTINCT: only its triggers make it writable, which `pg_relation_is_updatable(oid, false)` does not count
     expect(supplementary.relations.find((r) => r.name === 'trigger_writable_view')).toMatchObject({
       updatable: { insert: false, update: false, delete: false },
-      insteadTriggers: true,
+      insteadTriggers: { insert: true, update: true },
       insteadRules: false,
       checkOption: false,
     })
-    expect(view).toMatchObject({ insteadTriggers: false, insteadRules: false, checkOption: false })
+    // a trigger for one statement is not one for the other
+    expect(
+      supplementary.relations.find((r) => r.name === 'update_only_trigger_view')
+    ).toMatchObject({ insteadTriggers: { insert: false, update: true } })
+    expect(view).toMatchObject({
+      insteadTriggers: { insert: false, update: false },
+      insteadRules: false,
+      checkOption: false,
+    })
     // a CHECK OPTION does not keep an INSTEAD OF trigger or an INSTEAD rule from taking the write
     expect(
       supplementary.relations.find((r) => r.name === 'vw_checked_trigger_notes')
     ).toMatchObject({
       checkOption: true,
-      insteadTriggers: true,
+      insteadTriggers: { insert: true, update: false },
       insteadRules: false,
     })
     expect(supplementary.relations.find((r) => r.name === 'vw_checked_rule_notes')).toMatchObject({
       checkOption: true,
-      insteadTriggers: false,
+      insteadTriggers: { insert: false, update: false },
       insteadRules: true,
     })
     // the rule of the inner view is below the outer one, whose own CHECK OPTION it makes void; a trigger below is no such
@@ -115,7 +123,11 @@ describe('schema acquisition from the supabase-local stack', () => {
     ).toMatchObject({ checkOption: true, insteadRules: false, insteadRulesBelow: true })
     expect(
       supplementary.relations.find((r) => r.name === 'vw_outer_checked_trigger_notes')
-    ).toMatchObject({ checkOption: true, insteadTriggers: false, insteadRulesBelow: false })
+    ).toMatchObject({
+      checkOption: true,
+      insteadTriggers: { insert: false, update: false },
+      insteadRulesBelow: false,
+    })
     expect(view).toMatchObject({ insteadRulesBelow: false })
     const table = supplementary.relations.find((r) => r.schema === 'public' && r.name === 'users')
     expect(table?.columns.find((c) => c.name === 'username')).toMatchObject({
@@ -314,11 +326,34 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 1 \(this version reads format 2\); re-acquire the snapshot/
+        /unsupported snapshot format 1 \(this version reads format 3\); re-acquire the snapshot/
       )
       await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
         code: 'snapshot-invalid',
       })
+    })
+
+    test('a snapshot of the format before the INSTEAD OF triggers of a statement is refused, not read as without triggers', async () => {
+      const path = join(dir, 'stale-triggers.json')
+      const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
+      // the shape of format 2: one boolean for the triggers of both statements
+      const stale = {
+        ...good,
+        format: 2,
+        supplementary: {
+          ...good.supplementary,
+          relations: good.supplementary.relations.map(
+            (r: { insteadTriggers: { insert: boolean; update: boolean } }) => ({
+              ...r,
+              insteadTriggers: r.insteadTriggers.insert || r.insteadTriggers.update,
+            })
+          ),
+        },
+      }
+      require('node:fs').writeFileSync(path, JSON.stringify(stale))
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /unsupported snapshot format 2 \(this version reads format 3\); re-acquire the snapshot/
+      )
     })
 
     test('an invalid snapshot is rejected with its location', async () => {
@@ -328,8 +363,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 3 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 3/)
+      await write({ ...good, format: 4 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 4/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/

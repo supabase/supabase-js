@@ -9,8 +9,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
 /**
  * The snapshot file format (design v3 §4.2). Format 2 added the `updatable` fact of every column: a snapshot of format 1
  * has none, and would read as a catalog in which no column of a view can be written, so it is refused, not read.
+ * Format 3 made `insteadTriggers` of a relation one fact per statement (`{ insert, update }`, a boolean before): a
+ * snapshot of format 2 would read as a catalog without any trigger, which proves a view's predicates it cannot.
  */
-export const SNAPSHOT_FORMAT = 2
+export const SNAPSHOT_FORMAT = 3
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no

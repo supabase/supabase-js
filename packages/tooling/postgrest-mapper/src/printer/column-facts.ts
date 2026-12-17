@@ -44,18 +44,32 @@ export function printedRelations(
   return printed
 }
 
-/** The statements a printed relation accepts: a table all of them, a view what `pg_relation_is_updatable` says. */
+/**
+ * The statements a printed relation accepts: a table all of them, a view the ones `pg_relation_is_updatable` says it
+ * takes automatically and the ones an INSTEAD OF trigger takes.
+ */
 export const writableOf = (p: PrintedRelation): { insert: boolean; update: boolean } =>
-  p.placement === 'Views' ? p.relation.updatable : { insert: true, update: true }
+  p.placement === 'Views'
+    ? {
+        insert: p.relation.updatable.insert || p.relation.insteadTriggers.insert,
+        update: p.relation.updatable.update || p.relation.insteadTriggers.update,
+      }
+    : { insert: true, update: true }
 
 /** The column a column goes by: the base column a view column passes through from, else its own. */
 export function columnOf(
   p: PrintedRelation,
   column: string
-): { column: ColumnRef; nullable?: boolean } {
+): { column: ColumnRef; nullable?: boolean; queryNull?: string } {
   const own = { schema: p.relation.schema, relation: p.relation.name, column }
   const traced = p.traces?.get(column)
-  return traced ? { column: traced.source ?? own, nullable: traced.nullable } : { column: own }
+  return traced
+    ? {
+        column: traced.source ?? own,
+        nullable: traced.nullable,
+        ...(traced.queryNull ? { queryNull: traced.queryNull } : {}),
+      }
+    : { column: own }
 }
 
 /** A column of `Row`, as `select=*` returns it. */
@@ -67,6 +81,8 @@ export interface ReadFact {
   /** The column the value is typed by: the base column of a view column */
   base: ColumnRef
   nullable: boolean
+  /** Why the view's query makes the column NULL whatever the data holds (`TracedColumn.queryNull`), when it does */
+  queryNull?: string
 }
 
 /** The plain columns of `Row`: any other provenance (`select=*` yields plain columns only) carries no source to override. */
@@ -79,6 +95,7 @@ export function readFact(p: PrintedRelation, field: ShapeField): ReadFact | unde
     own: { schema: p.relation.schema, relation: p.relation.name, column: field.name },
     base: k.column,
     nullable: k.nullable ?? field.nullable,
+    ...(k.queryNull ? { queryNull: k.queryNull } : {}),
   }
 }
 
@@ -94,14 +111,16 @@ export interface WriteFact {
 }
 
 /**
- * The columns a write can set: a generated column, an identity `ALWAYS` one and a view column that is not a plain
- * reference to a column of an updatable table cannot be written.
+ * The columns a write can set: a generated column and an identity `ALWAYS` one cannot be written, and neither can a
+ * view column that is not a plain reference to a column of an updatable table, unless an INSTEAD OF trigger takes the
+ * statement: the trigger receives every column of the view in `NEW`.
  */
 export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): WriteFact[] {
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
+  const trigger = p.placement === 'Views' && p.relation.insteadTriggers[mode]
   for (const c of columns) {
-    if (c.generated !== null || c.identity === 'always' || !c.updatable) continue
+    if (c.generated !== null || c.identity === 'always' || !(c.updatable || trigger)) continue
     const k = columnOf(p, c.name)
     facts.push({
       name: c.name,

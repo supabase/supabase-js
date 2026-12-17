@@ -208,6 +208,75 @@ describe('column overrides: what a declaration emits', () => {
   }, 180_000)
 })
 
+// `s20_visible_accounts` has INSTEAD OF triggers for INSERT and UPDATE, `s20_update_only_accounts` one for UPDATE, and
+// `s20_untriggered_accounts` none: all three select `secret` as a CASE, a computed column of the view
+describe('column overrides: a view an INSTEAD OF trigger writes', () => {
+  const names = (text: string, relation: string, mode: 'Insert' | 'Update'): string[] =>
+    ['id', 'name', 'secret'].filter((c) => member(text, relation, mode, c) !== undefined)
+
+  it('has the computed column in the statements a trigger takes, and in no other', async () => {
+    const r = await run(declare(''))
+    expect(r.diagnostics).toEqual([])
+    // both statements
+    expect(names(r.text, 'public.s20_visible_accounts', 'Insert')).toEqual(['id', 'name', 'secret'])
+    expect(names(r.text, 'public.s20_visible_accounts', 'Update')).toEqual(['id', 'name', 'secret'])
+    // an update trigger: the update has it, the automatic insert does not
+    expect(names(r.text, 'public.s20_update_only_accounts', 'Insert')).toEqual(['id', 'name'])
+    expect(names(r.text, 'public.s20_update_only_accounts', 'Update')).toEqual([
+      'id',
+      'name',
+      'secret',
+    ])
+    // no trigger: neither
+    expect(names(r.text, 'public.s20_untriggered_accounts', 'Insert')).toEqual(['id', 'name'])
+    expect(names(r.text, 'public.s20_untriggered_accounts', 'Update')).toEqual(['id', 'name'])
+    // the column is the CASE's: NULL for an account that is not visible
+    expect(member(r.text, 'public.s20_visible_accounts', 'Insert', 'secret')).toBe(
+      'secret?: string | null'
+    )
+    expect(member(r.text, 'public.s20_visible_accounts', 'Update', 'secret')).toBe(
+      'secret?: string | null'
+    )
+  }, 180_000)
+
+  it('takes a declaration about the computed column in the statements the trigger takes', async () => {
+    const r = await run(
+      declare(`    'public.s20_visible_accounts.secret': {
+      insert: { nullable: false },
+      update: { nullable: false },
+      reason: 'every write names a secret',
+    },
+    'public.s20_update_only_accounts.secret': { update: { nullable: false }, reason: 'r' },`)
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(member(r.text, 'public.s20_visible_accounts', 'Insert', 'secret')).toBe(
+      'secret?: string'
+    )
+    expect(member(r.text, 'public.s20_visible_accounts', 'Update', 'secret')).toBe(
+      'secret?: string'
+    )
+    expect(member(r.text, 'public.s20_update_only_accounts', 'Update', 'secret')).toBe(
+      'secret?: string'
+    )
+  }, 180_000)
+})
+
+// what the query of a view makes NULL, and what the data does
+describe('column overrides: a read that is never null on a view column', () => {
+  it('is kept where the NULL is the data: a stored column, a member of a jsonb value, a CASE with a non-null ELSE', async () => {
+    const r = await run(
+      declare(`    'public.s20_column_nulls.stored_null': { read: { nullable: false }, reason: 'r' },
+    'public.s20_column_nulls.tier': { read: { nullable: false }, reason: 'r' },
+    'public.s20_column_nulls.non_null_else': { read: { nullable: false }, reason: 'r' },`),
+      `supabase.from('s20_column_nulls').select('id, stored_null, tier, non_null_else')`
+    )
+    expect(r.diagnostics).toEqual([])
+    for (const column of ['stored_null', 'tier', 'non_null_else']) {
+      expect(member(r.text, 'public.s20_column_nulls', 'Row', column)).toBe(`${column}: string`)
+    }
+  }, 180_000)
+})
+
 describe('column overrides: what a declaration may not do', () => {
   const cases: [string, string, number, RegExp][] = [
     [
@@ -253,6 +322,18 @@ describe('column overrides: what a declaration may not do', () => {
       /is a column of a view that is not a plain reference/,
     ],
     [
+      'an update of a view column when no trigger takes the update',
+      `    'public.s20_untriggered_accounts.secret': { update: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesNotWritable,
+      /no INSTEAD OF trigger takes the update/,
+    ],
+    [
+      'an insert into a view column when the only trigger of the view takes updates',
+      `    'public.s20_update_only_accounts.secret': { insert: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesNotWritable,
+      /no INSTEAD OF trigger takes the insert/,
+    ],
+    [
       'an insert into a view that takes none',
       `    'public.non_updatable_view.username': { insert: { nullable: true }, reason: 'r' },`,
       DiagnosticCode.OverridesNotWritable,
@@ -275,6 +356,31 @@ describe('column overrides: what a declaration may not do', () => {
       `    'public.inference_cases.price': { read: { nullable: true }, reason: 'r' },`,
       DiagnosticCode.OverridesConflict,
       /contradicts the database/,
+    ],
+    [
+      'a column that is never null on a view column whose ELSE is NULL',
+      `    'public.s20_column_nulls.else_null': { read: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesConflict,
+      /makes 'else_null' NULL whatever the data holds \(NULL constant\)/,
+    ],
+    [
+      // the catalog spells the missing ELSE out
+      'a column that is never null on a view column whose CASE has no ELSE',
+      `    'public.s20_column_nulls.no_else': { read: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesConflict,
+      /makes 'no_else' NULL whatever the data holds \(NULL constant\)/,
+    ],
+    [
+      'a column that is never null on a view column that is a NULL constant',
+      `    'public.s20_column_nulls.constant_null': { read: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesConflict,
+      /makes 'constant_null' NULL whatever the data holds \(NULL constant\)/,
+    ],
+    [
+      'a column that is never null on the nullable side of an outer join',
+      `    'public.s20_accounts_notes.body': { read: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesConflict,
+      /makes 'body' NULL whatever the data holds \(nullable side of a LEFT JOIN\)/,
     ],
     [
       'a narrower value for a database enum read',

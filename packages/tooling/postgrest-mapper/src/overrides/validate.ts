@@ -186,6 +186,7 @@ function validateDimension(
   let pgType: string | null
   let base: ColumnRef
   let nullable: boolean
+  let queryNull: string | undefined
   let required = false
   if (dimension === 'read') {
     const field = p.fields.find((f) => f.name === name)
@@ -198,7 +199,7 @@ function validateDimension(
       )
       return undefined
     }
-    ;({ pgType, base, nullable } = fact)
+    ;({ pgType, base, nullable, queryNull } = fact)
   } else {
     const relation = `'${p.relation.schema}.${p.relation.name}'`
     if (!writableOf(p)[dimension]) {
@@ -220,7 +221,7 @@ function validateDimension(
                 ? 'a generated column'
                 : catalog.identity === 'always'
                   ? 'an identity ALWAYS column'
-                  : 'a column of a view that is not a plain reference to a column of an updatable table'
+                  : `a column of a view that is not a plain reference to a column of an updatable table, and no INSTEAD OF trigger takes the ${dimension}`
             }: the database does not let a statement write it`
           : `${where}: ${relation} has no column '${name}'`,
         declaration.at
@@ -275,6 +276,12 @@ function validateDimension(
         dimension === 'read'
           ? `${where}: nullable: true contradicts the database, which proves '${name}' is never null`
           : `${where}: nullable: true contradicts the database: '${name}' is NOT NULL`,
+        declaredNullable.at
+      )
+    } else if (!declaredNullable.value && queryNull !== undefined) {
+      report(
+        DiagnosticCode.OverridesConflict,
+        `${where}: nullable: false contradicts the view's query, which makes '${name}' NULL whatever the data holds (${queryNull})`,
         declaredNullable.at
       )
     } else {

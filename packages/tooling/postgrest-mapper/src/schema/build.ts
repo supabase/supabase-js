@@ -30,7 +30,8 @@ import type {
 function predicatesUnenforced(r: SupplementaryRelation): boolean {
   return (
     r.kind === 'v' &&
-    (r.insteadTriggers ||
+    (r.insteadTriggers.insert ||
+      r.insteadTriggers.update ||
       r.insteadRules ||
       (r.checkOption && r.insteadRulesBelow) ||
       (!r.checkOption && (r.updatable.insert || r.updatable.update)))
