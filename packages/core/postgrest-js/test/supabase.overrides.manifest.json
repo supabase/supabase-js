@@ -1,9 +1,9 @@
 {
   "generator": 39,
-  "schemaInputFingerprint": "a8e7d76ff192de976948588dd7be7ce087675492342b043a6356f395d4875a8d",
+  "schemaInputFingerprint": "dab3e3a9863d1b5f45cf7e5d902325975376e813064e17bf5893f992059c005a",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "8ba15d60e9ea52751e587e97d253fdf088ee452dc8aad5102be63cf631f04c28"
+    "fingerprint": "da7a7e120bb086fc1757a1fcbbd00c077d8b18c57fb3fa72d4aea42926e8f2a8"
   },
   "proofs": {
     "columns": [
@@ -500,6 +500,70 @@
         "basis": "view trace: passes through public.s43_notes.note"
       },
       {
+        "column": "public.s47_cascaded_over_local.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_cascaded_over_local.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_cascaded_over_plain.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_cascaded_over_plain.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_local_over_cascaded.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_local_over_cascaded.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_local_over_local.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_local_over_local.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_named_active_users.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.s47_named_active_users_cascaded.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.s47_over_ruled.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_over_ruled.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_plain_noted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_plain_noted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s47_ruled.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s47_ruled.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -878,6 +942,33 @@
     },
     {
       "kind": "column",
+      "column": "public.s47_named_active_users.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s47_named_active_users Row",
+        "select r|public|s47_named_active_users|username, status @ status"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.s47_named_active_users_cascaded.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s47_named_active_users_cascaded Row"
+      ]
+    },
+    {
+      "kind": "column",
       "column": "public.users.data",
       "dimension": "read",
       "declares": [
@@ -1100,11 +1191,11 @@
     }
   ],
   "coverage": {
-    "relations": 148,
-    "proofs": 208,
-    "claims": 14,
+    "relations": 157,
+    "proofs": 224,
+    "claims": 16,
     "redundant": 0,
-    "applications": 69,
+    "applications": 72,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,

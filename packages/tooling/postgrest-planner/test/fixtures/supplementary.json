@@ -1379,6 +1379,69 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s47_cascaded_over_local",
+            "schema": "public",
+            "element": "public.s47_cascaded_over_local"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_cascaded_over_plain",
+            "schema": "public",
+            "element": "public.s47_cascaded_over_plain"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_local_over_cascaded",
+            "schema": "public",
+            "element": "public.s47_local_over_cascaded"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_local_over_local",
+            "schema": "public",
+            "element": "public.s47_local_over_local"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_named_active_users",
+            "schema": "public",
+            "element": "public.s47_named_active_users"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_named_active_users_cascaded",
+            "schema": "public",
+            "element": "public.s47_named_active_users_cascaded"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_over_ruled",
+            "schema": "public",
+            "element": "public.s47_over_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_plain_noted",
+            "schema": "public",
+            "element": "public.s47_plain_noted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s47_ruled",
+            "schema": "public",
+            "element": "public.s47_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2514,6 +2577,69 @@
             "base": null,
             "kind": "c",
             "name": "s45_local_noted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_cascaded_over_local",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_cascaded_over_plain",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_local_over_cascaded",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_local_over_local",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_named_active_users",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_named_active_users_cascaded",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_over_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_plain_noted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s47_ruled",
             "schema": "public",
             "element": null
         },
@@ -9681,6 +9807,141 @@
         {
             "kind": "v",
             "name": "s45_local_noted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_cascaded_over_local",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_cascaded_over_plain",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_local_over_cascaded",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_local_over_local",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_named_active_users",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_named_active_users_cascaded",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_over_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_plain_noted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s47_ruled",
             "schema": "public",
             "columns": [
                 {
