@@ -29,7 +29,8 @@ export interface DumpRelationship {
 
 /**
  * What a declaration calls a computed relationship: the signature of its function as a function claim writes it. The
- * function takes one argument, the row of the relation the relationship hangs from.
+ * function takes one argument, the row of the relation the relationship hangs from: PostgREST offers no computed
+ * relationship of a function with other arguments, defaulted or not (a computed field may have defaulted ones).
  */
 export const computedVia = (fn: RelationName, from: RelationName): string =>
   routineSignature({

@@ -860,3 +860,37 @@ supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
     expect(String(r.diagnostics[0]!.messageText)).toContain(`'${QUOTED}'`)
   }, 180_000)
 })
+
+describe('function overrides: a computed field whose function has defaulted arguments besides the row', () => {
+  // `s16_orgs_tag(org s15_orgs, prefix text DEFAULT '')`: PostgREST reads it as the field `s16_orgs_tag` of `s15_orgs`,
+  // and its signature has both arguments
+  const SOURCE = `
+supabase.from('s15_orgs').select('id, s16_orgs_tag')
+`
+  const FIELD = 'public.s16_orgs_tag(public.s15_orgs,text)'
+
+  it('applies the value it declares to the field', async () => {
+    const r = await run(
+      declare(`    '${FIELD}': {
+      returns: { value: 'ACME' | 'GLOBEX', nullable: false },
+      reason: 'the two orgs there are',
+    },`),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    const select = entryOf(r.text, 'r|public|s15_orgs|id, s16_orgs_tag')
+    expect(select).toContain(`s16_orgs_tag: ${claimOf(FIELD, 'returns', 'value')}`)
+    expect(manifestOf(r).claims.every((c: { redundant: boolean }) => !c.redundant)).toBe(true)
+  }, 180_000)
+
+  it('does not take the row alone for the signature', async () => {
+    const r = await run(
+      declare(
+        `    'public.s16_orgs_tag(public.s15_orgs)': { returns: { nullable: false }, reason: 'r' },`
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics.map((d) => d.code)).toEqual([DiagnosticCode.OverridesUnknownRoutine])
+    expect(String(r.diagnostics[0]!.messageText)).toContain(`'${FIELD}'`)
+  }, 180_000)
+})
