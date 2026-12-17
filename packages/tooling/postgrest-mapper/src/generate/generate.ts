@@ -224,7 +224,7 @@ export function judgeCoverage(
     const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
     const text = `${entry.kind}: ${entry.reason}`
     const accepted = dispositions.findIndex(
-      (d) => d.kind === entry.kind && d.file === displayPath(projectDir, fileName)
+      (d) => d.kind === entry.kind && resolve(projectDir, d.file) === resolve(fileName)
     )
     if (!FAILING_COVERAGE.has(entry.kind)) {
       warnings.push(`${where} ${text}`)

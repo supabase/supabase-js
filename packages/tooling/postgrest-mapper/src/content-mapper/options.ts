@@ -91,7 +91,7 @@ export interface PostgrestMapperOptions {
   importFrom?: string
   /**
    * Calls the project accepts as they are: every finding of `kind` in `file` (relative to the tsconfig's directory,
-   * `/`-separated) is reported as a warning instead of failing the run. `reason` says why it is safe.
+   * `/`-separated, `../` for a file outside it) is reported as a warning instead of failing the run. `reason` says why it is safe.
    */
   unresolved?: UnresolvedDisposition[]
   /**

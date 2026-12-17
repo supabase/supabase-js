@@ -293,6 +293,49 @@ supabase.from('users').select(dyn)
     ])
   })
 
+  it('lets an acceptance name a scanned file outside the project directory by its relative path', async () => {
+    const p = await createTempProject(acquired, {
+      'app/tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, noEmit: true },
+        include: ['src', '../shared/src'],
+      }),
+      'app/src/client.ts': CLIENT,
+      'shared/src/dyn.ts': `import { supabase } from '../../app/src/client'
+declare const dyn: string
+supabase.from('users').select(dyn)
+`,
+    })
+    projects.push(p)
+    const generate = async (unresolved: unknown[]) =>
+      generateDeclarations({
+        configFileName: join(p.dir, 'app/tsconfig.json'),
+        options: {
+          postgrest: '16.8',
+          schema: { source: 'snapshot', path: p.snapshotPath },
+          defaultSchema: 'public',
+          unresolved,
+        } as never,
+        deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+      })
+    const rejected = await generate([])
+    expect(rejected.coverage.map((c) => [relative(p.dir, c.file), c.kind])).toEqual([
+      ['shared/src/dyn.ts', 'unresolved-select'],
+    ])
+    const accepted = await generate([
+      {
+        file: '../shared/src/dyn.ts',
+        kind: 'unresolved-select',
+        reason: 'the select is built at run time',
+      },
+    ])
+    expect(accepted.coverage).toEqual([])
+    expect(accepted.warnings).toEqual([
+      expect.stringMatching(
+        /dyn\.ts:3:31 unresolved-select: .* \(accepted: the select is built at run time\)$/
+      ),
+    ])
+  })
+
   it('rejects an acceptance of a kind that never fails', async () => {
     const { result } = await run(
       { 'src/app.ts': `import { supabase } from './client'\n` },
