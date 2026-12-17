@@ -156,6 +156,10 @@ mut $P/columns.ts "s/^      number extends Cols\['length'\]\$/      \[1\] extend
 mut $P/columns.ts "s/^        ? keyof R \& string\$/        ? string/" loose "a column list may name any string"
 mut $P/columns.ts "s/^> = ApplyFacts<ListDesc<RB<DB, Schema, Relation, Q0>, Cols>, {}>\$/> = Required<ApplyFacts<ListDesc<RB<DB, Schema, Relation, Q0>, Cols>, {}>>/" loose "the row of ColumnsRow is not the row .select(list) answers with, so a generic repository needs a cast"
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of a column list are no longer expected"
+mut $P/columns.ts "s/^  \[I in keyof Cols\]: Cols\[I\] extends infer C extends string ? Only<C> : never\$/  [I in keyof Cols]: Cols[I]/" loose "a column a condition picks inside a tuple is promised by the row"
+# a filter of a write tests the rows before the write: its operands are the row of the reads, not the row a write answers with
+mut $P/lookup.ts "s/^  opRow: RowOf<RelOf<DB, S, R>>\$/  opRow: RowOf<WriteRel<RelOf<DB, S, R>>>/" loose "the operand of a write filter is typed by the row a write answers with"
+mut $P/lookup.ts "s/^  opRow: RowOf<RelOf<DB, S, R>>\$/  opRow: RowOf<WriteRel<RelOf<DB, S, R>>>/" strict "the operand of a write filter is typed by the row a write answers with (strict)"
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error is not assignable to type 'Pick<UserRow, C> | null'#// ok#" loose "a generic repository returning the whole Pick of a loose array is accepted"
 mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awaited<typeof g3>, { username?: string } | null>>/type _51zo = Expect<Equal<Awaited<typeof g3>, { username: string } | null>>/" loose "the row of a non-tuple array expectation flipped"
 mut test/types/common/51-column-lists.test-d.ts "s/^  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | 'fly' | null }\[\]>\$/  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | null }[]>/" loose "the widened enum of a list expectation flipped"

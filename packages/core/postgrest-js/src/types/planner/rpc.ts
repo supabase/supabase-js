@@ -383,6 +383,7 @@ export type RpcB<DB, SN extends string, F extends string, A, O> = {
   s: SchemaOf<DB, SN>
   r: F
   row: CallRow<CallsOf<SchemaOf<DB, SN>, F, A, O>>
+  opRow: CallRow<CallsOf<SchemaOf<DB, SN>, F, A, O>>
   st: ReturnsOf<DB, SN, F>
   q: Q0
   km: KeyMethods<A, O>

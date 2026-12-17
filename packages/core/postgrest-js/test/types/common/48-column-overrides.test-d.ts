@@ -47,6 +47,27 @@ type _readStar = Expect<
   Equal<Data<typeof readStar>, { id: number; label: string; label_raw: string | null }[]>
 >
 
+// a filter of a write tests the rows as they are before the write, so its operand is typed by what the reads hold
+// (`tier` is declared `'free' | 'pro'`), and the answer of the write is still the row of a write
+ovr.from('tiers_view').update({ id: 2 }).eq('tier', 'pro')
+ovr.from('tiers_view').update({ id: 2 }).in('tier', ['free', 'pro'])
+ovr.from('tiers_view').delete().neq('tier', 'free')
+// @ts-expect-error Argument of type '"enterprise"' is not assignable to parameter of type
+ovr.from('tiers_view').update({ id: 2 }).eq('tier', 'enterprise')
+// @ts-expect-error Type '"enterprise"' is not assignable to type '"free" | "pro"'
+ovr.from('tiers_view').update({ id: 2 }).in('tier', ['enterprise'])
+// @ts-expect-error Argument of type '"enterprise"' is not assignable to parameter of type
+ovr.from('tiers_view').delete().neq('tier', 'enterprise')
+// @ts-expect-error Argument of type '"enterprise"' is not assignable to parameter of type
+ovr.from('tiers_view').select().eq('tier', 'enterprise')
+// the row a write hands back keeps the tier of a write, filtered or not
+const tiered = ovr
+  .from('tiers_view')
+  .update({ tier: 'enterprise' })
+  .eq('tier', 'pro')
+  .select('tier')
+type _tiered = Expect<Equal<Data<typeof tiered>, { tier: string | null }[]>>
+
 // ---- JSON paths walk the declared shape: `->` keeps the member, `->>` reads its text (a string member keeps its
 // literals, a number is `string`), and the column's own null stays in front of every path
 const paths = ovr

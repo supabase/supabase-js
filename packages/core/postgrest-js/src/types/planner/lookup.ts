@@ -14,12 +14,14 @@ export type Kind = 'r' | 'w' | 'f'
 // (the Row plus identity sources over the relation's FactColumns; for rpc, the function's `Returns` in the Database,
 // which a call with no entry answers with), current select, and for rpc the possible requests: per member of the
 // argument union and method, the keys certainly serialized and the keys possibly serialized (`[[sure, maybe], method]`),
-// which travel together because the method depends on the member
+// which travel together because the method depends on the member. `row` is the row a chain answers with, `opRow` the one
+// its filters and orders test: the row of the reads, whatever a write answers with
 export type BState = {
   k: Kind
   s: string
   r: string
   row: unknown
+  opRow: unknown
   st: unknown
   q: string
   km: [[string, string], string]
@@ -32,7 +34,7 @@ export type BS<
   st,
   q extends string,
   km extends [[string, string], string],
-> = { k: k; s: s; r: r; row: row; st: st; q: q; km: km }
+> = { k: k; s: s; r: r; row: row; opRow: row; st: st; q: q; km: km }
 
 // response state
 export type MState = {
@@ -410,8 +412,8 @@ export type OperandEntry<B extends BState, C extends string> =
           : never
         : never
 
-export type ValueOf<B extends BState, C extends string> = C extends keyof B['row']
-  ? B['row'][C]
+export type ValueOf<B extends BState, C extends string> = C extends keyof B['opRow']
+  ? B['opRow'][C]
   : true extends IsDynamic<C>
     ? unknown
     : OperandEntry<B, C> extends infer En
@@ -444,7 +446,7 @@ type EmbedReject<B extends BState, C extends string> =
 type FilterColumn<B extends BState, C extends string, Null extends boolean> =
   true extends IsDynamic<C>
     ? C
-    : C extends keyof B['row']
+    : C extends keyof B['opRow']
       ? C
       : [OperandReject<B, C>] extends [never]
         ? Null extends true
@@ -508,7 +510,7 @@ export type OrderReject<B extends BState, C extends string, T extends string = '
 export type OrderArg<B extends BState, C extends string> =
   true extends IsDynamic<C>
     ? C
-    : C extends keyof B['row']
+    : C extends keyof B['opRow']
       ? C
       : [OrderReject<B, C>] extends [never]
         ? C
@@ -569,6 +571,7 @@ export type Reselect<B extends BState, Q extends string> = {
   s: B['s']
   r: B['r']
   row: B['row']
+  opRow: B['opRow']
   st: B['st']
   q: Q
   km: B['km']
@@ -606,6 +609,7 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<RelOf<DB, S, R>>
+  opRow: RowOf<RelOf<DB, S, R>>
   st: StarOf<RelOf<DB, S, R>, InferFns<DB, S>>
   q: Q
   km: never
@@ -620,6 +624,8 @@ export type WB<DB, S extends string, R extends string> = {
   s: SchemaOf<DB, S>
   r: R
   row: RowOf<WriteRel<RelOf<DB, S, R>>>
+  // a filter tests the rows before the write, so its operands are the row of the reads
+  opRow: RowOf<RelOf<DB, S, R>>
   st: StarOf<WriteRel<RelOf<DB, S, R>>, InferFns<DB, S>>
   q: Q0
   km: never
