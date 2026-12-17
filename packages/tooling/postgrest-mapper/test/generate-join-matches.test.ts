@@ -32,6 +32,9 @@ const FUNCTIONS = [
   's29_subquery_side',
   's29_one_of_two',
   's29_after_outer_join',
+  's30_cross_join_one_alias',
+  's30_split_aliases',
+  's30_self_join_subquery',
 ]
 const SOURCE = `
 supabase.rpc('s29_repo_names', { p: 1 })
@@ -88,6 +91,10 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
     ['a key of two columns, both equated, in any order', 's29_pair_names'],
     ['a preserved side an inner join before it left whole', 's29_after_inner_join'],
     ['a table read through column aliases', 's29_aliased_columns'],
+    [
+      'a key of two columns read from one alias of a table that is also joined to itself',
+      's30_cross_join_one_alias',
+    ],
   ])('does not NULL-extend the table of %s', (_name, fn) => {
     expect(rowOf(fn)).toBe('repo_name: string')
   })
@@ -103,6 +110,11 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
     ['a subquery over the referenced table', 's29_subquery_side'],
     ['a key of two columns with one of them equated', 's29_one_of_two'],
     ['a column an earlier LEFT JOIN made NULL', 's29_after_outer_join'],
+    ['a key of two columns read from two aliases of the table', 's30_split_aliases'],
+    [
+      'a key of two columns read from a subquery that joins the table to itself',
+      's30_self_join_subquery',
+    ],
   ])('keeps the NULL of the nullable side for %s', (_name, fn) => {
     expect(rowOf(fn)).toBe('repo_name: string | null')
   })

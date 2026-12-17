@@ -72,6 +72,11 @@ interface Rel {
   alias: string
   /** schema of an unaliased catalog relation, for `schema.table.column` references */
   schema?: string
+  /**
+   * The entry reads a catalog table itself, not a view, CTE, subquery or function: its columns are those of one row of
+   * the table, which a foreign key of several columns needs to name one row
+   */
+  plain?: boolean
   cols: Col[] | null
 }
 
@@ -828,7 +833,7 @@ class Run {
     return this.single(node[Object.keys(node)[0]]?.alias?.aliasname ?? '', null)
   }
 
-  private single(alias: string, cols: Col[] | null, schema?: string): Scope {
+  private single(alias: string, cols: Col[] | null, schema?: string, plain?: boolean): Scope {
     // the outer joins inside the entry are renumbered: they match per row of this entry alone, so a column of another
     // use of the same CTE or view must not recover through them
     const joins = new Map<number, number>()
@@ -845,7 +850,11 @@ class Run {
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
       }))
-    return { rels: [{ alias, schema, cols: stamped }], visible: stamped ?? [], open: cols === null }
+    return {
+      rels: [{ alias, schema, plain, cols: stamped }],
+      visible: stamped ?? [],
+      open: cols === null,
+    }
   }
 
   private async rangeVar(rv: Node, ctx: Ctx): Promise<Scope> {
@@ -856,6 +865,7 @@ class Run {
 
     let cols: Col[] | null = null
     let schema = schemaName
+    let plain = false
     const cte = schemaName ? undefined : ctx.ctes.get(relname)
     if (cte) {
       cols = await this.cte(cte).catch((e) => {
@@ -866,13 +876,15 @@ class Run {
       const found = this.findRelation(schemaName, relname)
       if (found) {
         schema = found.schema
+        plain = found.kind === 'table'
         cols = await this.relationCols(found, ctx)
       }
     }
     return this.single(
       alias ?? relname,
       cols && rename(cols, colAliases),
-      alias ? undefined : schema
+      alias ? undefined : schema,
+      plain
     )
   }
 
@@ -1072,7 +1084,9 @@ class Run {
    * and no other condition) between non-null stored columns of its table and the columns it references, the key is one
    * every row satisfies (`CatalogRelation.enforcedKeys`), and `item`, the nullable side, is that table read plainly,
    * with no row security to hide the row a key names. Columns that are not null are checked at this point of the
-   * query, so one an earlier outer join made NULL proves nothing, and a key of several columns is matched whole.
+   * query, so one an earlier outer join made NULL proves nothing, and a key of several columns is matched whole and
+   * read from one row of its table (one plain range table entry): two aliases of the table, or a subquery, CTE or view
+   * that joins it to itself or combines its rows, can pair columns that no row holds.
    *
    * A function that a statement calls after it deleted the referenced rows, before the foreign key's trigger runs at
    * the end of the statement, can see a reference with no row behind it: this is not handled.
@@ -1102,6 +1116,8 @@ class Run {
     // the referenced column each referencing column is equated to, and the table the referencing columns belong to
     const pairs = new Map<string, string>()
     let holder: ColumnSource | undefined
+    // the range table entries the referencing columns are read from
+    const entries = new Set<Rel | undefined>()
     for (const conjunct of conjuncts(quals)) {
       const equality = conjunct.A_Expr
       if (
@@ -1126,10 +1142,14 @@ class Run {
       )
         return false
       holder = from.source
+      entries.add(preserved.rels.find((r) => r.cols?.some((c) => c.id === from.id)))
       const seen = pairs.get(from.source.column)
       if (seen !== undefined && seen !== to.source.column) return false
       pairs.set(from.source.column, to.source.column)
     }
+    // a key of several columns names a row only when they are the columns of one row of the holder
+    const [entry] = entries
+    if (pairs.size > 1 && (entries.size !== 1 || !entry?.plain)) return false
     const keys = holder && this.catalog.lookup(holder.schema, holder.relation)?.enforcedKeys
     return (
       keys?.some(
