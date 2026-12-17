@@ -227,7 +227,8 @@ export function columnKeyOf(
 
 /**
  * The type of a column: its JSON Schema derived type when it has one, else the type mapping of its Postgres type.
- * `bypassSchema` is for the rows of a function, which can hold values the table's CHECK constraints would refuse.
+ * `bypassSchema` is for the rows of a function and the response of an interception (an INSTEAD OF trigger, an INSTEAD
+ * rule), which can hold values the table's CHECK constraints would refuse.
  */
 export function derivedType(
   context: SelectsContext,
@@ -332,7 +333,7 @@ class ShapePrinter {
         continue
       }
       const declared = this.declared(embed, rows, ofFunction)
-      const planned = this.embedNullable(embed, shape.relation, rows)
+      const planned = this.embedNullable(embed, shape.relation, rows, root && this.triggerRoot)
       const present = this.context.overrides.capture(() =>
         this.context.overrides.embedPresent(shape.relation, declared, planned)
       )
@@ -419,13 +420,20 @@ class ShapePrinter {
    * is a stored one of the table that declares the key (design v5 section 4.3), the parent row exists. Upstream proves
    * the key on the relation of the request's schema that has the name of the table the function returns, so a table of
    * another schema is not the one the trace speaks of: the embed stays nullable.
+   *
+   * `intercepted`: the embed hangs from the root of the response of an interception, which replaces the stored row.
+   * PostgREST joins on the key the response holds, and what proves the stored key (a NOT NULL column and a validated
+   * constraint) proves nothing of it: the embed can be NULL, and no proof is recorded. What an embed reads below the
+   * root is an ordinary row, which proves its own keys. (The embeds of a write to a view are `write`, NULL already.)
    */
   private embedNullable(
     embed: ShapeEmbed,
     parent: QualifiedName,
-    rows: FunctionRows | undefined
+    rows: FunctionRows | undefined,
+    intercepted = false
   ): boolean {
     const overrides = this.context.overrides
+    if (intercepted && embed.reason === 'fk-proven') return true
     if (embed.reason === 'fk-proven') overrides.provedEmbed(parent, embed, FK_PROVEN)
     if (embed.reason === 'view-origin-traceable') {
       const proven = this.viewKeyProven(embed, parent)
@@ -567,7 +575,9 @@ class ShapePrinter {
 
   /**
    * The type of a field. `valueOnly` is the value alone, without the NULL the field can be (what a filter compares
-   * against): the same resolution, so a filter on a column sees what a select of it returns.
+   * against): the same resolution, so a filter on a column sees what a select of it returns. `triggered` is a field of
+   * the response of an interception, which replaces the stored row: whatever the stored column proves (a NOT NULL, a JSON
+   * Schema CHECK) is not proved of the value the interception answers with.
    */
   private leaf(
     field: ShapeField,
@@ -584,7 +594,7 @@ class ShapePrinter {
     this.learnDomain(field)
     if (prov.kind === 'plain' && prov.functionRows !== true) {
       const k = this.rowColumn(prov.source, triggered)
-      const column = this.derived(k.column, field.pgType)
+      const column = this.derived(k.column, field.pgType, triggered)
       return this.context.overrides.type(
         prov.source,
         'read',
@@ -616,7 +626,7 @@ class ShapePrinter {
       const of = prov.of
       if (of.kind === 'plain' && of.functionRows !== true) {
         const k = this.rowColumn(of.source, triggered)
-        const column = this.derived(k.column, field.pgType)
+        const column = this.derived(k.column, field.pgType, triggered)
         // the value is the column's, whether it is null is the planner's to say
         return this.context.overrides.type(of.source, 'read', column, field.nullable, true)
       }
@@ -636,7 +646,27 @@ class ShapePrinter {
     }
     // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
     const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-    return field.nullable && !valueOnly ? orNull(ty) : ty
+    // the planner proved a cast of a stored column by the column: a response that replaces the row has the cast of what it
+    // answers with, so it is NULL where the column of the response is
+    const nullable = field.nullable || (triggered && this.castsNullable(prov))
+    return nullable && !valueOnly ? orNull(ty) : ty
+  }
+
+  /**
+   * Whether a cast reads, through any number of casts, a column of the response of an interception that can be NULL: the
+   * operand of the cast is that column as the response has it (`rowColumn`), whatever the stored column proves. Only a
+   * cast is computed from the value of one column alone: an aggregate other than `count()` is NULL over no rows whatever
+   * its input is, a path or a representation is read as nullable by the planner, and `count()` reads no value.
+   */
+  private castsNullable(prov: FieldProvenance): boolean {
+    let operand = prov
+    while (operand.kind === 'cast') operand = operand.of
+    return (
+      operand !== prov &&
+      operand.kind === 'plain' &&
+      operand.functionRows !== true &&
+      this.rowColumn(operand.source, true).nullable === true
+    )
   }
 
   /**
@@ -866,7 +896,7 @@ class ShapePrinter {
     const star = this.context.plans.get(relationKey(base.source.schema, base.source.relation))
     const column = star?.find((f) => f.name === base.source.column)
     const k = this.rowColumn(base.source, triggered)
-    const columnType = this.derived(k.column, column?.pgType ?? 'jsonb')
+    const columnType = this.derived(k.column, column?.pgType ?? 'jsonb', triggered)
     // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
     const nullable = k.nullable ?? column?.nullable ?? true
     // the path walks the shape the overrides file declares for the column, when it declares one

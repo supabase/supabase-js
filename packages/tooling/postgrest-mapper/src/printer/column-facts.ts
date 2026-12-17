@@ -122,15 +122,22 @@ function reachesTrigger(
 export const takenByTrigger = (r: SupplementaryRelation, mode: 'insert' | 'update'): boolean =>
   r.insteadTriggers[mode] || r.insteadTriggersBelow[mode]
 
+/** The statements a relation answers: `insert`, `update` and `delete` */
+export type Statement = 'insert' | 'update' | 'delete'
+export const STATEMENTS: readonly Statement[] = ['insert', 'update', 'delete']
+
 /**
- * Whether an INSTEAD rule takes the DELETE of the relation: one of its own (a table's included: the rule takes the
- * DELETE before anything is deleted), or one of a relation the view is rewritten down to. A DELETE the rule takes answers
- * with the rule's RETURNING list, as an INSTEAD OF trigger's does with the row it returns, and the relation's query
- * proves nothing of it. No check option applies to a DELETE, so it has no `triggerColumns` or `Insert`/`Update` input
- * either: it is never a statement the application writes a row of.
+ * Whether a relation answers the statement with something other than what it stores or reads: an INSTEAD OF trigger takes it
+ * (`takenByTrigger`, an INSERT or an UPDATE of a view), or an INSTEAD rule does, the relation's own (a table's included: the
+ * rule takes the statement before anything is written) or one of a relation it is rewritten down to. What the statement
+ * answers with is the row the trigger returns, or the rule's RETURNING list (`TriggerRow`, and the `t|` select entries),
+ * and the relation's query proves nothing of it. No check option applies to a DELETE, so it has no `triggerColumns` or
+ * `Insert`/`Update` input either: only a rule takes one.
  */
-export const takenByDeleteRule = (r: SupplementaryRelation): boolean =>
-  r.insteadDeleteRules || r.insteadDeleteRulesBelow
+export const intercepted = (r: SupplementaryRelation, statement: Statement): boolean =>
+  (statement !== 'delete' && takenByTrigger(r, statement)) ||
+  r.insteadRules[statement] ||
+  r.insteadRulesBelow[statement]
 
 /**
  * The statements a printed relation accepts: a table all of them, a view the ones `pg_relation_is_updatable` says it
@@ -202,13 +209,9 @@ export function readFact(
   }
 }
 
-/**
- * Whether an INSTEAD OF trigger takes the insert or the update of the relation (`takenByTrigger`), or an INSTEAD rule its
- * delete (`takenByDeleteRule`). What a statement they take answers with is the row the trigger or the rule returns
- * (`TriggerRow`, and the `t|` select entries); the statements they do not take keep what the view proves.
- */
+/** Whether any statement of the relation is intercepted (`intercepted`) */
 export const triggerWritten = (r: SupplementaryRelation): boolean =>
-  takenByTrigger(r, 'insert') || takenByTrigger(r, 'update') || takenByDeleteRule(r)
+  STATEMENTS.some((statement) => intercepted(r, statement))
 
 /** `relationKey(schema, name)` of every relation an INSTEAD OF trigger or an INSTEAD rule takes a statement of. */
 export const triggerViewsOf = (relations: readonly SupplementaryRelation[]): Set<string> =>
@@ -235,6 +238,8 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
   const trigger = p.placement === 'Views' && takenByTrigger(p.relation, mode)
+  // a statement a rule takes passes what the application wrote to the rule as well, and no CHECK OPTION looks at it
+  const taken = p.placement === 'Views' && intercepted(p.relation, mode)
   for (const c of columns) {
     // a view over the view the trigger is on takes the columns that pass through every layer, not an expression of them
     const through = trigger && p.triggerColumns[mode].has(c.name)
@@ -247,8 +252,9 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
       pgType: c.type,
       own,
       base: k.column,
-      // what the trigger receives is what the application wrote: NULL, whatever a view above it enforces of the row it returns
-      nullable: trigger || (k.nullable ?? !c.notNull),
+      // what the trigger or the rule receives is what the application wrote: NULL, whatever a view above it enforces of the
+      // row it returns
+      nullable: taken || (k.nullable ?? !c.notNull),
       required:
         mode === 'insert' &&
         !isTraced(p.relation) &&
@@ -264,13 +270,18 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
  * What the database says a column holds, before its nullability and before any declaration: the JSON Schema type of
  * the column the value is typed by when it has one, else the type of its Postgres type. The generated module prints it
  * as is, and the validation of a declaration checks against it: nothing the application writes sits between the
- * catalog and either.
+ * catalog and either. `bypassSchema` is for the response of an interception (the `TriggerRow`), which can hold a value
+ * the CHECK constraints of the stored column refuse.
  */
 export function derivedColumnType(
   column: ColumnRef,
   pgType: string | null,
   ctx: TypeContext,
-  jsonSchemas: ReadonlyMap<string, string>
+  jsonSchemas: ReadonlyMap<string, string>,
+  bypassSchema = false
 ): string {
-  return jsonSchemas.get(columnKey(column)) ?? (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
+  return (
+    (bypassSchema ? undefined : jsonSchemas.get(columnKey(column))) ??
+    (pgType === null ? 'unknown' : tsTypeOf(pgType, ctx))
+  )
 }

@@ -67,24 +67,19 @@ export interface SupplementaryRelation {
    * the queries of the views below say nothing of; the CHECK OPTION of the view itself is still checked against it.
    */
   insteadTriggersBelow: { insert: boolean; update: boolean }
-  /** The relation has an INSTEAD rule (other than `_RETURN`) for INSERT or UPDATE, conditional or not */
-  insteadRules: boolean
   /**
-   * A relation the view selects from, transitively, has such a rule: it rewrites a write to the view again, and
-   * PostgreSQL then ignores every check option of the query, the view's own too. An `INSTEAD OF` trigger below does not.
+   * The relation has an INSTEAD rule (other than `_RETURN`) for the statement that fires in a normal session (not a
+   * disabled or replica-only one), conditional or not. A rule takes the statement before any view is rewritten, and
+   * answers it with the RETURNING list it was written with, which says nothing of what the relation reads or stores. A
+   * conditional rule counts: whether it takes a given row is not known
    */
-  insteadRulesBelow: boolean
+  insteadRules: { insert: boolean; update: boolean; delete: boolean }
   /**
-   * The relation has an INSTEAD rule (other than `_RETURN`) for DELETE, conditional or not. Such a rule answers a DELETE
-   * with the RETURNING list it was written with, which says nothing of what the view reads: `insteadRules` leaves it out
-   * (its statements are the ones a CHECK OPTION applies to)
+   * A relation the view selects from, through the views the statement to it is rewritten through, has such a rule: the
+   * rule takes the statement, and the view answers with what it returns. For an INSERT or an UPDATE PostgreSQL then ignores
+   * every check option of the query, the view's own too (an `INSTEAD OF` trigger below does not)
    */
-  insteadDeleteRules: boolean
-  /**
-   * A relation the view selects from, through the views a DELETE to it is rewritten through, has such a rule: it takes
-   * the DELETE, and the view answers with what the rule returns
-   */
-  insteadDeleteRulesBelow: boolean
+  insteadRulesBelow: { insert: boolean; update: boolean; delete: boolean }
   /** `pg_class.relrowsecurity`: a policy can hide a row of the table from the role that reads it */
   rowSecurity: boolean
   /**

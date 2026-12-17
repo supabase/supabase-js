@@ -5,8 +5,8 @@ import {
   derivedColumnType,
   printedRelations,
   readFact,
-  takenByDeleteRule,
-  takenByTrigger,
+  intercepted,
+  STATEMENTS,
   writableOf,
   writeFacts,
   type Placement,
@@ -127,19 +127,21 @@ export function printDatabase(input: PrintDatabaseInput): string {
   // ---- column values
   /**
    * The catalog type of the column with its own nullability, or what the overrides file declares for `own` in this
-   * `dimension`
+   * `dimension`. `triggered`: the column of the response of an interception, which a JSON Schema CHECK of the stored
+   * column does not constrain
    */
   const value = (
     own: ColumnRef,
     dimension: Dimension,
     column: ColumnRef,
     pgType: string | null,
-    nullable: boolean
+    nullable: boolean,
+    triggered = false
   ): string =>
     overrides.type(
       own,
       dimension,
-      derivedColumnType(column, pgType, ctx, input.jsonSchemas),
+      derivedColumnType(column, pgType, ctx, input.jsonSchemas, triggered),
       nullable
     )
 
@@ -154,7 +156,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
       }
       return {
         name: f.name,
-        type: value(fact.own, 'read', fact.base, fact.pgType, fact.nullable),
+        type: value(fact.own, 'read', fact.base, fact.pgType, fact.nullable, triggered),
       }
     })
 
@@ -214,14 +216,11 @@ export function printDatabase(input: PrintDatabaseInput): string {
       )
       if (written !== row) lines.push(`${inner}WriteRow: ${written}`)
     }
-    // a statement an INSTEAD OF trigger takes (or, for a DELETE, an INSTEAD rule) answers with the row the trigger or the
-    // rule returns instead: the columns' own types, each NULL, but for what the view itself enforces over a trigger below
-    // it. `InsteadOf` lists the statements that does, the others answer with `WriteRow`
+    // a statement an INSTEAD OF trigger or an INSTEAD rule takes answers with the row the trigger or the rule returns
+    // instead: the columns' own types, each NULL, but for what the view itself enforces over a trigger below it.
+    // `InsteadOf` lists the statements that does, the others answer with `WriteRow`
     if (triggerViews.has(key)) {
-      const taken = [
-        ...(['insert', 'update'] as const).filter((mode) => takenByTrigger(p.relation, mode)),
-        ...(takenByDeleteRule(p.relation) ? (['delete'] as const) : []),
-      ]
+      const taken = STATEMENTS.filter((statement) => intercepted(p.relation, statement))
       lines.push(
         `${inner}TriggerRow: ${object(
           overrides.within(`database ${name} TriggerRow`, () =>

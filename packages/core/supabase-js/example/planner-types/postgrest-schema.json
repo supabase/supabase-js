@@ -1,5 +1,5 @@
 {
-  "format": 10,
+  "format": 11,
   "postgrest": {
     "release": "16.8"
   },
@@ -352,10 +352,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -452,10 +458,16 @@
             "referencedTable": "posts"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -551,10 +563,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -711,10 +729,16 @@
             "referencedTable": "authors"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false

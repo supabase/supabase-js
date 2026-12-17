@@ -507,12 +507,18 @@ export type CheckedString = Expect<Equal<Data<typeof checkedString>, { id: numbe
 })
 
 const capitalized = (name: string): string => name[0]!.toUpperCase() + name.slice(1)
-/** The surfaces of a write through `view` (`id`, `note`) and what each answers with for `note` */
-const answers = (name: string, view: string, note: string, update = true): string => {
+/** The surfaces of a write through `view` (`id`, `note`) and what each answers with for `id` and `note` */
+const answers = (
+  name: string,
+  view: string,
+  note: string,
+  update = true,
+  id = 'number'
+): string => {
   const type = capitalized(name)
   const surface = (suffix: string, call: string): string => `
 const ${name}${suffix} = supabase.from('${view}')${call}
-export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, { id: number; note: ${note} }[]>>`
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, { id: ${id}; note: ${note} }[]>>`
   return [
     surface('Bare', `.insert({ id: 1 }).select()`),
     surface('Columns', `.insert({ id: 1 }).select(['id', 'note'] as const)`),
@@ -550,9 +556,9 @@ ${refused ? `${reason}\n` : ''}${insert}${update ? `\n${refused ? `${reason}\n` 
     answers('cascadedOverPlain', 's47_cascaded_over_plain', 'string'),
     takes('s47_cascaded_over_plain', true),
     // an INSTEAD rule takes the insert before any option is looked at: its own view's, and the one above it
-    answers('ruled', 's47_ruled', 'string | null', false),
+    answers('ruled', 's47_ruled', 'string | null', false, 'number | null'),
     takes('s47_ruled', false, false),
-    answers('overRuled', 's47_over_ruled', 'string | null', false),
+    answers('overRuled', 's47_over_ruled', 'string | null', false, 'number | null'),
     takes('s47_over_ruled', false, false),
     // the control: no rule, the CASCADED option of the same view enforces `s43_noted`
     answers('cascaded', 's45_cascaded_noted', 'string'),
@@ -627,13 +633,13 @@ export type ${capitalized(name)}Read = Expect<Equal<Data<typeof ${name}Read>, { 
   ]
   const APP = [
     ...views.flatMap(([name, view]) => [
-      answers(name, view, 'string | null', false),
+      answers(name, view, 'string | null', false, 'number | null'),
       `\nsupabase.from('${view}').insert({ id: 1, note: null })\n`,
       read(name, view),
     ]),
     // the control: a rule over a view that selects from one relation
-    answers('ruled', 's47_ruled', 'string | null', false),
-    answers('overRuled', 's47_over_ruled', 'string | null', false),
+    answers('ruled', 's47_ruled', 'string | null', false, 'number | null'),
+    answers('overRuled', 's47_over_ruled', 'string | null', false, 'number | null'),
   ].join('')
 
   it('answers with the NULL the rule can store, on every surface, whatever shape the definition has', async () => {
@@ -735,14 +741,15 @@ ${update ? '' : `${reason}\n`}supabase.from('${view}').update({ note: null })
 `
   }
   const CHECKED = '{ id: number | null; note: string }'
-  const RULED = '{ id: number; note: string | null }'
+  const RULED = '{ id: number | null; note: string | null }'
   const APP = [
     // the trigger takes the UPDATE, whose row the option checks. The INSERT is rewritten through the view to the INSERT rule
-    // of `s47_ruled`, which drops the option and answers with the note as written
-    perStatement('updateIntercepted', 's51_checked_over_update_intercepted', RULED, CHECKED),
+    // of `s47_ruled`, which drops the option and answers with its RETURNING list. Both statements are intercepted, so they
+    // answer with the one row the interceptions return, and a rule among them drops the option for it
+    perStatement('updateIntercepted', 's51_checked_over_update_intercepted', RULED, RULED),
     accepts('s51_checked_over_update_intercepted', true, true),
     // the reverse: the trigger takes the INSERT, the UPDATE is rewritten to the UPDATE rule
-    perStatement('insertIntercepted', 's51_checked_over_insert_intercepted', CHECKED, RULED),
+    perStatement('insertIntercepted', 's51_checked_over_insert_intercepted', RULED, RULED),
     accepts('s51_checked_over_insert_intercepted', true, true),
     // the controls: a trigger for both statements takes both, a rule for both takes both out of the chain ...
     perStatement('bothIntercepted', 's51_checked_over_both_intercepted', CHECKED, CHECKED),
@@ -823,12 +830,234 @@ export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row
   }, 180_000)
 })
 
+// The row an intercepted statement answers with replaces the stored one, so nothing the stored row proves is proved of it:
+// every fact about the response is the interception's, the expressions computed over a column of it and the relationships it
+// keys included. The objects are those of migrations 53 and 55; the rules return a NULL where the table says NOT NULL, no key
+// where the foreign key says every row has one, and an object where a CHECK says the column holds a string.
+describe('a planned cast of the row a DELETE an INSTEAD rule takes', () => {
+  const APP = `
+// the rule returns no note, which the table says is NOT NULL: the column and the cast of it are both NULL
+const archive = supabase.from('s53_archive').delete().eq('id', 1).select('note, copy:note::text')
+export type Archive = Expect<Equal<Data<typeof archive>, { note: string | null; copy: string | null }[]>>
+const archiveOnly = supabase.from('s53_archive').delete().eq('id', 1).select('copy:note::text')
+export type ArchiveOnly = Expect<Equal<Data<typeof archiveOnly>, { copy: string | null }[]>>
+// a view over the table, and the rule on a view
+const overArchive = supabase.from('s53_over_archive').delete().eq('id', 1).select('note, copy:note::text')
+export type OverArchive = Expect<Equal<Data<typeof overArchive>, { note: string | null; copy: string | null }[]>>
+const ruled = supabase.from('s53_ruled_delete').delete().eq('id', 1).select('note, copy:note::text')
+export type Ruled = Expect<Equal<Data<typeof ruled>, { note: string | null; copy: string | null }[]>>
+// the cast reads the key of the table: the rule returns the id of the row it removed, which is its own to say too
+const key = supabase.from('s53_archive').delete().eq('id', 1).select('id, key:id::text')
+export type Key = Expect<Equal<Data<typeof key>, { id: number | null; key: string | null }[]>>
+// the controls: nothing takes the DELETE of a table whose key is NOT NULL, so the cast keeps its proof
+const plain = supabase.from('s55_plain_orders').delete().eq('id', 1).select('account_id, key:account_id::text')
+export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; key: string }[]>>
+// ... and so does a read of the table the rule is on
+const read = supabase.from('s53_archive').select('note, copy:note::text')
+export type Read = Expect<Equal<Data<typeof read>, { note: string; copy: string }[]>>
+`
+  it('is NULL where the column it casts is: the row the rule returns, not the stored one, is its operand', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+describe('an embed of the row a DELETE an INSTEAD rule takes', () => {
+  const APP = `
+// the rule returns no key, where the table says every row has one and the constraint is validated: PostgREST joins on the key
+// of the response, so the embed is NULL
+const orders = supabase.from('s55_orders').delete().eq('id', 1).select('account_id, s55_accounts(id)')
+export type Orders = Expect<Equal<Data<typeof orders>, { account_id: number | null; s55_accounts: { id: number } | null }[]>>
+const embedOnly = supabase.from('s55_orders').delete().eq('id', 1).select('s55_accounts(id)')
+export type EmbedOnly = Expect<Equal<Data<typeof embedOnly>, { s55_accounts: { id: number } | null }[]>>
+const spread = supabase.from('s55_orders').delete().eq('id', 1).select('...s55_accounts(id)')
+export type Spread = Expect<Equal<Data<typeof spread>, { id: number | null }[]>>
+// a row read inside the embed is an ordinary one, and its own key proves its target
+const nested = supabase.from('s55_orders').delete().eq('id', 1).select('s55_accounts(id, s55_regions(id))')
+export type Nested = Expect<Equal<Data<typeof nested>, { s55_accounts: { id: number; s55_regions: { id: number } } | null }[]>>
+// the controls: a read of the same table, and a DELETE nothing takes, keep the proof
+const read = supabase.from('s55_orders').select('account_id, s55_accounts(id)')
+export type Read = Expect<Equal<Data<typeof read>, { account_id: number; s55_accounts: { id: number } }[]>>
+const plain = supabase.from('s55_plain_orders').delete().eq('id', 1).select('account_id, s55_accounts(id)')
+export type Plain = Expect<Equal<Data<typeof plain>, { account_id: number; s55_accounts: { id: number } }[]>>
+`
+  it('is NULL where the key of the response is: the proof of the stored key is not the response key', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+describe('the JSON of the row a DELETE an INSTEAD rule takes', () => {
+  /** A CHECK that says the `data` of `table` holds a string (the test database has no JSON Schema extension) */
+  const stringCheck = (table: string) => ({
+    schema: 'public',
+    table,
+    constraint: `${table}_data_is_string`,
+    definition: `CHECK (((data IS NULL) OR extensions.jsonb_matches_schema('{"type":"string"}'::json, data)))`,
+    columns: ['data'],
+    validated: true,
+  })
+  const withChecks = (): AcquiredSchema => ({
+    ...acquired,
+    supplementary: {
+      ...acquired.supplementary,
+      jsonSchemaChecks: [stringCheck('s55_jsoned'), stringCheck('s55_jsoned_plain')],
+    },
+  })
+  const APP = `
+import type { Json } from '@supabase/postgrest-js'
+// the rule returns an object where the CHECK says the table holds a string: the column, a bare select, and a path through it
+const column = supabase.from('s55_jsoned').delete().eq('id', 1).select('data')
+export type Column = Expect<Equal<Data<typeof column>, { data: Json | null }[]>>
+const bare = supabase.from('s55_jsoned').delete().eq('id', 1).select()
+export type Bare = Expect<Equal<Data<typeof bare>, { id: number | null; data: Json | null }[]>>
+const path = supabase.from('s55_jsoned').delete().eq('id', 1).select('deleted:data->deleted')
+export type Path = Expect<Equal<Data<typeof path>, { deleted: Json | null }[]>>
+// a view over the table
+const viewed = supabase.from('s55_over_jsoned').delete().eq('id', 1).select('data')
+export type Viewed = Expect<Equal<Data<typeof viewed>, { data: Json | null }[]>>
+// the controls: a read of the table, and a DELETE nothing takes, keep the string the CHECK proves
+const read = supabase.from('s55_jsoned').select('data')
+export type Read = Expect<Equal<Data<typeof read>, { data: string | null }[]>>
+const plain = supabase.from('s55_jsoned_plain').delete().eq('id', 1).select('data')
+export type Plain = Expect<Equal<Data<typeof plain>, { data: string | null }[]>>
+const plainBare = supabase.from('s55_jsoned_plain').delete().eq('id', 1).select()
+export type PlainBare = Expect<Equal<Data<typeof plainBare>, { id: number; data: string | null }[]>>
+`
+  it('is not the type of the CHECK of the table: the rule returns what the CHECK never saw', async () => {
+    expect(await rejected(APP, withChecks())).toEqual([])
+  }, 180_000)
+})
+
+// A rule PostgreSQL does not fire in a normal session takes nothing (`pg_rewrite.ev_enabled`: 'O' and 'A' fire, 'D' never,
+// 'R' only for the replica role), so the statement is its own. Migration 55 has the same rule on four tables: the origin
+// default, enabled always, disabled, and replica only, each with a view over it.
+describe('an INSTEAD rule that does not fire in a normal session', () => {
+  const TAKEN = '{ id: number | null; note: string | null }'
+  const NARROW = '{ id: number; note: string }'
+  const deleted = (name: string, relation: string, row: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, select: string): string => `
+const ${name}${suffix} = supabase.from('${relation}').delete().eq('id', 1).${select}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('Bare', 'select()'),
+      surface('Columns', `select(['id', 'note'] as const)`),
+      surface('String', `select('id, note')`),
+    ].join('')
+  }
+  const APP = [
+    // the rules that fire, and the views over them
+    deleted('origin', 's55_archive_origin', TAKEN),
+    deleted('always', 's55_archive_always', TAKEN),
+    deleted('overOrigin', 's55_over_archive_origin', TAKEN),
+    // the rules that do not: the DELETE removes the rows and answers with them
+    deleted('disabled', 's55_archive_disabled', NARROW),
+    deleted('replica', 's55_archive_replica', NARROW),
+    deleted('overDisabled', 's55_over_archive_disabled', NARROW),
+    deleted('overReplica', 's55_over_archive_replica', NARROW),
+  ].join('')
+
+  it('answers a DELETE with the row it removed, and a rule that fires with the rule', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  // The INSERT and UPDATE rules of `s55_stored_enabled` drop every check option of the query, the CASCADED one of the view
+  // over it included. Those of `s55_stored_disabled` are disabled (INSERT) and replica-only (UPDATE): the option enforces
+  // the predicate of the view (a `note`), on the input and on the row the write answers with.
+  const refused = '// @ts-expect-error the CHECK OPTION refuses a row without a note'
+  const WRITES = [
+    answers('enabled', 's55_checked_over_enabled_rules', 'string | null', true, 'number | null'),
+    answers('disabled', 's55_checked_over_disabled_rules', 'string'),
+    `
+supabase.from('s55_checked_over_enabled_rules').insert({ id: 1, note: null })
+supabase.from('s55_checked_over_enabled_rules').update({ note: null })
+${refused}
+supabase.from('s55_checked_over_disabled_rules').insert({ id: 1, note: null })
+${refused}
+supabase.from('s55_checked_over_disabled_rules').update({ note: null })
+`,
+  ].join('')
+
+  it('leaves the check options of the view above it in force, and a rule that fires drops them', async () => {
+    expect(await rejected(WRITES)).toEqual([])
+  }, 180_000)
+})
+
+// An INSERT or an UPDATE an INSTEAD rule takes is answered as a DELETE is: with the rule's RETURNING list, whatever the table
+// says of its own rows, and each statement by its own rule (migration 56). The rules return a NULL where the tables say
+// NOT NULL, and no key. A rule that does not fire in a normal session takes nothing (migration 55: disabled for the
+// INSERT, replica-only for the UPDATE).
+describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
+  const TAKEN = '{ id: number | null; note: string | null }'
+  const NARROW = '{ id: number; note: string }'
+  const LOOSE = '{ id: number; note: string | null }'
+  /** The surfaces of a statement on `relation` (`id`, `note`), and the row each answers with */
+  const surfaces = (name: string, relation: string, call: string, row: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, select: string): string => `
+const ${name}${suffix} = supabase.from('${relation}')${call}.${select}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('Bare', 'select()'),
+      surface('Columns', `select(['id', 'note'] as const)`),
+      surface('String', `select('id, note')`),
+    ].join('')
+  }
+  const inserted = (name: string, relation: string, row: string): string =>
+    surfaces(`${name}Inserted`, relation, `.insert({ id: 1, note: 'a' })`, row)
+  const updated = (name: string, relation: string, row: string): string =>
+    surfaces(`${name}Updated`, relation, `.update({ note: 'a' }).eq('id', 1)`, row)
+  const deleted = (name: string, relation: string, row: string): string =>
+    surfaces(`${name}Deleted`, relation, `.delete().eq('id', 1)`, row)
+  const APP = [
+    // the rules are on the table: both statements are the rules', and the DELETE is the table's own
+    inserted('ruled', 's56_ruled', TAKEN),
+    updated('ruled', 's56_ruled', TAKEN),
+    deleted('ruled', 's56_ruled', NARROW),
+    // a rule for one statement takes nothing of the other
+    inserted('insertRuled', 's56_insert_ruled', TAKEN),
+    updated('insertRuled', 's56_insert_ruled', NARROW),
+    deleted('insertRuled', 's56_insert_ruled', NARROW),
+    inserted('updateRuled', 's56_update_ruled', NARROW),
+    updated('updateRuled', 's56_update_ruled', TAKEN),
+    deleted('updateRuled', 's56_update_ruled', NARROW),
+    // a rule enabled always fires as the default one does
+    inserted('always', 's56_always', TAKEN),
+    updated('always', 's56_always', TAKEN),
+    // the rule is below the view, whether or not a layer has a predicate, and only for the statement it is for
+    inserted('over', 's56_over_ruled', TAKEN),
+    updated('over', 's56_over_ruled', TAKEN),
+    inserted('overOver', 's56_over_over_ruled', TAKEN),
+    updated('overOver', 's56_over_over_ruled', TAKEN),
+    inserted('overInsertRuled', 's56_over_insert_ruled', TAKEN),
+    updated('overInsertRuled', 's56_over_insert_ruled', NARROW),
+    // the rule is on the view: a DELETE is rewritten to the table, which no rule takes
+    inserted('ruleView', 's56_rule_view', TAKEN),
+    updated('ruleView', 's56_rule_view', TAKEN),
+    deleted('ruleView', 's56_rule_view', NARROW),
+    // the controls: no rule, and a view only a predicate ties to the table with the rule, whose writes are rewritten to
+    // `s56_plain`
+    inserted('plain', 's56_plain', NARROW),
+    updated('plain', 's56_plain', NARROW),
+    inserted('readsRuled', 's56_reads_ruled', NARROW),
+    updated('readsRuled', 's56_reads_ruled', NARROW),
+    // a rule that fires, and rules that do not: disabled (INSERT) and replica-only (UPDATE)
+    inserted('stored', 's55_stored_enabled', TAKEN),
+    updated('stored', 's55_stored_enabled', TAKEN),
+    inserted('disabled', 's55_stored_disabled', LOOSE),
+    updated('disabled', 's55_stored_disabled', LOOSE),
+  ].join('')
+
+  it('answers with the rule that takes the statement, and keeps the row of the table for the ones none takes', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
 // An upsert is an INSERT that may update, and PostgREST makes it a plain INSERT when the target has no key to conflict on:
-// it is typed by both statements. Each statement answers by what it is rewritten through (migration 51): the row a rule
-// stores, or the row a trigger returns and a CHECK OPTION above checks. Where the two differ the response is either of them,
-// on every surface, whichever of the two statements the interception is at.
-describe('an upsert whose statements are answered differently', () => {
-  const RULED = '{ id: number; note: string | null }'
+// it is typed by both statements. Each statement answers by what it is rewritten through (migration 51): the row a rule or
+// a trigger returns. Where both are intercepted they answer with the one row the interceptions return, which a rule among
+// them frees of the CHECK OPTION above, on every surface and whichever of the two statements the rule takes.
+describe('an upsert whose statements are intercepted by a rule and by a trigger', () => {
+  const RULED = '{ id: number | null; note: string | null }'
   const CHECKED = '{ id: number | null; note: string }'
   const upserted = (name: string, view: string, row: string): string => {
     const type = capitalized(name)
@@ -841,20 +1070,19 @@ export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row
       surface('String', `select('id, note')`),
     ].join('')
   }
-  const EITHER = `(${RULED} | ${CHECKED})`
   const APP = [
     // the INSERT is rewritten to the rule, the UPDATE is taken by the trigger: the table has no key, so the upsert is an INSERT
-    upserted('keyless', 's53_checked_over_keyless', EITHER),
-    upserted('updateIntercepted', 's51_checked_over_update_intercepted', EITHER),
+    upserted('keyless', 's53_checked_over_keyless', RULED),
+    upserted('updateIntercepted', 's51_checked_over_update_intercepted', RULED),
     // the reverse: the trigger takes the INSERT, the UPDATE is rewritten to the rule
-    upserted('insertIntercepted', 's51_checked_over_insert_intercepted', EITHER),
+    upserted('insertIntercepted', 's51_checked_over_insert_intercepted', RULED),
     // the controls: both statements are answered alike, and the response is that one
     upserted('bothIntercepted', 's51_checked_over_both_intercepted', CHECKED),
     upserted('bothRuled', 's51_checked_over_both_ruled', RULED),
     upserted('plain', 's51_checked_over_plain', '{ id: number; note: string }'),
   ].join('')
 
-  it('answers with the row either statement answers with, and keeps the row of statements that answer alike', async () => {
+  it('answers with the row the interceptions return, and keeps the row of statements that answer alike', async () => {
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
@@ -1071,7 +1299,7 @@ describe('the views a write through a chain leaves unenforced', () => {
     const view = byKey.get(relationKey('public', 's53_over_ruled_delete'))!
     byKey.delete(relationKey('public', 's53_ruled_delete'))
     const targetOf = await createWriteTargets()
-    expect(view.insteadDeleteRulesBelow).toBe(true)
+    expect(view.insteadRulesBelow.delete).toBe(true)
     const names = (set: ReadonlySet<string>) => [...set].map((key) => key.replace(/^public\./, ''))
     const seen = await writeEnforcement(view, byKey, targetOf, 'delete')
     expect({ unenforced: names(seen.unenforced), bypass: seen.bypass }).toEqual({
@@ -1079,7 +1307,7 @@ describe('the views a write through a chain leaves unenforced', () => {
       bypass: true,
     })
     const none = await writeEnforcement(
-      { ...view, insteadDeleteRulesBelow: false },
+      { ...view, insteadRulesBelow: { ...view.insteadRulesBelow, delete: false } },
       byKey,
       targetOf,
       'delete'
@@ -1089,5 +1317,34 @@ describe('the views a write through a chain leaves unenforced', () => {
       unenforced: [],
       bypass: true,
     })
+  })
+
+  // The same for an INSERT and an UPDATE: a rule below voids the CASCADED option of the view above it, and the option
+  // enforces the predicate where the account says there is none.
+  it('trusts the acquired account of the INSERT and UPDATE rules below a chain it cannot see', async () => {
+    const all = [...acquired.supplementary.relations, ...acquired.supplementary.referencedRelations]
+    const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
+    const view = byKey.get(relationKey('public', 's55_checked_over_enabled_rules'))!
+    byKey.delete(relationKey('public', 's55_stored_enabled'))
+    const targetOf = await createWriteTargets()
+    const names = (set: ReadonlySet<string>) => [...set].map((key) => key.replace(/^public\./, ''))
+    for (const statement of ['insert', 'update'] as const) {
+      expect(view.insteadRulesBelow[statement]).toBe(true)
+      const seen = await writeEnforcement(view, byKey, targetOf, statement)
+      expect({ unenforced: names(seen.unenforced), bypass: seen.bypass }).toEqual({
+        unenforced: ['s55_checked_over_enabled_rules'],
+        bypass: true,
+      })
+      const none = await writeEnforcement(
+        { ...view, insteadRulesBelow: { ...view.insteadRulesBelow, [statement]: false } },
+        byKey,
+        targetOf,
+        statement
+      )
+      expect({ unenforced: names(none.unenforced), bypass: none.bypass }).toEqual({
+        unenforced: [],
+        bypass: true,
+      })
+    }
   })
 })
