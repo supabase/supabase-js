@@ -51,7 +51,7 @@ Every chain is commented with what to hover and what it shows.
   object argument as JSON text; and one whose `'eq.…'` argument PostgREST would read as a filter, rejected by the planner (PGRSTJS01).
 - `src/overrides.ts`: the shape of a plain jsonb column (declared in `src/supabase.overrides.ts`), `.cast<Row>()`, the loose fallback of a
   select the mapper cannot plan, and the effect of the declarations of `src/supabase.overrides.ts`.
-- `src/supabase.overrides.ts`: what the project declares about columns, embeds and functions the database cannot prove (a view column
+- `src/supabase.overrides.ts`: what the project declares about columns, embeds and functions the database cannot prove (a stored column
   that is never null, a text column that is an address, an insert that must state a column, a to-one embed whose NOT VALID foreign
   key the backfill made true, the shape an rpc argument takes), each with its reason. `pnpm types` checks every
   declaration against the schema and writes `src/supabase.overrides.check.ts` (a declared value that does not fit its column is an

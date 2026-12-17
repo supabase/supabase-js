@@ -1,6 +1,6 @@
 insert into public.authors (name, email, bio, socials) values
   ('Ada Lovelace', 'ada@example.com', 'Wrote the first program.', '{"github": "ada", "mastodon": "@ada@example.social"}'),
-  ('Grace Hopper', 'grace@example.com', null, null),
+  ('Grace Hopper', 'grace@example.com', 'Wrote the first compiler.', null),
   ('Linus Pauling', 'linus@example.com', 'Two Nobel prizes.', '{"github": "linus"}');
 
 insert into public.posts (author_id, editor_id, title, slug, body, status, views, rating, metadata, published_at) values
