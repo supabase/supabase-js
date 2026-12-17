@@ -28,6 +28,20 @@ export const DEFAULT_POSTGRES_CHANGES_WAIT_TIMEOUT = 15000
  */
 export const POSTGRES_CHANGES_WAIT_ERROR_GRACE = 10000
 
+/**
+ * Join error codes with which the Realtime server tells a client that it is rate limited. The
+ * code is the part of the join error's `reason` before the first colon.
+ */
+export const RATE_LIMIT_JOIN_ERRORS = [
+  'ChannelRateLimitReached',
+  'ConnectionRateLimitReached',
+  'ClientJoinRateLimitReached',
+  'DatabaseConnectionRateLimitReached',
+]
+
+/** How long a channel waits before it rejoins after one of the {@link RATE_LIMIT_JOIN_ERRORS}. */
+export const RATE_LIMIT_REJOIN_DELAY = 30000
+
 export const WS_CLOSE_NORMAL = 1000
 export const MAX_PUSH_BUFFER_SIZE = 100
 
