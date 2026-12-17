@@ -143,12 +143,7 @@ function userDefinitionsOf(
   ]
   // `pg_catalog` is searched first unless the path lists it: only a schema before its place can hide a builtin type
   const before = path.includes('pg_catalog') ? path.slice(0, path.indexOf('pg_catalog')) : []
-  // the types of a schema outside the covered ones are those that an exposed relation or function reaches
-  const listed = [
-    ...supplementary.types,
-    ...supplementary.referencedTypes,
-    ...supplementary.referencedEnums,
-  ]
+  const listed = listedTypesOf(supplementary)
   return {
     unknownSchema: false,
     operators: named(supplementary.userOperators),
@@ -197,7 +192,17 @@ export function buildTraceCatalog(
     aggregateOverloads,
     ...(userDefinitions ? { userDefinitions } : {}),
     ...(functionCasts.length > 0 ? { functionCasts } : {}),
+    listedTypes: listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name })),
   }
+}
+
+/** The types the supplementary lists: all of the covered schemas, those that an exposed relation or function reaches elsewhere. */
+function listedTypesOf(supplementary: Supplementary): SupplementaryName[] {
+  return [
+    ...supplementary.types,
+    ...supplementary.referencedTypes,
+    ...supplementary.referencedEnums,
+  ]
 }
 
 /** The schemas of the relations the catalog lists, the exposed schemas when nothing says better. */

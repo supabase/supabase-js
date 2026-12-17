@@ -200,6 +200,12 @@ export interface TraceCatalog {
    * a binary coercion or an I/O conversion, both of which keep NULL.
    */
   functionCasts?: { source: string; target: string }[]
+  /**
+   * The types the catalog lists: those of the covered schemas, and the domains, arrays and enums outside them that an
+   * exposed relation or function reaches. A type outside the list may be a domain the catalog does not tell of, so a
+   * cast to or from it keeps no NULL. Absent: not known, no type is withheld.
+   */
+  listedTypes?: { schema: string; name: string }[]
 }
 
 export interface TraceInput {
