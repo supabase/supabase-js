@@ -2836,7 +2836,7 @@ declare global {
           Row: {
             id: number
             label: string
-            marker: number | null
+            marker: number
           }
           TriggerRow: {
             id: number | null
@@ -2875,13 +2875,11 @@ declare global {
             id?: number | null
             label?: string | null
             marker?: number | null
-            display?: string | null
           }
           Update: {
             id?: number | null
             label?: string | null
             marker?: number | null
-            display?: string | null
           }
           FactColumns: 'display' | 'id' | 'label' | 'marker'
           Relationships: []
@@ -2940,7 +2938,7 @@ declare global {
           Row: {
             id: number
             label: string
-            marker: number | null
+            marker: number
           }
           TriggerRow: {
             id: number | null
@@ -6846,6 +6844,12 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
+    'r|public|s15_orgs|id, s41_org_tag, s41_org_value': {
+      row: PgrstObject<{ id: number; s41_org_tag: string | null; s41_org_value: string }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'r|public|s20_accounts|secret': {
       row: PgrstObject<{ secret: string | null }>
       base: 'inherit'
@@ -6874,6 +6878,24 @@ declare global {
       row: PgrstObject<{ id: number; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
+    'r|public|s40_nested_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'r|public|s40_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
+    'r|public|s40_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
     'r|public|user_profiles|*,users!left(*)': {
@@ -7669,6 +7691,30 @@ declare global {
       sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s40_outer_display|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s40_outer_passthrough|id, label': {
+      row: PgrstObject<{ id: number | null; label: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    't|public|s40_outer_passthrough|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s40_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -7894,6 +7940,30 @@ declare global {
       row: PgrstObject<{ id: number; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s40_outer_display|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s40_outer_passthrough|id, label': {
+      row: PgrstObject<{ id: number; label: string }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    'w|public|s40_outer_passthrough|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s40_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
     'w|public|users|status': {

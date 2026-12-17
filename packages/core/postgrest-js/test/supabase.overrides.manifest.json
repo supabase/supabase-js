@@ -1,9 +1,9 @@
 {
-  "generator": 36,
-  "schemaInputFingerprint": "871a538841983dd052bd01d80bc7eca053d3d048ebf1f3bd98bc2dc5fe8684ef",
+  "generator": 37,
+  "schemaInputFingerprint": "b111f7530e9c7820d14e30d8b9c359cfb1cb548a00dca4222899df0aeabcf1ae",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "04f7cd045b3f6eccdbd752d0d80845d551b527dfa24c472fe5dc322e4cd2613a"
+    "fingerprint": "8ba15d60e9ea52751e587e97d253fdf088ee452dc8aad5102be63cf631f04c28"
   },
   "proofs": {
     "columns": [
@@ -400,6 +400,10 @@
         "basis": "view trace: passes through public.s40_things.label"
       },
       {
+        "column": "public.s40_nested_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
         "column": "public.s40_outer_display.id",
         "basis": "view trace: passes through public.s40_layered.id"
       },
@@ -438,6 +442,10 @@
       {
         "column": "public.s40_unchecked_things.label",
         "basis": "view trace: passes through public.s40_things.label"
+      },
+      {
+        "column": "public.s40_unchecked_things.marker",
+        "basis": "view trace: an expression that is never null"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -1001,14 +1009,38 @@
         "database public.s36_strict_body(integer) Returns",
         "select f|public|s36_strict_body|* @ calls[keys: 'n'; method: 'POST']"
       ]
+    },
+    {
+      "kind": "function",
+      "routine": "public.s41_org_tag(public.s15_orgs,text)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests always pass the argument, which a STRICT function answers with NULL when it is left out",
+      "redundant": false,
+      "applied": []
+    },
+    {
+      "kind": "function",
+      "routine": "public.s41_org_value(public.s15_orgs,text)",
+      "dimension": "returns",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the argument defaults to a value, so the function never answers NULL",
+      "redundant": false,
+      "applied": [
+        "select r|public|s15_orgs|id, s41_org_tag, s41_org_value @ s41_org_value"
+      ]
     }
   ],
   "coverage": {
     "relations": 140,
-    "proofs": 190,
-    "claims": 12,
+    "proofs": 192,
+    "claims": 14,
     "redundant": 0,
-    "applications": 68,
+    "applications": 69,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,
