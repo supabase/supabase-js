@@ -14,14 +14,7 @@ import {
 import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
-import {
-  attributesOf,
-  classifyType,
-  DEFAULT_SCHEMA,
-  isJsonType,
-  tsTypeOf,
-  type TypeContext,
-} from './pg-types'
+import { attributesOf, classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
 import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
@@ -276,7 +269,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
         : plain
       const exposed: ColumnRef | undefined =
         classified?.kind === 'relation'
-          ? { schema: classified.schema ?? DEFAULT_SCHEMA, relation: classified.name, column: name }
+          ? { schema: classified.schema!, relation: classified.name, column: name }
           : undefined
       const refs = traced ? declarableBy(exposed, traced) : []
       const { nullable, floor } = rowNulls(overrides, refs, traced, rows)

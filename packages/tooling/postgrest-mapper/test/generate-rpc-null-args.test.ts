@@ -193,3 +193,23 @@ supabase.rpc('s24_domain_arg', { d: null })
     expect(await rejected(APP, withDomainNamedText())).toEqual([])
   }, 180_000)
 })
+
+  // a bare name is a `pg_catalog` type in every other respect too: the base of a domain, the kind of a type
+  const withDomainNamedInteger = (): AcquiredSchema => ({
+    ...acquired,
+    supplementary: {
+      ...acquired.supplementary,
+      types: [
+        ...acquired.supplementary.types,
+        { schema: 'public', name: 'int4', kind: 'd', base: 'text', notNull: false },
+      ],
+    },
+  })
+  const INTEGER = `
+export type DefaultArgs = Expect<Equal<Fns['s24_default_arg']['Args'], { a: number | null; b?: number | null }>>
+// control: a domain of the schema, spelled with it, is read through to its base type
+export type AmountArgs = Expect<Equal<Fns['s34_domain_amount']['Args'], { a: number | null }>>
+`
+  it('reads a builtin as itself whatever a public domain is named, and a public domain as the domain', async () => {
+    expect(await rejected(INTEGER, withDomainNamedInteger())).toEqual([])
+  }, 180_000)

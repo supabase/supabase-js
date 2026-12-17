@@ -198,7 +198,7 @@ export function attributesOf(
   }[]
 ): CompositeAttribute[] | undefined {
   const c = classifyType(type, ctx)
-  const key = relationKey(c.schema ?? DEFAULT_SCHEMA, c.name)
+  const key = relationKey(c.schema!, c.name)
   if (c.kind === 'relation') return [...(ctx.relations.get(key) ?? [])]
   if (c.kind !== 'composite') return undefined
   const found = composites.find((x) => relationKey(x.schema, x.name) === key)
@@ -256,14 +256,19 @@ export function catalogTypeFacts(types: readonly SupplementaryType[]): {
 }
 
 /**
+ * The schema of a type spelled without one. The catalogs are read with an empty `search_path` and name the schema of every
+ * type but a `pg_catalog` one (`sameType`): a bare name is a builtin, never a domain, enum or composite of the same name.
+ */
+const BARE_SCHEMA = 'pg_catalog'
+
+/**
  * Whether no value of a type is NULL: it is a domain declared NOT NULL, or one over such a domain. An array of a domain
- * is a value of its own, which can be NULL whatever its elements are. The spellings are a catalog's, which names the
- * schema of every type but a `pg_catalog` one (`sameType`): a bare name is a builtin, never a domain of the same name.
+ * is a value of its own, which can be NULL whatever its elements are.
  */
 export function excludesNull(type: string, ctx: TypeContext): boolean {
   let current = normalizeType(type)
   for (let i = 0; i < 8 && current.dims === 0; i++) {
-    const key = relationKey(current.schema ?? 'pg_catalog', current.name)
+    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
     if (ctx.notNullDomains?.has(key)) return true
     const next = ctx.domains.get(key)
     if (next === undefined) return false
@@ -277,7 +282,7 @@ function resolveDomain(type: NormalizedType, ctx: TypeContext): NormalizedType {
   let current = type
   let dims = 0
   for (let i = 0; i < 8; i++) {
-    const next = ctx.domains.get(relationKey(current.schema ?? DEFAULT_SCHEMA, current.name))
+    const next = ctx.domains.get(relationKey(current.schema ?? BARE_SCHEMA, current.name))
     if (next === undefined) break
     current = normalizeType(next)
     dims += current.dims
@@ -300,9 +305,6 @@ const isBuiltin = (schema: string | undefined, name: string): boolean =>
     schema === 'pg_catalog' ||
     (Object.hasOwn(EXTENSION_TYPES, schema) && EXTENSION_TYPES[schema]!.includes(name)))
 
-/** The schema of a non-builtin name spelled without one */
-export const DEFAULT_SCHEMA = 'public'
-
 /** Kind of a normalised, non-array name: builtin, enum, composite, relation row, or unknown. */
 export type TypeKind = 'builtin' | 'enum' | 'composite' | 'relation' | 'unknown'
 
@@ -322,12 +324,12 @@ export interface ClassifiedType {
 export function classifyType(type: string | NormalizedType, ctx: TypeContext): ClassifiedType {
   const named = typeof type === 'string' ? normalizeType(type) : type
   // the planner names the array of a user type by its own identifier (`public._user_status`)
-  const element = ctx.arrays?.get(relationKey(named.schema ?? DEFAULT_SCHEMA, named.name))
+  const element = ctx.arrays?.get(relationKey(named.schema ?? BARE_SCHEMA, named.name))
   const normalized = element ? { ...element, dims: named.dims + 1 } : named
   const resolved = resolveDomain(normalized, ctx)
   const dims = normalized.dims + resolved.dims
   const { name } = resolved
-  const schema = resolved.schema ?? DEFAULT_SCHEMA
+  const schema = resolved.schema ?? BARE_SCHEMA
   const key = relationKey(schema, name)
   if (ctx.enums.has(key)) return { kind: 'enum', schema, name, dims }
   if (ctx.privateEnums?.has(key)) return { kind: 'enum', schema, name, dims, private: true }
@@ -348,7 +350,7 @@ export function sameType(a: string, b: string): boolean {
   return (
     x.name === y.name &&
     x.dims === y.dims &&
-    (x.schema ?? 'pg_catalog') === (y.schema ?? 'pg_catalog')
+    (x.schema ?? BARE_SCHEMA) === (y.schema ?? BARE_SCHEMA)
   )
 }
 

@@ -70,7 +70,8 @@ const TABLE: [string, string][] = [
   ['int4[][]', 'number[][]'],
   // enums, composites and rows reference the emitted database
   ['public.user_status', `${DB}['public']['Enums']['user_status']`],
-  ['user_status', `${DB}['public']['Enums']['user_status']`],
+  // a name without a schema is a pg_catalog type, never the enum of a schema that happens to share it
+  ['user_status', 'unknown'],
   ['personal.user_status', `${DB}['personal']['Enums']['user_status']`],
   ['public.user_status[]', `${DB}['public']['Enums']['user_status'][]`],
   ['public.address', `${DB}['public']['CompositeTypes']['address']`],
