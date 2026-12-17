@@ -190,5 +190,8 @@ mut $P/rpc.ts "/HoldsNull<Exclude<A\[K\], undefined>> extends true/s/extends tru
 mut test/types/fixture/db.d.ts "/^        null_sig:/s/a: number | null/a: number/" loose "a required argument no longer takes NULL"
 mut test/types/fixture/db.d.ts "/^        null_sig:/s/b?: string | null/b?: string/" loose "an optional argument no longer takes NULL"
 mut test/postgrest.generated.d.ts "/^        s24_default_arg: {\$/,/Returns/s/b?: number | null/b?: number/" gen "an argument that has a default no longer takes NULL"
+# an argument object typed by an index signature: its values decide the GET and HEAD refusal, and it is no known empty key set
+mut $P/rpc.ts "s/^    ? NullRefusal<A, K>\$/    ? never/" loose "an index signature is no longer checked for NULL under GET and HEAD"
+mut $P/rpc.ts "/^    ? never\$/{n;s/^    : string\$/    : never/;}" loose "an index signature is a known empty key set again"
 rm -rf .mut
 exit $rc
