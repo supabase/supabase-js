@@ -175,10 +175,10 @@ mut test/postgrest.generated.d.ts "/^        s20_update_only_accounts: {\$/,/Upd
 mut test/postgrest.generated.d.ts "/^        s20_untriggered_accounts: {\$/,/FactColumns/s/^            name?: string\$/&; secret?: string | null/" gen "a computed column is written through a view no trigger takes"
 # a statement an INSTEAD OF trigger takes answers with the row the trigger returns (`TriggerRow`, the `t|` entries, fixture/
 # db.d.ts `trig_things`), and a statement it does not take keeps what the view proves; the filters are planned once
-mut $P/lookup.ts "s/^  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'\$/  k: 'w'/" loose "a statement the trigger takes is looked up as a write PostgreSQL does itself"
-mut $P/lookup.ts "s/^  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'\$/  k: 'w'/" strict "a statement the trigger takes is looked up as a write PostgreSQL does itself (strict)"
-mut $P/lookup.ts "s/^  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'\$/  k: 't'/" loose "every statement of a view with a trigger is looked up as the one the trigger takes"
-mut $P/lookup.ts "s/^  k: true extends TakenBy<RelOf<DB, S, R>, St> ? 't' : 'w'\$/  k: 't'/" strict "every statement of a view with a trigger is looked up as the one the trigger takes (strict)"
+mut $P/lookup.ts "s/^  k: \[TakenBy<RelOf<DB, S, R>, St>\] extends \[false\] ? 'w' : 't'\$/  k: 'w'/" loose "a statement the trigger takes is looked up as a write PostgreSQL does itself"
+mut $P/lookup.ts "s/^  k: \[TakenBy<RelOf<DB, S, R>, St>\] extends \[false\] ? 'w' : 't'\$/  k: 'w'/" strict "a statement the trigger takes is looked up as a write PostgreSQL does itself (strict)"
+mut $P/lookup.ts "s/^  k: \[TakenBy<RelOf<DB, S, R>, St>\] extends \[false\] ? 'w' : 't'\$/  k: 't'/" loose "every statement of a view with a trigger is looked up as the one the trigger takes"
+mut $P/lookup.ts "s/^  k: \[TakenBy<RelOf<DB, S, R>, St>\] extends \[false\] ? 'w' : 't'\$/  k: 't'/" strict "every statement of a view with a trigger is looked up as the one the trigger takes (strict)"
 mut $P/lookup.ts "s/^  row: RowOf<AnswerRel<RelOf<DB, S, R>, St>>\$/  row: RowOf<WriteRel<RelOf<DB, S, R>>>/" loose "the unplanned row of a statement a trigger takes is the one of the write PostgreSQL does itself"
 mut $P/lookup.ts "s/^  ? true extends TakenBy<Rel, St>\$/  ? false extends TakenBy<Rel, St>/" loose "the row of a statement a trigger takes is the one of the write PostgreSQL does itself"
 mut $P/lookup.ts "s/^type OperandKind<B extends BState> = B\['k'\] extends 't' ? 'w' : B\['k'\]\$/type OperandKind<B extends BState> = B['k']/" strict "the operands of a statement a trigger takes are planned apart from the ones of the other writes (strict)"
