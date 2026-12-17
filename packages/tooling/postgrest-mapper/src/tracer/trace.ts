@@ -1010,11 +1010,14 @@ class Run {
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           const own = l.queryNull ?? r.queryNull
+          // the NULLs the query makes are a CASE's condition's where the arms that make any have them so
+          const conditional = (!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)
           return {
             name: l.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(own ? { queryNull: own } : {}),
+            ...(own && conditional ? { conditional: true as const } : {}),
             ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
@@ -1032,6 +1035,9 @@ class Run {
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
+            // the NULLs of the rows are among those of each arm, so those of either arm being a condition's are enough
+            ...(own && (l.conditional || r.conditional) ? { conditional: true as const } : {}),
+            ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -1064,6 +1070,9 @@ class Run {
         nullable: !!bad,
         ...(bad ? { reason: bad.reason } : {}),
         ...(own ? { queryNull: own } : {}),
+        ...(own && verdicts.every((v) => !v.queryNull || v.conditional)
+          ? { conditional: true as const }
+          : {}),
         ...(verdicts.every((v) => v.alwaysNull) ? { alwaysNull: true as const } : {}),
         ...typed,
       })
@@ -1101,11 +1110,12 @@ class Run {
         }
         continue
       }
-      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own
-      const { groupNull, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
+      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own, and no CASE's
+      const { groupNull, conditional, ...verdict } = await this.expr(rt.val, scope, ctx, grouping)
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
+        ...(conditional && !groupNull ? { conditional } : {}),
         ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
         ...(verdict.type === undefined ? {} : { type: settle(verdict.type) }),
       })
@@ -1699,6 +1709,10 @@ class Run {
         return {
           ...nullable(reason),
           ...(own ? { queryNull: own } : {}),
+          // the NULLs it has are those of the one argument that can be NULL
+          ...(own && live.length === 1 && live[0]!.conditional
+            ? { conditional: true as const }
+            : {}),
           ...(live.length === 0 ? { alwaysNull: true as const } : {}),
           ...(groupNull ? { groupNull } : {}),
           ...typed,
@@ -2317,10 +2331,12 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   if (match?.kept) return c
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
-  const { guarded, joinNull, ...rest } = c
+  const { guarded, joinNull, conditional, ...rest } = c
   const matched = [...(guarded ?? []), ...(joinNull ?? []), ...(c.impliesMatch ?? [])]
   return {
     ...rest,
+    // the NULL a set makes is no CASE's
+    ...(conditional && !match?.nullIn ? { conditional } : {}),
     ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
     reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),

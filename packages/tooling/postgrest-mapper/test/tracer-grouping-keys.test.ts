@@ -1541,6 +1541,110 @@ describe('what an operator may convert on its own differs by no cast (c20a: F6, 
   })
 })
 
+describe('the NULLs a query makes only on a condition survive a COALESCE, a set operation, VALUES and grouping (c20a: F8, F9, F12)', () => {
+  const present = '(case when status is not null then status end)::text'
+  const absent = "(case when status is null then 'ONLINE'::public.user_status end)::text"
+  const both = `${present} as a, ${absent} as b`
+  const k = (sql: string) => columns(sql, ['k'])
+
+  it('keeps the condition through a nested COALESCE (F8)', async () => {
+    expect(
+      await k(
+        `select coalesce(coalesce(${present}, null::text), coalesce(${absent}, null::text)) as k from items`
+      )
+    ).toEqual(['k:null'])
+    // the controls: one condition alone, and a constant NULL beside it
+    expect(
+      await k(`select coalesce(coalesce(${present}, null::text), null::text) as k from items`)
+    ).toEqual(['k:null!'])
+    // an outer-join NULL is no condition: it stays refused through a nested COALESCE
+    expect(
+      await k(
+        `select coalesce(coalesce(a.body, null::text), coalesce(b.body, null::text)) as k
+         from items t left join notes a on a.id = t.id + 1 left join notes b on b.id = t.id + 2`
+      )
+    ).toEqual(['k:null!'])
+  })
+
+  it('keeps the condition through UNION, UNION ALL and INTERSECT (F8)', async () => {
+    const arms = (op: string, second = `select ${both} from items`) =>
+      k(
+        `with u as materialized (select ${both} from items ${op} ${second}) select coalesce(a, b) as k from u`
+      )
+    expect(await arms('union all')).toEqual(['k:null'])
+    expect(await arms('union')).toEqual(['k:null'])
+    expect(await arms('intersect')).toEqual(['k:null'])
+    // the controls: an arm of NULL constants has a row with neither (a UNION keeps its NULLs); an INTERSECT is as its arm
+    expect(await arms('union all', 'select null::text, null::text')).toEqual(['k:null!'])
+    expect(await arms('union', 'select null::text, null::text')).toEqual(['k:null!'])
+    expect(await arms('intersect', 'select null::text, null::text')).toEqual(['k:null'])
+    expect(
+      await k(
+        `with u as materialized (select null::text as a, null::text as b union all select ${both} from items) select coalesce(a, b) as k from u`
+      )
+    ).toEqual(['k:null!'])
+  })
+
+  it('keeps the condition through the rows of VALUES (F8)', async () => {
+    const rows = (...list: string[]) =>
+      k(
+        `with v(a, b) as materialized (values ${list.join(', ')}) select coalesce(a, b) as k from v`
+      )
+    const first = "(case when 1 = 1 then 'x'::text end, case when 1 = 2 then 'y'::text end)"
+    const second = "(case when 1 = 2 then 'x'::text end, case when 1 = 1 then 'y'::text end)"
+    expect(await rows(first, second)).toEqual(['k:null'])
+    expect(await rows(first)).toEqual(['k:null'])
+    // the controls: a row of constants has neither value
+    expect(await rows(first, '(null::text, null::text)')).toEqual(['k:null!'])
+    expect(await rows('(null::text, null::text)', first)).toEqual(['k:null!'])
+  })
+
+  it("has the NULL of a grouping set no condition: it is the query's (F9)", async () => {
+    const grouped = (sets: string, select = 'a, b, count(*) as n') =>
+      k(
+        `with labels as materialized (select ${both} from items),
+         g as materialized (select ${select} from labels group by grouping sets (${sets}))
+         select coalesce(a, b) as k from g`
+      )
+    // the grand total row has neither
+    expect(await grouped('(a, b), ()')).toEqual(['k:null!'])
+    expect(await grouped('(a, b), ()', 'labels.*, count(*) as n')).toEqual(['k:null!'])
+    // the controls: every set keeps both columns, which stay conditional
+    expect(await grouped('(a, b)')).toEqual(['k:null'])
+    expect(await grouped('(a, b)', 'labels.*, count(*) as n')).toEqual(['k:null'])
+  })
+
+  it('keeps the NULL both arms of an INTERSECT have (F12)', async () => {
+    const sets = 'grouping sets ((id), (fallback))'
+    const fallback = (arms: string) =>
+      columns(
+        `with s as materialized (${arms}) select coalesce(id, fallback) as k, count(*) as n from s group by ${sets}`,
+        ['k', 'n']
+      )
+    expect(
+      await fallback(
+        'select id, null::bigint as fallback from notes intersect select 1::bigint, null::bigint'
+      )
+    ).toEqual(['k:null!', 'n:nn'])
+    // the controls: a value in either arm, and NULL in one only (the arm without it decides)
+    expect(
+      await fallback(
+        'select id, null::bigint as fallback from notes intersect select 1::bigint, 0::bigint'
+      )
+    ).toEqual(['k:null', 'n:nn'])
+    expect(
+      await fallback(
+        'select id, 0::bigint as fallback from notes intersect select 1::bigint, null::bigint'
+      )
+    ).toEqual(['k:null', 'n:nn'])
+    expect(
+      await fallback(
+        'select id, 0::bigint as fallback from notes intersect select 1::bigint, 0::bigint'
+      )
+    ).toEqual(['k:null', 'n:nn'])
+  })
+})
+
 describe('an aggregate is resolved by the exact type of every argument, a domain included (c20a: F10)', () => {
   const docs: CatalogRelation = {
     schema: 'public',
