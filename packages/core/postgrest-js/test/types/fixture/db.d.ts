@@ -112,6 +112,15 @@ declare global {
           FactColumns: 'id' | 'name'
           Relationships: []
         }
+        // the same shape with no trigger: PostgreSQL writes through it by itself, so a union with `trig_things` holds a member
+        // of each kind
+        plain_things: {
+          Row: { id: number; name: string }
+          Insert: { id?: number; name?: string }
+          Update: { id?: number; name?: string }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
       }
       Functions: {
         // Database-only: no generated entry, so a chain on them reads the Database types
@@ -605,6 +614,18 @@ declare global {
     }
     't|public|trig_things|id, name': {
       row: PgrstObject<{ id: number | null; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'r|public|plain_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|plain_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
       base: 'inherit'
       sources: { id: 'id'; name: 'name' }
       embeds: {}

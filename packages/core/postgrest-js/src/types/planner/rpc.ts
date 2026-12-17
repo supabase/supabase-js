@@ -393,6 +393,7 @@ export type RpcB<DB, SN extends string, F extends string, A, O> = {
   st: ReturnsOf<DB, SN, F>
   q: Q0
   km: KeyMethods<A, O>
+  tk: never
 }
 // with `{ head: boolean }` the HEAD calls give no rows: their branch of the data is null, the rows are the other calls'
 export type RowCalls<Calls, O> =
