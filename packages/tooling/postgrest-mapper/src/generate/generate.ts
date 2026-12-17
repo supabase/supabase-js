@@ -38,6 +38,7 @@ import {
   prepareOverrides,
 } from '../overrides'
 import type { OverridesOutput, OverridesSource } from '../overrides'
+import { findObsoleteSidecars } from '../overrides/obsolete'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
@@ -176,6 +177,12 @@ export interface GenerateOutput extends GenerateProjectResult {
    * read (a diagnostic says so)
    */
   overrides?: OverridesOutput
+  /**
+   * Absolute paths of the check files and manifests the generator wrote for an overrides file that no longer exists,
+   * found next to the tsconfig and next to the overrides file the run looked for. Only what the generator provably
+   * wrote is listed. Absent when the run stopped before the overrides file was looked for
+   */
+  obsoleteSidecars?: string[]
 }
 
 /** One call of the project that was not planned, located. */
@@ -848,6 +855,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         }
       }
     }
+    // what a removed overrides file left behind, next to the tsconfig and next to where it was looked for
+    const obsoleteSidecars = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
@@ -1121,6 +1130,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedSources,
       coverage: judged.failures,
       ...(overrides ? { overrides } : {}),
+      obsoleteSidecars,
       warnings: [
         ...planned.warnings,
         ...(prepared?.warnings ?? []),

@@ -178,11 +178,13 @@ const wroteOrCurrent = (
   ctx: Context,
   out: string,
   changed: boolean,
-  changedSidecars: readonly string[] = []
+  changedSidecars: readonly string[] = [],
+  removedSidecars: readonly string[] = []
 ): void => {
   const shown = display(ctx.cwd, out)
   ctx.stdout.write(changed ? `wrote ${shown}\n` : `${shown} is up to date\n`)
   for (const file of changedSidecars) ctx.stdout.write(`wrote ${display(ctx.cwd, file)}\n`)
+  for (const file of removedSidecars) ctx.stdout.write(`removed ${display(ctx.cwd, file)}\n`)
 }
 
 async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
@@ -200,6 +202,10 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
       const shown = display(ctx.cwd, file.path)
       if (file.status === 'missing') {
         ctx.stderr.write(`${shown} does not exist; run 'postgrest-mapper generate' to create it\n`)
+      } else if (file.status === 'obsolete') {
+        ctx.stderr.write(
+          `${shown} was generated for an overrides file that no longer exists; run 'postgrest-mapper generate' to remove it\n`
+        )
       } else {
         ctx.stderr.write(
           `${shown} is out of date; run 'postgrest-mapper generate' to update it\n${file.drift.join('\n')}\n`
@@ -229,7 +235,8 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
               ctx,
               event.result.out,
               event.result.changed,
-              event.result.changedSidecars
+              event.result.changedSidecars,
+              event.result.removedSidecars
             )
         },
       }
@@ -238,7 +245,7 @@ async function runGenerate(ctx: Context, flags: Flags): Promise<number> {
   }
   const result = await write(ctx.deps, input)
   if (!present(ctx, result)) return 1
-  wroteOrCurrent(ctx, result.out, result.changed, result.changedSidecars)
+  wroteOrCurrent(ctx, result.out, result.changed, result.changedSidecars, result.removedSidecars)
   return exitCode(result)
 }
 
@@ -258,7 +265,13 @@ async function runRefresh(ctx: Context, flags: Flags): Promise<number> {
     ctx.stdout.write(`cleared ${display(ctx.cwd, result.cleared)}\n`)
   if (!present(ctx, result)) return 1
   if (result.out !== undefined) {
-    wroteOrCurrent(ctx, result.out, result.changed === true, result.changedSidecars)
+    wroteOrCurrent(
+      ctx,
+      result.out,
+      result.changed === true,
+      result.changedSidecars,
+      result.removedSidecars
+    )
   }
   return exitCode(result)
 }
