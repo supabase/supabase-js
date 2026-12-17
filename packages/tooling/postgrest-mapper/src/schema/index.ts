@@ -48,7 +48,7 @@ export type {
   JsonSchemaColumn,
   JsonSchemaInput,
 } from './build'
-export { createWriteTargets, writeEnforcement } from './write-chain'
+export { anyOfEnforcements, createWriteTargets, writeEnforcement } from './write-chain'
 export type { ViewShape, WriteEnforcement, WriteTargets } from './write-chain'
 export { DEFAULT_ACQUIRE_TIMEOUT_MS, DEFAULT_POSTGREST_IMAGE, SUPPLEMENTARY_FORMAT } from './types'
 export type {

@@ -47,8 +47,9 @@ export interface SelectsContext {
   validatedForeignKeys: ReadonlySet<string>
   /**
    * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects: a view of the chain
-   * the write is rewritten through with a predicate that no CHECK OPTION reaches, or that a rule or a trigger takes the
-   * write at (`writeEnforcement`), which is what a `writeTraceKey` trace is for. What is declared of what such a view reads does not hold of the row a write to it returns
+   * a statement is rewritten through with a predicate that no CHECK OPTION reaches, or that a rule or a trigger takes the
+   * statement at (`writeEnforcement`, for the statements no INSTEAD OF trigger takes), which is what a `writeTraceKey` trace
+   * is for. What is declared of what such a view reads does not hold of the row a write to it returns
    */
   unenforcedViews: ReadonlySet<string>
   /**

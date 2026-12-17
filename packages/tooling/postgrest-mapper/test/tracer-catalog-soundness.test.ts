@@ -11,7 +11,12 @@ import {
   type Tracer,
 } from '../src'
 import { relationKey } from '../src/keys'
-import { createWriteTargets, unenforcedCatalog, writeEnforcement } from '../src/schema'
+import {
+  anyOfEnforcements,
+  createWriteTargets,
+  unenforcedCatalog,
+  writeEnforcement,
+} from '../src/schema'
 import { stackDbUrl } from './support/acquired'
 
 /**
@@ -162,7 +167,11 @@ async function responseInput(name: string): Promise<TraceInput> {
       r,
     ])
   )
-  const { unenforced } = await writeEnforcement(relation, byKey, await createWriteTargets())
+  const targetOf = await createWriteTargets()
+  const { unenforced } = anyOfEnforcements([
+    await writeEnforcement(relation, byKey, targetOf, 'insert'),
+    await writeEnforcement(relation, byKey, targetOf, 'update'),
+  ])
   return buildViewTraceInput(
     { ...relation, viewDefinition: relation.viewDefinition! },
     unenforcedCatalog(catalog, unenforced),

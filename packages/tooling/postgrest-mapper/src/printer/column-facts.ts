@@ -40,8 +40,9 @@ export interface PrintedRelation {
 
 /**
  * The key the traces of a view take under for a write PostgreSQL carries out: the view's own query traced without the
- * predicates the write does not enforce (`predicatesUnenforced`, from `writeEnforcement`). A view has one only when its
- * write bypasses a predicate: that is what `SelectsContext.unenforcedViews` says. The way a select entry of such a
+ * predicates the write does not enforce (`predicatesUnenforced`, from `writeEnforcement` of the statements no INSTEAD OF
+ * trigger takes). A view has one only when such a write bypasses a predicate: that is what
+ * `SelectsContext.unenforcedViews` says. The way a select entry of such a
  * statement is keyed (`w|`). The trace keys of a write and of a trigger start with a NUL, which no PostgreSQL identifier
  * holds: no `relationKey` can be one, whatever the schema is called (`"w|public"`).
  */
@@ -49,7 +50,8 @@ export const writeTraceKey = (relation: string): string => `\0w|${relation}`
 
 /**
  * The key the traces of a view take under when its statement is written through an INSTEAD OF trigger of a relation
- * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns.
+ * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns, with the predicates the walks of
+ * the statements the trigger takes do not enforce.
  */
 export const triggerTraceKey = (relation: string): string => `\0t|${relation}`
 

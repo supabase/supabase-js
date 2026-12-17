@@ -86,14 +86,17 @@ export interface WriteEnforcement {
 }
 
 /**
- * The chain PostgreSQL rewrites a write to `view` through, and the predicates it enforces on the way
+ * The chain PostgreSQL rewrites a `statement` to `view` through, and the predicates it enforces on the way
  * (`rewriteHandler.c`: a layer adds its WHERE to the check options of the query when it has a CHECK OPTION, or a CASCADED
- * one above it makes it; a rule of a relation takes the write before any view is rewritten). From the view down through
- * the one relation each selects from, up to the layer that takes the write:
+ * one above it makes it, for an INSERT or an UPDATE; a rule of a relation takes the write before any view is rewritten).
+ * From the view down through the one relation each selects from, up to the layer that takes the statement:
  *
  * - An INSTEAD rule takes the write and PostgreSQL drops the rewritten query, with every check option collected above:
  *   nothing of the chain is enforced.
- * - An INSTEAD OF trigger takes the write, and the options of the layers above it check the row the trigger returns.
+ * - An INSTEAD OF trigger takes the statement it is for (`view_has_instead_trigger` asks for the event), and the options of
+ *   the layers above it check the row the trigger returns. A trigger for the other statement takes nothing of this one:
+ *   the walk passes through the layer, and what it finds further down (a rule, say) is as much part of this statement's
+ *   chain as if the trigger was not there.
  * - A view PostgreSQL updates by itself enforces its predicates when it has a CHECK OPTION (LOCAL or CASCADED), or a
  *   CASCADED one above it does: that one makes every layer below behave as if it had one too.
  * - A table ends the chain.
@@ -104,15 +107,16 @@ export interface WriteEnforcement {
  * relation reachable from its definition (views through views, in any shape: a subquery in FROM, a join, a CTE, a set
  * operation) is unenforced, a predicate or not.
  *
- * The INSTEAD facts say a relation takes a write, whichever statement: one that takes only the INSERT is treated as taking
- * the UPDATE too (the answer errs towards enforcing less). A layer the walk cannot see (outside the catalog, or a
- * definition that does not parse) ends it, and the SQL's own account of the rules below the view (`insteadRulesBelow`)
- * says whether they void the options.
+ * Whether a rule takes a statement is not told per statement (`insteadRules` holds for an INSERT or an UPDATE rule): one
+ * counts as taking both, which can only enforce less, since a rule voids the options. A layer the walk cannot see
+ * (outside the catalog, or a definition that does not parse) ends it, and the SQL's own account of the rules below the
+ * view (`insteadRulesBelow`) says whether they void the options.
  */
 export async function writeEnforcement(
   view: SupplementaryRelation,
   relations: ReadonlyMap<string, SupplementaryRelation>,
-  targetOf: WriteTargets
+  targetOf: WriteTargets,
+  statement: 'insert' | 'update'
 ): Promise<WriteEnforcement> {
   const above: { key: string; layer: SupplementaryRelation; filtered: boolean }[] = []
   const seen = new Set<string>()
@@ -122,7 +126,7 @@ export async function writeEnforcement(
     const key = relationKey(layer.schema, layer.name)
     if (seen.has(key)) break
     seen.add(key)
-    if (layer.insteadRules || layer.insteadTriggers.insert || layer.insteadTriggers.update) {
+    if (layer.insteadRules || layer.insteadTriggers[statement]) {
       taken = layer
       break
     }
@@ -152,3 +156,12 @@ export async function writeEnforcement(
   }
   return { unenforced, bypass: unenforced.size > 0 || taken !== undefined || blind }
 }
+
+/**
+ * The answer a relation gives for several statements at once, when it has one: it leaves unenforced the views any of the
+ * `walks` does, and bypasses where any does.
+ */
+export const anyOfEnforcements = (walks: readonly WriteEnforcement[]): WriteEnforcement => ({
+  unenforced: new Set(walks.flatMap((walk) => [...walk.unenforced])),
+  bypass: walks.some((walk) => walk.bypass),
+})

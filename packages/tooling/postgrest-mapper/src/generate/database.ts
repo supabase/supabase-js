@@ -6,6 +6,7 @@ import { columnKey, relationKey } from '../keys'
 import type { PrintDiagnostic } from '../printer'
 import { takenByTrigger, triggerTraceKey, writeTraceKey } from '../printer/column-facts'
 import {
+  anyOfEnforcements,
   buildFunctionTraceInputs,
   buildJsonSchemaInput,
   buildTraceCatalog,
@@ -17,7 +18,7 @@ import {
   unenforcedCatalog,
   writeEnforcement,
 } from '../schema'
-import type { AcquiredSchema, SchemaLogger } from '../schema'
+import type { AcquiredSchema, SchemaLogger, WriteEnforcement } from '../schema'
 import type {
   ProofResult,
   TraceCatalog,
@@ -227,12 +228,14 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   }
 
   // ---- the row a write answers with and the one it takes: PostgreSQL enforces the predicates of a view along the chain
-  // the write is rewritten through only where a CHECK OPTION reaches, and a rule or a trigger takes the write out of it
-  // (`writeEnforcement`); the predicates of the views it bypasses do not hold of the row, so each view is traced again
-  // with exactly those views unenforced (`predicatesUnenforced`), and only when there is any. A statement an INSTEAD OF trigger below a view takes answers
-  // with the row the trigger returns, which the views below it say nothing of, so the view is traced once more with the
-  // views that have a trigger opaque. A view with a trigger of its own has none: its own columns are the trigger's, each
-  // NULL
+  // a statement is rewritten through only where a CHECK OPTION reaches, and a rule or a trigger takes it out of the chain
+  // (`writeEnforcement`, one walk for each of the INSERT and the UPDATE: a check option does not apply to a DELETE); the
+  // predicates of the views a statement bypasses do not hold of the row, so each view is traced again with exactly those
+  // views unenforced (`predicatesUnenforced`), and only when there is any. A view has two answers, and each one takes the
+  // walks of the statements it answers: `WriteRow` those no INSTEAD OF trigger takes, which PostgreSQL carries out by
+  // itself, and `TriggerRow` those a trigger takes. The latter is the row the trigger returns, which the views below it say
+  // nothing of, so the view is traced once more with the views that have a trigger opaque. A view with a trigger of its
+  // own has none: its own columns are the trigger's, each NULL
   const withTriggersOpaque = (catalog: TraceCatalog): TraceCatalog => ({
     ...catalog,
     relations: catalog.relations.map((c) =>
@@ -255,25 +258,39 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   for (const r of relations) {
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
-    // a view that takes no write has no row a write answers with
-    const writable = (['insert', 'update'] as const).some(
-      (mode) => r.updatable[mode] || takenByTrigger(r, mode)
-    )
-    if (!writable) continue
-    const { unenforced, bypass } = await writeEnforcement(r, byKey, targetOf)
-    if (!bypass) continue
+    const walks = { written: [] as WriteEnforcement[], triggered: [] as WriteEnforcement[] }
+    for (const statement of ['insert', 'update'] as const) {
+      // a statement the view does not take has no row to answer with
+      if (!r.updatable[statement] && !takenByTrigger(r, statement)) continue
+      const walk = await writeEnforcement(r, byKey, targetOf, statement)
+      ;(takenByTrigger(r, statement) ? walks.triggered : walks.written).push(walk)
+    }
     const view = { ...r, viewDefinition: r.viewDefinition }
-    const written = unenforcedCatalog(catalog, unenforced)
-    traces.set(
-      writeTraceKey(key),
-      await columnsOf(buildViewTraceInput(view, written, unenforced.has(key)))
-    )
+    const written = anyOfEnforcements(walks.written)
+    if (written.bypass) {
+      traces.set(
+        writeTraceKey(key),
+        await columnsOf(
+          buildViewTraceInput(
+            view,
+            unenforcedCatalog(catalog, written.unenforced),
+            written.unenforced.has(key)
+          )
+        )
+      )
+    }
     // the statement a trigger below takes: the chain reaches its view, so the walk bypasses it
-    if (triggered.has(key) || !(r.insteadTriggersBelow.insert || r.insteadTriggersBelow.update))
-      continue
+    if (walks.triggered.length === 0 || triggered.has(key)) continue
+    const taken = anyOfEnforcements(walks.triggered)
     traces.set(
       triggerTraceKey(key),
-      await columnsOf(buildViewTraceInput(view, withTriggersOpaque(written), unenforced.has(key)))
+      await columnsOf(
+        buildViewTraceInput(
+          view,
+          withTriggersOpaque(unenforcedCatalog(catalog, taken.unenforced)),
+          taken.unenforced.has(key)
+        )
+      )
     )
   }
 
