@@ -56,6 +56,7 @@ export async function generateWith(
       diagnostics.length === 0 && output.overrides
         ? [output.overrides.checkFile, output.overrides.manifest]
         : [],
+    obsoleteSidecars: diagnostics.length === 0 ? (output.obsoleteSidecars ?? []) : [],
     watchedFiles: [...output.watchedFiles, config.configFileName],
     scannedDirectories: output.scannedDirectories,
     scannedEntries: output.scannedEntries,
@@ -95,6 +96,8 @@ export interface WriteResult extends GenerateResult {
   changed: boolean
   /** The sidecars that were written (the others already held their text) */
   changedSidecars: string[]
+  /** The sidecars of a removed overrides file that were removed (`obsoleteSidecars` of the result) */
+  removedSidecars: string[]
 }
 
 /** Writes `text` to `path` (creating its directory) unless the file already holds it. */
@@ -122,9 +125,18 @@ export async function writeFiles(
   return changed
 }
 
+/** Removes the sidecars of an overrides file that is gone, and returns them. */
+export async function removeSidecars(
+  fs: Pick<OperationFs, 'rm'>,
+  paths: readonly string[]
+): Promise<string[]> {
+  for (const path of paths) await fs.rm(path)
+  return [...paths]
+}
+
 /**
  * `generate`, then the declarations are written to `input.out` when the file differs, and so are the files the overrides
- * file brings. Nothing is written on diagnostics.
+ * file brings; the ones of an overrides file that is gone are removed. Nothing is written or removed on diagnostics.
  */
 export async function writeWith(
   deps: ResolvedDeps,
@@ -136,7 +148,8 @@ export async function writeWith(
   const result = await generateWith(deps, input, generator, holder)
   const changed = result.ok ? await writeIfChanged(deps.fs, out, result.text) : false
   const changedSidecars = result.ok ? await writeFiles(deps.fs, result.sidecars) : []
-  return { ...result, out, changed, changedSidecars }
+  const removedSidecars = await removeSidecars(deps.fs, result.obsoleteSidecars)
+  return { ...result, out, changed, changedSidecars, removedSidecars }
 }
 
 export async function write(deps: OperationDeps, input: WriteInput): Promise<WriteResult> {
@@ -151,11 +164,14 @@ export async function write(deps: OperationDeps, input: WriteInput): Promise<Wri
 
 export type CheckStatus = 'up-to-date' | 'missing' | 'stale' | 'failed'
 
+type Compared = Exclude<CheckStatus, 'failed'>
+
 /** How one file stands against what the generation makes. */
 export interface CheckedFile {
   /** Absolute path */
   path: string
-  status: Exclude<CheckStatus, 'failed'>
+  /** `obsolete`: a sidecar the generator wrote for an overrides file that is gone; the generation makes no such file */
+  status: Compared | 'obsolete'
   /** For `stale`: the first differing lines, `  <line>: - <current>` and `  <line>: + <generated>` */
   drift: string[]
 }
@@ -167,7 +183,10 @@ export interface CheckResult extends GenerateResult {
   status: CheckStatus
   /** For `stale`: the first differing lines of `out`, `  <line>: - <current>` and `  <line>: + <generated>` */
   drift: string[]
-  /** The same for each file the overrides file brings: a stale one fails the check like a stale `out` */
+  /**
+   * The same for each file the overrides file brings: a stale one fails the check like a stale `out`, and so does the
+   * sidecar of an overrides file that is gone (`obsolete`)
+   */
   sidecarStatus: CheckedFile[]
 }
 
@@ -195,7 +214,7 @@ async function checkFile(
   fs: Pick<OperationFs, 'readFile'>,
   path: string,
   text: string
-): Promise<CheckedFile> {
+): Promise<CheckedFile & { status: Compared }> {
   const existing = await fs.readFile(path).catch(() => undefined)
   if (existing === text) return { path, status: 'up-to-date', drift: [] }
   if (existing === undefined) return { path, status: 'missing', drift: [] }
@@ -212,9 +231,14 @@ export async function check(deps: OperationDeps, input: WriteInput): Promise<Che
   const result = await generate(deps, input)
   if (!result.ok) return { ...result, out, status: 'failed', drift: [], sidecarStatus: [] }
   const declarations = await checkFile(resolved.fs, out, result.text)
-  const sidecarStatus = await Promise.all(
-    result.sidecars.map((file) => checkFile(resolved.fs, file.path, file.text))
-  )
+  const sidecarStatus = [
+    ...(await Promise.all(
+      result.sidecars.map((file) => checkFile(resolved.fs, file.path, file.text))
+    )),
+    ...result.obsoleteSidecars.map(
+      (path): CheckedFile => ({ path, status: 'obsolete', drift: [] })
+    ),
+  ]
   return {
     ...result,
     out,

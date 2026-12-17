@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { REFRESH_STAMP, cacheDirectoryOf, createGenerator, refreshStampOf } from '../generate'
 import { projectDirOf, readMapperConfig } from './config'
-import { generateWith, writeFiles, writeIfChanged } from './generate'
+import { generateWith, removeSidecars, writeFiles, writeIfChanged } from './generate'
 import { resolveDeps, type GenerateInput, type GenerateResult, type OperationDeps } from './types'
 
 export interface RefreshInput extends GenerateInput {
@@ -19,6 +19,8 @@ export interface RefreshResult extends GenerateResult {
   changed?: boolean
   /** The files the overrides file brings that were written, when `input.out` was given */
   changedSidecars?: string[]
+  /** The sidecars of a removed overrides file that were removed, when `input.out` was given */
+  removedSidecars?: string[]
 }
 
 /**
@@ -52,7 +54,8 @@ export async function refresh(
     const out = resolve(resolved.cwd, input.out)
     const changed = await writeIfChanged(resolved.fs, out, result.text)
     const changedSidecars = await writeFiles(resolved.fs, result.sidecars)
-    return { ...result, cleared: cacheDirectory, out, changed, changedSidecars }
+    const removedSidecars = await removeSidecars(resolved.fs, result.obsoleteSidecars)
+    return { ...result, cleared: cacheDirectory, out, changed, changedSidecars, removedSidecars }
   } finally {
     await generator.close()
   }

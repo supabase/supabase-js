@@ -119,6 +119,12 @@ export interface GenerateResult {
    * option, and when the run has a diagnostic
    */
   sidecars: GeneratedFile[]
+  /**
+   * Absolute paths of the check files and manifests a removed overrides file left behind: the generator wrote them,
+   * and the file they were made from no longer exists. Empty when the run has a diagnostic. `generate` removes them,
+   * and `--check` fails on them
+   */
+  obsoleteSidecars: string[]
   /** Absolute paths the text depends on, the tsconfig included */
   watchedFiles: string[]
   /** Absolute paths of the directories the scan listed: what a new file or directory under them can change */

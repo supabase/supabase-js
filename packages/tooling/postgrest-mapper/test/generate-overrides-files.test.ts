@@ -87,7 +87,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 23,
+      generator: 24,
       overrides: { file: 'supabase.overrides.ts' },
       claims: [
         {
@@ -134,7 +134,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
         redundant: false,
         applied: [
           'database public.inference_cases Row',
-          'select r|public|inference_cases|id, note',
+          'select r|public|inference_cases|id, note @ note',
         ],
       },
       {
@@ -180,7 +180,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     })
     expect(routines.map((r) => r.routine)).toEqual(routines.map((r) => r.routine).sort())
     expect(manifest.coverage).toMatchObject({
-      proofs: columns.length,
+      proofs: columns.length + routines.length,
       claims: 4,
       redundant: 1,
       applications: 4,

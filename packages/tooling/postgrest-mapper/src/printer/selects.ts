@@ -11,7 +11,7 @@ import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import { computedRoutine, computedRowsOf, type FunctionRows } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
-import type { RoutineColumn } from './overrides'
+import { under, type Application, type RoutineColumn } from './overrides'
 import { resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
@@ -95,6 +95,8 @@ interface Member {
   column?: string
   /** The embeds the member's value comes from, with the ones nested in them: they stand or fall with the member */
   embeds: EmbedInfo[]
+  /** What the declarations changed in the member, by the path from the object it is a member of */
+  applied: Application[]
 }
 
 /**
@@ -191,6 +193,8 @@ export interface PrintedShape {
   row: string
   sources: { name: string; type: string }[]
   embeds: EmbedInfo[]
+  /** What the declarations changed in the members the row has, by path: none of a member a later one replaced */
+  applied: Application[]
 }
 
 export const tuple = (items: readonly string[]): string => `[${items.map(quote).join(', ')}]`
@@ -255,7 +259,12 @@ class ShapePrinter {
     )
     // the embed of a member a later one replaced is not in the row, so it is not in the metadata either
     const embeds = mergeEmbeds([...new Set([...members.flatMap((m) => m.embeds), ...joins])])
-    return { row: inlineObject(members), sources, embeds }
+    return {
+      row: inlineObject(members),
+      sources,
+      embeds,
+      applied: members.flatMap((m) => m.applied),
+    }
   }
 
   /**
@@ -278,10 +287,12 @@ class ShapePrinter {
   ): Member[] {
     const members: Member[] = []
     for (const field of shape.fields) {
+      const leaf = this.context.overrides.capture(() => this.leaf(field, rows))
       const member: Member = {
         name: field.name,
-        type: applyOps(this.leaf(field, rows), ops),
+        type: applyOps(leaf.value, ops),
         embeds: [],
+        applied: under([field.name], leaf.applied),
       }
       const column = root ? this.sourceColumn(field) : undefined
       if (column !== undefined) member.column = column
@@ -300,11 +311,12 @@ class ShapePrinter {
         if (embed.join === 'inner') joins.push(info)
         continue
       }
-      const nullable = this.context.overrides.embedPresent(
-        shape.relation,
-        this.declared(embed, rows, ofFunction),
-        this.embedNullable(embed, shape.relation, rows)
+      const declared = this.declared(embed, rows, ofFunction)
+      const planned = this.embedNullable(embed, shape.relation, rows)
+      const present = this.context.overrides.capture(() =>
+        this.context.overrides.embedPresent(shape.relation, declared, planned)
       )
+      const nullable = present.value
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
       // trace matches by the node's relation is that one only when the node is in the request schema
       const embedRows =
@@ -325,17 +337,24 @@ class ShapePrinter {
           info.rels,
           inner
         )) {
-          members.push({ ...member, embeds: [info, ...member.embeds] })
+          // the declaration about the spread embed is in the row as long as one of the members it merges is
+          members.push({
+            ...member,
+            embeds: [info, ...member.embeds],
+            applied: [...under([member.name], present.applied), ...member.applied],
+          })
         }
         // the spread joins its parent whatever it outputs, and the outputs of it that are replaced are not its to list
         if (inner.length > 0) joins.push({ ...info, outputs: [] }, ...inner)
         continue
       }
       const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
+      const name = embed.key ?? embed.alias ?? embed.name
       members.push({
-        name: embed.key ?? embed.alias ?? embed.name,
+        name,
         type: applyOps(value.type, ops),
         embeds: [info, ...value.embeds],
+        applied: under([name], [...present.applied, ...value.applied]),
       })
     }
     return members
@@ -348,7 +367,7 @@ class ShapePrinter {
     depth: number,
     rows: FunctionRows | undefined,
     parents: readonly string[][]
-  ): { type: string; embeds: EmbedInfo[] } {
+  ): { type: string; embeds: EmbedInfo[]; applied: Application[] } {
     const joins: EmbedInfo[] = []
     const members = uniqueMembers(
       this.members(
@@ -365,9 +384,11 @@ class ShapePrinter {
     )
     const object = inlineObject(members)
     const embeds = [...members.flatMap((m) => m.embeds), ...joins]
-    if (embed.cardinality === 'many')
-      return { type: nullable ? orNull(array(object)) : array(object), embeds }
-    return { type: nullable ? orNull(object) : object, embeds }
+    const applied = members.flatMap((m) => m.applied)
+    if (embed.cardinality === 'many') {
+      return { type: nullable ? orNull(array(object)) : array(object), embeds, applied }
+    }
+    return { type: nullable ? orNull(object) : object, embeds, applied }
   }
 
   /**
@@ -854,8 +875,13 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     const print = () => printResultShape(context, entry.shape, entry.degraded ?? [])
     printed = context.overrides.within(
       `select ${entry.key}`,
-      () =>
-        written ? context.overrides.withoutReadClaims(relationKey(schema, name), print) : print(),
+      () => {
+        const shape = written
+          ? context.overrides.withoutReadClaims(relationKey(schema, name), print)
+          : print()
+        context.overrides.record(shape.applied)
+        return shape
+      },
       entry.key
     )
   } catch (error) {

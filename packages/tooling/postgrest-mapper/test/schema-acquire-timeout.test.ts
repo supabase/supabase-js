@@ -42,7 +42,11 @@ describe('acquisition deadline', () => {
     const error = await rejection(acquireSchema(SOURCE, { exec, timeoutMs: 150 }))
     expect(error).toBeInstanceOf(SchemaAcquisitionError)
     expect((error as SchemaAcquisitionError).code).toBe('timeout')
-    expect((error as Error).message).toMatch(/schema acquisition did not finish within 150 ms/)
+    // the whole-acquisition timer and the per-step budget check both expire at 150 ms: which of them wins (and so
+    // whether the message names the acquisition or the step) depends on event-loop scheduling, the budget does not
+    expect((error as Error).message).toMatch(
+      /^(schema acquisition|postgrest --dump-config) did not finish within 150 ms$/
+    )
     expect(Date.now() - started).toBeLessThan(2000)
     expect(seen).toHaveLength(1)
     expect(seen[0]).toBeGreaterThan(0)

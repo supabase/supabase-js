@@ -38,6 +38,7 @@ import {
   prepareOverrides,
 } from '../overrides'
 import type { OverridesOutput, OverridesSource } from '../overrides'
+import { findObsoleteSidecars } from '../overrides/obsolete'
 import { relationKey } from '../keys'
 import type { CallOutcome, OperandInput, RpcCall, SelectsEntry } from '../printer'
 import { FALLBACK_PAIR_LIMIT } from '../methods'
@@ -87,7 +88,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 23
+export const GENERATOR_REVISION = 24
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -176,6 +177,12 @@ export interface GenerateOutput extends GenerateProjectResult {
    * read (a diagnostic says so)
    */
   overrides?: OverridesOutput
+  /**
+   * Absolute paths of the check files and manifests the generator wrote for an overrides file that no longer exists,
+   * found next to the tsconfig and next to the overrides file the run looked for. Only what the generator provably
+   * wrote is listed. Absent when the run stopped before the overrides file was looked for
+   */
+  obsoleteSidecars?: string[]
 }
 
 /** One call of the project that was not planned, located. */
@@ -848,6 +855,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         }
       }
     }
+    // what a removed overrides file left behind, next to the tsconfig and next to where it was looked for
+    const leftBehind = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
@@ -927,6 +936,35 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       }
     }
 
+    // ---- the calls of the rpc entries: the declarations are checked against their shapes too
+    const outcomeOf = (id: string): CallOutcome | undefined => {
+      const stored = planned.entries.get(id)
+      if (!stored) return undefined
+      if ('call' in stored) return { plan: stored.call }
+      if ('error' in stored) return { error: stored.error }
+      return undefined
+    }
+    const codeOf = (id: string): string | null => {
+      const stored = planned.entries.get(id)
+      return stored && 'error' in stored ? stored.code : null
+    }
+    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
+    const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
+      !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
+    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
+    for (const k of rpcKeys) {
+      const outcome = outcomeOf(k.id)
+      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
+      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
+      rpcEntries.set(k.entry, group)
+      group.calls.push({
+        keys: k.keys,
+        method: k.method,
+        outcome,
+        ...(k.signature ? { signature: k.signature } : {}),
+        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
+      })
+    }
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
     const factsContext = createSelectsContext(contextInput)
@@ -943,7 +981,15 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           routines,
           composites: acquired.supplementary.composites,
           relationships: readRelationships(acquired.dump),
-          selects: entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
+          selects: [
+            ...entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
+            // the entry of an rpc is its key: what a declaration narrowed to it names, whichever call has the embed
+            ...[...rpcEntries].flatMap(([key, { calls }]) =>
+              calls.flatMap(({ outcome }) =>
+                'plan' in outcome && outcome.plan.shape ? [{ key, shape: outcome.plan.shape }] : []
+              )
+            ),
+          ],
         },
         moduleFile
       )
@@ -966,20 +1012,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(applied ? { overrides: applied.overrides } : {}),
     })
     // ---- rpc entries and operands
-    const outcomeOf = (id: string): CallOutcome | undefined => {
-      const stored = planned.entries.get(id)
-      if (!stored) return undefined
-      if ('call' in stored) return { plan: stored.call }
-      if ('error' in stored) return { error: stored.error }
-      return undefined
-    }
-    const codeOf = (id: string): string | null => {
-      const stored = planned.entries.get(id)
-      return stored && 'error' in stored ? stored.code : null
-    }
-    /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
-    const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
-      !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
     const rootFieldsOf = (id: string): ReadonlySet<string> | undefined => {
       const outcome = outcomeOf(id)
       return outcome && 'plan' in outcome && outcome.plan.shape
@@ -987,20 +1019,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         : undefined
     }
 
-    const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
-    for (const k of rpcKeys) {
-      const outcome = outcomeOf(k.id)
-      if (!outcome || ('error' in outcome && dropped(k.id, k.exact, k.schemaCount))) continue
-      const group = rpcEntries.get(k.entry) ?? { select: k.select, calls: [] }
-      rpcEntries.set(k.entry, group)
-      group.calls.push({
-        keys: k.keys,
-        method: k.method,
-        outcome,
-        ...(k.signature ? { signature: k.signature } : {}),
-        ...(k.select === '*' ? {} : { star: outcomeOf(callIdOf(k, '*')) }),
-      })
-    }
     for (const [key, { select, calls }] of rpcEntries) {
       const printed = printRpcEntry(context, key, select, calls)
       if (printed) entries.push(printed)
@@ -1077,6 +1095,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
             speculativePairings: scan.fallbacks.length,
           })
         : undefined
+    // a path this run writes is not left behind: `a.mts` renamed to `a.ts` has the same manifest path
+    const written = new Set([overrides?.checkFile.path, overrides?.manifest.path])
+    const obsoleteSidecars = leftBehind.filter((path) => !written.has(path))
 
     // what the planner answered per key, not the keys asked: a plan that timed out (no entry) and the same plan once
     // it recovers are different outputs (design v5 §5.1: the identity is the sorted (key, entry digest) list). The
@@ -1112,6 +1133,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedSources,
       coverage: judged.failures,
       ...(overrides ? { overrides } : {}),
+      obsoleteSidecars,
       warnings: [
         ...planned.warnings,
         ...(prepared?.warnings ?? []),

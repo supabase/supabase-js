@@ -2958,6 +2958,13 @@ declare global {
           }
           Returns: { id: number | null; org_id: number | null; plan: string | null }
         }
+        s16_orgs_tag: {
+          Args: {
+            org: { id: number | null; name: string | null }
+            prefix?: string
+          }
+          Returns: string | null
+        }
         set_users_offline: {
           Args: {
             name_param: string

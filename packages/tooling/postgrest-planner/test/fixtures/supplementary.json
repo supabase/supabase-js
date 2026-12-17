@@ -3890,6 +3890,22 @@
             "volatility": "s"
         },
         {
+            "name": "s16_orgs_tag",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {

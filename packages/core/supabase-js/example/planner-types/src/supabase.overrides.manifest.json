@@ -1,5 +1,5 @@
 {
-  "generator": 23,
+  "generator": 24,
   "schemaInputFingerprint": "29a1bd1f429f32fd0651fa9f1a8e6c86fc2798e8aeac5fb68ec48b69449fe93e",
   "overrides": {
     "file": "supabase.overrides.ts",
@@ -65,9 +65,9 @@
       "redundant": false,
       "applied": [
         "database public.authors Row",
-        "select r|public|authors|name, email",
-        "select r|public|posts|title, ...authors!author_id(name, email)",
-        "select r|public|posts|title, editor:authors!editor_id(name, email)"
+        "select r|public|authors|name, email @ email",
+        "select r|public|posts|title, ...authors!author_id(name, email) @ email",
+        "select r|public|posts|title, editor:authors!editor_id(name, email) @ editor.email"
       ]
     },
     {
@@ -94,8 +94,8 @@
       "redundant": false,
       "applied": [
         "database public.post_summaries Row",
-        "select r|public|post_summaries|author_name, editor_name",
-        "select r|public|post_summaries|title, author_name, editor_name"
+        "select r|public|post_summaries|author_name, editor_name @ editor_name",
+        "select r|public|post_summaries|title, author_name, editor_name @ editor_name"
       ]
     },
     {
@@ -128,7 +128,7 @@
   ],
   "coverage": {
     "relations": 4,
-    "proofs": 8,
+    "proofs": 9,
     "claims": 5,
     "redundant": 0,
     "applications": 10,

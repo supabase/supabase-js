@@ -97,8 +97,9 @@ function takesRow(type: string, relation: QualifiedName): boolean {
 }
 
 /**
- * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the one whose only
- * argument is the row type of `parent`, named or not (`computed`).
+ * The overload of a function that PostgREST reads as a computed field or relationship of `parent`: the one whose first
+ * argument is the row type of `parent`, named or not, and no other is required (`computed`). A computed field may
+ * have defaulted arguments after the row; a computed relationship takes the row alone.
  */
 export function computedRoutine(
   context: SelectsContext,
@@ -106,7 +107,7 @@ export function computedRoutine(
   parent: QualifiedName
 ): RoutineDescriptor | undefined {
   const found = routinesOf(context.routines, fn.schema, fn.name).filter(
-    (r) => r.computed && r.args.length === 1 && takesRow(r.args[0]!.type, parent)
+    (r) => r.computed && takesRow(r.args[0]!.type, parent)
   )
   return found.length === 1 ? found[0] : undefined
 }

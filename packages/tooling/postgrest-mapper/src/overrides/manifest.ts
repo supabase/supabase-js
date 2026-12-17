@@ -233,6 +233,7 @@ export function buildManifest(input: ManifestInput): Manifest {
     .sort((a, b) => compare(a.routine, b.routine) || compare(a.dimension, b.dimension))
   const claims = [...columns, ...embeds, ...functions]
   const proofs = proofsOf(input.printed)
+  const routines = routineProofsOf(input.routineProofs)
   return {
     generator: input.generator,
     schemaInputFingerprint: input.schemaInputFingerprint,
@@ -240,12 +241,12 @@ export function buildManifest(input: ManifestInput): Manifest {
     proofs: {
       columns: proofs,
       embeds: input.embedProofs,
-      routines: routineProofsOf(input.routineProofs),
+      routines,
     },
     claims,
     coverage: {
       relations: input.printed.size,
-      proofs: proofs.length + input.embedProofs.length,
+      proofs: proofs.length + input.embedProofs.length + routines.length,
       claims: claims.length,
       redundant: claims.filter((c) => c.redundant).length,
       applications: claims.reduce((n, c) => n + c.applied.length, 0),

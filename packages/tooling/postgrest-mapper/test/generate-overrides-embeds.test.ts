@@ -783,3 +783,89 @@ const plans = supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
     )
   }, 180_000)
 })
+
+describe('embed overrides: a narrowing is checked against every select the generation prints', () => {
+  const NESTED_DETAILS = `channel:channels(id, details:channel_details(id))`
+  const RPC = `${PRELUDE}
+export const rpc = supabase.rpc('fc_find_messages', { search_username: 'x' }).select('id, ${NESTED_DETAILS}')
+export const table = supabase.from('messages').select('id, ${NESTED_DETAILS}')
+`
+  const DETAILS = (extra: string) =>
+    embed('public.channels', 'channel_details_id_fkey', 'public.channel_details', extra)
+
+  /** The key of the entry the projection of the function has, which a declaration can be narrowed to */
+  const rpcKeyOf = (text: string): string => {
+    const key = /'(f\|public\|fc_find_messages\|id, channel:[^']*)'/.exec(text)?.[1]
+    expect(key).toBeDefined()
+    return key!
+  }
+
+  it('accepts a declaration narrowed to the projection of a function, and applies it there only', async () => {
+    const key = rpcKeyOf((await run(declare(DETAILS('')), RPC)).text)
+    const r = await run(declare(DETAILS(`queries: ['${key}'], `)), RPC)
+    expect(r.diagnostics).toEqual([])
+    const [claim] = manifestOf(r).claims
+    // the function is the only select it applies to: the same embed of the table keeps its null
+    expect(claim.applied).toHaveLength(1)
+    expect(claim.applied[0]).toMatch(
+      new RegExp(
+        `^select ${key.replaceAll(/[|()]/g, '\\$&')} @ calls\\[[^\\]]*\\] @ channel\\.details$`
+      )
+    )
+  }, 180_000)
+
+  it('still refuses a select that is not one of the project', async () => {
+    const key = rpcKeyOf((await run(declare(DETAILS('')), RPC)).text)
+    const r = await run(declare(DETAILS(`queries: ['${key}x'], `)), RPC)
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnmatchedQuery])
+  }, 180_000)
+
+  const INNER = `${PRELUDE}
+export const kept = supabase.from('messages').select('id, channel:channels(id, details:channel_details!inner(id))')
+export const other = supabase.from('messages').select('id, ${NESTED_DETAILS}')
+`
+  const REQUIRING = (queries: string) =>
+    embed(
+      'public.messages',
+      'messages_channel_id_fkey',
+      'public.channels',
+      `requires: [{ via: 'channel_details_id_fkey', target: 'public.channel_details' }], ${queries}`
+    )
+
+  it('checks the descendants it lists against the selects it is narrowed to', async () => {
+    const withInner =
+      'r|public|messages|id, channel:channels(id, details:channel_details!inner(id))'
+    const without = 'r|public|messages|id, channel:channels(id, details:channel_details(id))'
+    // narrowed to the select that has the !inner descendant: it holds
+    const holds = await run(declare(REQUIRING(`queries: ['${withInner}'], `)), INNER)
+    expect(holds.diagnostics).toEqual([])
+    // narrowed to the one that has none, the descendant is not one of it, whatever another select has
+    const fails = await run(declare(REQUIRING(`queries: ['${without}'], `)), INNER)
+    expect(codesOf(fails)).toEqual([DiagnosticCode.OverridesUnknownPath])
+    expect(messagesOf(fails)[0]).toMatch(
+      /none of the selects it is narrowed to has an !inner embed/
+    )
+    // not narrowed, any select that has it will do
+    expect((await run(declare(REQUIRING('')), INNER)).diagnostics).toEqual([])
+  }, 180_000)
+
+  it.each([
+    ['[]', `queries: [], `],
+    ['readonly []', `queries: readonly [], `],
+  ])(
+    'refuses an empty list of selects, written %s, with one diagnostic: it is no narrowing',
+    async (_, field) => {
+      const r = await run(
+        declare(embed('public.vo_branches', VIA_FKEY, 'public.vo_projects', field))
+      )
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesInvalid])
+      expect(messagesOf(r)).toHaveLength(1)
+      expect(messagesOf(r)[0]).toMatch(
+        /'queries' is empty: leave it out to declare for every select/
+      )
+      // an errored declaration set never reaches the printer
+      expect(r.overrides).toBeUndefined()
+    },
+    180_000
+  )
+})

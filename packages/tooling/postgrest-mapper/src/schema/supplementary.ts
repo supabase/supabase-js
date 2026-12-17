@@ -9,9 +9,10 @@ import type { DbClient, Supplementary } from './types'
  * (`text[]`); `search_path` must be empty so that `format_type`, `pg_get_viewdef` and `pg_get_constraintdef` qualify
  * every non-`pg_catalog` name.
  *
- * The planner part (`schemas` ... `casts`, minus the keys marked mapper-only) is the generator of the
- * planner's `test/fixtures/supplementary.sql`; a test keeps the two equal. Every array is ordered, so the output is
- * deterministic.
+ * The planner part (`schemas` ... `casts`, minus the keys marked mapper-only) mirrors the planner's
+ * `test/fixtures/supplementary.sql`. The SQL texts are not compared; `test/schema-acquire.test.ts` ("the planner part
+ * equals the planner fixture") runs this query against the stack database and checks its output against the planner's
+ * `supplementary.json`. Every array is ordered, so the output is deterministic.
  */
 export const SUPPLEMENTARY_SQL = `
 with recursive
