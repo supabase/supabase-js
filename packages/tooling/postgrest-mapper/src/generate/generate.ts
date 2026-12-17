@@ -852,8 +852,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         }
       }
     }
-    // what a removed overrides file left behind, next to the tsconfig and next to where it was looked for
-    const leftBehind = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
+    // what a removed overrides file left behind: next to the tsconfig, next to where it was looked for, and next to
+    // the check files the project includes
+    const leftBehind = await findObsoleteSidecars(
+      fs,
+      [projectDir, dirname(overridesFile)],
+      resolved.files
+    )
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
@@ -1215,11 +1220,11 @@ export function createProjectGenerator(
     const text = generated.overrides?.inline
       ? `${generated.text}\n${generated.overrides.inline}`
       : generated.text
-    // a scan that missed files would drop the declarations of what it did not see, and an overrides file with an error
-    // has none of its declarations applied: keep the previous module in both
-    const incomplete = diagnostics.some(
-      (d) => d.code === DiagnosticCode.ScanFailed || isOverridesCode(d.code)
-    )
+    // a scan that missed files would drop the declarations of what it did not see: keep the previous module. An
+    // overrides file with an error has none of its declarations applied, and the module of the scan is already printed
+    // without them; the previous one imports the live file, which now says something else (or nothing) of them
+    const rejected = diagnostics.some((d) => isOverridesCode(d.code))
+    const incomplete = rejected || diagnostics.some((d) => d.code === DiagnosticCode.ScanFailed)
     if (
       !incomplete &&
       diagnostics.length === 0 &&
@@ -1228,7 +1233,7 @@ export function createProjectGenerator(
     ) {
       lastGood.set(projectHandle, text)
     }
-    const kept = incomplete ? lastGood.get(projectHandle) : undefined
+    const kept = incomplete && !rejected ? lastGood.get(projectHandle) : undefined
     return {
       // the identity covers the text served: the retained text is not the one it was computed from, and two scans
       // that kept different declarations must not look alike to a consumer that re-transforms only on a change

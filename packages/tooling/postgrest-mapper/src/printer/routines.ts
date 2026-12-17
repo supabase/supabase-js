@@ -4,7 +4,7 @@ import { routineOverload, type RoutineArg, type Supplementary } from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
-  canonicalType,
+  sameType,
   catalogTypeFacts,
   classifyType,
   normalizeType,
@@ -286,7 +286,7 @@ export function routineOfCall(
   )
   if (named.length === 1) return named[0]
   const typed = named.filter((r) =>
-    r.args.every((a, i) => canonicalType(a.type) === canonicalType(params[i]!.type))
+    r.args.every((a, i) => sameType(a.type, params[i]!.type))
   )
   return typed.length === 1 ? typed[0] : undefined
 }

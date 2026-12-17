@@ -61,6 +61,10 @@ export interface DeclaredEmbed {
   /** `nullable: false`, the one thing an embed declaration says */
   nullable?: { at: number }
   reason?: DeclaredString
+  /** The reader reported the `reason`: that there is none is not reported again */
+  reasonRejected?: true
+  /** The reader reported a member of it: that it then declares nothing is not reported again */
+  rejected?: true
   requires: DeclaredRequirement[]
   queries: DeclaredString[]
 }
@@ -326,12 +330,14 @@ export function readOverrides(
   const readEmbed = (element: Node): DeclaredEmbed => {
     const out: DeclaredEmbed = { at: element.start, requires: [], queries: [] }
     const seen = new Set<string>()
+    const before = problems
     for (const [name, entry] of membersOf(element, 'an embed declaration', element.start)) {
       if (seen.has(name)) duplicate(`'${name}' of an embed declaration`, entry.start)
       seen.add(name)
       if (name === 'origin' || name === 'via' || name === 'target' || name === 'reason') {
         const value = stringOf(entry)
         if (value !== undefined) out[name] = { value, at: entry.start }
+        else if (name === 'reason') out.reasonRejected = true
       } else if (name === 'nullable') {
         if (
           neverNull(
@@ -372,6 +378,7 @@ export function readOverrides(
     if (!out.origin || !out.via || !out.target) {
       invalid("an embed declaration needs an 'origin', a 'via' and a 'target'", element.start)
     }
+    if (problems > before) out.rejected = true
     return out
   }
 
@@ -384,10 +391,10 @@ export function readOverrides(
   ): DeclaredMember => {
     const out: DeclaredMember = { name, at: member.start }
     const seen = new Set<string>()
+    const before = problems
     for (const [field, entry] of membersOf(typeOf(member), `'${name}'`, member.start)) {
       if (!allowed.includes(field)) {
         invalid(`'${field}' is not a field of ${what} (${allowed.join(', ')})`, entry.start)
-        out.rejected = true
         continue
       }
       if (seen.has(field)) duplicate(`'${field}' of '${name}'`, entry.start)
@@ -400,6 +407,7 @@ export function readOverrides(
         if (value !== undefined) out.nullable = { value, at: entry.start }
       }
     }
+    if (problems > before) out.rejected = true
     return out
   }
 

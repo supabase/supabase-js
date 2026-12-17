@@ -784,6 +784,43 @@ const plans = supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
   }, 180_000)
 })
 
+describe('embed overrides: a relationship named by a function of a relation whose name is a reserved word', () => {
+  // `public.s23_owner(o public."order")` is a to-one computed relationship of `public."order"`: `regprocedure` writes
+  // the argument with the quotes the keyword needs
+  const VIA = 'public.s23_owner(public."order")'
+  const SOURCE = `${PRELUDE}
+const owner = supabase.from('order').select('id, s23_owner(username)')
+`
+
+  it('is named by the signature the catalog writes, for the embed and for the select it is about', async () => {
+    const r = await run(
+      declare(
+        embed(
+          'public.order',
+          VIA,
+          'public.users',
+          `queries: ['r|public|order|id, s23_owner(username)'], `
+        )
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    // the declaration is found: all that is said of it is that the planner proves the embed already
+    expect(warningsOf(r)).toEqual([expect.stringMatching(/says what the planner already proves/)])
+    expect(manifestOf(r).claims.filter((c: { kind: string }) => c.kind === 'embed')).toMatchObject([
+      { origin: 'public.order', via: VIA, target: 'public.users' },
+    ])
+  }, 180_000)
+
+  it('is not named by the signature spelled without its quotes', async () => {
+    const r = await run(
+      declare(embed('public.order', 'public.s23_owner(public.order)', 'public.users')),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+  }, 180_000)
+})
+
 describe('embed overrides: a narrowing is checked against every select the generation prints', () => {
   const NESTED_DETAILS = `channel:channels(id, details:channel_details(id))`
   const RPC = `${PRELUDE}
@@ -868,4 +905,48 @@ export const other = supabase.from('messages').select('id, ${NESTED_DETAILS}')
     },
     180_000
   )
+})
+
+describe('embed overrides: a member the reader rejects is told once', () => {
+  // the declaration is otherwise valid: only the member is wrong, so nothing else of it is said
+  const OK = {
+    origin: "'public.vo_branches'",
+    via: `'${VIA_FKEY}'`,
+    target: "'public.vo_projects'",
+  }
+  const written = (fields: Record<string, string>): string =>
+    `{ ${Object.entries({ ...OK, ...fields })
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(', ')} }`
+
+  it.each([
+    [
+      'a reason that is not a literal',
+      { nullable: 'false', reason: 'string' },
+      /'reason' must be a string literal/,
+    ],
+    [
+      'a nullable that is not a literal',
+      { nullable: 'boolean', reason: "'r'" },
+      /'nullable' must be the literal type true or false/,
+    ],
+    ['a nullable that is true', { nullable: 'true', reason: "'r'" }, /'nullable' must be false/],
+  ])(
+    'says only the invalid member for %s',
+    async (_name, fields, message) => {
+      const r = await run(declare(written(fields)))
+      expect(codesOf(r)).toEqual([DiagnosticCode.OverridesInvalid])
+      expect(messagesOf(r)[0]).toMatch(message)
+      expect(warningsOf(r)).toEqual([])
+    },
+    180_000
+  )
+
+  it('still says a reason is missing, and that it declares nothing, when nothing was rejected', async () => {
+    const missing = await run(declare(written({ nullable: 'false' })))
+    expect(codesOf(missing)).toEqual([DiagnosticCode.OverridesMissingReason])
+    const nothing = await run(declare(written({ reason: "'r'" })))
+    expect(codesOf(nothing)).toEqual([])
+    expect(warningsOf(nothing)[0]).toMatch(/declares nothing/)
+  }, 180_000)
 })

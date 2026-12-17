@@ -130,3 +130,24 @@ describe('routine signatures', () => {
     ).toBe('"My Schema"."say ""hi"""(integer,text[])')
   })
 })
+
+describe('routine signatures against the catalog', () => {
+  test('are quoted as quote_ident quotes them, for every keyword of the server', async () => {
+    const db = await connectPg(await stackDbUrl())
+    try {
+      const rows = await db.query(
+        "select word, quote_ident(word) as quoted from pg_get_keywords() union all select w, quote_ident(w) from unnest(array['order', 'a b', 'Order', '1a', 'a_1', 'é']) w"
+      )
+      expect(rows.length).toBeGreaterThan(400)
+      expect(
+        rows.filter(
+          (r) =>
+            routineSignature({ schema: 'public', name: r['word'] as string, argTypes: [] }) !==
+            `public.${r['quoted']}()`
+        )
+      ).toEqual([])
+    } finally {
+      await db.close()
+    }
+  }, 60_000)
+})

@@ -910,6 +910,41 @@ supabase.from('s15_orgs').select('id, s15_orgs_label, s15_orgs_subscriptions(id,
   }, 180_000)
 })
 
+describe('function overrides: a computed field that is only ordered by', () => {
+  // an order column is accepted or not: its type is not printed, so a declaration about the field changes nothing
+  // of what is, and is not recorded as having
+  const FIELD = 'public.s15_orgs_label(public.s15_orgs)'
+  const OVERRIDES_TEXT = declare(`    '${FIELD}': {
+      returns: { value: 'ACME' | 'GLOBEX', nullable: false },
+      reason: 'the two orgs there are',
+    },`)
+
+  it('says the declaration changes nothing, and records no application of it', async () => {
+    const r = await run(
+      OVERRIDES_TEXT,
+      `supabase.from('s15_orgs').select('id').order('s15_orgs_label')\n`
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([
+      expect.stringMatching(
+        /\(returns\) changes nothing: no generated type or call is affected by it/
+      ),
+    ])
+    expect(manifestOf(r).claims.map((c: { applied: string[] }) => c.applied)).toEqual([[]])
+  }, 180_000)
+
+  it('still applies it where the field is selected', async () => {
+    const r = await run(
+      OVERRIDES_TEXT,
+      `supabase.from('s15_orgs').select('id, s15_orgs_label').order('s15_orgs_label')\n`
+    )
+    expect(r.diagnostics).toEqual([])
+    expect(r.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([])
+    const [claim] = manifestOf(r).claims as { applied: string[] }[]
+    expect(claim!.applied).toHaveLength(1)
+  }, 180_000)
+})
+
 describe('function overrides: a function whose name is quoted', () => {
   const SOURCE = `
 supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')

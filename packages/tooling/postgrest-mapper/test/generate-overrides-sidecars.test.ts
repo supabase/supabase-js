@@ -136,6 +136,31 @@ describe('the files of an overrides file that is gone', () => {
     expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
   }, 240_000)
 
+  it('are found where the overrides file was, when it moves to another directory', async () => {
+    const p = await setup({ 'src/old.overrides.ts': NOTE }, 'src/old.overrides.ts')
+    expect((await generate()).code).toBe(0)
+    expect(exists('src/old.overrides.check.ts')).toBe(true)
+
+    // the file moves into a directory of its own, and the option follows: `src` is neither where the project
+    // is nor where the new file is, but the old check file is still one of the project's files
+    rmSync(join(p.dir, 'src/old.overrides.ts'))
+    p.write('src/model/new.overrides.ts', NOTE)
+    p.write('tsconfig.json', tsconfig('src/model/new.overrides.ts'))
+    const check = await generate('--check')
+    expect(check.code).toBe(1)
+    expect(check.stderr).toContain('src/old.overrides.check.ts was generated for an overrides file')
+    expect(check.stderr).toContain(
+      'src/old.overrides.manifest.json was generated for an overrides file'
+    )
+
+    const written = await generate()
+    expect(written.code).toBe(0)
+    expect(exists('src/old.overrides.check.ts')).toBe(false)
+    expect(exists('src/old.overrides.manifest.json')).toBe(false)
+    expect(exists('src/model/new.overrides.check.ts')).toBe(true)
+    expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+  }, 240_000)
+
   it('are not removed when the new overrides file shares their path: a.mts renamed to a.ts keeps the new manifest', async () => {
     // `a.mts` and `a.ts` have different check files but the same manifest, `a.manifest.json`
     const p = await setup({ 'src/a.overrides.mts': NOTE }, 'src/a.overrides.mts')
@@ -230,7 +255,7 @@ describe('looking for the files of an overrides file that is gone', () => {
         throw Object.assign(new Error('unreadable'), { code: 'ENOENT' })
       },
     }
-    expect(await findObsoleteSidecars(fs, ['/project'])).toEqual([])
+    expect(await findObsoleteSidecars(fs, ['/project'], [])).toEqual([])
     expect(read.sort()).toEqual(['a.check.ts', 'b.manifest.json'])
   })
 })

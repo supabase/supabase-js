@@ -220,7 +220,11 @@ function functionWarnings(
         (dimension) =>
           declares[dimension].length > 0 &&
           effective.has(dimension) &&
-          !applications.some((a) => a.key === claim.key && a.dimension === dimension)
+          !applications.some((a) => a.key === claim.key && a.dimension === dimension) &&
+          // a column the query of the function keeps null says why, and it is all the declaration says
+          !declares[dimension].every((part) =>
+            kept.some((k) => k.key === claim.key && part === `fields.${k.column}.nullable`)
+          )
       )
       .map((dimension) =>
         locate(

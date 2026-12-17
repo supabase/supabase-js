@@ -4,7 +4,7 @@ import { derivedColumnType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import {
   attributesOf,
-  canonicalType,
+  sameType,
   classifyType,
   isJsonType,
   tsTypeOf,
@@ -351,7 +351,7 @@ function tracedOf(
     (f) =>
       f.argNames.length === routine.args.length &&
       f.argNames.every((n, i) => n === routine.args[i]!.name) &&
-      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(routine.args[i]!.type))
+      f.argTypes.every((t, i) => sameType(t, routine.args[i]!.type))
   )
   return found.length === 1 ? new Map(found[0]!.columns) : undefined
 }
@@ -491,7 +491,7 @@ function validateArgs(
   if (declared.variants) {
     const sets = new Set<string>()
     const { allowedKeys, requiredKeys } = routine
-    if (declared.variants.sets.length === 0) {
+    if (declared.variants.sets.length === 0 && !declared.rejected) {
       refuse(
         DiagnosticCode.OverridesInvalidVariant,
         "'variants' lists no key set, which no call fits",

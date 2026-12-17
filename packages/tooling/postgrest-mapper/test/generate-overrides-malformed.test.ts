@@ -131,6 +131,20 @@ const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp
     [/'public\.fc_settings\(text\)' \(args\): declares nothing/],
   ],
   [
+    'a column of the rows of a function whose nullable is not a literal',
+    functions(
+      `    'public.get_username_and_status(text)': { returns: { fields: { status: { nullable: boolean } } }, reason: 'r' },`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'variants that are not a tuple',
+    functions(`    'public.fc_settings(text)': { args: { variants: string }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
     'a function reason that is not a literal',
     functions(`    'public.get_status(text)': { returns: { nullable: false }, reason: string },`),
     [DiagnosticCode.OverridesInvalid],

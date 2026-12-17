@@ -151,7 +151,7 @@ export function validateEmbeds(
       continue
     }
 
-    if (embed.reason === undefined || embed.reason.value.trim() === '') {
+    if (!embed.reasonRejected && (embed.reason === undefined || embed.reason.value.trim() === '')) {
       report(
         DiagnosticCode.OverridesMissingReason,
         `${where} needs a reason: say why the database cannot prove the embed is present`,
@@ -159,7 +159,9 @@ export function validateEmbeds(
       )
     }
     if (!embed.nullable) {
-      report(DiagnosticCode.OverridesRedundant, `${where} declares nothing`, embed.at, 'warning')
+      if (!embed.rejected) {
+        report(DiagnosticCode.OverridesRedundant, `${where} declares nothing`, embed.at, 'warning')
+      }
       continue
     }
 

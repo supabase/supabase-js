@@ -132,7 +132,7 @@ describe('a filter on a column of the rows of a function compares against what a
   })
 })
 
-/** The `Returns` of each overload of `name` in `SupabaseDatabase`, by the type of its argument `p` */
+/** The `Returns` of each overload of `name` in `SupabaseDatabase`, by the type of its argument `p` as printed */
 function returnsOfOverloads(name: string): Map<string, string> {
   const start = generated.text.indexOf(`\n        ${name}: `)
   expect(start).toBeGreaterThanOrEqual(0)
@@ -144,7 +144,7 @@ function returnsOfOverloads(name: string): Map<string, string> {
       .split(/\n {10}\| \{/)
       .slice(1)
       .map((overload) => [
-        /\bp: (\w+)/.exec(overload)?.[1] ?? '',
+        /\bp: (.*)\n/.exec(overload)?.[1] ?? '',
         /Returns: ([\s\S]*?)(?:\n {12}SetofOptions|\n {10}\}|$)/.exec(overload)?.[1] ?? '',
       ])
   )
@@ -219,6 +219,19 @@ describe('the Returns of a function keeps a claim off a column the body does not
     expect(overloads.get('string')).toContain(`message: ${CLAIMED}`)
     expect(overloads.get('number')).toContain('message: string | null')
     expect(overloads.get('number')).not.toContain('OV.')
+  })
+
+  it('gives a claim to the overload of the traced row type, and none to the one of a table of the same name', () => {
+    // `s23_rows(public.users)` is SQL over `messages`; `s23_rows(personal.users)` is PL/pgSQL
+    const overloads = returnsOfOverloads('s23_rows')
+    expect(overloads.size).toBe(2)
+    const [stored, other] = [...overloads].sort(
+      ([a], [b]) => Number(b.includes('catchphrase')) - Number(a.includes('catchphrase'))
+    )
+    expect(stored![0]).toContain('catchphrase')
+    expect(stored![1]).toContain(`message: ${CLAIMED}`)
+    expect(other![1]).toContain('message: string | null')
+    expect(other![1]).not.toContain('OV.')
   })
 
   it('keeps the null of a row of OUT arguments, which a call that finds no row answers with', () => {

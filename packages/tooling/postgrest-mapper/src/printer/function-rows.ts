@@ -2,7 +2,7 @@ import type { QualifiedName, ShapeEmbed } from '@supabase/postgrest-planner'
 import type { CallPlan } from './rpc'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import { canonicalType, normalizeType } from './pg-types'
+import { normalizeType, sameType } from './pg-types'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
 import type { SelectsContext } from './selects-context'
 
@@ -67,7 +67,7 @@ function tracedFunction(
   const typed = named.filter(
     (f) =>
       f.argTypes.length === params.length &&
-      f.argTypes.every((t, i) => canonicalType(t) === canonicalType(params[i]!.type))
+      f.argTypes.every((t, i) => sameType(t, params[i]!.type))
   )
   return typed.length === 1 ? typed[0] : undefined
 }
