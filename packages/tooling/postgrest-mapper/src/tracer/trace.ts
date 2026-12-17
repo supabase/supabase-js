@@ -2091,8 +2091,9 @@ class Run {
    * and a cast to the exact type of its operand, modifier included, is dropped, since PostgreSQL removes it. Any other
    * cast stays, as the type it converts to where the tracer knows that (`int8`, `bigint` and `pg_catalog.int8` are one).
    * One whose target or whose operand's type it does not know may be the identity PostgreSQL removes: it is marked
-   * `maybe`, and `compareTrees` reads it either way. `loose` is the key with every cast taken off. The same walk keys
-   * the items and the selected expressions, so a cast anywhere inside one, on either side, is read alike.
+   * `maybe`, and `compareTrees` reads it either way. A cast between two types it reads that an operator or a function may
+   * make on its own is marked `implicit`. `loose` is the key with every cast taken off. The same walk keys the items and
+   * the selected expressions, so a cast anywhere inside one, on either side, is read alike.
    */
   private async groupingKey(node: Node, scope: Scope, ctx: Ctx): Promise<GroupingKey> {
     const lookup = this.lookup(scope)
@@ -2114,7 +2115,11 @@ class Run {
           TypeCast: {
             arg: await walk(arg, false),
             ...(target === undefined ? { typeName: await walk(typeName, false) } : { target }),
-            ...(target === undefined || operand === undefined ? { maybe: true } : {}),
+            ...(target === undefined || operand === undefined
+              ? { maybe: true }
+              : mayBeImplicit(operand, target)
+                ? { implicit: true }
+                : {}),
           },
         }
       }
@@ -2336,6 +2341,21 @@ interface CastTree {
   target?: ExactType
   typeName?: unknown
   maybe?: true
+  implicit?: true
+}
+
+/**
+ * Whether PostgreSQL may insert the conversion from `from` to `to` itself where an operator or a function takes an
+ * operand of the other type: an implicit cast, `pg_cast` and the casts of the user's own. Only the pairs known to need a
+ * written cast are not: a narrowing among the numbers (or a change of modifier), and the numbers to and from the text
+ * types. Any other pair may be one.
+ */
+function mayBeImplicit(from: ExactType, to: ExactType): boolean {
+  if (from.schema !== 'pg_catalog' || to.schema !== 'pg_catalog' || from.dims || to.dims)
+    return true
+  const [f, t] = [WIDENING.indexOf(from.name), WIDENING.indexOf(to.name)]
+  if (f >= 0 && t >= 0) return f < t
+  return !((f >= 0 && TEXTUAL.includes(to.name)) || (t >= 0 && TEXTUAL.includes(from.name)))
 }
 
 const castOf = (tree: unknown): CastTree | undefined =>
@@ -2355,12 +2375,18 @@ function readings(tree: unknown): unknown[] {
  * Whether two trees of `Run.groupingKey` are one expression, PostgreSQL's `equal()`, node by node: one that differs
  * anywhere is another expression, whatever else the tracer could not read. A cast it could not read (`maybe`) is read
  * both ways, and a target it could not read may be any type, so the two are only `unknown` where nothing else shows them
- * to differ.
+ * to differ. `nested` is for a tree that is an operand of an expression: an operator or a function may convert it itself
+ * (`implicit`), so a cast one side has and the other lacks is no difference then (`abs(n)::numeric + 1.5::float8` is
+ * `abs(n)::float8 + 1.5::float8` for a numeric `n`). At the root, which no operator converts, two casts to different
+ * types are two expressions of different types, whatever they convert, and a cast that only one side has is a difference.
  */
-function compareTrees(a: unknown, b: unknown): Likeness {
+function compareTrees(a: unknown, b: unknown, nested = false): Likeness {
   if (JSON.stringify(a) === JSON.stringify(b)) return 'same'
+  const [left, right] = [castOf(a)?.target, castOf(b)?.target]
+  if (!nested && left !== undefined && right !== undefined && typeKey(left) !== typeKey(right))
+    return 'different'
   const [as, bs] = [readings(a), readings(b)]
-  const parts = as.flatMap((x) => bs.map((y) => compareReadings(x, y)))
+  const parts = as.flatMap((x) => bs.map((y) => compareReadings(x, y, nested)))
   return parts.every((p) => p === 'same')
     ? 'same'
     : parts.every((p) => p === 'different')
@@ -2369,10 +2395,16 @@ function compareTrees(a: unknown, b: unknown): Likeness {
 }
 
 /** `compareTrees` of two readings, neither of which is a cast that may be the identity */
-function compareReadings(a: unknown, b: unknown): Likeness {
+function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
   const [x, y] = [castOf(a), castOf(b)]
   if (x !== undefined || y !== undefined) {
-    if (x === undefined || y === undefined) return 'different'
+    if (x === undefined || y === undefined) {
+      // a conversion that the other side's operator or function may make itself is no difference
+      const cast = x ?? y!
+      return nested && cast.implicit
+        ? together(['unknown', compareTrees(cast.arg, x === undefined ? a : b, nested)])
+        : 'different'
+    }
     const target =
       x.target !== undefined && y.target !== undefined
         ? sameExact(x.target, y.target)
@@ -2381,18 +2413,24 @@ function compareReadings(a: unknown, b: unknown): Likeness {
         : JSON.stringify(x.typeName ?? x.target) === JSON.stringify(y.typeName ?? y.target)
           ? 'same'
           : 'unknown'
-    return together([target, compareTrees(x.arg, y.arg)])
+    return together([target, compareTrees(x.arg, y.arg, nested)])
   }
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 'different'
-    return together(a.map((item, i) => compareTrees(item, b[i])))
+    return together(a.map((item, i) => compareTrees(item, b[i], nested)))
   }
   if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
     const fields = Object.keys(a)
     if (fields.length !== Object.keys(b).length) return 'different'
     const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>]
+    // a node (`NullTest`) says whether its fields are operands that an operator or a function may convert; a field goes on
+    // with that. A `NullTest` takes its operand as it is: PostgreSQL converts none, so `x::int8 IS NULL` is not `x IS NULL`.
     return together(
-      fields.map((f) => (Object.hasOwn(right, f) ? compareTrees(left[f], right[f]) : 'different'))
+      fields.map((f) =>
+        Object.hasOwn(right, f)
+          ? compareTrees(left[f], right[f], /^[A-Z]/.test(f) ? f !== 'NullTest' : nested)
+          : 'different'
+      )
     )
   }
   return a === b ? 'same' : 'different'

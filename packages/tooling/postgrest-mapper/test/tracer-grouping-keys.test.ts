@@ -1271,7 +1271,9 @@ describe('an uncertainty both expressions share hides no difference between them
       'k:null',
       'n:nn',
     ])
-    // two casts of it to different types, either of which may be the identity
+    // two casts of it to different types, either of which may be the identity: below the root an operator may supply the
+    // conversion itself (`abs(numcol)::numeric + 1.5::float8` is `abs(numcol)::float8 + 1.5::float8` where `abs` is
+    // numeric), so only the root pair is shown to differ by its types (c20a: F7)
     expect(
       await columns(
         `select abs(price)::numeric + 1 as k, count(*) as n from items group by abs(price)::float8 + 1, rollup (abs(price)::numeric + 1)`,
@@ -1484,6 +1486,58 @@ describe('a type whose domain status the catalog does not give keeps no NULL thr
 
   it('reads a catalog that has no lists as one that has every type', async () => {
     expect(await label('text', listing(undefined))).toEqual(['label:null!', 'n:nn'])
+  })
+})
+
+describe('what an operator may convert on its own differs by no cast (c20a: F6, F7)', () => {
+  const sql = (selected: string, item: string, set = selected) =>
+    `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${set})`
+
+  it('shows two casts to different types to be two expressions, whatever each converts (F7)', async () => {
+    // `abs(price)` has no type the tracer reads: either cast may be the identity. The types of the two expressions differ
+    const k = (item: string) => columns(sql('abs(price)::numeric', item), ['k', 'n'])
+    expect(await k('abs(price)::float8')).toEqual(['k:null!', 'n:nn'])
+    expect(await k('abs(price)::text')).toEqual(['k:null!', 'n:nn'])
+    // the controls: the same type, or a modifier only (which the type does not tell), and a target the tracer cannot read
+    expect(await k('abs(price)::numeric')).toEqual(['k:null', 'n:nn'])
+    expect(await k('abs(price)::numeric(10,2)')).toEqual(['k:null', 'n:nn'])
+    expect(await k('abs(price)::some_type')).toEqual(['k:null', 'n:nn'])
+  })
+
+  it('reads a conversion the operator may supply as the expression without it (F6)', async () => {
+    // `id + 1.5` converts `id` to numeric itself: it is `id::numeric + 1.5`
+    expect(await columns(sql('id::numeric + 1.5', 'id + 1.5'), ['k', 'n'])).toEqual([
+      'k:null',
+      'n:nn',
+    ])
+    expect(await columns(sql('id + 1.5', 'id::numeric + 1.5'), ['k', 'n'])).toEqual([
+      'k:null',
+      'n:nn',
+    ])
+  })
+
+  it('keeps a conversion no operator supplies another expression (F6)', async () => {
+    // int8 to int4 is no implicit cast, nor numeric to text: the written cast is a difference
+    expect(await columns(sql('id::int4 + 1.5', 'id + 1.5'), ['k', 'n'])).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    expect(await columns(sql("id::text || 'x'", "id || 'x'"), ['k', 'n'])).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    // the root is no operand: `id::numeric` and `id` are two expressions
+    expect(
+      await columns(
+        'select id::numeric as k, count(*) as n from items group by id, rollup (id::numeric)',
+        ['k', 'n']
+      )
+    ).toEqual(['k:null!', 'n:nn'])
+    // two casts to different types stay two expressions below the root too
+    expect(await columns(sql('id::numeric + 1.5', 'id::float8 + 1.5'), ['k', 'n'])).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
   })
 })
 
