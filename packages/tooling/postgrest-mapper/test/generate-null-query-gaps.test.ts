@@ -22,6 +22,10 @@ const FUNCTIONS = [
   's35_star_rollup_matched',
   's35_star_kept_matched',
   's35_case_mixed_types',
+  's39_count_bigint_literal',
+  's39_count_numeric_literal',
+  's39_case_mixed_family',
+  's39_star_matched_by_omitted',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -150,5 +154,60 @@ ${declare('s31_case_rows', { secret_label: '' })}${declare('s31_bio_matched_rows
     expect(plannedRow(kept.text, 'f|public|s31_case_rows|*')).not.toContain(
       'secret_label: string | null'
     )
+  }, 360_000)
+})
+
+describe('literal types, mixed numeric arithmetic and grouped matches (c13a: F1, F3, F5)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1: an integer literal past int4 is a bigint, which personal.count(bigint) takes in place of the builtin', () => {
+    expect(rowOf('s39_count_bigint_literal')).toBe(
+      'bare: number | null; via_case: number | null; negative: number | null'
+    )
+    // the controls: past bigint, with a fraction or with an exponent the literal is numeric and no overload takes it
+    expect(rowOf('s39_count_numeric_literal')).toBe(
+      'huge: number; fraction: number; exponent: number'
+    )
+  })
+
+  it('F3: a CASE with no ELSE keeps its NULL through arithmetic between two numeric types', () => {
+    // the controls: an ELSE leaves none, and a mixed pair of non-null operands is proven
+    expect(rowOf('s39_case_mixed_family')).toBe(
+      'v: number | null; kept: number; plain: number; floats: number | null'
+    )
+  })
+
+  it('F3: a declaration that removes it is refused', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s39_case_mixed_family', { v: '', floats: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(2)
+    for (const field of ['v', 'floats']) {
+      expect(
+        messages.filter((m) => m.includes(`'${field}'`) && /CASE without an ELSE/.test(m))
+      ).toHaveLength(1)
+    }
+  }, 360_000)
+
+  it('F5: a non-null grouped output says the join matched, and recovers the column every set keeps', async () => {
+    expect(rowOf('s39_star_matched_by_omitted')).toBe('id: number; bio: string')
+    // the controls: the original counterexamples stay as they were
+    expect(rowOf('s35_star_rollup_matched')).toBe('id: number | null; bio: string')
+    expect(rowOf('s35_star_kept_matched')).toBe('id: number; bio: string | null')
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s35_star_rollup_matched', { id: '' })}  }
+}
+`)
+    expect(conflicts(refused)).toEqual([
+      expect.stringMatching(/grouping column under GROUPING SETS/),
+    ])
   }, 360_000)
 })

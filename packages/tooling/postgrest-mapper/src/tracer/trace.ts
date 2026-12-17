@@ -59,6 +59,11 @@ interface Col {
    */
   joinNull?: number[]
   /**
+   * The outer joins a non-null value of this column says matched, for a column that no match recovers: a column of `*`
+   * that a grouping set leaves out was NULL-ed by the query, not by the join (`starColumn`). Numbered like `guarded`.
+   */
+  impliesMatch?: number[]
+  /**
    * Why the query itself makes this column NULL, set only on a nullable column: a NULL the data cannot take away (a NULL
    * constant, a CASE with no ELSE, the nullable side of an outer join, a grouping set or a set operation arm that leaves
    * it out), whatever the stored columns hold. A nullable stored column and the result of a function or operator that
@@ -242,11 +247,11 @@ export const OPERATOR_NAMES = [...ARITHMETIC, ...COMPARISONS, '||']
 /**
  * The operators the tracer proves non-null over non-null operands. Strictness alone is no proof (a strict function
  * returns NULL for non-null input when it can), so this is an allowlist of `pg_catalog` operators that return NULL
- * only for a NULL operand, and only for operands of one type family: there is then an exact `pg_catalog` operator, which
- * a user operator of the search path cannot replace (it would need to fit better than an exact match to be preferred).
+ * only for a NULL operand, and only for operands of one type family (arithmetic: any two numbers): there is then a
+ * `pg_catalog` operator, and where an operator of that name is defined along the search path `operator` proves nothing.
  *
- * - `+ - * /` between two integer types (the wider one is the result), two float types or two `numeric`s, and the
- *   unary minus of a number (arithmetic out of range raises an error instead of returning NULL);
+ * - `+ - * /` between two numbers (`arithmeticType` is the result), and the unary minus of a number (arithmetic out of
+ *   range raises an error instead of returning NULL);
  * - `= <> < <= > >=` between the integer types, the float types, the text types and `name`, and between two values of
  *   `numeric`, `bool`, `bytea`, a date or time type, `interval`, `uuid` or `oid`: the result is `bool`;
  * - text `||` between the text types: the result is `text`.
@@ -265,13 +270,14 @@ function operatorType(op: string, types: readonly string[]): string | undefined 
   return undefined
 }
 
+/**
+ * The result of an arithmetic operator over two numbers: the later of the two in `WIDENING`, except that a `float4`
+ * meeting another type is a `float8` (the operator of `float4` and `int4` is the `float8` one).
+ */
 function arithmeticType(left: string, right: string): string | undefined {
-  for (const family of [INTEGERS, FLOATS]) {
-    if (family.includes(left) && family.includes(right)) {
-      return family[Math.max(family.indexOf(left), family.indexOf(right))]
-    }
-  }
-  return left === 'numeric' && right === 'numeric' ? 'numeric' : undefined
+  if (!NUMBERS.includes(left) || !NUMBERS.includes(right)) return undefined
+  const wider = WIDENING[Math.max(WIDENING.indexOf(left), WIDENING.indexOf(right))]
+  return wider === 'float4' && left !== right ? 'float8' : wider
 }
 
 function comparisonFamily(type: string): string | undefined {
@@ -401,10 +407,24 @@ function castTarget(typeName: Node): string | undefined {
   return BUILTIN_TYPES.has(name) ? name + '[]'.repeat(typeName.arrayBounds?.length ?? 0) : undefined
 }
 
-/** The type of a literal that is not a string: PostgreSQL types it `int4`, `numeric`, `bool` or `bit`. */
+/**
+ * The type of a literal that is not a string: PostgreSQL types it `int4`, `int8`, `numeric`, `bool` or `bit`. A number
+ * the lexer cannot read as an `int4` (`ival`) is an `fval`: a whole number is the narrowest of `int4` (the minimum of
+ * `int4` arrives this way, with its sign), `int8` and `numeric` that holds it, one with a fraction or an exponent is
+ * `numeric`.
+ */
 function literalType(constant: Node): string | undefined {
   if (constant.ival !== undefined) return 'int4'
-  if (constant.fval !== undefined) return 'numeric'
+  if (constant.fval !== undefined) {
+    const text: string = constant.fval.fval
+    if (!/^-?\d+$/.test(text)) return 'numeric'
+    const value = BigInt(text)
+    return value >= -(2n ** 31n) && value < 2n ** 31n
+      ? 'int4'
+      : value >= -(2n ** 63n) && value < 2n ** 63n
+        ? 'int8'
+        : 'numeric'
+  }
   if (constant.boolval !== undefined) return 'bool'
   if (constant.bsval !== undefined) return 'bit'
   return constant.sval !== undefined ? UNKNOWN : undefined
@@ -869,6 +889,7 @@ class Run {
         id: ++this.columnIds,
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
+        ...(c.impliesMatch ? { impliesMatch: c.impliesMatch.map(renumber) } : {}),
       }))
     return {
       rels: [{ alias, schema, plain, cols: stamped }],
@@ -1518,7 +1539,12 @@ class Run {
     if (typeof found !== 'object' || found.id === undefined) return
     facts.ids.add(found.id)
     // a non-null value of an outer join's nullable column, a stored nullable one included, says the join matched
-    for (const join of [...(found.guarded ?? []), ...(found.joinNull ?? [])]) facts.joins.add(join)
+    const matched = [
+      ...(found.guarded ?? []),
+      ...(found.joinNull ?? []),
+      ...(found.impliesMatch ?? []),
+    ]
+    for (const join of matched) facts.joins.add(join)
   }
 
   /** Whether the call `count(...)` may be a function other than the builtin aggregate (see `aggregateOverloaded`). */
@@ -1644,10 +1670,13 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   const key = c.id === undefined ? undefined : columnKey(c.id)
   if (key !== undefined && sets.every.has(key)) return c
   const omitted = key !== undefined && sets.omitted.has(key)
-  // what a join that matched says of the column is no more true of the rows of a set that leaves it out
-  const { guarded: _guarded, joinNull: _joinNull, ...rest } = c
+  // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
+  // still says the join matched
+  const { guarded, joinNull, ...rest } = c
+  const matched = [...(guarded ?? []), ...(joinNull ?? []), ...(c.impliesMatch ?? [])]
   return {
     ...rest,
+    ...(matched.length ? { impliesMatch: matched } : {}),
     nullable: true,
     reason: c.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
     ...(omitted ? { queryNull: GROUPING_REASON } : {}),

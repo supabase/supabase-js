@@ -1681,6 +1681,38 @@ declare global {
           FactColumns: 'id' | 'label'
           Relationships: []
         }
+        s40_layered: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s40_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -2755,6 +2787,160 @@ declare global {
             id: number
             label: string
             marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_layer_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_nested_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_outer_display: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+            display: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+            display: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+            display?: string | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+            display?: string | null
+          }
+          FactColumns: 'display' | 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_outer_passthrough: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s40_unchecked_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
           }
           TriggerRow: {
             id: number | null
@@ -5123,6 +5309,62 @@ declare global {
         s37_class_rows: {
           Args: Record<string, never>
           Returns: Record<string, unknown>[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_case_mixed_family: {
+          Args: Record<string, never>
+          Returns: {
+            v: number | null
+            kept: number
+            plain: number
+            floats: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_count_bigint_literal: {
+          Args: Record<string, never>
+          Returns: {
+            bare: number | null
+            via_case: number | null
+            negative: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_count_numeric_literal: {
+          Args: Record<string, never>
+          Returns: {
+            huge: number
+            fraction: number
+            exponent: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s39_star_matched_by_omitted: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            bio: string
+          }[]
           SetofOptions: {
             from: '*'
             to: ''

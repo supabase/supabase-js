@@ -221,7 +221,8 @@ describe('operators over non-null operands', () => {
       `select (balance * 100::numeric) * (-1)::numeric as a, -balance as b, qty + 1 as c, qty - 1::int8 as d,
               weight / 2.5::float8 as e, qty * qty as f, qty = 1 as g, label <> 'x' as h, flag and not flag as i,
               flag or qty > 2 as j, label || 'x' as k, label || qty::text as l, created > created as m,
-              balance::int4 + 1 as n, 'x' < label as o, balance >= 1::numeric as p
+              balance::int4 + 1 as n, 'x' < label as o, balance >= 1::numeric as p,
+              balance * 2 as q, qty + balance as r, weight - qty as s, balance / 2 as t
          from accounts`,
       {
         a: 'nn',
@@ -240,6 +241,10 @@ describe('operators over non-null operands', () => {
         n: 'nn',
         o: 'nn',
         p: 'nn',
+        q: 'nn',
+        r: 'nn',
+        s: 'nn',
+        t: 'nn',
       }
     )
   })
@@ -247,18 +252,28 @@ describe('operators over non-null operands', () => {
   it('are nullable over an operand that can be NULL', async () => {
     await check(
       `select amount * 2::numeric as a, -amount as b, note || 'x' as c, balance >= amount as d, flag or maybe as e,
-              not maybe as f, qty + owner_id as g
+              not maybe as f, qty + owner_id as g, amount * 2 as h, weight + owner_id as i
          from accounts`,
-      { a: 'null!', b: 'null!', c: 'null!', d: 'null!', e: 'null!', f: 'null!', g: 'null!' }
+      {
+        a: 'null!',
+        b: 'null!',
+        c: 'null!',
+        d: 'null!',
+        e: 'null!',
+        f: 'null!',
+        g: 'null!',
+        h: 'null!',
+        i: 'null!',
+      }
     )
   })
 
   it('stay nullable outside the allowlist, where the operator may not be the exact pg_catalog one', async () => {
     await check(
-      `select balance * 2 as a, qty + balance as b, created + interval '1 day' as c, label ~~ 'x' as d,
+      `select created + interval '1 day' as c, label ~~ 'x' as d,
               mood = 'happy' as e, balance ^ 2::numeric as f, qty % 2 as g
          from accounts where mood is not null`,
-      { a: 'null', b: 'null', c: 'null', d: 'null', e: 'null', f: 'null', g: 'null' }
+      { c: 'null', d: 'null', e: 'null', f: 'null', g: 'null' }
     )
   })
 })
@@ -792,16 +807,19 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
       `select (case when id = 1 then id::bigint when id = 3 then 0 end) + 1 as a,
               (case when id = 1 then balance when id = 3 then 0 end) + balance as b,
               (case when id = 1 then weight when id = 3 then 0 end) * weight as c,
-              (case when id = 1 then 0 when id = 3 then id::bigint end) + 1 as d
+              (case when id = 1 then 0 when id = 3 then id::bigint end) + 1 as d,
+              (case when id = 1 then balance when id = 3 then 0 end) + qty as e,
+              (case when id = 1 then 1::float4 end) * qty as f
          from accounts`,
-      { a: 'query', b: 'query', c: 'query', d: 'query' }
+      { a: 'query', b: 'query', c: 'query', d: 'query', e: 'query', f: 'query' }
     )
     // the controls: an ELSE makes the result non-null, and a stored nullable column is the data's NULL
     await checkQueryNull(
       `select (case when id = 1 then id::bigint when id = 3 then 0 else 5 end) + 1 as a,
-              (case when id = 1 then amount when id = 3 then 0 else 5 end) + balance as b
+              (case when id = 1 then amount when id = 3 then 0 else 5 end) + balance as b,
+              (case when id = 1 then balance when id = 3 then 0 else 5 end) + qty as c
          from accounts`,
-      { a: 'nn', b: 'data' }
+      { a: 'nn', b: 'data', c: 'nn' }
     )
   })
 

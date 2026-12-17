@@ -1,6 +1,6 @@
 {
   "generator": 36,
-  "schemaInputFingerprint": "f70c9985a014a52cf1a0f71b81e84309e0b30b635a78e56e51c8a9f5b62841c9",
+  "schemaInputFingerprint": "871a538841983dd052bd01d80bc7eca053d3d048ebf1f3bd98bc2dc5fe8684ef",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "04f7cd045b3f6eccdbd752d0d80845d551b527dfa24c472fe5dc322e4cd2613a"
@@ -378,6 +378,66 @@
       {
         "column": "public.s38_unchecked_things.marker",
         "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s40_layer_trigger_things.id",
+        "basis": "view trace: passes through public.s40_layered.id"
+      },
+      {
+        "column": "public.s40_layer_trigger_things.label",
+        "basis": "view trace: passes through public.s40_layered.label"
+      },
+      {
+        "column": "public.s40_layer_trigger_things.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s40_nested_things.id",
+        "basis": "view trace: passes through public.s40_things.id"
+      },
+      {
+        "column": "public.s40_nested_things.label",
+        "basis": "view trace: passes through public.s40_things.label"
+      },
+      {
+        "column": "public.s40_outer_display.id",
+        "basis": "view trace: passes through public.s40_layered.id"
+      },
+      {
+        "column": "public.s40_outer_display.label",
+        "basis": "view trace: passes through public.s40_layered.label"
+      },
+      {
+        "column": "public.s40_outer_display.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s40_outer_passthrough.id",
+        "basis": "view trace: passes through public.s40_layered.id"
+      },
+      {
+        "column": "public.s40_outer_passthrough.label",
+        "basis": "view trace: passes through public.s40_layered.label"
+      },
+      {
+        "column": "public.s40_outer_passthrough.marker",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s40_trigger_things.id",
+        "basis": "view trace: passes through public.s40_things.id"
+      },
+      {
+        "column": "public.s40_trigger_things.label",
+        "basis": "view trace: passes through public.s40_things.label"
+      },
+      {
+        "column": "public.s40_unchecked_things.id",
+        "basis": "view trace: passes through public.s40_things.id"
+      },
+      {
+        "column": "public.s40_unchecked_things.label",
+        "basis": "view trace: passes through public.s40_things.label"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -944,8 +1004,8 @@
     }
   ],
   "coverage": {
-    "relations": 132,
-    "proofs": 175,
+    "relations": 140,
+    "proofs": 190,
     "claims": 12,
     "redundant": 0,
     "applications": 68,
