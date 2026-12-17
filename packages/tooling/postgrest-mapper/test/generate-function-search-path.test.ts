@@ -66,6 +66,7 @@ describe('the search path a body is traced along', () => {
     source: 'select id from users',
     argNames: null,
     argModes: [],
+    nullDefaults: [],
     strict: false,
     searchPath,
   })

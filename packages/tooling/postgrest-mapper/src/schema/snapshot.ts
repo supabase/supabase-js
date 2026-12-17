@@ -19,8 +19,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * write of, which proves the queries of the views below of a row the trigger returned).
  * Format 6 added `rowSecurity` and `enforcedKeys` of every relation: a snapshot of format 5 would read as tables no
  * policy can hide a row of, which a join's proof relies on, so it is refused, not read.
+ * Format 7 added `nullDefaults` of every function: a snapshot of format 6 would read as a catalog in which no default is
+ * NULL, and a STRICT function declared never NULL would let a call leave out an argument that sends one.
  */
-export const SNAPSHOT_FORMAT = 6
+export const SNAPSHOT_FORMAT = 7
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -241,6 +243,13 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
           list.forEach((item, i) => {
             if (typeof item.signature !== 'string')
               bad(`supplementary.functions[${i}].signature`, 'a function signature')
+            if (
+              !Array.isArray(item.nullDefaults) ||
+              !Array.isArray(item.argTypes) ||
+              item.nullDefaults.length !== item.argTypes.length ||
+              item.nullDefaults.some((d: unknown) => typeof d !== 'boolean')
+            )
+              bad(`supplementary.functions[${i}].nullDefaults`, 'one boolean per input argument')
           })
         } else if (key === 'types' || key === 'referencedTypes') {
           list.forEach((item, i) => {

@@ -107,6 +107,12 @@ export interface SupplementaryFunction {
   argNames: string[] | null
   /** The mode of every input argument, aligned with `argTypes` (`pg_proc.proargmodes`; an OUT or TABLE column is no input) */
   argModes: RoutineArgMode[]
+  /**
+   * Whether the default of every input argument is the NULL constant (`NULL`, `NULL::integer`), aligned with `argTypes`;
+   * false for an argument without a default. The catalog counts the defaults (`defaults`) and spells them as text
+   * (`pg_get_function_arg_default`): a call that leaves out such an argument sends NULL
+   */
+  nullDefaults: boolean[]
   /** `pg_proc.proisstrict`: the function returns null without running when an argument is null */
   strict: boolean
   /**

@@ -7,7 +7,7 @@ import { createTempProject } from './support/project'
 // that excludes it, and one the call sends is not one it leaves out: omission selects the default, an explicit NULL is
 // the argument. A GET or HEAD call encodes its arguments in the query string, where no NULL exists, so those calls take
 // none. A STRICT function answers a NULL argument with NULL: a result declared never NULL holds only for a call that
-// cannot send one. The objects are those of migration 24 (`s24_*`) and migration 33 (`s33_*`).
+// cannot send one. The objects are those of migration 24 (`s24_*`), migration 33 (`s33_*`) and migration 34 (`s34_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -20,6 +20,9 @@ const DECLARED = `export type Overrides = {
     'public.s24_strict_double(integer)': { returns: { nullable: false }, reason: 'the caller never passes NULL' }
     'public.s33_strict_ip(inet)': { returns: { nullable: false }, reason: 'the caller never passes NULL' }
     'public.s33_strict_json(jsonb)': { returns: { nullable: false }, reason: 'the caller never passes NULL' }
+    'public.s34_strict_null_default(integer)': { returns: { nullable: false }, reason: 'the caller always passes n' }
+    'public.s34_strict_mixed(integer,integer,integer,public.s34_color)': { returns: { nullable: false }, reason: 'the caller always passes b and d' }
+    'public.s34_strict_value_default(integer)': { returns: { nullable: false }, reason: 'the caller never passes NULL' }
   }
 }
 `
@@ -167,6 +170,59 @@ supabase.rpc('s33_plain_json', { j: { a: null } })
   }, 180_000)
 })
 
+describe('a STRICT function and an argument that defaults to NULL', () => {
+  // Leaving the argument out calls the function with NULL, which it answers with NULL: a result declared never NULL needs
+  // the argument sent, so it is required, and takes no NULL. An argument whose default is a value stays optional.
+  const APP = `
+export type NullDefault = Expect<Equal<Fns['s34_strict_null_default']['Args'], { n: number }>>
+export type NullDefaultReturns = Expect<Equal<Fns['s34_strict_null_default']['Returns'], number>>
+supabase.rpc('s34_strict_null_default', { n: 2 })
+// @ts-expect-error leaving it out sends NULL
+supabase.rpc('s34_strict_null_default', {})
+// @ts-expect-error leaving it out sends NULL
+supabase.rpc('s34_strict_null_default')
+// @ts-expect-error the declared result is never NULL, so the call cannot send one
+supabase.rpc('s34_strict_null_default', { n: null })
+// the NULL of a user type is one too; the default that is a value and the argument without one are as they were
+export type Mixed = Expect<
+  Equal<
+    Fns['s34_strict_mixed']['Args'],
+    { a: number; b: number; c?: number; d: SupabaseDatabase['public']['Enums']['s34_color'] }
+  >
+>
+supabase.rpc('s34_strict_mixed', { a: 1, b: 2, d: 'green' })
+supabase.rpc('s34_strict_mixed', { a: 1, b: 2, c: 4, d: 'red' })
+// @ts-expect-error b and d default to NULL
+supabase.rpc('s34_strict_mixed', { a: 1 })
+// @ts-expect-error d defaults to NULL
+supabase.rpc('s34_strict_mixed', { a: 1, b: 2 })
+// control: a default that is a value stays optional
+export type ValueDefault = Expect<Equal<Fns['s34_strict_value_default']['Args'], { n?: number }>>
+supabase.rpc('s34_strict_value_default')
+supabase.rpc('s34_strict_value_default', { n: 1 })
+// @ts-expect-error the declared result is never NULL, so the call cannot send one
+supabase.rpc('s34_strict_value_default', { n: null })
+`
+  it('is sent, and takes no NULL, once the result is declared never NULL', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  const OPEN = `
+// without the declaration the argument may be left out, a call that does answers NULL: so does the result
+export type OpenArgs = Expect<Equal<Fns['s34_strict_open_default']['Args'], { n?: number | null }>>
+export type OpenReturns = Expect<Equal<Fns['s34_strict_open_default']['Returns'], number | null>>
+const omitted = supabase.rpc('s34_strict_open_default')
+export type OmittedData = Expect<Equal<Data<typeof omitted>, number | null>>
+// a function that is not STRICT runs with the NULL: nothing changes
+export type PlainArgs = Expect<Equal<Fns['s34_plain_null_default']['Args'], { n?: number | null }>>
+supabase.rpc('s34_plain_null_default')
+supabase.rpc('s34_plain_null_default', { n: null })
+`
+  it('keeps the argument optional, and the result NULL, where nothing is declared or the function is not STRICT', async () => {
+    expect(await rejected(OPEN)).toEqual([])
+  }, 180_000)
+})
+
 describe('the type of an argument spelled without a schema', () => {
   // A bare name is a `pg_catalog` type: a domain in `public` that is named like one is another type. It excludes NULL
   // for the arguments declared over it, not for the builtin of the same name.
@@ -192,7 +248,6 @@ supabase.rpc('s24_domain_arg', { d: null })
   it('keeps NULL for a builtin whose name a public domain shares', async () => {
     expect(await rejected(APP, withDomainNamedText())).toEqual([])
   }, 180_000)
-})
 
   // a bare name is a `pg_catalog` type in every other respect too: the base of a domain, the kind of a type
   const withDomainNamedInteger = (): AcquiredSchema => ({
@@ -213,3 +268,4 @@ export type AmountArgs = Expect<Equal<Fns['s34_domain_amount']['Args'], { a: num
   it('reads a builtin as itself whatever a public domain is named, and a public domain as the domain', async () => {
     expect(await rejected(INTEGER, withDomainNamedInteger())).toEqual([])
   }, 180_000)
+})

@@ -44,6 +44,7 @@ const fn = (
   source: null,
   argNames: argTypes.map((_, i) => `a${i}`),
   argModes: argTypes.map(() => 'in' as const),
+  nullDefaults: argTypes.map(() => false),
   strict: false,
   defaults: 0,
   searchPath: null,

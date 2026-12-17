@@ -337,8 +337,9 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const members: Member[] = []
     // An argument a call sends takes NULL (omitting it selects the default, an explicit NULL is a value), unless its
     // type excludes it (a NOT NULL domain), or the file declares the result of a STRICT function never NULL, which holds
-    // only of a call that sends none. The body of the request is neither: it is whatever the request holds. A type
-    // that holds NULL itself (`unknown`, `JsonIn`) has it taken out of the top level, not of a JSON document's members.
+    // only of a call that sends none: a call that leaves out an argument that defaults to NULL sends one, so that
+    // argument is required. The body of the request is neither: it is whatever the request holds. A type that holds NULL
+    // itself (`unknown`, `JsonIn`) has it taken out of the top level, not of a JSON document's members.
     const strictNeverNull =
       r.strict &&
       r.result.nullable &&
@@ -351,6 +352,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
       const absent = variant !== undefined && !listed && affected.has(arg.name)
       const isNamed = r.transport.body === null
       const refusesNull = isNamed && (strictNeverNull || r.nonNullArgs.includes(arg.name))
+      const sent = strictNeverNull && arg.nullDefault
       let type = 'never'
       if (!absent) {
         const base = tsTypeOf(arg.type, argCtx)
@@ -363,7 +365,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
       }
       members.push({
         name: arg.name,
-        optional: absent || (!listed && !r.requiredKeys.includes(arg.name)),
+        optional: absent || (!listed && !sent && !r.requiredKeys.includes(arg.name)),
         type,
       })
     }

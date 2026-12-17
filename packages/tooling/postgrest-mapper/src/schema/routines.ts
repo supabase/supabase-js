@@ -9,6 +9,8 @@ export interface RoutineArg {
   mode: RoutineArgMode
   /** A call may leave it out: the trailing `pg_proc.pronargdefaults` input arguments have a default */
   hasDefault: boolean
+  /** Its default is the NULL constant: a call that leaves it out sends NULL */
+  nullDefault: boolean
 }
 
 /**
@@ -68,6 +70,7 @@ export function routineOverload(fn: SupplementaryFunction): RoutineOverload {
       type,
       mode: fn.argModes[i]!,
       hasDefault: i >= firstDefault,
+      nullDefault: fn.nullDefaults[i]!,
     })),
     outColumns: fn.outColumns,
     returns: fn.returns,

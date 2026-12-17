@@ -273,6 +273,11 @@ select jsonb_build_object(
                        else (select coalesce(jsonb_agg(case p.proargmodes[i] when 'b' then 'inout' when 'v' then 'variadic' else 'in' end order by i), '[]')
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('i', 'b', 'v'))
                   end,
+      -- whether the default of every input argument is the NULL constant (mapper-only): pg_get_function_arg_default counts
+      -- the OUT columns too, so the inputs are numbered by their place in proargmodes. A call that leaves out such an argument sends NULL
+      'nullDefaults', (select coalesce(jsonb_agg(coalesce(pg_get_function_arg_default(p.oid, a.i) ~ '^NULL(::.+)?$', false) order by a.i), '[]')
+                       from generate_series(1, coalesce(array_length(p.proargmodes, 1), p.pronargs)) a(i)
+                       where p.proargmodes is null or p.proargmodes[a.i] in ('i', 'b', 'v')),
       -- the value of the function's own SET search_path as stored (mapper-only: its body runs along it)
       'searchPath', (select substr(c, length('search_path=') + 1) from unnest(p.proconfig) c where c like 'search_path=%'),
       'argNames', case when p.proargnames is null then null

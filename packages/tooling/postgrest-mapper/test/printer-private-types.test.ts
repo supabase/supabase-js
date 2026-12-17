@@ -20,6 +20,7 @@ const fn = (name: string, argType: string, returnType: string) => ({
   source: null,
   argNames: ['v'],
   argModes: ['in' as const],
+  nullDefaults: [false],
   strict: false,
   defaults: 0,
   searchPath: null,
