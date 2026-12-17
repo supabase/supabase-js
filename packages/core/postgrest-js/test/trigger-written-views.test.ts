@@ -15,6 +15,9 @@ const LAYERED = [9501, 9502, 9503, 9504, 9505, 9506]
 // the rows of migration 40: `s40_things` holds a negative id too, which its marker leaves out of a read
 const FILTERED = [9601, -9601, 9602]
 const PRIVATE_LAYERED = [9611, 9612, 9613, 9614]
+// the rows of migration 43: `s43_things` holds a negative id too, and `s43_notes` a row without a note
+const UPDATABLE_FILTERED = [9701, -9701, 9702]
+const NOTED = [9703, 9704, 9705]
 
 const release = async () => {
   const results = [
@@ -29,6 +32,8 @@ const release = async () => {
     await postgrest.from('s38_things').delete().in('id', LAYERED),
     await postgrest.from('s40_things').delete().in('id', FILTERED),
     await postgrest.from('s40_layered').delete().in('id', PRIVATE_LAYERED),
+    await postgrest.from('s43_things').delete().in('id', UPDATABLE_FILTERED),
+    await postgrest.from('s43_notes').delete().in('id', NOTED),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -675,5 +680,71 @@ describe('a layer of a schema PostgREST does not expose between a view and a tri
       .select('id, label')
     expect(updated.error).toBeNull()
     expect(updated.data).toEqual([{ id: 9613, label: 'again' }])
+  })
+})
+
+// `s43_trigger_things` is the view of migration 40 without its DISTINCT: PostgreSQL could update it by itself, but its
+// triggers take the insert and the update. The predicate of `s43_unchecked_things` over it is applied by a read all the
+// same; the row a write answers with is the trigger's. `s43_noted` has no trigger anywhere: PostgreSQL rewrites a write
+// to its table, and with no CHECK OPTION a row its predicate rejects is stored and returned.
+describe('the predicate of an unchecked view that PostgreSQL could also update by itself', () => {
+  test('over a trigger view is applied by a read, and is not looked at in the row the trigger returns', async () => {
+    const seeded = await postgrest.from('s43_things').insert([
+      { id: 9701, label: 'positive' },
+      { id: -9701, label: 'negative' },
+    ])
+    expect(seeded.error).toBeNull()
+
+    const read = await postgrest
+      .from('s43_unchecked_things')
+      .select('id, label, marker')
+      .in('id', [9701, -9701])
+    expect(read.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof read.data, null>, { id: number; label: string; marker: number }[]>
+    >(true)
+    expect(read.data).toEqual([{ id: 9701, label: 'positive', marker: 1 }])
+
+    const inserted = await postgrest
+      .from('s43_unchecked_things')
+      .insert({ id: 9702, label: 'written' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9702, label: 'written', marker: null }])
+  })
+
+  test('without a trigger is applied by a read, and a write answers with the row the predicate rejects', async () => {
+    const seeded = await postgrest.from('s43_notes').insert([
+      { id: 9703, note: 'kept' },
+      { id: 9704, note: null },
+    ])
+    expect(seeded.error).toBeNull()
+
+    const read = await postgrest.from('s43_noted').select('id, note').in('id', [9703, 9704])
+    expect(read.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; note: string }[]>>(true)
+    expect(read.data).toEqual([{ id: 9703, note: 'kept' }])
+
+    const inserted = await postgrest.from('s43_noted').insert({ id: 9705 }).select('id, note')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9705, note: null }])
+
+    const updated = await postgrest
+      .from('s43_noted')
+      .update({ note: null })
+      .eq('id', 9703)
+      .select('note')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, { note: string | null }[]>>(true)
+    expect(updated.data).toEqual([{ note: null }])
   })
 })

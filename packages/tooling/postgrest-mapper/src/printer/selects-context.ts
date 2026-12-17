@@ -1,6 +1,6 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { buildTraceCatalog, type Supplementary } from '../schema'
+import { writesIgnorePredicates, type Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { triggerViewsOf } from './column-facts'
 import { PrintedOverrides } from './overrides'
@@ -47,7 +47,7 @@ export interface SelectsContext {
   validatedForeignKeys: ReadonlySet<string>
   /**
    * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects
-   * (`CatalogRelation.predicatesUnenforced`): what is declared of what such a view reads does not hold of the row a write
+   * (`writesIgnorePredicates`): what is declared of what such a view reads does not hold of the row a write
    * to it returns
    */
   unenforcedViews: ReadonlySet<string>
@@ -110,8 +110,8 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
         .map((r) => relationKey(r.schema, r.name))
     ),
     unenforcedViews: new Set(
-      buildTraceCatalog(supplementary)
-        .relations.filter((r) => r.predicatesUnenforced)
+      supplementary.relations
+        .filter(writesIgnorePredicates)
         .map((r) => relationKey(r.schema, r.name))
     ),
     triggerViews: triggerViewsOf(supplementary.relations),

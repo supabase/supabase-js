@@ -20,32 +20,40 @@ import type {
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * Whether a write through the view can produce a row its predicates reject, and the RETURNING of that write gives it
- * back. An INSTEAD OF trigger or an INSTEAD rule takes the write before a CHECK OPTION is looked at, so either one
- * leaves the predicates unenforced whatever the option says. So does an INSTEAD rule on a relation below the view: it
- * rewrites the write again, and PostgreSQL ignores every check option of the rewritten query. Otherwise the view takes
- * INSERT or UPDATE automatically and has no CHECK OPTION to refuse such a row. A view that takes no write, or one
- * whose writes its CHECK OPTION guards, returns only rows its predicates keep.
- *
- * With `triggerResponse` it is the answer to a statement an INSTEAD OF trigger below takes, which is the row the trigger
- * returns: only a CHECK OPTION looks at it, so a predicate without one proves nothing of it, the same as for a view
- * PostgreSQL updates by itself. A read of the view does not go through the trigger, and keeps its predicates.
+ * Whether a write PostgreSQL itself carries out through the view can produce a row its predicates reject, and the
+ * RETURNING of that write gives it back. An INSTEAD OF trigger or an INSTEAD rule takes the write before a CHECK OPTION
+ * is looked at, so either one leaves the predicates unenforced whatever the option says. So does an INSTEAD rule on a
+ * relation below the view: it rewrites the write again, and PostgreSQL ignores every check option of the rewritten
+ * query. Otherwise the view takes INSERT or UPDATE automatically and has no CHECK OPTION to refuse such a row. A view
+ * that takes no write, or one whose writes its CHECK OPTION guards, returns only rows its predicates keep.
  */
-function predicatesUnenforced(r: SupplementaryRelation, triggerResponse: boolean): boolean {
+export function writesIgnorePredicates(r: SupplementaryRelation): boolean {
   return (
     r.kind === 'v' &&
     (r.insteadTriggers.insert ||
       r.insteadTriggers.update ||
       r.insteadRules ||
       (r.checkOption && r.insteadRulesBelow) ||
-      (!r.checkOption &&
-        (r.updatable.insert ||
-          r.updatable.update ||
-          (triggerResponse && (r.insteadTriggersBelow.insert || r.insteadTriggersBelow.update)))))
+      (!r.checkOption && (r.updatable.insert || r.updatable.update)))
   )
 }
 
-function toCatalogRelation(r: SupplementaryRelation, triggerResponse: boolean): CatalogRelation {
+/**
+ * Whether the row a write answers with can be one the view's predicates reject: a write PostgreSQL carries out
+ * (`writesIgnorePredicates`), or a statement an INSTEAD OF trigger below takes, whose answer is the row the trigger
+ * returns: only a CHECK OPTION looks at it, so a predicate without one proves nothing of it, the same as for a view
+ * PostgreSQL updates by itself.
+ */
+function responseIgnoresPredicates(r: SupplementaryRelation): boolean {
+  return (
+    writesIgnorePredicates(r) ||
+    (r.kind === 'v' &&
+      !r.checkOption &&
+      (r.insteadTriggersBelow.insert || r.insteadTriggersBelow.update))
+  )
+}
+
+function toCatalogRelation(r: SupplementaryRelation, response: boolean): CatalogRelation {
   // A materialized view's stored rows can predate a NOT NULL or CHECK its base tables gained since the last refresh,
   // so its definition proves nothing about them: like a foreign table, it is opaque (all columns nullable).
   const kind = r.kind === 'r' || r.kind === 'p' ? 'table' : r.kind === 'v' ? 'view' : 'other'
@@ -56,27 +64,27 @@ function toCatalogRelation(r: SupplementaryRelation, triggerResponse: boolean): 
     columns: r.columns.map((c) => ({ name: c.name, notNull: c.notNull, type: c.type })),
   }
   if (kind === 'view' && r.viewDefinition) relation.definition = r.viewDefinition
-  if (predicatesUnenforced(r, triggerResponse)) relation.predicatesUnenforced = true
+  if (response && responseIgnoresPredicates(r)) relation.predicatesUnenforced = true
   if (r.rowSecurity) relation.rowSecurity = true
   if (r.enforcedKeys.length > 0) relation.enforcedKeys = r.enforcedKeys
   return relation
 }
 
 /**
- * The tracer input of a view's own definition: its columns in attribute order, and what its writes can bypass.
- * `triggerResponse` for the view traced as the statement an INSTEAD OF trigger below takes (`BuildTraceCatalogOptions`).
+ * The tracer input of a view's own definition: its columns in attribute order, and with `response` what its writes can
+ * bypass (`BuildTraceCatalogOptions`).
  */
 export function buildViewTraceInput(
   relation: SupplementaryRelation & { viewDefinition: string },
   catalog: TraceCatalog,
-  triggerResponse = false
+  response = false
 ): TraceInput {
   const columns = [...relation.columns].sort((a, b) => a.attnum - b.attnum).map((c) => c.name)
   return {
     sql: relation.viewDefinition,
     columns,
     catalog,
-    ...(predicatesUnenforced(relation, triggerResponse) ? { predicatesUnenforced: true } : {}),
+    ...(response && responseIgnoresPredicates(relation) ? { predicatesUnenforced: true } : {}),
   }
 }
 
@@ -95,11 +103,11 @@ export interface BuildTraceCatalogOptions {
    */
   functionPath?: string[] | null
   /**
-   * The catalog of a view traced as a statement an INSTEAD OF trigger below takes: a view over such a trigger view that
-   * no CHECK OPTION guards does not enforce its predicates on the row the trigger returns. The reads of the same views
-   * keep them, so the default is the catalog of a read.
+   * The catalog of the row a write answers with: a view whose write no CHECK OPTION guards does not enforce its
+   * predicates on it (`CatalogRelation.predicatesUnenforced`). A read of a view always applies them, so the default is
+   * the catalog of a read.
    */
-  triggerResponse?: boolean
+  response?: boolean
 }
 
 /**
@@ -171,7 +179,7 @@ export function buildTraceCatalog(
   options: BuildTraceCatalogOptions = {}
 ): TraceCatalog {
   const relations = [...supplementary.relations, ...supplementary.referencedRelations].map((r) =>
-    toCatalogRelation(r, options.triggerResponse === true)
+    toCatalogRelation(r, options.response === true)
   )
   const searchPath = options.searchPath ?? ['public']
   const covered = new Set([

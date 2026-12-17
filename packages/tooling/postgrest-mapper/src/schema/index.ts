@@ -39,6 +39,7 @@ export {
   buildJsonSchemaInput,
   buildTraceCatalog,
   buildViewTraceInput,
+  writesIgnorePredicates,
 } from './build'
 export type {
   BuildJsonSchemaOptions,

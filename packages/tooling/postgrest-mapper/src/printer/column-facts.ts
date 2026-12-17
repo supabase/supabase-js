@@ -23,6 +23,8 @@ export interface PrintedRelation {
   placement: Placement
   fields: readonly ShapeField[]
   traces: ReadonlyMap<string, TracedColumn> | undefined
+  /** The view traced as the row a write answers with and takes (`writeTraceKey`): its predicates may not hold of it */
+  writeTraces: ReadonlyMap<string, TracedColumn> | undefined
   /** The view traced as the statement an INSTEAD OF trigger below takes writes it (`triggerTraceKey`), when it has one */
   triggerTraces: ReadonlyMap<string, TracedColumn> | undefined
   /**
@@ -32,6 +34,13 @@ export interface PrintedRelation {
    */
   triggerColumns: { insert: ReadonlySet<string>; update: ReadonlySet<string> }
 }
+
+/**
+ * The key the traces of a view take under for a write PostgreSQL carries out: the view's own query traced without the
+ * predicates a write does not enforce (`predicatesUnenforced`). The way a select entry of such a statement is keyed
+ * (`w|`).
+ */
+export const writeTraceKey = (relation: string): string => `w|${relation}`
 
 /**
  * The key the traces of a view take under when its statement is written through an INSTEAD OF trigger of a relation
@@ -54,6 +63,7 @@ export function printedRelations(
       placement: placementOf(relation),
       fields,
       traces: isTraced(relation) ? input.traces.get(k) : undefined,
+      writeTraces: isTraced(relation) ? input.traces.get(writeTraceKey(k)) : undefined,
       triggerTraces: isTraced(relation) ? input.traces.get(triggerTraceKey(k)) : undefined,
       triggerColumns: { insert: new Set(), update: new Set() },
     })
@@ -212,7 +222,8 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
     const through = trigger && p.triggerColumns[mode].has(c.name)
     if (c.generated !== null || c.identity === 'always' || !(c.updatable || through)) continue
     const own = { schema: p.relation.schema, relation: p.relation.name, column: c.name }
-    const k = columnOf(p, c.name, trigger)
+    // a statement PostgreSQL carries out takes what it lets through, which a predicate no CHECK OPTION guards does not narrow
+    const k = columnOf(trigger ? p : { ...p, traces: p.writeTraces }, c.name, trigger)
     facts.push({
       name: c.name,
       pgType: c.type,

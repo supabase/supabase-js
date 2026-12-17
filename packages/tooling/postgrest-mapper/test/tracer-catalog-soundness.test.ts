@@ -109,6 +109,7 @@ let client: Client
 let tracer: Tracer
 let supplementary: Supplementary
 let catalog: TraceCatalog
+let responseCatalog: TraceCatalog
 
 beforeAll(async () => {
   tracer = await createTracer()
@@ -125,6 +126,7 @@ beforeAll(async () => {
   )
   await client.query(`set local search_path = soundness, public`)
   catalog = buildTraceCatalog(supplementary, { searchPath: ['soundness'] })
+  responseCatalog = buildTraceCatalog(supplementary, { searchPath: ['soundness'], response: true })
 }, 60_000)
 afterAll(async () => {
   await client?.query('rollback')
@@ -134,6 +136,16 @@ afterAll(async () => {
 function viewInput(name: string): TraceInput {
   const relation = supplementary.relations.find((r) => r.name === name)!
   return buildViewTraceInput({ ...relation, viewDefinition: relation.viewDefinition! }, catalog)
+}
+
+/** The view traced as the row a write through it answers with */
+function responseInput(name: string): TraceInput {
+  const relation = supplementary.relations.find((r) => r.name === name)!
+  return buildViewTraceInput(
+    { ...relation, viewDefinition: relation.viewDefinition! },
+    responseCatalog,
+    true
+  )
 }
 
 function functionInput(name: string): TraceInput {
@@ -186,9 +198,14 @@ describe('a predicate of a view that takes writes (F1)', () => {
     expect(
       await attempt(`update soundness.noted set note = null where id = 1 returning note`)
     ).toEqual([[null]])
-    expect(await verdicts(viewInput('noted'), 'select id, note from soundness.noted')).toEqual({
+    expect(await verdicts(responseInput('noted'), 'select id, note from soundness.noted')).toEqual({
       id: 'nn',
       note: 'null',
+    })
+    // the same view read: the predicate holds of every row a SELECT returns
+    expect(await verdicts(viewInput('noted'), 'select id, note from soundness.noted')).toEqual({
+      id: 'nn',
+      note: 'nn',
     })
   })
 
@@ -199,7 +216,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
       )
     ).toEqual([[null]])
     expect(
-      await verdicts(viewInput('noted_trigger'), 'select id, note from soundness.noted_trigger')
+      await verdicts(responseInput('noted_trigger'), 'select id, note from soundness.noted_trigger')
     ).toEqual({ id: 'nn', note: 'null' })
   })
 
@@ -215,10 +232,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
       )
     ).toEqual([[null]])
     for (const view of ['noted_local_trigger', 'noted_local_rule']) {
-      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
-        id: 'nn',
-        note: 'null',
-      })
+      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
+        {
+          id: 'nn',
+          note: 'null',
+        }
+      )
     }
   })
 
@@ -232,10 +251,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
           `insert into soundness.${view} (id, note) values (${id}, null) returning note`
         )
       ).toEqual([[null]])
-      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
-        id: 'nn',
-        note: 'null',
-      })
+      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
+        {
+          id: 'nn',
+          note: 'null',
+        }
+      )
     }
   })
 
@@ -247,7 +268,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
     ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
-        viewInput('noted_over_trigger'),
+        responseInput('noted_over_trigger'),
         'select id, note from soundness.noted_over_trigger'
       )
     ).toEqual({ id: 'nn', note: 'nn' })
@@ -258,10 +279,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
       expect(
         await attempt(`insert into soundness.${view} (id, note) values (103, null) returning note`)
       ).toBe(CHECK_OPTION_VIOLATION)
-      expect(await verdicts(viewInput(view), `select id, note from soundness.${view}`)).toEqual({
-        id: 'nn',
-        note: 'nn',
-      })
+      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
+        {
+          id: 'nn',
+          note: 'nn',
+        }
+      )
     }
   })
 
@@ -273,7 +296,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
     ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
-        viewInput('noted_over_local'),
+        responseInput('noted_over_local'),
         'select id, note from soundness.noted_over_local'
       )
     ).toEqual({ id: 'nn', note: 'nn' })

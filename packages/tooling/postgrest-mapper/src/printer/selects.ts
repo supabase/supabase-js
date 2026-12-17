@@ -8,7 +8,7 @@ import type {
   ShapeField,
 } from '@supabase/postgrest-planner'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
-import { triggerTraceKey } from './column-facts'
+import { triggerTraceKey, writeTraceKey } from './column-facts'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import {
@@ -959,12 +959,17 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     // at all, whether the trigger is the view's own or one of a view below it: the statements it does not take are `w|`
     // and keep what the query proves
     const triggered = entry.key.startsWith('t|')
-    const written =
-      triggered ||
-      (entry.key.startsWith('w|') && context.unenforcedViews.has(relationKey(schema, name)))
+    const key = relationKey(schema, name)
+    const written = triggered || (entry.key.startsWith('w|') && context.unenforcedViews.has(key))
+    // the view of a statement PostgreSQL carries out is the one its write answers with (`writeTraceKey`): an embed of
+    // another view in the response is read through its query
+    const answer = entry.key.startsWith('w|') ? context.traces.get(writeTraceKey(key)) : undefined
+    const printing = answer
+      ? { ...context, traces: new Map([...context.traces, [key, answer]]) }
+      : context
     const print = () =>
       printResultShape(
-        context,
+        printing,
         entry.shape,
         entry.degraded ?? [],
         undefined,
@@ -975,9 +980,7 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     printed = context.overrides.within(
       `select ${entry.key}`,
       () => {
-        const shape = written
-          ? context.overrides.withoutReadClaims(relationKey(schema, name), print)
-          : print()
+        const shape = written ? context.overrides.withoutReadClaims(key, print) : print()
         context.overrides.record(shape.applied)
         return shape
       },

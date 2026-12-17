@@ -426,3 +426,43 @@ export type Passed = Expect<Equal<Data<typeof passed>, { id: number | null; labe
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// The same as migration 40 with `DISTINCT` removed from the trigger view, which PostgreSQL then updates by itself where
+// no trigger takes the statement: a read still applies the predicate of the view over it, and a write answers without
+// it, the trigger's row or PostgreSQL's own. `s43_noted` has no trigger anywhere.
+describe('the read predicate of an unchecked view PostgreSQL updates by itself', () => {
+  const APP = `
+// a read keeps the rows the predicate keeps
+const read = supabase.from('s43_unchecked_things').select('id, label, marker')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; label: string; marker: number }[]>>
+// the statements the trigger takes answer with the row it returns
+const inserted = supabase.from('s43_unchecked_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+const updated = supabase.from('s43_unchecked_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type Updated = Expect<Equal<Data<typeof updated>, { id: number | null; marker: number | null }[]>>
+// the control: no trigger, and no CHECK OPTION to refuse a row the predicate rejects
+const noted = supabase.from('s43_noted').select('id, note')
+export type Noted = Expect<Equal<Data<typeof noted>, { id: number; note: string }[]>>
+// the predicate does not narrow what the write takes: the view accepts the NULL the read leaves out
+supabase.from('s43_noted').insert({ id: 2, note: null })
+supabase.from('s43_noted').update({ note: null })
+const notedInserted = supabase.from('s43_noted').insert({ id: 1 }).select('id, note')
+export type NotedInserted = Expect<Equal<Data<typeof notedInserted>, { id: number; note: string | null }[]>>
+const notedUpdated = supabase.from('s43_noted').update({ note: null }).eq('id', 1).select('note')
+export type NotedUpdated = Expect<Equal<Data<typeof notedUpdated>, { note: string | null }[]>>
+`
+  it('keeps the proofs of a read, and no write answers more than the database guarantees', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  it('accepts a declaration that the marker is never NULL in a read, and leaves the response alone', async () => {
+    const declared = `export type Overrides = {
+  columns: {
+    'public.s43_unchecked_things.marker': { read: { nullable: false }, reason: 'every row the predicate keeps has a marker' },
+    'public.s43_noted.note': { read: { nullable: false }, reason: 'the predicate keeps the rows with a note' },
+  }
+}
+`
+    expect(await rejected(APP, acquired, declared)).toEqual([])
+  }, 180_000)
+})
