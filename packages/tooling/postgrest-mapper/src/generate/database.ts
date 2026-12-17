@@ -4,7 +4,7 @@ import type { PlannerHost } from '../host'
 import { jsonSchemaToTs } from '../jsonschema'
 import { columnKey, relationKey } from '../keys'
 import type { PrintDiagnostic } from '../printer'
-import { triggerTraceKey } from '../printer/column-facts'
+import { triggerTraceKey, writeTraceKey } from '../printer/column-facts'
 import {
   buildFunctionTraceInputs,
   buildJsonSchemaInput,
@@ -216,11 +216,13 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     )
   }
 
-  // ---- a statement an INSTEAD OF trigger below a view takes: the row the trigger returns is what the views below it
-  // say nothing of, so the view is traced again with each of their triggers' views opaque. What the view enforces
-  // itself (a CHECK OPTION: the returned row is checked against it) stays. A view with a trigger of its own has none:
-  // its own columns are the trigger's, each NULL
-  const response = buildTraceCatalog(supplementary, { triggerResponse: true })
+  // ---- the row a write answers with and the one it takes: a view with no CHECK OPTION to refuse a row its query rejects
+  // does not enforce its predicates on it, as a read of the view does (`predicatesUnenforced`). A statement an INSTEAD OF
+  // trigger below a view takes answers with the row the trigger returns, which the views below it say nothing of, so the
+  // view is traced again with each of their triggers' views opaque. What the view enforces itself (a CHECK OPTION: the
+  // returned row is checked against it) stays. A view with a trigger of its own has none: its own columns are the
+  // trigger's, each NULL
+  const response = buildTraceCatalog(supplementary, { response: true })
   const opaque = {
     ...response,
     relations: response.relations.map((c) =>
@@ -229,17 +231,18 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
         : c
     ),
   }
+  const columnsOf = async (input: TraceInput): Promise<Map<string, TracedColumn>> => {
+    const traced = await tracer.trace(input)
+    return new Map(input.columns.map((name, i) => [name, traced.columns[i] ?? { nullable: true }]))
+  }
   for (const r of relations) {
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
+    const view = { ...r, viewDefinition: r.viewDefinition }
+    traces.set(writeTraceKey(key), await columnsOf(buildViewTraceInput(view, response, true)))
     if (r.insteadTriggers.insert || r.insteadTriggers.update) continue
     if (!r.insteadTriggersBelow.insert && !r.insteadTriggersBelow.update) continue
-    const input = buildViewTraceInput({ ...r, viewDefinition: r.viewDefinition }, opaque, true)
-    const traced = await tracer.trace(input)
-    traces.set(
-      triggerTraceKey(key),
-      new Map(input.columns.map((name, i) => [name, traced.columns[i] ?? { nullable: true }]))
-    )
+    traces.set(triggerTraceKey(key), await columnsOf(buildViewTraceInput(view, opaque, true)))
   }
 
   // ---- function rows (design v5 §4.3): the body of a single-query SQL function, traced like a view

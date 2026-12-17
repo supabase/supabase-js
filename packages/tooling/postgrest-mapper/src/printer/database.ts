@@ -207,7 +207,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
     if (unenforcedViews.has(key)) {
       const written = object(
         overrides.within(`database ${name} WriteRow`, () =>
-          overrides.withoutReadClaims(key, () => rowMembers(p))
+          overrides.withoutReadClaims(key, () => rowMembers({ ...p, traces: p.writeTraces }))
         ),
         inner
       )
