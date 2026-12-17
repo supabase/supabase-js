@@ -1,5 +1,5 @@
 {
-  "format": 7,
+  "format": 8,
   "postgrest": {
     "release": "16.8"
   },
@@ -445,6 +445,33 @@
         "source": null,
         "strict": false,
         "volatility": "v"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "bigint"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "count",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "personal",
+        "searchPath": null,
+        "signature": "personal.count(bigint)",
+        "source": " SELECT NULL::bigint ",
+        "strict": false,
+        "volatility": "i"
       },
       {
         "argModes": [
@@ -6994,6 +7021,244 @@
         "volatility": "v"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s39_case_mixed_family",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "v",
+            "type": "numeric"
+          },
+          {
+            "name": "kept",
+            "type": "numeric"
+          },
+          {
+            "name": "plain",
+            "type": "numeric"
+          },
+          {
+            "name": "floats",
+            "type": "double precision"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s39_case_mixed_family()",
+        "source": "\n  SELECT (CASE WHEN a.id = 1 THEN a.id WHEN a.id = 3 THEN 0::numeric END) + 1,\n         (CASE WHEN a.id = 1 THEN a.id WHEN a.id = 3 THEN 0::numeric ELSE 5 END) + 1,\n         a.id * 2.5,\n         (CASE WHEN a.id = 1 THEN 1::float4 END) + a.id\n  FROM public.s20_accounts a\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s39_count_bigint_literal",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "bare",
+            "type": "bigint"
+          },
+          {
+            "name": "via_case",
+            "type": "bigint"
+          },
+          {
+            "name": "negative",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "personal, public",
+        "signature": "public.s39_count_bigint_literal()",
+        "source": "\n  SELECT count(2147483648), count(CASE WHEN true THEN 2147483648 ELSE 0 END), count(-2147483649)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s39_count_numeric_literal",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "huge",
+            "type": "bigint"
+          },
+          {
+            "name": "fraction",
+            "type": "bigint"
+          },
+          {
+            "name": "exponent",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "personal, public",
+        "signature": "public.s39_count_numeric_literal()",
+        "source": "\n  SELECT count(9223372036854775808), count(CASE WHEN true THEN 1.5 ELSE 0 END), count(1e3)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s39_star_matched_by_omitted",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "bigint"
+          },
+          {
+            "name": "bio",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s39_star_matched_by_omitted()",
+        "source": "\n  SELECT g.id, g.bio\n  FROM (\n    SELECT a.*\n    FROM public.s28_books b\n    LEFT JOIN public.s28_authors a ON a.id = b.author_id\n    GROUP BY a.id, ROLLUP (a.bio)\n  ) g\n  WHERE g.bio IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s40_write_layered",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s40_write_layered()",
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s40_write_thing",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s40_write_thing()",
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s41_org_tag",
+        "nullDefaults": [
+          false,
+          true
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s41_org_tag(public.s15_orgs,text)",
+        "source": "\n  SELECT $2;\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s41_org_value",
+        "nullDefaults": [
+          false,
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s41_org_value(public.s15_orgs,text)",
+        "source": "\n  SELECT $2;\n",
+        "strict": true,
+        "volatility": "s"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -7324,7 +7589,16 @@
         "volatility": "v"
       }
     ],
-    "implicitCasts": [],
+    "implicitCasts": [
+      {
+        "source": "integer",
+        "target": "bigint"
+      },
+      {
+        "source": "smallint",
+        "target": "bigint"
+      }
+    ],
     "inheritanceParents": [
       {
         "name": "inh_projects",
@@ -8413,6 +8687,130 @@
           "update": true
         },
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s32_things t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "display",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "display_things",
+        "rowSecurity": false,
+        "rowType": "s40_private.display_things",
+        "schema": "s40_private",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker,\n    upper(label) AS display\n   FROM public.s40_layer_trigger_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "passthrough_things",
+        "rowSecurity": false,
+        "rowType": "s40_private.passthrough_things",
+        "schema": "s40_private",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_layer_trigger_things;"
       },
       {
         "checkOption": false,
@@ -15263,6 +15661,452 @@
             "hasDefault": false,
             "identity": null,
             "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s40_layer_trigger_things",
+        "rowSecurity": false,
+        "rowType": "public.s40_layer_trigger_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s40_layered t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s40_layered",
+        "rowSecurity": false,
+        "rowType": "public.s40_layered",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s40_nested_things",
+        "rowSecurity": false,
+        "rowType": "public.s40_nested_things",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_unchecked_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "display",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s40_outer_display",
+        "rowSecurity": false,
+        "rowType": "public.s40_outer_display",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker,\n    display\n   FROM s40_private.display_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s40_outer_passthrough",
+        "rowSecurity": false,
+        "rowType": "public.s40_outer_passthrough",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM s40_private.passthrough_things;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s40_things",
+        "rowSecurity": false,
+        "rowType": "public.s40_things",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s40_trigger_things",
+        "rowSecurity": false,
+        "rowType": "public.s40_trigger_things",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT DISTINCT id,\n    label,\n        CASE\n            WHEN (id > 0) THEN 1\n            ELSE NULL::integer\n        END AS marker\n   FROM public.s40_things t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "label",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "marker",
+            "notNull": false,
+            "type": "integer",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s40_unchecked_things",
+        "rowSecurity": false,
+        "rowType": "public.s40_unchecked_things",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_trigger_things\n  WHERE (marker IS NOT NULL);"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
             "notNull": true,
             "type": "integer",
             "updatable": true
@@ -18385,6 +19229,70 @@
       },
       {
         "base": null,
+        "element": "public.s40_layer_trigger_things",
+        "kind": "b",
+        "name": "_s40_layer_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_layered",
+        "kind": "b",
+        "name": "_s40_layered",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_nested_things",
+        "kind": "b",
+        "name": "_s40_nested_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_outer_display",
+        "kind": "b",
+        "name": "_s40_outer_display",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_outer_passthrough",
+        "kind": "b",
+        "name": "_s40_outer_passthrough",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_things",
+        "kind": "b",
+        "name": "_s40_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_trigger_things",
+        "kind": "b",
+        "name": "_s40_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s40_unchecked_things",
+        "kind": "b",
+        "name": "_s40_unchecked_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -19556,6 +20464,70 @@
         "element": null,
         "kind": "c",
         "name": "s38_unchecked_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_layer_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_layered",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_nested_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_outer_display",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_outer_passthrough",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_trigger_things",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s40_unchecked_things",
         "notNull": false,
         "schema": "public"
       },
@@ -26991,6 +27963,37 @@
       ],
       [
         {
+          "qiName": "s39_case_mixed_family",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s39_case_mixed_family",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "da_default_first",
           "qiSchema": "public"
         },
@@ -29395,6 +30398,37 @@
       ],
       [
         {
+          "qiName": "s39_count_bigint_literal",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s39_count_bigint_literal",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s26_plain_label",
           "qiSchema": "public"
         },
@@ -30851,6 +31885,37 @@
       ],
       [
         {
+          "qiName": "s39_count_numeric_literal",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s39_count_numeric_literal",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s30_self_join_subquery",
           "qiSchema": "public"
         },
@@ -31638,6 +32703,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s39_star_matched_by_omitted",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s39_star_matched_by_omitted",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -33860,6 +34956,54 @@
       ],
       [
         {
+          "qiName": "s40_outer_passthrough",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_outer_passthrough",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s20_column_nulls",
           "qiSchema": "public"
         },
@@ -34096,6 +35240,64 @@
           "tablePKCols": [
             "id"
           ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s40_outer_display",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "display": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "display",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_outer_display",
+          "tablePKCols": [],
           "tableSchema": "public",
           "tableUpdatable": true
         }
@@ -34551,6 +35753,56 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": false
+        }
+      ],
+      [
+        {
+          "qiName": "s40_layer_trigger_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_layer_trigger_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
         }
       ],
       [
@@ -35230,6 +36482,56 @@
           "tableIsView": false,
           "tableName": "empty_select_nopk",
           "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s40_unchecked_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_unchecked_things",
+          "tablePKCols": [
+            "id"
+          ],
           "tableSchema": "public",
           "tableUpdatable": true
         }
@@ -37229,6 +38531,56 @@
       ],
       [
         {
+          "qiName": "s40_nested_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_nested_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s38_display_wrapper",
           "qiSchema": "public"
         },
@@ -37533,6 +38885,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "inference_cases",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s40_layered",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s40_layered",
           "tablePKCols": [
             "id"
           ],
@@ -38847,6 +40239,96 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "vw_outer_checked_rule_notes",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s40_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s40_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s40_trigger_things",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "label": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "label",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "marker": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "marker",
+              "colNominalType": "integer",
+              "colNullable": true,
+              "colType": "integer"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s40_trigger_things",
           "tablePKCols": [
             "id"
           ],
