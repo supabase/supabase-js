@@ -33,6 +33,13 @@ export interface TracedColumn {
    * never NULL removes these NULLs and no others.
    */
   storedNull?: true
+  /**
+   * Set on a nullable column with a `via` of a function body: the trace finds it non-null once every column of a view
+   * is NOT NULL, so its NULLs are all the view column's own. A NULL the query adds (the nullable side of an outer
+   * join, a set operation) is not, and a column with one is not marked. A declaration that the view's column is never
+   * NULL removes these NULLs and no others.
+   */
+  viewNull?: true
 }
 
 /**

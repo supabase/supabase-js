@@ -693,8 +693,16 @@ class ShapePrinter {
     valueOnly: boolean
   ): string {
     const nullable = !valueOnly && this.rowNullable(traced, rows)
-    const floor =
-      !valueOnly && (traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable)
+    // the verdict of the trace is about the column the declaration is: the view's own NULL for the column of the view
+    // the body read, the stored column's for the table's
+    const winner = refs.find((ref) => this.context.overrides.declares(ref))
+    const own =
+      winner !== undefined &&
+      traced.via !== undefined &&
+      columnKey(winner) === columnKey(traced.via)
+        ? traced.viewNull
+        : traced.storedNull
+    const floor = !valueOnly && (own ? this.rowNullable({ nullable: false }, rows) : nullable)
     return this.context.overrides.rowType(refs, column, nullable, floor, routine)
   }
 

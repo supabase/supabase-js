@@ -1255,6 +1255,110 @@ declare global {
             }
           ]
         }
+        s18_accounts: {
+          Row: {
+            id: SupabaseColumnType<'public.s18_accounts.id', number>
+            name: SupabaseColumnType<'public.s18_accounts.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s18_accounts.id', number>
+            name: SupabaseColumnType<'public.s18_accounts.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s18_accounts.id', number>
+            name?: SupabaseColumnType<'public.s18_accounts.name', string>
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s18_invoices: {
+          Row: {
+            id: SupabaseColumnType<'public.s18_invoices.id', number>
+            plan_id: SupabaseColumnType<'public.s18_invoices.plan_id', number> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s18_invoices.id', number>
+            plan_id?: SupabaseColumnType<'public.s18_invoices.plan_id', number> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s18_invoices.id', number>
+            plan_id?: SupabaseColumnType<'public.s18_invoices.plan_id', number> | null
+          }
+          FactColumns: 'id' | 'plan_id'
+          Relationships: [
+            {
+              foreignKeyName: 's18_invoices_plan_id_fkey'
+              columns: ['plan_id']
+              isOneToOne: false
+              referencedRelation: 's18_plans'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's18_invoices_plan_id_fkey'
+              columns: ['plan_id']
+              isOneToOne: false
+              referencedRelation: 's18_subscriptions'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s18_orgs: {
+          Row: {
+            id: SupabaseColumnType<'public.s18_orgs.id', number>
+            account_id: SupabaseColumnType<'public.s18_orgs.account_id', number>
+            name: SupabaseColumnType<'public.s18_orgs.name', string>
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s18_orgs.id', number>
+            account_id: SupabaseColumnType<'public.s18_orgs.account_id', number>
+            name: SupabaseColumnType<'public.s18_orgs.name', string>
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s18_orgs.id', number>
+            account_id?: SupabaseColumnType<'public.s18_orgs.account_id', number>
+            name?: SupabaseColumnType<'public.s18_orgs.name', string>
+          }
+          FactColumns: 'account_id' | 'id' | 'name'
+          Relationships: [
+            {
+              foreignKeyName: 's18_orgs_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's18_accounts'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s18_plans: {
+          Row: {
+            id: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id: SupabaseColumnType<'public.s18_plans.org_id', number>
+            metadata: SupabaseColumnType<'public.s18_plans.metadata', Json>
+            note: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          Insert: {
+            id: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id: SupabaseColumnType<'public.s18_plans.org_id', number>
+            metadata: SupabaseColumnType<'public.s18_plans.metadata', Json>
+            note?: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id?: SupabaseColumnType<'public.s18_plans.org_id', number>
+            metadata?: SupabaseColumnType<'public.s18_plans.metadata', Json>
+            note?: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          FactColumns: 'id' | 'note' | 'org_id'
+          Relationships: [
+            {
+              foreignKeyName: 's18_plans_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's18_orgs'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: SupabaseColumnType<'public.shops.id', number>
@@ -1694,6 +1798,34 @@ declare global {
           }
           FactColumns: 'id' | 'parent_id' | 'tier'
           Relationships: []
+        }
+        s18_subscriptions: {
+          Row: {
+            id: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id: SupabaseColumnType<'public.s18_plans.org_id', number>
+            tier: SupabaseColumnType<'public.s18_subscriptions.tier', string> | null
+            note: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          Insert: {
+            id?: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id?: SupabaseColumnType<'public.s18_plans.org_id', number>
+            note?: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          Update: {
+            id?: SupabaseColumnType<'public.s18_plans.id', number>
+            org_id?: SupabaseColumnType<'public.s18_plans.org_id', number>
+            note?: SupabaseColumnType<'public.s18_plans.note', string> | null
+          }
+          FactColumns: 'id' | 'note' | 'org_id' | 'tier'
+          Relationships: [
+            {
+              foreignKeyName: 's18_plans_org_id_fkey'
+              columns: ['org_id']
+              isOneToOne: false
+              referencedRelation: 's18_orgs'
+              referencedColumns: ['id']
+            }
+          ]
         }
         trigger_writable_view: {
           Row: {
@@ -2957,6 +3089,71 @@ declare global {
             org: { id: number | null; name: string | null }
           }
           Returns: { id: number | null; org_id: number | null; plan: string | null }
+        }
+        s16_orgs_tag: {
+          Args: {
+            org: { id: number | null; name: string | null }
+            prefix?: string
+          }
+          Returns: string | null
+        }
+        s18_all_subscriptions: {
+          Args: Record<string, never>
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_bypassing_view: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_latest: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_subscriptions: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s18_orgs_unmatched: {
+          Args: {
+            org: { id: number | null; account_id: number | null; name: string | null }
+          }
+          Returns: { id: number | null; org_id: number | null; tier: string | null; note: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's18_subscriptions'
+            isOneToOne: false
+            isSetofReturn: true
+          }
         }
         set_users_offline: {
           Args: {

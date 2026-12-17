@@ -278,6 +278,11 @@ export class PrintedOverrides {
     return this.claims.get(claimId(ref, dimension))
   }
 
+  /** Whether the file declares the column for the reads of its rows (`withoutReadClaims` withholds it). */
+  declares(ref: ColumnRef): boolean {
+    return this.claim(ref, 'read') !== undefined
+  }
+
   /**
    * The type of a column as a member: the declared value (a reference to it in the overrides file) in place of `base`,
    * and the declared nullability in place of `nullable`. With `valueOnly` the nullability stays the caller's: the
