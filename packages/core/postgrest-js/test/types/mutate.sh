@@ -178,16 +178,29 @@ mut test/postgrest.generated.d.ts "/^        s20_untriggered_accounts: {\$/,/Fac
 # db.d.ts `trig_things`), and a statement it does not take keeps what the view proves; the filters are planned once
 mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: never/" loose "a statement the trigger takes is looked up as a write PostgreSQL does itself"
 mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: never/" strict "a statement the trigger takes is looked up as a write PostgreSQL does itself (strict)"
-mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: \`\${SchemaOf<DB, S>}|\${R}\`/" loose "every statement of a view with a trigger is looked up as the one the trigger takes"
-mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: \`\${SchemaOf<DB, S>}|\${R}\`/" strict "every statement of a view with a trigger is looked up as the one the trigger takes (strict)"
+mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: \`t|\${SchemaOf<DB, S>}|\${R}\`/" loose "every statement of a view with a trigger is looked up as the one the trigger takes"
+mut $P/lookup.ts "s/^  tk: TakenIn<DB, S, R, St>\$/  tk: \`t|\${SchemaOf<DB, S>}|\${R}\`/" strict "every statement of a view with a trigger is looked up as the one the trigger takes (strict)"
 # each member of a relation union is looked up as the statement that answers it: the one a trigger takes as `t`, the others as `w`
-mut $P/lookup.ts "s/^    ? \`\${SR extends B\['tk'\] ? 't' : B\['k'\]}|\${SR}|\${Q}\`\$/    ? \`\${B['k']}|\${SR}|\${Q}\`/" loose "a member of a relation union that a trigger takes is looked up as the write PostgreSQL does itself"
-mut $P/lookup.ts "s/^    ? \`\${SR extends B\['tk'\] ? 't' : B\['k'\]}|\${SR}|\${Q}\`\$/    ? \`t|\${SR}|\${Q}\`/" strict "a member of a relation union that no trigger takes is looked up as the one a trigger takes (strict)"
+mut $P/lookup.ts "s/^  ? \`t|\${SR}\`\$/  ? \`w|\${SR}\`/" loose "a member of a relation union that a trigger takes is looked up as the write PostgreSQL does itself"
+mut $P/lookup.ts "s/^  : \`w|\${SR}\`\$/  : \`t|\${SR}\`/" strict "a member of a relation union that no trigger takes is looked up as the one a trigger takes (strict)"
 mut $P/lookup.ts "s/^  row: RowOf<AnswerRel<RelOf<DB, S, R>, St>>\$/  row: RowOf<WriteRel<RelOf<DB, S, R>>>/" loose "the unplanned row of a statement a trigger takes is the one of the write PostgreSQL does itself"
-mut $P/lookup.ts "s/^  ? true extends TakenBy<Rel, St>\$/  ? false extends TakenBy<Rel, St>/" loose "the row of a statement a trigger takes is the one of the write PostgreSQL does itself"
+mut $P/lookup.ts "s/(true extends TakenBy/(X extends TakenBy/;s/(false extends TakenBy/(true extends TakenBy/;s/(X extends TakenBy/(false extends TakenBy/" loose "the rows of the statements a trigger takes and does not take are swapped"
+# an upsert is an insert that may update: when the two answer differently the response is either row (58-mixed-upsert)
+mut $P/lookup.ts "s/^      | (false extends TakenBy<Rel, St> ? WriteRel<Rel> : never)\$/      | ([TakenBy<Rel, St>] extends [false] ? WriteRel<Rel> : never)/" loose "a statement the trigger takes hides the row of the one it does not in an upsert"
+mut $P/lookup.ts "s/^      | (true extends TakenBy<Rel, St>\$/      | ([TakenBy<Rel, St>] extends [true]/" loose "an upsert hides the row of the trigger behind the one of the write PostgreSQL does itself"
+mut $P/lookup.ts "s/= Taken extends true\$/= [Taken] extends [false]/;s/^  ? \`t|\${SR}\`\$/  ? \`w|\${SR}\`/;s/^  : \`w|\${SR}\`\$/  : \`t|\${SR}\`/" loose "a member an upsert answers both ways is planned as the statement the trigger takes alone"
 mut src/PostgrestQueryBuilder.ts "s/WB<DB, S, R, 'insert' | 'update'>/WB<DB, S, R, 'insert'>/" loose "an upsert is held to be an insert only: a trigger for the update widens nothing"
+mut src/PostgrestQueryBuilder.ts "s/WB<DB, S, R, 'insert' | 'update'>/WB<DB, S, R, 'update'>/" loose "an upsert is held to be an update only: a trigger for the insert widens nothing"
 mut src/PostgrestQueryBuilder.ts "s/WB<DB, S, R, 'update'>/WB<DB, S, R, 'insert'>/" loose "an update is looked up as the statement an insert is"
 mut test/types/fixture/db.d.ts "s/^          InsteadOf: 'update'\$/          InsteadOf: 'insert'/" loose "the Database lists the other statement as the one the trigger takes"
+mut test/types/fixture/db.d.ts "s/^          InsteadOf: 'update'\$/          InsteadOf: 'insert' | 'update'/" loose "the Database lists a trigger for the insert the view does not have"
+# an INSTEAD rule that takes a DELETE answers with the row the rule returns, as a trigger does (`InsteadOf: 'delete'`)
+mut src/PostgrestQueryBuilder.ts "s/WB<DB, S, R, 'delete'>/WB<DB, S, R, 'update'>/" loose "a delete is looked up as the statement an update is"
+mut test/types/fixture/db.d.ts "s/^          InsteadOf: 'delete'\$/          InsteadOf: 'update'/" loose "the Database lists a rule that takes the delete as taking the update"
+# the same through the declarations the mapper generated (migration 53): the rule of `s53_ruled_delete` takes its DELETE, and an
+# upsert of `s53_checked_over_keyless` is an INSERT the rule answers or an UPDATE the trigger does
+mut test/postgrest.generated.d.ts "/^        s53_ruled_delete: {\$/,/FactColumns/s/^          InsteadOf: 'delete'\$/          InsteadOf: 'update'/" gen "the generated Database lists the rule that takes the delete as taking the update"
+mut test/postgrest.generated.d.ts "/^        s53_checked_over_keyless: {\$/,/FactColumns/s/^          InsteadOf: 'update'\$/          InsteadOf: 'insert' | 'update'/" gen "the generated Database lists an insert the view's trigger does not take: an upsert answers with the trigger's row alone"
 # an rpc argument takes NULL where the database does, and a GET or HEAD has no way to send it (migration 24)
 mut $P/rpc.ts "/HoldsNull<Exclude<A\[K\], undefined>> extends true/s/extends true/extends 0/" loose "a NULL under GET and HEAD is no longer refused"
 mut test/types/fixture/db.d.ts "/^        null_sig:/s/a: number | null/a: number/" loose "a required argument no longer takes NULL"
