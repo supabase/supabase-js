@@ -4,12 +4,7 @@ import type { PlannerHost } from '../host'
 import { jsonSchemaToTs } from '../jsonschema'
 import { columnKey, relationKey } from '../keys'
 import type { PrintDiagnostic } from '../printer'
-import {
-  takenByDeleteRule,
-  takenByTrigger,
-  triggerTraceKey,
-  writeTraceKey,
-} from '../printer/column-facts'
+import { intercepted, STATEMENTS, triggerTraceKey, writeTraceKey } from '../printer/column-facts'
 import {
   anyOfEnforcements,
   buildFunctionTraceInputs,
@@ -203,14 +198,15 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
 
   // ---- view nullability (design v5 §6.2)
   const catalog = buildTraceCatalog(supplementary)
-  // the relations with an INSTEAD OF trigger or an INSTEAD rule that takes a DELETE of their own, exposed or not: a trace
-  // reaches the ones of schemas that are not. A table's rule takes the DELETE of the table itself
+  // the relations with an INSTEAD OF trigger or an INSTEAD rule that takes a statement of their own, exposed or not: a trace
+  // reaches the ones of schemas that are not. A table's rule takes the statement of the table itself
   const intercepting = new Set(
     [...relations, ...supplementary.referencedRelations]
       .filter(
         (r) =>
-          (r.kind === 'v' && (r.insteadTriggers.insert || r.insteadTriggers.update)) ||
-          r.insteadDeleteRules
+          r.insteadTriggers.insert ||
+          r.insteadTriggers.update ||
+          STATEMENTS.some((statement) => r.insteadRules[statement])
       )
       .map((r) => relationKey(r.schema, r.name))
   )
@@ -268,14 +264,13 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
     const walks = { written: [] as WriteEnforcement[], triggered: [] as WriteEnforcement[] }
-    for (const statement of ['insert', 'update', 'delete'] as const) {
-      const intercepted =
-        statement === 'delete' ? takenByDeleteRule(r) : takenByTrigger(r, statement)
+    for (const statement of STATEMENTS) {
+      const taken = intercepted(r, statement)
       // a statement the view does not take has no row to answer with, and a DELETE PostgreSQL carries out itself answers
       // with the rows the view read
-      if (!intercepted && (statement === 'delete' || !r.updatable[statement])) continue
+      if (!taken && (statement === 'delete' || !r.updatable[statement])) continue
       const walk = await writeEnforcement(r, byKey, targetOf, statement)
-      ;(intercepted ? walks.triggered : walks.written).push(walk)
+      ;(taken ? walks.triggered : walks.written).push(walk)
     }
     const view = { ...r, viewDefinition: r.viewDefinition }
     const written = anyOfEnforcements(walks.written)

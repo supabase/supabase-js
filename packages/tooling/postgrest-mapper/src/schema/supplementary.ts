@@ -102,6 +102,10 @@ reach(root, oid) as (
   join pg_depend d on d.objid = r.oid and d.classid = 'pg_rewrite'::regclass
                   and d.refclassid = 'pg_class'::regclass and d.refobjid <> reach.oid
 ),
+-- the statements a rule can take: the event of the rule (pg_rewrite.ev_type) and the bit pg_relation_is_updatable sets for it
+statements(name, ev_type, event) as (
+  values ('insert', '3', 8), ('update', '2', 4), ('delete', '4', 16)
+),
 rel as (
   select c.oid, n.nspname, c.relname, (c.relnamespace in (select oid from exposed)) as is_exposed,
     jsonb_build_object(
@@ -149,25 +153,25 @@ rel as (
                               where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
                                 and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       -- only a rule that fires in a normal session counts, as a trigger does: 'O' (origin) and 'A' (always), not 'D'
-      -- (disabled) or 'R' (replica only; rewriteHandler.c, matchLocks). Every rule below is counted the same way
-      'insteadRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
-                              and w.ev_enabled in ('O', 'A') and w.ev_type in ('2', '3')),
-      -- an INSTEAD rule on a relation below the view rewrites a write to the view again, and PostgreSQL then ignores
-      -- every check option of the query, the one of the view too (an INSTEAD OF trigger does not: it runs first, then
-      -- the tuple it returns is checked against the options of the views above it)
-      'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
-                                   where x.root = c.oid and x.oid <> c.oid and w.is_instead
-                                     and w.ev_enabled in ('O', 'A') and w.ev_type in ('2', '3')),
-      -- an INSTEAD rule for DELETE answers the statement with its own RETURNING list, which says nothing of what the
-      -- relation reads (no check option applies to a DELETE, so insteadRules leaves it out). Below the view the same:
-      -- reach also holds what a predicate reads, so querySupplementary narrows this to the relations a DELETE is
-      -- rewritten through
-      'insteadDeleteRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
-                                    and w.ev_enabled in ('O', 'A') and w.ev_type = '4'),
-      'insteadDeleteRulesBelow', (pg_relation_is_updatable(c.oid, true) & 16) <> 0
-                                 and exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
-                                             where x.root = c.oid and x.oid <> c.oid and w.is_instead
-                                               and w.ev_enabled in ('O', 'A') and w.ev_type = '4'),
+      -- (disabled) or 'R' (replica only; rewriteHandler.c, matchLocks). A rule of the relation takes the statement before
+      -- any view is rewritten, and answers it with its own RETURNING list, conditional or not
+      'insteadRules', (select jsonb_object_agg(s.name, exists (
+                         select 1 from pg_rewrite w
+                         where w.ev_class = c.oid and w.is_instead and w.ev_enabled in ('O', 'A') and w.ev_type = s.ev_type))
+                       from statements s),
+      -- the same for the relations the view selects from, transitively: a write to the view is rewritten to a write to
+      -- one of them, which a rule there takes, and PostgreSQL then ignores every check option of the query (an INSTEAD OF
+      -- trigger does not: it runs first, then the tuple it returns is checked against the options of the views above
+      -- it). Only a view PostgreSQL can rewrite the statement of has one (pg_relation_is_updatable, triggers counted).
+      -- reach also holds what a predicate reads: querySupplementary narrows this to the relations the statement is
+      -- rewritten through. A rule cannot be disabled on a view (ALTER TABLE ... DISABLE RULE is for tables), and
+      -- pg_relation_is_updatable reads a table as updatable before it reads its rules: it never counts a rule that does not fire
+      'insteadRulesBelow', (select jsonb_object_agg(s.name, (pg_relation_is_updatable(c.oid, true) & s.event) <> 0
+                              and exists (
+                                select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
+                                where x.root = c.oid and x.oid <> c.oid and w.is_instead
+                                  and w.ev_enabled in ('O', 'A') and w.ev_type = s.ev_type))
+                            from statements s),
       -- a policy can hide a row of the table from the role that reads it
       'rowSecurity', c.relrowsecurity,
       -- the foreign keys every row of the table satisfies as a statement sees it: validated and not deferrable. A
@@ -476,23 +480,24 @@ export async function querySupplementary(
 }
 
 /**
- * The SQL says a relation below the view has a trigger or a DELETE rule (`reach`, which also holds what a WHERE or a
- * sublink reads) and that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to that
- * relation: a view whose only tie to one is a predicate updates another relation. Walk the views from the view down
- * through the one relation each selects from, and keep the statement only when that chain reaches a relation that takes
- * it: a view with a trigger for it, or a relation with a rule for the DELETE. A relation the chain leaves the catalog at,
- * or a definition the parser cannot read, keeps what the SQL said.
+ * The SQL says a relation below the view has a trigger or a rule (`reach`, which also holds what a WHERE or a sublink
+ * reads) and that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to that relation: a view
+ * whose only tie to one is a predicate updates another relation. Walk the views from the view down through the one
+ * relation each selects from, and keep the statement only when that chain reaches a relation that takes it: a view with a
+ * trigger for it, or a relation with a rule for it. A relation the chain leaves the catalog at, or a definition the parser
+ * cannot read, keeps what the SQL said.
  */
 async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
   const modes = ['insert', 'update', 'delete'] as const
   type Mode = (typeof modes)[number]
+  // an INSTEAD OF trigger is for an INSERT or an UPDATE of a view only
   const below = (r: SupplementaryRelation, mode: Mode): boolean =>
-    mode === 'delete' ? r.insteadDeleteRulesBelow : r.insteadTriggersBelow[mode]
+    (mode !== 'delete' && r.insteadTriggersBelow[mode]) || r.insteadRulesBelow[mode]
   const takes = (r: SupplementaryRelation, mode: Mode): boolean =>
-    mode === 'delete' ? r.insteadDeleteRules : r.insteadTriggers[mode]
+    (mode !== 'delete' && r.insteadTriggers[mode]) || r.insteadRules[mode]
   const drop = (r: SupplementaryRelation, mode: Mode): void => {
-    if (mode === 'delete') r.insteadDeleteRulesBelow = false
-    else r.insteadTriggersBelow[mode] = false
+    if (mode !== 'delete') r.insteadTriggersBelow[mode] = false
+    r.insteadRulesBelow[mode] = false
   }
   const all = [...doc.relations, ...doc.referencedRelations]
   const candidates = all.filter(

@@ -29,8 +29,13 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * Format 10 added `insteadDeleteRules` and `insteadDeleteRulesBelow` of every relation: a snapshot of format 9 would read
  * as a catalog in which no rule takes a DELETE, and a DELETE an INSTEAD rule takes would be answered with the row the
  * view reads, which the rule's RETURNING list does not have to.
+ * Format 11 made `insteadRules` and `insteadRulesBelow` of a relation one fact per statement (`{ insert, update, delete }`,
+ * a boolean for the INSERT and the UPDATE together before), and dropped `insteadDeleteRules` and
+ * `insteadDeleteRulesBelow` for the `delete` of those: a snapshot of format 10 would read as a catalog in which no rule
+ * takes an INSERT or an UPDATE of its own, and one an INSTEAD rule takes would be answered with the row the relation
+ * stores, which the rule's RETURNING list does not have to.
  */
-export const SNAPSHOT_FORMAT = 10
+export const SNAPSHOT_FORMAT = 11
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -132,17 +137,13 @@ const SUPPLEMENTARY_ARRAYS = [
  * The write facts of a relation, which decide the statements a view takes and what it answers with: a snapshot without
  * one, or with one of another shape, would read as a relation no write can reach or one no trigger takes.
  */
-const RELATION_BOOLEANS = [
-  'insteadRules',
-  'insteadRulesBelow',
-  'insteadDeleteRules',
-  'insteadDeleteRulesBelow',
-  'rowSecurity',
-] as const
+const RELATION_BOOLEANS = ['rowSecurity'] as const
 const RELATION_STATEMENTS = {
   updatable: ['insert', 'update', 'delete'],
   insteadTriggers: ['insert', 'update'],
   insteadTriggersBelow: ['insert', 'update'],
+  insteadRules: ['insert', 'update', 'delete'],
+  insteadRulesBelow: ['insert', 'update', 'delete'],
 } as const
 
 function checkWriteFacts(
