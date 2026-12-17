@@ -1633,6 +1633,38 @@ declare global {
           FactColumns: 'id'
           Relationships: []
         }
+        s32_checked_rows: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s32_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -2339,12 +2371,12 @@ declare global {
           Insert: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           Update: {
             id?: number | null
             label?: string | null
-            marker?: number
+            marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
@@ -2490,6 +2522,122 @@ declare global {
             id: number
           }
           FactColumns: 'id'
+          Relationships: []
+        }
+        s31_catalog_probe: {
+          Row: {
+            id: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s32_checked_normalized_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s32_display_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+            display: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+            display: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'display' | 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s32_normalized_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s32_outer_private_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s32_thing_summary: {
+          Row: {
+            n: number
+          }
+          FactColumns: 'n'
           Relationships: []
         }
         trigger_writable_view: {
@@ -2819,7 +2967,7 @@ declare global {
           InsteadOf: 'insert'
           Insert: {
             id?: number | null
-            note?: string
+            note?: string | null
           }
           Update: {
             id?: number
@@ -4553,6 +4701,174 @@ declare global {
             isSetofReturn: true
           }
         }
+        s31_bio_matched_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_case_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            label: string | null
+            flag: boolean | null
+            kept: string
+            secret_label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_one_row_twice: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_only_parent: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_partition_child: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_partitioned_parent: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_star_kept: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_star_ordinal: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string | null
+            marker: number
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_star_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s31_two_rows_one_column: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s33_domain_ip: {
+          Args: {
+            p: unknown
+          }
+          Returns: string | null
+        }
+        s33_domain_json: {
+          Args: {
+            j: JsonIn
+          }
+          Returns: string | null
+        }
+        s33_plain_ip: {
+          Args: {
+            p: unknown | null
+          }
+          Returns: string
+        }
+        s33_plain_json: {
+          Args: {
+            j: JsonIn
+          }
+          Returns: string
+        }
+        s33_strict_ip: {
+          Args: {
+            p: unknown | null
+          }
+          Returns: string | null
+        }
+        s33_strict_json: {
+          Args: {
+            j: JsonIn
+          }
+          Returns: string | null
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -5903,6 +6219,12 @@ declare global {
       sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
+    'r|public|s32_outer_private_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -6606,6 +6928,12 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s22_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
     't|public|s24_insert_only_items|id, name': {
       row: PgrstObject<{ id: number | null; name: string | null }>
       base: 'inherit'
@@ -6631,6 +6959,36 @@ declare global {
       embeds: {}
     }
     't|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|label, marker': {
+      row: PgrstObject<{ label: string | null; marker: number }>
+      base: 'inherit'
+      sources: { label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_checked_normalized_things|marker': {
+      row: PgrstObject<{ marker: number }>
+      base: 'inherit'
+      sources: { marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s32_display_things|id, label': {
+      row: PgrstObject<{ id: number | null; label: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    't|public|s32_outer_private_things|id, label, marker': {
       row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
@@ -6731,6 +7089,12 @@ declare global {
       sources: { id: 'id'; secret: 'secret' }
       embeds: {}
     }
+    'w|public|s22_plain_things|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'w|public|s22_plain_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
@@ -6753,6 +7117,12 @@ declare global {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s22_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
     'w|public|s24_insert_only_items|id, name': {
@@ -6786,6 +7156,36 @@ declare global {
       embeds: {}
     }
     'w|public|s28_outer_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|label, marker': {
+      row: PgrstObject<{ label: string; marker: number }>
+      base: 'inherit'
+      sources: { label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_checked_normalized_things|marker': {
+      row: PgrstObject<{ marker: number }>
+      base: 'inherit'
+      sources: { marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s32_display_things|id, label': {
+      row: PgrstObject<{ id: number; label: string }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label' }
+      embeds: {}
+    }
+    'w|public|s32_outer_private_things|id, label, marker': {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
