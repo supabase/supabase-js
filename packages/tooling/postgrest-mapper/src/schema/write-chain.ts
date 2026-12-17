@@ -5,47 +5,83 @@ import type { SupplementaryRelation } from './types'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any
 
-/**
- * The relation a view selects from when it is nothing but `SELECT ... FROM one_relation [WHERE ...]`: the one
- * PostgreSQL rewrites a write to the view to (`relationKey`). A join, a set operation or a subquery in FROM has none. A
- * relation only the WHERE or a target-list sublink mentions is read, never written. `null`: no single relation (a join,
- * a set operation, a subquery in FROM); `undefined`: the definition could not be parsed.
- */
-export type WriteTarget = string | null | undefined
+/** What a write through a view needs of its definition. */
+export interface ViewShape {
+  /**
+   * The relation PostgreSQL rewrites a write to the view to (`relationKey`) when the definition is nothing but
+   * `SELECT ... FROM one_relation [WHERE ...]`. A relation only the WHERE or a target-list sublink mentions is read, never
+   * written. `null`: no single relation (a join, a set operation, a subquery in FROM); `undefined`: the definition could
+   * not be parsed.
+   */
+  target: string | null | undefined
+  /**
+   * Whether the view has a predicate a write can bypass. A view PostgreSQL updates by itself has one row filter, its WHERE
+   * (`view_query_is_auto_updatable`: one FROM item, no DISTINCT, aggregate or set operation), so one without has none. A
+   * definition that is not `SELECT ... FROM one_relation` counts as having one.
+   */
+  filtered: boolean
+  /** Every relation the definition mentions at any depth: subqueries in FROM, joins, CTEs, set operations and sublinks */
+  reads: ReadonlySet<string>
+}
 
-/** The `WriteTarget` of a view, from its definition: each is parsed once */
-export type WriteTargets = (view: SupplementaryRelation) => Promise<WriteTarget>
+/** The `ViewShape` of a view, from its definition: each is parsed once */
+export type WriteTargets = (view: SupplementaryRelation) => Promise<ViewShape>
 
-async function writeTargetOf(parser: PgParser<17>, viewDefinition: string): Promise<WriteTarget> {
+function relationsRead(node: Node, into: Set<string>): Set<string> {
+  if (Array.isArray(node)) {
+    for (const item of node) relationsRead(item, into)
+  } else if (node !== null && typeof node === 'object') {
+    for (const [name, child] of Object.entries<Node>(node)) {
+      // an unqualified name is a CTE: the search path is empty, so every relation is qualified
+      if (name === 'RangeVar') {
+        if (child.schemaname && child.relname)
+          into.add(relationKey(child.schemaname, child.relname))
+      } else relationsRead(child, into)
+    }
+  }
+  return into
+}
+
+async function shapeOf(parser: PgParser<17>, viewDefinition: string): Promise<ViewShape> {
   const parsed = await parser.parse(viewDefinition)
-  if (parsed.error) return undefined
+  if (parsed.error) return { target: undefined, filtered: true, reads: new Set() }
   const stmts = parsed.tree.stmts as Node[] | undefined
   const select: Node = stmts?.length === 1 ? stmts[0]?.stmt?.SelectStmt : undefined
   const from: Node[] | undefined = select?.fromClause
-  if (!select || select.larg || select.rarg || from?.length !== 1) return null
-  const range: Node = from[0]?.RangeVar
-  return range?.schemaname && range.relname ? relationKey(range.schemaname, range.relname) : null
+  const range: Node =
+    select && !select.larg && !select.rarg && from?.length === 1 ? from[0]?.RangeVar : undefined
+  const target =
+    range?.schemaname && range.relname ? relationKey(range.schemaname, range.relname) : null
+  return {
+    target,
+    filtered: target === null || Boolean(select.whereClause),
+    reads: relationsRead(parsed.tree, new Set()),
+  }
 }
 
 export async function createWriteTargets(): Promise<WriteTargets> {
   const parser = new PgParser<17>({ version: 17 })
   await parser.ready
-  const targets = new Map<string, WriteTarget>()
+  const shapes = new Map<string, ViewShape>()
   return async (view) => {
     const key = relationKey(view.schema, view.name)
-    if (!targets.has(key)) targets.set(key, await writeTargetOf(parser, view.viewDefinition ?? ''))
-    return targets.get(key)
+    let shape = shapes.get(key)
+    if (!shape) shapes.set(key, (shape = await shapeOf(parser, view.viewDefinition ?? '')))
+    return shape
   }
 }
 
 /** What a write through a view checks of the row it stores and answers with. */
 export interface WriteEnforcement {
   /**
-   * The views of the write chain (`relationKey`) whose predicates the write does not enforce: the row it stores and
-   * answers with can be one a read of them rejects.
+   * The views (`relationKey`) whose predicates the write does not enforce: the row it stores and answers with can be one a
+   * read of them rejects. A view without a predicate is not one, unless a rule or a trigger takes the write at it or above.
    */
   unenforced: ReadonlySet<string>
-  /** Whether the write bypasses a predicate: `unenforced` is not empty, or the chain goes on where the walk cannot see */
+  /**
+   * Whether the write bypasses a predicate: `unenforced` is not empty, a rule or a trigger takes the write, or the chain
+   * goes on where the walk cannot see
+   */
   bypass: boolean
 }
 
@@ -53,15 +89,20 @@ export interface WriteEnforcement {
  * The chain PostgreSQL rewrites a write to `view` through, and the predicates it enforces on the way
  * (`rewriteHandler.c`: a layer adds its WHERE to the check options of the query when it has a CHECK OPTION, or a CASCADED
  * one above it makes it; a rule of a relation takes the write before any view is rewritten). From the view down through
- * the one relation each selects from:
+ * the one relation each selects from, up to the layer that takes the write:
  *
  * - An INSTEAD rule takes the write and PostgreSQL drops the rewritten query, with every check option collected above:
  *   nothing of the chain is enforced.
- * - An INSTEAD OF trigger takes the write: nothing at or below the layer is enforced, and the options of the layers above
- *   it check the row the trigger returns.
+ * - An INSTEAD OF trigger takes the write, and the options of the layers above it check the row the trigger returns.
  * - A view PostgreSQL updates by itself enforces its predicates when it has a CHECK OPTION (LOCAL or CASCADED), or a
  *   CASCADED one above it does: that one makes every layer below behave as if it had one too.
  * - A table ends the chain.
+ *
+ * A layer the write does not enforce bypasses something only if it has a predicate: a view PostgreSQL updates by itself
+ * filters rows with its WHERE alone, so without one there is nothing to bypass. The layer that takes the write answers
+ * with whatever the rule or the trigger returns, so nothing its definition reads constrains the row: that layer and every
+ * relation reachable from its definition (views through views, in any shape: a subquery in FROM, a join, a CTE, a set
+ * operation) is unenforced, a predicate or not.
  *
  * The INSTEAD facts say a relation takes a write, whichever statement: one that takes only the INSERT is treated as taking
  * the UPDATE too (the answer errs towards enforcing less). A layer the walk cannot see (outside the catalog, or a
@@ -73,31 +114,41 @@ export async function writeEnforcement(
   relations: ReadonlyMap<string, SupplementaryRelation>,
   targetOf: WriteTargets
 ): Promise<WriteEnforcement> {
-  const layers: string[] = []
-  const enforced = new Set<string>()
+  const above: { key: string; layer: SupplementaryRelation; filtered: boolean }[] = []
   const seen = new Set<string>()
-  let cascaded = false
-  let taken = false
-  let ruled = false
+  let taken: SupplementaryRelation | undefined
   let blind = false
   for (let layer: SupplementaryRelation | undefined = view; layer; ) {
     const key = relationKey(layer.schema, layer.name)
     if (seen.has(key)) break
     seen.add(key)
-    if (layer.insteadRules) ruled = taken = true
-    if (layer.kind !== 'v') break
-    layers.push(key)
-    if (layer.insteadTriggers.insert || layer.insteadTriggers.update) taken = true
-    if (!taken) {
-      cascaded ||= layer.checkOption === 'cascaded'
-      if (cascaded || layer.checkOption === 'local') enforced.add(key)
+    if (layer.insteadRules || layer.insteadTriggers.insert || layer.insteadTriggers.update) {
+      taken = layer
+      break
     }
-    const target = await targetOf(layer)
+    if (layer.kind !== 'v') break
+    const { target, filtered } = await targetOf(layer)
+    above.push({ key, layer, filtered })
     if (target === null) break
     layer = target === undefined ? undefined : relations.get(target)
     blind = layer === undefined
   }
-  if (ruled || (blind && view.insteadRulesBelow)) enforced.clear()
-  const unenforced = new Set(layers.filter((key) => !enforced.has(key)))
-  return { unenforced, bypass: unenforced.size > 0 || blind }
+  const ruled = taken ? taken.insteadRules : blind && view.insteadRulesBelow
+  const unenforced = new Set<string>()
+  let cascaded = false
+  for (const { key, layer, filtered } of above) {
+    cascaded ||= layer.checkOption === 'cascaded'
+    if (filtered && (ruled || !(cascaded || layer.checkOption === 'local'))) unenforced.add(key)
+  }
+  for (const reading = taken?.kind === 'v' ? [taken] : []; reading.length > 0; ) {
+    const layer = reading.pop()!
+    const key = relationKey(layer.schema, layer.name)
+    if (unenforced.has(key)) continue
+    unenforced.add(key)
+    for (const read of (await targetOf(layer)).reads) {
+      const next = relations.get(read)
+      if (next?.kind === 'v') reading.push(next)
+    }
+  }
+  return { unenforced, bypass: unenforced.size > 0 || taken !== undefined || blind }
 }

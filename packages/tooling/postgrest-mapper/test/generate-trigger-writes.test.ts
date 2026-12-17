@@ -1,4 +1,6 @@
 import { generateDeclarations, type AcquiredSchema } from '../src'
+import { relationKey } from '../src/keys'
+import { createWriteTargets, writeEnforcement } from '../src/schema'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { withThemeCheck } from './support/declarations'
@@ -504,6 +506,21 @@ export type CheckedString = Expect<Equal<Data<typeof checkedString>, { id: numbe
   }, 180_000)
 })
 
+const capitalized = (name: string): string => name[0]!.toUpperCase() + name.slice(1)
+/** The surfaces of a write through `view` (`id`, `note`) and what each answers with for `note` */
+const answers = (name: string, view: string, note: string, update = true): string => {
+  const type = capitalized(name)
+  const surface = (suffix: string, call: string): string => `
+const ${name}${suffix} = supabase.from('${view}')${call}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, { id: number; note: ${note} }[]>>`
+  return [
+    surface('Bare', `.insert({ id: 1 }).select()`),
+    surface('Columns', `.insert({ id: 1 }).select(['id', 'note'] as const)`),
+    surface('String', `.insert({ id: 1 }).select('id, note')`),
+    ...(update ? [surface('Updated', `.update({ id: 1 }).eq('id', 1).select()`)] : []),
+  ].join('')
+}
+
 // What a write enforces is what the layers it is rewritten through say, not what the outermost view says: a CHECK OPTION
 // enforces the predicate of its own view, a CASCADED one that of every view below it as well, and an option anywhere in
 // the chain counts. An INSTEAD rule takes the write out of the chain and PostgreSQL drops every check option of the
@@ -511,20 +528,6 @@ export type CheckedString = Expect<Equal<Data<typeof checkedString>, { id: numbe
 // option), `s45_local_noted` and `s45_cascaded_noted`. The types of every surface a write answers through, and of the
 // input it takes, follow the chain: a bare select, a column list, a select string, and the update of the same row.
 describe('the CHECK OPTIONs along the write chain of a view', () => {
-  const capitalized = (name: string): string => name[0]!.toUpperCase() + name.slice(1)
-  /** The surfaces of a write through `view` (`id`, `note`) and what each answers with for `note` */
-  const answers = (name: string, view: string, note: string, update = true): string => {
-    const type = capitalized(name)
-    const surface = (suffix: string, call: string): string => `
-const ${name}${suffix} = supabase.from('${view}')${call}
-export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, { id: number; note: ${note} }[]>>`
-    return [
-      surface('Bare', `.insert({ id: 1 }).select()`),
-      surface('Columns', `.insert({ id: 1 }).select(['id', 'note'] as const)`),
-      surface('String', `.insert({ id: 1 }).select('id, note')`),
-      ...(update ? [surface('Updated', `.update({ id: 1 }).eq('id', 1).select()`)] : []),
-    ].join('')
-  }
   /** What the statements take: a view that enforces the predicate refuses a row without a `note`, so the types do too */
   const takes = (view: string, refused: boolean, update = true): string => {
     const reason = '// @ts-expect-error the CHECK OPTION refuses a row without a note'
@@ -599,4 +602,176 @@ export type CascadedString = Expect<Equal<Data<typeof cascadedString>, { usernam
   it('is not claimed of the row a write answers with, and is where the option enforces the predicate', async () => {
     expect(await rejected(APP, acquired, declared)).toEqual([])
   }, 180_000)
+})
+
+// A layer an INSTEAD rule takes answers with what the rule returns, so nothing its definition reads constrains the row:
+// not the view it selects from, and not the views under that one, whatever the shape of the definition. The views are
+// those of migration 49 over `s43_noted` (the rows with a `note`, no option) and `s47_plain_noted`, with the UPDATE and
+// the DELETE taken by a rule that does nothing so that the columns count as writable. A read keeps what the definition
+// proves.
+describe('the relations a view an INSTEAD rule takes reads', () => {
+  const read = (name: string, view: string): string => `
+const ${name}Read = supabase.from('${view}').select('id, note')
+export type ${capitalized(name)}Read = Expect<Equal<Data<typeof ${name}Read>, { id: number; note: string }[]>>`
+  const views: [name: string, view: string][] = [
+    // a subquery in FROM: the shape of the reviewed repro
+    ['subquery', 's49_ruled_subquery'],
+    // the subquery reads a view over a view
+    ['nested', 's49_ruled_nested'],
+    ['join', 's49_ruled_join'],
+    ['cte', 's49_ruled_cte'],
+    ['union', 's49_ruled_union'],
+    // a CASCADED option over such a view: the rule drops it with every other option of the query
+    ['cascadedSubquery', 's49_cascaded_over_ruled_subquery'],
+    ['cascadedJoin', 's49_cascaded_over_ruled_join'],
+  ]
+  const APP = [
+    ...views.flatMap(([name, view]) => [
+      answers(name, view, 'string | null', false),
+      `\nsupabase.from('${view}').insert({ id: 1, note: null })\n`,
+      read(name, view),
+    ]),
+    // the control: a rule over a view that selects from one relation
+    answers('ruled', 's47_ruled', 'string | null', false),
+    answers('overRuled', 's47_over_ruled', 'string | null', false),
+  ].join('')
+
+  it('answers with the NULL the rule can store, on every surface, whatever shape the definition has', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// An INSTEAD OF trigger takes the write as a rule does, and answers with the row it returns: the definition of the view
+// says nothing of that row, and the CHECK OPTION above the trigger checks it.
+describe('the relations a view an INSTEAD OF trigger takes reads', () => {
+  const APP = `
+const inserted = supabase.from('s49_triggered_subquery').insert({ id: 1, note: 'a' }).select('id, note')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; note: string | null }[]>>
+const updated = supabase.from('s49_triggered_subquery').update({ note: 'b' }).eq('id', 1).select('id, note')
+export type Updated = Expect<Equal<Data<typeof updated>, { id: number | null; note: string | null }[]>>
+// the option of the view above checks the row the trigger returns: its predicate proves the id
+const checked = supabase.from('s49_cascaded_over_triggered_subquery').insert({ id: 1, note: 'a' }).select('id, note')
+export type Checked = Expect<Equal<Data<typeof checked>, { id: number; note: string | null }[]>>
+// a read keeps what the definition proves
+const read = supabase.from('s49_triggered_subquery').select('id, note')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; note: string }[]>>
+`
+  it('answers with the wire type, and keeps the proofs of the option above it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A layer PostgreSQL updates by itself bypasses a predicate only if it has one: its only row filter is its WHERE. A view
+// that selects columns of a table has none, so a LOCAL option over it enforces the only predicate of the chain, and the
+// declaration of what the view reads holds of what a write answers with. `s49_checked_online_users` is the reviewed
+// repro: the predicate is the LOCAL option's own, over the projection `s49_user_columns` of `users`.
+describe('a CHECK OPTION over a view without a predicate', () => {
+  const declared = `export type Overrides = {
+  columns: {
+    'public.s49_checked_online_users.status': { read: { nullable: false }, reason: 'the option keeps the online users' },
+    'public.s49_cascaded_named_users.status': { read: { nullable: false }, reason: 'every user has a status' },
+    'public.s49_local_over_online_columns.status': { read: { nullable: false }, reason: 'the view below keeps the online users' },
+    'public.s49_cascaded_over_online_columns.status': { read: { nullable: false }, reason: 'the view below keeps the online users' },
+  }
+}
+`
+  const surfaces = (name: string, view: string, status: string): string => `
+const ${name}Bare = supabase.from('${view}').insert({ username: 'a' }).select()
+export type ${capitalized(name)}Bare = Expect<Equal<Data<typeof ${name}Bare>, { username: string; status: ${status} }[]>>
+const ${name}Columns = supabase.from('${view}').insert({ username: 'a' }).select(['username', 'status'] as const)
+export type ${capitalized(name)}Columns = Expect<Equal<Data<typeof ${name}Columns>, { username: string; status: ${status} }[]>>
+const ${name}String = supabase.from('${view}').insert({ username: 'a' }).select('username, status')
+export type ${capitalized(name)}String = Expect<Equal<Data<typeof ${name}String>, { username: string; status: ${status} }[]>>
+const ${name}Read = supabase.from('${view}').select('username, status')
+export type ${capitalized(name)}Read = Expect<Equal<Data<typeof ${name}Read>, { username: string; status: Status }[]>>`
+  const APP = `
+type Status = 'ONLINE' | 'OFFLINE'
+${[
+  // LOCAL over a projection: the option's own predicate is the only one in the chain, and it is enforced
+  surfaces('local', 's49_checked_online_users', 'Status'),
+  // CASCADED over a projection: nothing to bypass either
+  surfaces('cascaded', 's49_cascaded_named_users', 'Status'),
+  // the controls: the projection selects from a view that keeps the online users, which only CASCADED enforces
+  surfaces('localOverFiltering', 's49_local_over_online_columns', 'Status | null'),
+  surfaces('cascadedOverFiltering', 's49_cascaded_over_online_columns', 'Status'),
+].join('')}
+`
+  it('keeps the declaration where the chain bypasses no predicate, and drops it where one is bypassed', async () => {
+    expect(await rejected(APP, acquired, declared)).toEqual([])
+  }, 180_000)
+})
+
+// The walk behind the types above, read directly where a type cannot tell: a layer an INSTEAD OF trigger takes answers with
+// the row the trigger returns, and the statement answers through a trace in which the trigger view is opaque, so the
+// closure of what it reads is invisible in a consumer. The same walk over the chains of the tests above: the views a write
+// does not enforce, and whether it bypasses anything.
+describe('the views a write through a chain leaves unenforced', () => {
+  const enforcement = async (name: string): Promise<{ unenforced: string[]; bypass: boolean }> => {
+    const all = [...acquired.supplementary.relations, ...acquired.supplementary.referencedRelations]
+    const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
+    const view = byKey.get(relationKey('public', name))!
+    const { unenforced, bypass } = await writeEnforcement(view, byKey, await createWriteTargets())
+    return { unenforced: [...unenforced].map((key) => key.replace(/^public\./, '')).sort(), bypass }
+  }
+
+  it('takes in everything a layer an INSTEAD rule or trigger takes reads, in any shape', async () => {
+    expect(await enforcement('s49_ruled_subquery')).toEqual({
+      unenforced: ['s43_noted', 's49_ruled_subquery'],
+      bypass: true,
+    })
+    expect(await enforcement('s49_ruled_nested')).toEqual({
+      unenforced: ['s43_noted', 's47_plain_noted', 's49_ruled_nested'],
+      bypass: true,
+    })
+    expect(await enforcement('s49_ruled_join')).toEqual({
+      unenforced: ['s43_noted', 's49_ruled_join'],
+      bypass: true,
+    })
+    expect(await enforcement('s49_ruled_cte')).toEqual({
+      unenforced: ['s43_noted', 's49_ruled_cte'],
+      bypass: true,
+    })
+    expect(await enforcement('s49_ruled_union')).toEqual({
+      unenforced: ['s43_noted', 's49_ruled_union'],
+      bypass: true,
+    })
+    // the rule drops the CASCADED option above it
+    expect(await enforcement('s49_cascaded_over_ruled_join')).toEqual({
+      unenforced: ['s43_noted', 's49_cascaded_over_ruled_join', 's49_ruled_join'],
+      bypass: true,
+    })
+    // the trigger takes the write at its own layer: the option above it checks what the trigger returns
+    expect(await enforcement('s49_triggered_subquery')).toEqual({
+      unenforced: ['s43_noted', 's49_triggered_subquery'],
+      bypass: true,
+    })
+    expect(await enforcement('s49_cascaded_over_triggered_subquery')).toEqual({
+      unenforced: ['s43_noted', 's49_triggered_subquery'],
+      bypass: true,
+    })
+    // the control of migration 47: one relation, the same chain as before
+    expect(await enforcement('s47_over_ruled')).toEqual({
+      unenforced: ['s43_noted', 's47_over_ruled', 's47_ruled'],
+      bypass: true,
+    })
+  })
+
+  it('leaves a layer without a predicate out, and bypasses nothing where the options enforce the rest', async () => {
+    // the only predicate of the chain is the LOCAL option's own, and a CASCADED option enforces all it finds
+    expect(await enforcement('s49_checked_online_users')).toEqual({ unenforced: [], bypass: false })
+    expect(await enforcement('s49_cascaded_named_users')).toEqual({ unenforced: [], bypass: false })
+    expect(await enforcement('s49_cascaded_over_online_columns')).toEqual({
+      unenforced: [],
+      bypass: false,
+    })
+    // `active_users` keeps the online users: a LOCAL option over it bypasses it, through the layer without a predicate too
+    expect(await enforcement('s49_local_over_online_columns')).toEqual({
+      unenforced: ['active_users'],
+      bypass: true,
+    })
+    expect(await enforcement('s47_named_active_users')).toEqual({
+      unenforced: ['active_users'],
+      bypass: true,
+    })
+  })
 })

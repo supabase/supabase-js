@@ -490,7 +490,7 @@ async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
         const key = relationKey(current.schema, current.name)
         if (seen.has(key)) break
         seen.add(key)
-        const target = await targetOf(current)
+        const { target } = await targetOf(current)
         if (target === undefined) break
         if (target === null) {
           root.insteadTriggersBelow[mode] = false

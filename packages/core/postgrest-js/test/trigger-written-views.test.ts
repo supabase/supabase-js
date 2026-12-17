@@ -20,8 +20,12 @@ const UPDATABLE_FILTERED = [9701, -9701, 9702]
 const NOTED = [9703, 9704, 9705]
 // the rows of migration 45, in `s43_notes` as well: what the views over `s43_noted` and over `s43_notes` write
 const CHECKED_NOTED = [9801, 9802, 9803, 9804, 9805]
-// the rows of migration 47, in `s43_notes` as well, and the users it writes (named `s47_user_...`)
+// the rows of migration 47, in `s43_notes` as well, and the users it writes
 const CHAINED_NOTED = [9811, 9812, 9813, 9814, 9815, 9816, 9817, 9818, 9819, 9820]
+const S47_USERS = ['s47_user_a', 's47_user_b', 's47_user_c']
+// the rows of migration 49, in `s43_notes` as well (the ids 9950 to 9999 are reserved for it), and its users
+const RULED_NOTED = [9950, 9951, 9952, 9953, 9954, 9955, 9956, 9957, 9958]
+const S49_USERS = ['s49_user_1', 's49_user_2', 's49_user_3', 's49_user_4']
 
 const release = async () => {
   const results = [
@@ -40,8 +44,11 @@ const release = async () => {
     await postgrest
       .from('s43_notes')
       .delete()
-      .in('id', [...NOTED, ...CHECKED_NOTED, ...CHAINED_NOTED]),
-    await postgrest.from('users').delete().like('username', 's47_user_%'),
+      .in('id', [...NOTED, ...CHECKED_NOTED, ...CHAINED_NOTED, ...RULED_NOTED]),
+    await postgrest
+      .from('users')
+      .delete()
+      .in('username', [...S47_USERS, ...S49_USERS]),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -798,7 +805,7 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
     const refused = await postgrest
       .from('s45_cascaded_noted')
       .insert({ id: 9802, note: null } as never)
-    expect(refused.error).not.toBeNull()
+    expect(refused.error?.code).toBe('44000')
 
     const inserted = await postgrest
       .from('s45_cascaded_noted')
@@ -813,7 +820,7 @@ describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by 
     const refused = await postgrest
       .from('s45_checked_noted')
       .insert({ id: 9803, note: null } as never)
-    expect(refused.error).not.toBeNull()
+    expect(refused.error?.code).toBe('44000')
 
     const inserted = await postgrest
       .from('s45_checked_noted')
@@ -1026,5 +1033,222 @@ describe('what a view is declared to read, over a view whose predicate a write d
       >
     >(true)
     expect(inserted.data).toEqual([{ username: 's47_user_b', status: 'ONLINE' }])
+  })
+})
+
+// A layer an INSTEAD rule takes answers with what the rule returns, so nothing its definition reads constrains the row:
+// not the view it selects from, and not the views under that one, whatever the shape of the definition (migration 49). The
+// rule stores the row in `s43_notes` as written, a note that is NULL included, and PostgreSQL drops every option of the
+// query, a CASCADED one above the rule too. A read of the same views keeps the rows `s43_noted` keeps.
+describe('the relations a view an INSTEAD rule takes reads', () => {
+  test('answers with the NULL the rule stored, whether the definition has a subquery, a join, a CTE or a union', async () => {
+    const subquery = await postgrest
+      .from('s49_ruled_subquery')
+      .insert({ id: 9950, note: null })
+      .select()
+    expect(subquery.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof subquery.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(subquery.data).toEqual([{ id: 9950, note: null }])
+
+    // the subquery selects from a view that selects from `s43_noted`
+    const nested = await postgrest
+      .from('s49_ruled_nested')
+      .insert({ id: 9951, note: null })
+      .select(['id', 'note'] as const)
+    expect(nested.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof nested.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(nested.data).toEqual([{ id: 9951, note: null }])
+
+    const join = await postgrest
+      .from('s49_ruled_join')
+      .insert({ id: 9952, note: null })
+      .select('id, note')
+    expect(join.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof join.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(join.data).toEqual([{ id: 9952, note: null }])
+
+    const cte = await postgrest.from('s49_ruled_cte').insert({ id: 9953, note: null }).select()
+    expect(cte.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof cte.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(cte.data).toEqual([{ id: 9953, note: null }])
+
+    const union = await postgrest
+      .from('s49_ruled_union')
+      .insert({ id: 9954, note: null })
+      .select('id, note')
+    expect(union.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof union.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(union.data).toEqual([{ id: 9954, note: null }])
+
+    // a read keeps the proofs of the definition: `s43_noted` leaves out the rows without a note
+    const read = await postgrest.from('s49_ruled_subquery').select().in('id', [9950, 9951])
+    expect(read.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; note: string }[]>>(true)
+    expect(read.data).toEqual([])
+  })
+
+  test("drops the CASCADED option above the rule: no 44000, and the answer is the rule's", async () => {
+    const subquery = await postgrest
+      .from('s49_cascaded_over_ruled_subquery')
+      .insert({ id: 9955, note: null })
+      .select()
+    expect(subquery.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof subquery.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(subquery.data).toEqual([{ id: 9955, note: null }])
+
+    const join = await postgrest
+      .from('s49_cascaded_over_ruled_join')
+      .insert({ id: 9956, note: null })
+      .select('id, note')
+    expect(join.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof join.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(join.data).toEqual([{ id: 9956, note: null }])
+  })
+
+  test('an INSTEAD OF trigger answers with the row it returns, and the option above it checks that row', async () => {
+    const inserted = await postgrest
+      .from('s49_triggered_subquery')
+      .insert({ id: 9957, note: null })
+      .select('id, note')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number | null; note: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9957, note: null }])
+
+    // the CASCADED option of the view above proves the id of the row the trigger returns, and nothing of its note
+    const checked = await postgrest
+      .from('s49_cascaded_over_triggered_subquery')
+      .insert({ id: 9958, note: null })
+      .select('id, note')
+    expect(checked.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof checked.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(checked.data).toEqual([{ id: 9958, note: null }])
+  })
+})
+
+// A layer PostgreSQL updates by itself filters rows with its WHERE alone, so a view that only selects columns has no
+// predicate a write can bypass (migration 49). `s49_checked_online_users` has a LOCAL option over such a view
+// (`s49_user_columns`, a projection of `users`): the option enforces the only predicate of the chain, and what the overrides
+// file declares of what it reads (`status` is never NULL) holds of the row a write answers with. Over a view that does
+// filter (`active_users` keeps the online users) a LOCAL option leaves the predicate unenforced, and a CASCADED one
+// enforces it through the layer without a predicate.
+describe('a CHECK OPTION over a view without a predicate', () => {
+  test('LOCAL: the option enforces the only predicate, so the declaration holds of the row a write answers with', async () => {
+    const refused = await postgrest
+      .from('s49_checked_online_users')
+      .insert({ username: 's49_user_1', status: 'OFFLINE' })
+    expect(refused.error?.code).toBe('44000')
+
+    const inserted = await postgrest
+      .from('s49_checked_online_users')
+      .insert({ username: 's49_user_1', status: 'ONLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's49_user_1', status: 'ONLINE' }])
+
+    const planned = await postgrest
+      .from('s49_checked_online_users')
+      .update({ username: 's49_user_1' })
+      .eq('username', 's49_user_1')
+      .select('username, status')
+    expect(planned.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof planned.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(planned.data).toEqual([{ username: 's49_user_1', status: 'ONLINE' }])
+
+    // taking the only predicate of the chain away is refused too
+    const unset = await postgrest
+      .from('s49_checked_online_users')
+      .update({ status: 'OFFLINE' })
+      .eq('username', 's49_user_1')
+    expect(unset.error?.code).toBe('44000')
+  })
+
+  test('CASCADED: the option enforces its own predicate over a layer without one, and the declaration holds', async () => {
+    const refused = await postgrest
+      .from('s49_cascaded_named_users')
+      .insert({ username: '', status: 'ONLINE' })
+    expect(refused.error?.code).toBe('44000')
+
+    const inserted = await postgrest
+      .from('s49_cascaded_named_users')
+      .insert({ username: 's49_user_2', status: 'ONLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's49_user_2', status: 'ONLINE' }])
+  })
+
+  test('LOCAL over a layer without a predicate over `active_users`: the online users are not enforced', async () => {
+    const inserted = await postgrest
+      .from('s49_local_over_online_columns')
+      .insert({ username: 's49_user_3', status: 'OFFLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's49_user_3', status: 'OFFLINE' }])
+
+    const read = await postgrest
+      .from('s49_local_over_online_columns')
+      .select('username, status')
+      .eq('username', 's49_user_3')
+    expect(read.data).toEqual([])
+  })
+
+  test('CASCADED over a layer without a predicate over `active_users`: the online users are enforced', async () => {
+    const refused = await postgrest
+      .from('s49_cascaded_over_online_columns')
+      .insert({ username: 's49_user_4', status: 'OFFLINE' })
+    expect(refused.error?.code).toBe('44000')
+
+    const inserted = await postgrest
+      .from('s49_cascaded_over_online_columns')
+      .insert({ username: 's49_user_4', status: 'ONLINE' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { username: string; status: 'ONLINE' | 'OFFLINE' }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ username: 's49_user_4', status: 'ONLINE' }])
   })
 })

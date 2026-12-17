@@ -20,6 +20,22 @@ export type Overrides = {
       read: { nullable: false }
       reason: 'the view below keeps the online users, which have a status'
     }
+    'public.s49_checked_online_users.status': {
+      read: { nullable: false }
+      reason: 'the option keeps the online users, which have a status'
+    }
+    'public.s49_cascaded_named_users.status': {
+      read: { nullable: false }
+      reason: 'the tests store a status for every user'
+    }
+    'public.s49_local_over_online_columns.status': {
+      read: { nullable: false }
+      reason: 'the view below keeps the online users, which have a status'
+    }
+    'public.s49_cascaded_over_online_columns.status': {
+      read: { nullable: false }
+      reason: 'the view below keeps the online users, which have a status'
+    }
   }
   functions: {
     'public.s24_strict_double(integer)': {
