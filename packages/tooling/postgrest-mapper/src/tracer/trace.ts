@@ -692,7 +692,7 @@ class Run {
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
     const sets = groupClause.some((n: Node) => n.GroupingSet)
-      ? groupingSets(stmt, this.lookup(scope))
+      ? groupingSets(stmt, this.lookup(scope), this.outputItems(stmt, scope))
       : undefined
     const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
     const out: Col[] = []
@@ -701,10 +701,7 @@ class Run {
       const fields: Node[] | undefined = rt.val?.ColumnRef?.fields
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
-          // which set leaves a column of `*` out is not told by its position, so it is no more than nullable
-          out.push(
-            grouping.sets ? { ...c, nullable: true, reason: c.reason ?? GROUPING_REASON } : c
-          )
+          out.push(grouping.sets ? starColumn(c, grouping.sets) : c)
         }
         continue
       }
@@ -782,6 +779,24 @@ class Run {
       return !(overloads && (await this.countOverloaded(call, overloads, scope, ctx)))
     }
     return TRUSTED_AGGREGATES.includes(name) && !mayBeShadowed(ctx, 'functions', names, name)
+  }
+
+  /**
+   * The output columns of `stmt` as GROUP BY counts them (an ordinal is a position here), a `*` expanded to its columns
+   * as it is in the result
+   */
+  private outputItems(stmt: Node, scope: Scope): OutputItem[] {
+    return ((stmt.targetList ?? []) as Node[]).flatMap((t): OutputItem[] => {
+      const val: Node | undefined = t.ResTarget?.val
+      const fields: Node[] | undefined = val?.ColumnRef?.fields
+      if (fields && fields[fields.length - 1]?.A_Star) {
+        return this.star(fields, scope).map((c) => ({
+          name: c.name,
+          ...(c.id === undefined ? {} : { key: columnKey(c.id) }),
+        }))
+      }
+      return [{ name: t.ResTarget?.name || (val ? figureColname(val) : ''), node: val }]
+    })
   }
 
   private star(fields: Node[], scope: Scope): Col[] {
@@ -1086,7 +1101,8 @@ class Run {
    * with no row security to hide the row a key names. Columns that are not null are checked at this point of the
    * query, so one an earlier outer join made NULL proves nothing, and a key of several columns is matched whole and
    * read from one row of its table (one plain range table entry): two aliases of the table, or a subquery, CTE or view
-   * that joins it to itself or combines its rows, can pair columns that no row holds.
+   * that joins it to itself or combines its rows, can pair columns that no row holds. The same goes for a column
+   * equated twice (`a.k = r.id AND b.k = r.id`: two rows, two keys). A target read with ONLY is not proven.
    *
    * A function that a statement calls after it deleted the referenced rows, before the foreign key's trigger runs at
    * the end of the statement, can see a reference with no row behind it: this is not handled.
@@ -1100,6 +1116,8 @@ class Run {
   ): boolean {
     const range = item?.RangeVar
     if (!quals || !range || (!range.schemaname && ctx.ctes.has(range.relname))) return false
+    // ONLY leaves out the children of the table: a partitioned table stores no row itself, so it finds none
+    if (!range.inh) return false
     const target = this.findRelation(range.schemaname || undefined, range.relname)
     if (target?.kind !== 'table' || target.rowSecurity) return false
 
@@ -1147,9 +1165,10 @@ class Run {
       if (seen !== undefined && seen !== to.source.column) return false
       pairs.set(from.source.column, to.source.column)
     }
-    // a key of several columns names a row only when they are the columns of one row of the holder
+    // several predicates name a row only when their referencing columns are the columns of one row of the holder: the
+    // key of several columns, and a column equated twice
     const [entry] = entries
-    if (pairs.size > 1 && (entries.size !== 1 || !entry?.plain)) return false
+    if (conjuncts(quals).length > 1 && (entries.size !== 1 || !entry?.plain)) return false
     const keys = holder && this.catalog.lookup(holder.schema, holder.relation)?.enforcedKeys
     return (
       keys?.some(
@@ -1303,19 +1322,18 @@ class Run {
         }
         return nullable('subquery')
       case 'CaseExpr': {
-        // An absent ELSE is NULL; the conditions only pick a branch
-        if (!n.defresult) return queryNull('CASE without an ELSE')
         // A branch is read where its own condition is true and every condition before it is not. A searched CASE says
         // what that leaves non-null (a joined column once the join matched, `col IS NULL` being false); a simple one
         // (`CASE x WHEN ...`) compares values, which proves nothing about columns.
         const searched = !n.arg
         const before = noFacts()
-        let bad: Verdict | undefined
-        let own: string | undefined
+        // An absent ELSE is a NULL the query makes, of no type of its own: the branches still give the result its type
+        let bad: Verdict | undefined = n.defresult ? undefined : queryNull('CASE without an ELSE')
+        let own: string | undefined = bad?.queryNull
         let type: string | undefined = UNKNOWN
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
-          [n.defresult],
+          ...(n.defresult ? [[n.defresult] as [Node]] : []),
         ]
         for (const [result, when] of branches) {
           const facts = noFacts()
@@ -1493,7 +1511,8 @@ class Run {
     const found = this.findColumn(scope, fields)
     if (typeof found !== 'object' || found.id === undefined) return
     facts.ids.add(found.id)
-    for (const join of found.guarded ?? []) facts.joins.add(join)
+    // a non-null value of an outer join's nullable column, a stored nullable one included, says the join matched
+    for (const join of [...(found.guarded ?? []), ...(found.joinNull ?? [])]) facts.joins.add(join)
   }
 
   /** Whether the call `count(...)` may be a function other than the builtin aggregate (see `aggregateOverloaded`). */
@@ -1598,6 +1617,36 @@ const GROUPING_SETS_WITHHELD = [
 type ColumnLookup = (fields: string[]) => Col | 'open' | 'ambiguous' | undefined
 
 /**
+ * An output column of a SELECT as GROUP BY counts it: an expression, or one column of a `*`. `key` is what `groupingKey`
+ * makes of a bare column (the `*` column has no node), absent where the column has no identity.
+ */
+interface OutputItem {
+  name: string
+  node?: Node
+  key?: string
+}
+
+/** What `groupingKey` makes of the column `id`, and the key of the bare column it ends up as */
+const columnTag = (id: number): string => `#${id}`
+const columnKey = (id: number): string => JSON.stringify(columnTag(id))
+
+/**
+ * A column of `*` in a query with grouping sets: a bare column, which a grouping expression of every set keeps, and which
+ * is NULL, by the query, in the rows of a set that leaves it out
+ */
+function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
+  const key = c.id === undefined ? undefined : columnKey(c.id)
+  if (key !== undefined && sets.every.has(key)) return c
+  const omitted = key !== undefined && sets.omitted.has(key)
+  return {
+    ...c,
+    nullable: true,
+    reason: c.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
+    ...(omitted ? { queryNull: GROUPING_REASON } : {}),
+  }
+}
+
+/**
  * A grouping expression, or an expression of the target list to match it with: its parse tree without positions, where
  * a column is the column it names (`id` and `a.id` are one key). A column that does not resolve to one column of the
  * scope stays as written and makes the key `unresolved`; a subquery is read as written, its columns are its own.
@@ -1612,7 +1661,7 @@ function groupingKey(node: Node, lookup: ColumnLookup): { key: string; unresolve
       const found = fields.every((f) => typeof f === 'string')
         ? lookup(fields as string[])
         : undefined
-      if (typeof found === 'object' && found.id !== undefined) return `#${found.id}`
+      if (typeof found === 'object' && found.id !== undefined) return columnTag(found.id)
       unresolved = true
     }
     return v
@@ -1626,23 +1675,25 @@ function groupingKey(node: Node, lookup: ColumnLookup): { key: string; unresolve
  * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names, and a
  * bare name that is no input column is the output column of that name (an input column wins, as in PostgreSQL).
  */
-function groupingSets(stmt: Node, lookup: ColumnLookup): NonNullable<Grouping['sets']> {
+function groupingSets(
+  stmt: Node,
+  lookup: ColumnLookup,
+  outputs: OutputItem[]
+): NonNullable<Grouping['sets']> {
   type Keys = { all: Set<string>; some: Set<string> }
-  const targets: Node[] = (stmt.targetList ?? []).map((t: Node) => t.ResTarget?.val)
-  const names: string[] = (stmt.targetList ?? []).map((t: Node) =>
-    t.ResTarget?.val ? t.ResTarget.name || figureColname(t.ResTarget.val) : ''
-  )
   let unresolved = false
+  const keyOfOutput = (o: OutputItem): { key: string; unresolved: boolean } =>
+    o.node ? groupingKey(o.node, lookup) : { key: o.key ?? '', unresolved: o.key === undefined }
   const keyOf = (item: Node): string => {
     const ordinal = item?.A_Const?.ival?.ival
-    let expression = typeof ordinal === 'number' ? (targets[ordinal - 1] ?? item) : item
+    let resolved = keyOfOutput(
+      (typeof ordinal === 'number' ? outputs[ordinal - 1] : undefined) ?? { name: '', node: item }
+    )
     const bare: unknown[] | undefined = item?.ColumnRef?.fields?.map((f: Node) => f.String?.sval)
     if (bare?.length === 1 && typeof bare[0] === 'string' && lookup([bare[0]]) === undefined) {
-      const named = targets.filter((_, i) => names[i] === bare[0])
-      const keys = new Set(named.map((t) => groupingKey(t, lookup).key))
-      if (keys.size === 1) expression = named[0]
+      const named = outputs.filter((o) => o.name === bare[0])
+      if (new Set(named.map((o) => keyOfOutput(o).key)).size === 1) resolved = keyOfOutput(named[0])
     }
-    const resolved = groupingKey(expression, lookup)
     unresolved ||= resolved.unresolved
     return resolved.key
   }

@@ -278,16 +278,23 @@ describe('CASE in a view', () => {
       `select case when p.id is null then p.handle else 'x' end as wrong_way,
               case when p.id is not null or m.id > 0 then p.handle else 'x' end as disjunction,
               case when not (p.id is null) then p.handle else 'x' end as negated,
-              case when m.id > 0 then p.handle else 'x' end as unguarded,
-              case when p.bio is not null then p.handle else 'x' end as nullable_guard
+              case when m.id > 0 then p.handle else 'x' end as unguarded
          ${FROM}`,
       {
         wrong_way: 'null!',
         disjunction: 'null!',
         negated: 'null',
         unguarded: 'null!',
-        nullable_guard: 'null',
       }
+    )
+  })
+
+  it('takes a stored nullable column of the joined table as a guard: its value says the join matched', async () => {
+    await checkView(
+      `select case when p.bio is not null then p.handle else 'x' end as nullable_guard,
+              case when p.bio is null then 'x' else p.handle end as inverted
+         ${FROM}`,
+      { nullable_guard: 'nn', inverted: 'nn' }
     )
   })
 
