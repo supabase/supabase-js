@@ -1,5 +1,5 @@
 {
-  "generator": 29,
+  "generator": 30,
   "schemaInputFingerprint": "d66afc17287dc79425fd184f25feffc017951355298ede47f8aaac12bd209402",
   "overrides": {
     "file": "supabase.overrides.ts",
@@ -562,12 +562,12 @@
     "redundant": 0,
     "applications": 40,
     "calls": {
-      "escaped-builder": 43,
+      "escaped-builder": 46,
       "speculative-select": 4,
       "unconnected-select": 4,
       "unresolved-function": 2,
       "unresolved-operand": 8,
-      "unresolved-select": 9
+      "unresolved-select": 12
     },
     "speculativePairings": 10
   }

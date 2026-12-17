@@ -742,6 +742,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_order",
+            "schema": "public",
+            "element": "public.\"order\""
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_out_domain_row",
             "schema": "public",
             "element": "public.out_domain_row"
@@ -941,6 +948,20 @@
             "name": "_s20_visible_accounts",
             "schema": "public",
             "element": "public.s20_visible_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s21_account_labels",
+            "schema": "public",
+            "element": "public.s21_account_labels"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s21_account_rollup",
+            "schema": "public",
+            "element": "public.s21_account_rollup"
         },
         {
             "base": null,
@@ -1468,6 +1489,13 @@
             "element": null
         },
         {
+            "base": null,
+            "kind": "c",
+            "name": "order",
+            "schema": "public",
+            "element": null
+        },
+        {
             "base": "public.out_domain_users",
             "kind": "d",
             "name": "out_domain_row",
@@ -1667,6 +1695,20 @@
             "base": null,
             "kind": "c",
             "name": "s20_visible_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s21_account_labels",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s21_account_rollup",
             "schema": "public",
             "element": null
         },
@@ -4257,25 +4299,108 @@
             "volatility": "v"
         },
         {
+            "name": "s21_account_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "constant_null",
+                    "type": "text"
+                },
+                {
+                    "name": "joined_body",
+                    "type": "text"
+                },
+                {
+                    "name": "secret",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s21_first_account_name",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "s22_write_thing",
             "schema": "public",
-            "source": null,
-            "strict": false,
             "returns": {
                 "kind": "scalar",
                 "type": "trigger",
                 "setof": false
             },
-            "argModes": [
-            ],
-            "argNames": null,
             "argTypes": [
             ],
             "defaults": 0,
-            "language": "plpgsql",
             "outColumns": null,
-            "searchPath": null,
             "volatility": "v"
+        },
+        {
+            "name": "s23_owner",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.users",
+                "setof": false
+            },
+            "argTypes": [
+                "public.\"order\""
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s23_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "public.users"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s23_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "personal.users"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
         },
         {
             "name": "set_users_offline",
@@ -5354,6 +5479,21 @@
         },
         {
             "kind": "r",
+            "name": "order",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "owner",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "out_domain_users",
             "schema": "public",
             "columns": [
@@ -5859,53 +5999,68 @@
         },
         {
             "kind": "v",
+            "name": "s21_account_labels",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret_label",
+                    "attnum": 3
+                },
+                {
+                    "name": "safe_label",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s21_account_rollup",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "secret",
+                    "attnum": 2
+                },
+                {
+                    "name": "name",
+                    "attnum": 3
+                },
+                {
+                    "name": "n",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
             "name": "s22_plain_things",
             "schema": "public",
             "columns": [
                 {
                     "name": "id",
-                    "type": "bigint",
-                    "attnum": 1,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 1
                 },
                 {
                     "name": "label",
-                    "type": "text",
-                    "attnum": 2,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 2
                 },
                 {
                     "name": "marker",
-                    "type": "integer",
-                    "attnum": 3,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": false,
-                    "hasDefault": false
+                    "attnum": 3
                 }
-            ],
-            "updatable": {
-                "delete": true,
-                "insert": true,
-                "update": true
-            },
-            "checkOption": false,
-            "insteadRules": false,
-            "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;",
-            "insteadTriggers": {
-                "insert": false,
-                "update": false
-            },
-            "insteadRulesBelow": false
+            ]
         },
         {
             "kind": "r",
@@ -5914,38 +6069,13 @@
             "columns": [
                 {
                     "name": "id",
-                    "type": "bigint",
-                    "attnum": 1,
-                    "notNull": true,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 1
                 },
                 {
                     "name": "label",
-                    "type": "text",
-                    "attnum": 2,
-                    "notNull": true,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 2
                 }
-            ],
-            "updatable": {
-                "delete": true,
-                "insert": true,
-                "update": true
-            },
-            "checkOption": false,
-            "insteadRules": false,
-            "viewDefinition": null,
-            "insteadTriggers": {
-                "insert": false,
-                "update": false
-            },
-            "insteadRulesBelow": false
+            ]
         },
         {
             "kind": "v",
@@ -5954,48 +6084,17 @@
             "columns": [
                 {
                     "name": "id",
-                    "type": "bigint",
-                    "attnum": 1,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 1
                 },
                 {
                     "name": "label",
-                    "type": "text",
-                    "attnum": 2,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": true,
-                    "hasDefault": false
+                    "attnum": 2
                 },
                 {
                     "name": "marker",
-                    "type": "integer",
-                    "attnum": 3,
-                    "notNull": false,
-                    "identity": null,
-                    "generated": null,
-                    "updatable": false,
-                    "hasDefault": false
+                    "attnum": 3
                 }
-            ],
-            "updatable": {
-                "delete": true,
-                "insert": true,
-                "update": true
-            },
-            "checkOption": false,
-            "insteadRules": false,
-            "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;",
-            "insteadTriggers": {
-                "insert": true,
-                "update": true
-            },
-            "insteadRulesBelow": false
+            ]
         },
         {
             "kind": "r",

@@ -2012,13 +2012,18 @@ declare global {
             name: string
             secret: string | null
           }
+          WriteRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
           Insert: {
             id?: number
             name?: string
           }
           Update: {
-            id?: number
-            name?: string
+            id?: number | null
+            name?: string | null
             secret?: string | null
           }
           FactColumns: 'id' | 'name' | 'secret'
@@ -2030,14 +2035,19 @@ declare global {
             name: string
             secret: string | null
           }
+          WriteRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
           Insert: {
-            id?: number
-            name?: string
+            id?: number | null
+            name?: string | null
             secret?: string | null
           }
           Update: {
-            id?: number
-            name?: string
+            id?: number | null
+            name?: string | null
             secret?: string | null
           }
           FactColumns: 'id' | 'name' | 'secret'
@@ -2086,15 +2096,20 @@ declare global {
             label: string
             marker: number
           }
+          WriteRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
           Insert: {
-            id?: number
-            label?: string
-            marker?: number
+            id?: number | null
+            label?: string | null
+            marker?: number | null
           }
           Update: {
-            id?: number
-            label?: string
-            marker?: number
+            id?: number | null
+            label?: string | null
+            marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
@@ -2104,12 +2119,16 @@ declare global {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
+          WriteRow: {
+            username: string | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
           Insert: {
-            username?: string
+            username?: string | null
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           Update: {
-            username?: string
+            username?: string | null
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           FactColumns: 'status' | 'username'
@@ -2134,8 +2153,12 @@ declare global {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
+          WriteRow: {
+            username: string | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
           Update: {
-            username?: string
+            username?: string | null
             status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           FactColumns: 'status' | 'username'
@@ -2356,8 +2379,12 @@ declare global {
             id: number
             note: string | null
           }
+          WriteRow: {
+            id: number | null
+            note: string | null
+          }
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -3685,13 +3712,7 @@ declare global {
             Args: {
               p: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null }
             }
-            Returns: {
-              id: number
-              data: Json | null
-              message: string | null
-              username: string
-              channel_id: number
-            }[]
+            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
             SetofOptions: {
               from: '*'
               to: 'messages'
@@ -4978,6 +4999,12 @@ declare global {
       sources: { secret: 'secret' }
       embeds: {}
     }
+    'r|public|s22_trigger_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -5735,9 +5762,33 @@ declare global {
       embeds: {}
     }
     'w|public|s20_visible_accounts|id, secret': {
-      row: PgrstObject<{ id: number; secret: string | null }>
+      row: PgrstObject<{ id: number | null; secret: string | null }>
       base: 'inherit'
       sources: { id: 'id'; secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s22_plain_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s22_plain_things|id, marker': {
+      row: PgrstObject<{ id: number; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s22_trigger_things|id': {
+      row: PgrstObject<{ id: number | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'w|public|s22_trigger_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
     'w|public|users|status': {
@@ -5782,7 +5833,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
