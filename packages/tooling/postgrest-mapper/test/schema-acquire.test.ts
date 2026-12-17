@@ -326,7 +326,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 1 \(this version reads format 4\); re-acquire the snapshot/
+        /unsupported snapshot format 1 \(this version reads format 5\); re-acquire the snapshot/
       )
       await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
         code: 'snapshot-invalid',
@@ -352,7 +352,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 2 \(this version reads format 4\); re-acquire the snapshot/
+        /unsupported snapshot format 2 \(this version reads format 5\); re-acquire the snapshot/
       )
     })
 
@@ -382,7 +382,7 @@ describe('schema acquisition from the supabase-local stack', () => {
           })
         )
       write((t) => t)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 4 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 5 })
       write(({ notNull: _dropped, ...t }) => t)
       await expect(readSnapshot(path)).rejects.toThrow(
         /supplementary\.types\[\d+\]\.notNull: expected a boolean/
@@ -408,7 +408,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         )
       // the control: the snapshot as it was acquired reads
       write((r) => r)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 4 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 5 })
       // the boolean of format 2
       write((r) => ({ ...r, insteadTriggers: true }))
       await expect(readSnapshot(path)).rejects.toThrow(
@@ -421,6 +421,24 @@ describe('schema acquisition from the supabase-local stack', () => {
       )
       write(({ insteadRulesBelow: _dropped, ...r }) => r)
       await expect(readSnapshot(path)).rejects.toThrow(/insteadRulesBelow: expected a boolean/)
+      // the type of its row, as the server writes it
+      write(({ rowType: _dropped, ...r }) => r)
+      await expect(readSnapshot(path)).rejects.toThrow(/rowType: expected a type name/)
+      // the signature of a function, as the server writes it
+      const functions: Record<string, unknown>[] = good.supplementary.functions
+      require('node:fs').writeFileSync(
+        path,
+        JSON.stringify({
+          ...good,
+          supplementary: {
+            ...good.supplementary,
+            functions: functions.map(({ signature: _dropped, ...f }) => f),
+          },
+        })
+      )
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /supplementary\.functions\[0\]\.signature: expected a function signature/
+      )
       write((r) => ({
         ...r,
         columns: (r.columns as Record<string, unknown>[]).map(({ updatable: _u, ...c }) => c),
@@ -437,8 +455,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 5 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 5/)
+      await write({ ...good, format: 6 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 6/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/

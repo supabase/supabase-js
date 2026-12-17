@@ -3,7 +3,7 @@ import { DiagnosticCode } from '../content-mapper/options'
 import { relationKey, splitKey } from '../keys'
 import type { PrintedRelation } from '../printer/column-facts'
 import { hopOf, type EmbedClaim, type EmbedRequirement } from '../printer/overrides'
-import type { DumpRelationship, RelationName } from '../schema/relationships'
+import type { ComputedVia, DumpRelationship, RelationName } from '../schema/relationships'
 import type { DeclaredEmbed, DeclaredRequirement, DeclaredString, OverrideFinding } from './read'
 
 /** A planned select: the result shape the planner gave for the key. */
@@ -18,6 +18,8 @@ export interface EmbedFacts {
   schemas: ReadonlySet<string>
   /** The foreign-key and computed relationships PostgREST offers, views included */
   relationships: readonly DumpRelationship[]
+  /** What a declaration calls the computed relationship of a function */
+  computedVia: ComputedVia
   selects: readonly PlannedSelect[]
 }
 
@@ -171,7 +173,7 @@ export function validateEmbeds(
         .filter(
           (o) =>
             o.embed.cardinality === 'one' &&
-            hopOf(o.origin, o.embed) === via.value &&
+            hopOf(o.origin, o.embed, facts.computedVia) === via.value &&
             keyOf(o.origin) === keyOf(from) &&
             keyOf(o.embed.target) === keyOf(to)
         )
@@ -187,7 +189,7 @@ export function validateEmbeds(
           p.shape.embeds.filter(
             (k) =>
               k.join === 'inner' &&
-              hopOf(p.shape.relation, k) === r.via!.value &&
+              hopOf(p.shape.relation, k, facts.computedVia) === r.via!.value &&
               keyOf(k.target) === canonicalRelation(r.target!.value)
           )
         )

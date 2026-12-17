@@ -16,6 +16,7 @@ import { column, supplementary as catalog, table } from './support/printer'
 const body = (sql: string, searchPath: string | null): SupplementaryFunction => ({
   schema: 'public',
   name: 'f',
+  signature: 'public.f()',
   argTypes: [],
   volatility: 's',
   defaults: 0,

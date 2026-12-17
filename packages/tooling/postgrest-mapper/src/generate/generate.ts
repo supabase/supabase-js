@@ -52,7 +52,7 @@ import {
   exposedSchemas,
   schemaInputFingerprint,
 } from '../schema'
-import { readRelationships } from '../schema/relationships'
+import { computedVias, readRelationships } from '../schema/relationships'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
@@ -979,6 +979,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     }
     // the declarations are checked against the same facts the types print from, then applied by the printer
     const printed = printedRelations(contextInput)
+    const computedVia = computedVias(acquired.supplementary)
     const factsContext = createSelectsContext(contextInput)
     const prepared =
       overridesSource &&
@@ -992,7 +993,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           traced: factsContext.functions,
           routines,
           composites: acquired.supplementary.composites,
-          relationships: readRelationships(acquired.dump),
+          relationships: readRelationships(acquired.dump, computedVia),
+          computedVia,
           selects: [
             ...entries.flatMap((e) => ('shape' in e ? [{ key: e.key, shape: e.shape }] : [])),
             // the entry of an rpc is its key: what a declaration narrowed to it names, whichever call has the embed

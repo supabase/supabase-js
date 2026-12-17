@@ -155,6 +155,7 @@ describe('catalog builders', () => {
     schema,
     name,
     kind,
+    rowType: `${schema}.${name}`,
     columns: columns.map((c) => column(c, c === 'id')),
     viewDefinition,
     updatable: { insert: false, update: false, delete: false },
@@ -203,6 +204,7 @@ describe('catalog builders', () => {
     return {
       schema: 'public',
       name,
+      signature: `public.${name}(${Array(args).fill('integer').join(',')})`,
       argTypes: Array(args).fill('integer'),
       volatility: 'i',
       returns: { kind, setof: false, type },

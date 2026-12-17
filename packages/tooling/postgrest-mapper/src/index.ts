@@ -111,7 +111,6 @@ export {
   redactConfig,
   routineOverload,
   routineOverloads,
-  routineSignature,
   schemaFingerprint,
   schemaFromSnapshot,
   schemaInputFingerprint,

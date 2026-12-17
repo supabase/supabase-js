@@ -12,7 +12,7 @@ import {
   type TypeContext,
 } from '../printer/pg-types'
 import { resultRowType, type RoutineDescriptor, type RoutineDescriptors } from '../printer/routines'
-import { routineName, signatureName } from '../schema/routines'
+import { signatureName } from '../schema/routines'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import {
@@ -89,7 +89,7 @@ export function validateFunctions(
       // a call, or a computed field or relationship, which the API reads without a name for its argument
       if (!r.exposed && !r.computed) continue
       served.set(r.signature.id, r)
-      const name = routineName(r.signature.schema, r.signature.name)
+      const name = signatureName(r.signature.id)
       byName.set(name, [...(byName.get(name) ?? []), r])
     }
   }

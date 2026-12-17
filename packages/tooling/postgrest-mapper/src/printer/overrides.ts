@@ -1,6 +1,6 @@
 import type { QualifiedName, ShapeEmbed, ShapeEmbedReason } from '@supabase/postgrest-planner'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
-import { computedVia } from '../schema/relationships'
+import type { ComputedVia } from '../schema/relationships'
 import { quote } from './literal'
 
 /** The three independent views of a column: what a select returns, what an insert takes, what an update takes. */
@@ -184,20 +184,28 @@ const embedId = (origin: string, via: string, target: string): string =>
  * What a declaration calls the relationship `embed` follows from the relation `origin`: its foreign key constraint, or
  * the signature of the function of a computed relationship. `undefined` for a many-to-many one, which has neither.
  */
-export function hopOf(origin: QualifiedName, embed: ShapeEmbed): string | undefined {
+export function hopOf(
+  origin: QualifiedName,
+  embed: ShapeEmbed,
+  computedVia: ComputedVia
+): string | undefined {
   const relationship = embed.relationship
   if (relationship?.constraint) return relationship.constraint
   return relationship?.function ? computedVia(relationship.function, origin) : undefined
 }
 
 /** Whether every `!inner` descendant of `embed`, however deep a chain of them goes, is one `requires` lists. */
-function covered(embed: ShapeEmbed, requires: readonly EmbedRequirement[]): boolean {
+function covered(
+  embed: ShapeEmbed,
+  requires: readonly EmbedRequirement[],
+  computedVia: ComputedVia
+): boolean {
   return embed.shape.embeds.every((kid) => {
     if (kid.join !== 'inner') return true
-    const via = hopOf(embed.shape.relation, kid)
+    const via = hopOf(embed.shape.relation, kid, computedVia)
     const target = relationKey(kid.target.schema, kid.target.name)
     const required = requires.find((r) => r.via === via && r.target === target)
-    return required !== undefined && covered(kid, required.requires)
+    return required !== undefined && covered(kid, required.requires, computedVia)
   })
 }
 
@@ -250,7 +258,9 @@ export class PrintedOverrides {
     private readonly specifier: string,
     claims: readonly ColumnClaim[],
     embeds: readonly EmbedClaim[] = [],
-    functions: readonly FunctionClaim[] = []
+    functions: readonly FunctionClaim[] = [],
+    /** What a declaration calls the computed relationship of a function: the catalog's signature of it */
+    private readonly computedVia: ComputedVia = () => undefined
   ) {
     for (const claim of claims) this.claims.set(claimId(claim.ref, claim.dimension), claim)
     for (const claim of embeds) {
@@ -542,7 +552,7 @@ export class PrintedOverrides {
    * descendant too, for the join drops the parent row that has none.
    */
   embedPresent(origin: QualifiedName, embed: ShapeEmbed, nullable: boolean): boolean {
-    const via = hopOf(origin, embed)
+    const via = hopOf(origin, embed, this.computedVia)
     if (!via || embed.cardinality !== 'one') return nullable
     const claim = this.embedClaims.get(
       embedId(
@@ -559,7 +569,7 @@ export class PrintedOverrides {
       this.add({ kind: 'embed', claim, embedPath, outcome: 'proven' })
       return false
     }
-    if (embed.spread || !CLAIMABLE.has(embed.reason) || !covered(embed, claim.requires)) {
+    if (embed.spread || !CLAIMABLE.has(embed.reason) || !covered(embed, claim.requires, this.computedVia)) {
       this.add({ kind: 'embed', claim, embedPath, outcome: 'kept' })
       return true
     }

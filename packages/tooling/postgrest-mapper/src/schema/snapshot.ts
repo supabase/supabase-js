@@ -13,8 +13,10 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * snapshot of format 2 would read as a catalog without any trigger, which proves a view's predicates it cannot.
  * Format 4 added `notNull` to every type: a snapshot of format 3 would read as a catalog in which no domain refuses NULL,
  * and an rpc argument of such a domain would take a NULL the database rejects.
+ * Format 5 added the `signature` of every function and the `rowType` of every relation, both as the server spells them
+ * (a snapshot of format 4 would be named by a list of keywords that is the server's of one version).
  */
-export const SNAPSHOT_FORMAT = 4
+export const SNAPSHOT_FORMAT = 5
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -130,6 +132,7 @@ function checkWriteFacts(
   for (const key of RELATION_BOOLEANS) {
     if (typeof relation[key] !== 'boolean') bad(`${path}.${key}`, 'a boolean')
   }
+  if (typeof relation.rowType !== 'string') bad(`${path}.rowType`, 'a type name')
   for (const [key, statements] of Object.entries(RELATION_STATEMENTS)) {
     const value = relation[key]
     if (!isRecord(value)) {
@@ -203,6 +206,11 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
         if (index >= 0) bad(`supplementary.${key}[${index}]`, 'an object')
         else if (key === 'relations' || key === 'referencedRelations') {
           list.forEach((item, i) => checkWriteFacts(item, `supplementary.${key}[${i}]`, bad))
+        } else if (key === 'functions') {
+          list.forEach((item, i) => {
+            if (typeof item.signature !== 'string')
+              bad(`supplementary.functions[${i}].signature`, 'a function signature')
+          })
         } else if (key === 'types' || key === 'referencedTypes') {
           list.forEach((item, i) => {
             if (typeof item.notNull !== 'boolean')

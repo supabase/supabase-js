@@ -1,4 +1,4 @@
-import { routineName, routineSignature } from './routines'
+import type { Supplementary } from './types'
 
 /** A relation by schema and name. */
 export interface RelationName {
@@ -13,7 +13,7 @@ export interface RelationName {
 export interface DumpRelationship {
   origin: RelationName
   target: RelationName
-  /** The foreign key constraint, or for a computed relationship the signature of its function ({@link computedVia}) */
+  /** The foreign key constraint, or for a computed relationship the signature of its function ({@link ComputedVia}) */
   via: string
   /** To-one (`M2O`, `O2O`) or to-many (`O2M`) through a foreign key, `computed` through a function; many-to-many has no key of its own */
   kind: 'M2O' | 'O2M' | 'O2O' | 'computed'
@@ -28,16 +28,34 @@ export interface DumpRelationship {
 }
 
 /**
- * What a declaration calls a computed relationship: the signature of its function as a function claim writes it. The
- * function takes one argument, the row of the relation the relationship hangs from: PostgREST offers no computed
- * relationship of a function with other arguments, defaulted or not (a computed field may have defaulted ones).
+ * What a declaration calls the computed relationship of the function `fn` from the relation `from`:
+ * the signature of the function as the server writes it, which the catalog says. undefined when the catalog has no such
+ * function: it takes one argument, the row of the relation the relationship hangs from (PostgREST offers no computed
+ * relationship of a function with other arguments, defaulted or not; a computed field may have defaulted ones).
  */
-export const computedVia = (fn: RelationName, from: RelationName): string =>
-  routineSignature({
-    schema: fn.schema,
-    name: fn.name,
-    argTypes: [routineName(from.schema, from.name)],
-  })
+export type ComputedVia = (fn: RelationName, from: RelationName) => string | undefined
+
+/** The names of the computed relationships of `supplementary`, as the server spells them */
+export function computedVias(
+  supplementary: Pick<Supplementary, 'functions' | 'relations' | 'referencedRelations'>
+): ComputedVia {
+  const rowTypes = new Map<string, string>()
+  for (const r of [...supplementary.relations, ...supplementary.referencedRelations]) {
+    rowTypes.set(JSON.stringify([r.schema, r.name]), r.rowType)
+  }
+  const signatures = new Map<string, string>()
+  for (const f of supplementary.functions) {
+    if (f.argTypes.length === 1) {
+      signatures.set(JSON.stringify([f.schema, f.name, f.argTypes[0]]), f.signature)
+    }
+  }
+  return (fn, from) => {
+    const rowType = rowTypes.get(JSON.stringify([from.schema, from.name]))
+    return rowType === undefined
+      ? undefined
+      : signatures.get(JSON.stringify([fn.schema, fn.name, rowType]))
+  }
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -51,7 +69,8 @@ function nameOf(v: unknown): RelationName | undefined {
 }
 
 /** Reads the foreign-key and the computed relationships of the schema cache dump, defensively: anything unexpected is skipped. */
-export function readRelationships(text: string): DumpRelationship[] {
+export function readRelationships(text: string, computedVia?: ComputedVia): DumpRelationship[] {
+  // without `computedVia` a computed relationship has no name to give, and is left out
   let dump: unknown
   try {
     dump = JSON.parse(text)
@@ -71,10 +90,12 @@ export function readRelationships(text: string): DumpRelationship[] {
       if (!origin || !target) continue
       const fn = nameOf(rel['relFunction'])
       if (rel['tag'] === 'ComputedRelationship' && fn) {
+        const via = computedVia?.(fn, origin)
+        if (via === undefined) continue
         relationships.push({
           origin,
           target,
-          via: computedVia(fn, origin),
+          via,
           kind: 'computed',
           toOne: rel['relToOne'] === true,
           parent: false,

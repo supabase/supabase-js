@@ -35,6 +35,7 @@ const fn = (
 ) => ({
   schema: 'public',
   name,
+  signature: `public.${name}(${argTypes.join(',')})`,
   argTypes,
   volatility: 'v',
   returns,

@@ -89,7 +89,8 @@ export function prepareOverrides(
       specifierOf(moduleFile, source.file),
       validated.claims.map((c) => c.claim),
       validated.embeds.map((e) => e.claim),
-      validated.functions.map((f) => f.claim)
+      validated.functions.map((f) => f.claim),
+      facts.computedVia
     ),
     claims: validated.claims,
     embeds: validated.embeds,

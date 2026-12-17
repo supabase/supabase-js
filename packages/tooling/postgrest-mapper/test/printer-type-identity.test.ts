@@ -27,6 +27,7 @@ const plain = (relation: string, name: string, pgType: string): ShapeField => ({
 const fn = (name: string, type: string) => ({
   schema: 'public',
   name,
+  signature: `public.${name}(${type})`,
   argTypes: [type],
   volatility: 'v',
   returns: { kind: 'scalar' as const, setof: false, type },
@@ -85,6 +86,7 @@ describe('a scalar rpc returning a type whose name holds a modifier', () => {
         functions: [
           {
             ...fn('current_mood', 'integer'),
+            signature: 'public.current_mood()',
             argTypes: [],
             argNames: null,
             argModes: [],

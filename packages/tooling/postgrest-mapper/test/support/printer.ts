@@ -45,6 +45,7 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   schema,
   name,
   kind: 'r' as const,
+  rowType: `${schema}.${name}`,
   columns,
   viewDefinition: null,
   updatable: { insert: true, update: true, delete: true },

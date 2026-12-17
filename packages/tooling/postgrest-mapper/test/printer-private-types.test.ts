@@ -11,6 +11,7 @@ import { expectClean, printed, column, table } from './support/printer'
 const fn = (name: string, argType: string, returnType: string) => ({
   schema: 'public',
   name,
+  signature: `public.${name}(${argType})`,
   argTypes: [argType],
   volatility: 'v',
   returns: { kind: 'scalar' as const, setof: false, type: returnType },

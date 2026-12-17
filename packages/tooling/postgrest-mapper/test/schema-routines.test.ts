@@ -3,10 +3,10 @@ import {
   printPrivateTypes,
   querySupplementary,
   routineOverloads,
-  routineSignature,
   type DbConnection,
 } from '../src'
-import { stackDbUrl } from './support/acquired'
+import { computedVias, readRelationships } from '../src/schema/relationships'
+import { acquireFromStack, stackDbUrl } from './support/acquired'
 
 /**
  * Integration test against the running postgrest-js test stack (`nx test:infra postgrest-js`). The schema, the types
@@ -122,32 +122,40 @@ describe('supplementary catalog: routines and the types of unexposed schemas', (
   }, 60_000)
 })
 
-describe('routine signatures', () => {
-  test('quote an identifier where regprocedure does, and list the input argument types', () => {
-    expect(routineSignature({ schema: 'public', name: 'f', argTypes: [] })).toBe('public.f()')
-    expect(
-      routineSignature({ schema: 'My Schema', name: 'say "hi"', argTypes: ['integer', 'text[]'] })
-    ).toBe('"My Schema"."say ""hi"""(integer,text[])')
-  })
-})
-
 describe('routine signatures against the catalog', () => {
-  test('are quoted as quote_ident quotes them, for every keyword of the server', async () => {
+  // the identity of a function, and of the computed relationship that takes a row, is the text the server writes for it
+  // (`regprocedure`, with the empty search path an acquisition reads under): a relation named after a keyword is quoted
+  // the way the server's version quotes it, not the way a list in the mapper remembers it
+  test('are the text the server writes, a keyword-named argument type included', async () => {
+    const acquired = await acquireFromStack()
     const db = await connectPg(await stackDbUrl())
     try {
-      const rows = await db.query(
-        "select word, quote_ident(word) as quoted from pg_get_keywords() union all select w, quote_ident(w) from unnest(array['order', 'a b', 'Order', '1a', 'a_1', 'é']) w"
-      )
-      expect(rows.length).toBeGreaterThan(400)
-      expect(
-        rows.filter(
-          (r) =>
-            routineSignature({ schema: 'public', name: r['word'] as string, argTypes: [] }) !==
-            `public.${r['quoted']}()`
+      await db.query("select set_config('search_path', '', false)")
+      const served = (
+        await db.query(
+          "select p.oid::regprocedure::text as signature from pg_proc p"
         )
-      ).toEqual([])
+      ).map((r) => r['signature'] as string)
+      const functions = acquired.supplementary.functions
+      expect(functions.length).toBeGreaterThan(10)
+      expect(functions.filter((f) => !served.includes(f.signature))).toEqual([])
+      const peer = functions.find((f) => f.name === 's28_json_table_peer')!
+      expect(peer.signature).toBe(
+        (
+          await db.query(
+            "select 'public.s28_json_table_peer(public.json_table)'::regprocedure::text as signature"
+          )
+        )[0]!['signature']
+      )
+      const relationship = readRelationships(acquired.dump, computedVias(acquired.supplementary)).find(
+        (r) => r.kind === 'computed' && r.target.name === 's28_peers'
+      )
+      expect(relationship?.via).toBe(peer.signature)
+      expect(routineOverloads(acquired.supplementary).map((o) => o.signature)).toContain(
+        peer.signature
+      )
     } finally {
       await db.close()
     }
-  }, 60_000)
+  }, 120_000)
 })

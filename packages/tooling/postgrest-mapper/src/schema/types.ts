@@ -46,6 +46,8 @@ export interface SupplementaryRelation {
   schema: string
   name: string
   kind: RelationKind
+  /** `format_type` of the relation's row type: how a function taking a row of it spells the argument */
+  rowType: string
   columns: SupplementaryColumn[]
   /** `pg_get_viewdef` of a view or materialized view, with every relation schema qualified */
   viewDefinition: string | null
@@ -70,6 +72,11 @@ export type RoutineArgMode = 'in' | 'inout' | 'variadic'
 export interface SupplementaryFunction {
   schema: string
   name: string
+  /**
+   * The identity of the overload as the server writes it, `p.oid::regprocedure::text` under an empty `search_path`:
+   * `schema.name(argument types)`, quoted where the server quotes (a keyword among them)
+   */
+  signature: string
   argTypes: string[]
   /** `pg_proc.provolatile`: `i`, `s` or `v` */
   volatility: string

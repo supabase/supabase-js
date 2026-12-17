@@ -105,6 +105,8 @@ rel as (
     jsonb_build_object(
       'schema', n.nspname, 'name', c.relname,
       'kind', c.relkind,
+      -- the type of a row of the relation as format_type writes it: how a function that takes the row names its argument
+      'rowType', format_type(c.reltype, null),
       'columns', (select coalesce(jsonb_agg(jsonb_build_object(
                     'name', a.attname, 'attnum', a.attnum,
                     'type', format_type(a.atttypid, a.atttypmod),
@@ -211,6 +213,8 @@ select jsonb_build_object(
   'functions', coalesce((
     select jsonb_agg(jsonb_build_object(
       'schema', n.nspname, 'name', p.proname,
+      -- the identity of the overload as the server writes it (search_path is empty: every name is qualified, quoted where it needs it)
+      'signature', p.oid::regprocedure::text,
       'argTypes', (select coalesce(jsonb_agg(format_type(t, null) order by o), '[]')
                    from unnest(coalesce(p.proargtypes::oid[], '{}')) with ordinality as u(t, o)),
       'volatility', p.provolatile,

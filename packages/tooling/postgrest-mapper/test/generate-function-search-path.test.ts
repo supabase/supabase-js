@@ -56,6 +56,7 @@ describe('the search path a body is traced along', () => {
   const fn = (name: string, searchPath: string | null): SupplementaryFunction => ({
     schema: 'public',
     name,
+    signature: `public.${name}()`,
     argTypes: [],
     volatility: 's',
     defaults: 0,
