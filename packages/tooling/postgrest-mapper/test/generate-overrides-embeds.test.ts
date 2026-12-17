@@ -784,6 +784,43 @@ const plans = supabase.from('s15_orgs').select('id, s15_OrgPlans(id, plan)')
   }, 180_000)
 })
 
+describe('embed overrides: a relationship named by a function of a relation whose name is a reserved word', () => {
+  // `public.s23_owner(o public."order")` is a to-one computed relationship of `public."order"`: `regprocedure` writes
+  // the argument with the quotes the keyword needs
+  const VIA = 'public.s23_owner(public."order")'
+  const SOURCE = `${PRELUDE}
+const owner = supabase.from('order').select('id, s23_owner(username)')
+`
+
+  it('is named by the signature the catalog writes, for the embed and for the select it is about', async () => {
+    const r = await run(
+      declare(
+        embed(
+          'public.order',
+          VIA,
+          'public.users',
+          `queries: ['r|public|order|id, s23_owner(username)'], `
+        )
+      ),
+      SOURCE
+    )
+    expect(r.diagnostics).toEqual([])
+    // the declaration is found: all that is said of it is that the planner proves the embed already
+    expect(warningsOf(r)).toEqual([expect.stringMatching(/says what the planner already proves/)])
+    expect(manifestOf(r).claims.filter((c: { kind: string }) => c.kind === 'embed')).toMatchObject([
+      { origin: 'public.order', via: VIA, target: 'public.users' },
+    ])
+  }, 180_000)
+
+  it('is not named by the signature spelled without its quotes', async () => {
+    const r = await run(
+      declare(embed('public.order', 'public.s23_owner(public.order)', 'public.users')),
+      SOURCE
+    )
+    expect(codesOf(r)).toEqual([DiagnosticCode.OverridesUnknownTarget])
+  }, 180_000)
+})
+
 describe('embed overrides: a narrowing is checked against every select the generation prints', () => {
   const NESTED_DETAILS = `channel:channels(id, details:channel_details(id))`
   const RPC = `${PRELUDE}
