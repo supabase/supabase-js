@@ -1,9 +1,9 @@
 {
-  "generator": 40,
+  "generator": 41,
   "schemaInputFingerprint": "1616224d8c18f3559d217b9aef35976122ec3e9f87f6b4bcc83fdf9118d30674",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "da7a7e120bb086fc1757a1fcbbd00c077d8b18c57fb3fa72d4aea42926e8f2a8"
+    "fingerprint": "2ed135fb5a4b3a7efcf07f4b21d789b51bc6fc814ddde364f492e245570441ff"
   },
   "proofs": {
     "columns": [
@@ -1077,6 +1077,60 @@
     },
     {
       "kind": "column",
+      "column": "public.s49_cascaded_named_users.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the tests store a status for every user",
+      "redundant": false,
+      "applied": [
+        "database public.s49_cascaded_named_users Row"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.s49_cascaded_over_online_columns.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s49_cascaded_over_online_columns Row"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.s49_checked_online_users.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the option keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s49_checked_online_users Row",
+        "select w|public|s49_checked_online_users|username, status @ status"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.s49_local_over_online_columns.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s49_local_over_online_columns Row",
+        "select r|public|s49_local_over_online_columns|username, status @ status"
+      ]
+    },
+    {
+      "kind": "column",
       "column": "public.users.data",
       "dimension": "read",
       "declares": [
@@ -1301,9 +1355,9 @@
   "coverage": {
     "relations": 173,
     "proofs": 251,
-    "claims": 16,
+    "claims": 20,
     "redundant": 0,
-    "applications": 72,
+    "applications": 78,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,
