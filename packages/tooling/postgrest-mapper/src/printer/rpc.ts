@@ -3,9 +3,7 @@ import type { RpcMethod } from '../types'
 import type { Application } from './overrides'
 import { functionRowsOf } from './function-rows'
 import { quote, quoteDouble } from './literal'
-import { jsonExpr, jsonNullType, jsonValueType, readsText } from './json-path'
-import { columnTypeKey } from '../keys'
-import { rememberDomain, tsTypeOf } from './pg-types'
+import { jsonExpr, jsonNullType, readsText } from './json-path'
 import {
   resultRowType,
   routineOfCall,
@@ -18,6 +16,7 @@ import {
   EntryError,
   columnKeyOf,
   derivedType,
+  operandValueOf,
   orNull,
   printEmbeds,
   printResultShape,
@@ -40,7 +39,7 @@ export interface CallPlan {
   form: PlanForm | null
   shape: ResultShape | null
   rpc: RpcInfo | null
-  /** `null` for an operand request, and when the planner did not say */
+  /** `null` when the planner did not say */
   routine: CallRoutine | null
   filters: PlanFilter[]
   degraded: string[]
@@ -400,39 +399,40 @@ function operandTypeOf(
     if (unknowable) return { type: 'unknown', ...embed }
     return { error: `unresolved ${what} \`${operand}\`: ${prov.reason}` }
   }
-  if (filter.pgType && filter.baseType && filter.baseType !== filter.pgType) {
-    rememberDomain(context.domains, filter.pgType, filter.baseType)
+  // what a select of the column returns, without its NULL: through the traces and the declarations of the column or of
+  // the function whose rows it is
+  const rows = plan.rpc ? functionRowsOf(context, plan) : undefined
+  const type =
+    operandValueOf(
+      context,
+      filter,
+      plan.shape,
+      plan.degraded,
+      rows,
+      plan.rpc?.function.schema ?? plan.shape?.relation.schema,
+      plan.rpc !== undefined
+    ) ?? 'unknown'
+  // what a fact on the column reaches: a root path over a stored column only (a function's rows are not one)
+  if (
+    prov.kind !== 'plain' ||
+    prov.functionRows === true ||
+    filter.jsonPath.length === 0 ||
+    filter.embed.length > 0
+  ) {
+    return { type, ...embed }
   }
-  if (prov.kind === 'plain') {
-    const k = columnKeyOf(context, prov.source)
-    // the rows of a function are not the table's: a declaration about the table's column does not reach them
-    const functionRows = filter.reason === 'function-rows'
-    const own = derivedType(context, k.column, filter.pgType ?? 'jsonb', functionRows)
-    const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${own}>`
-    // a filter compares against what a select returns for the column: the value the overrides file declares for it
-    if (filter.jsonPath.length === 0) {
-      const type = functionRows
-        ? column
-        : context.overrides.type(prov.source, 'read', column, false, true)
-      return { type, ...embed }
-    }
-    const nullable = k.nullable ?? filter.nullable
-    const ofType = functionRows
-      ? nullable
-        ? `${column} | null`
-        : column
-      : context.overrides.type(prov.source, 'read', column, nullable)
-    const value = jsonValueType(context.importFrom, ofType, filter.jsonPath)
-    // what a fact on the filter reaches: a root path only, on the stored column (a function's rows are not one)
-    if (filter.embed.length > 0 || functionRows) return { type: value, ...embed }
-    const expr = { expr: jsonExpr(prov.source.column, filter.jsonPath) }
-    // an `IS NOT NULL` on a `->` path keeps a JSON `null` (it only removes a missing member): the type says whether there is one
-    return readsText(filter.jsonPath)
-      ? { type: value, ...expr }
-      : { type: value, ...expr, jnull: jsonNullType(context.importFrom, ofType, filter.jsonPath) }
-  }
-  if (filter.jsonPath.length > 0 || filter.pgType === null) return { type: 'unknown', ...embed }
-  return { type: tsTypeOf(filter.pgType, context.types), ...embed }
+  const k = columnKeyOf(context, prov.source)
+  const ofType = context.overrides.type(
+    prov.source,
+    'read',
+    derivedType(context, k.column, filter.pgType ?? 'jsonb'),
+    k.nullable ?? filter.nullable
+  )
+  const expr = { expr: jsonExpr(prov.source.column, filter.jsonPath) }
+  // an `IS NOT NULL` on a `->` path keeps a JSON `null` (it only removes a missing member): the type says whether there is one
+  return readsText(filter.jsonPath)
+    ? { type, ...expr }
+    : { type, ...expr, jnull: jsonNullType(context.importFrom, ofType, filter.jsonPath) }
 }
 
 function operandOutcome(

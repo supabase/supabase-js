@@ -30,7 +30,7 @@ declare const supabase: PostgrestClient
  * The names of the `export type Name = Expect<...>` assertions of `app` that the program of a consumer built from the
  * declarations the generator makes for `app` and `overrides` rejects, and the other errors of the program
  */
-async function rejected(overrides: string, app: string): Promise<string[]> {
+async function rejected(overrides: string, app: string, warned: string[] = []): Promise<string[]> {
   const source = `${PRELUDE}${app}`
   const p = await createTempProject(acquired, { 'src/app.ts': source, [OVERRIDES]: overrides })
   let result
@@ -44,7 +44,7 @@ async function rejected(overrides: string, app: string): Promise<string[]> {
     p.remove()
   }
   expect(result.diagnostics.map((d) => String(d.messageText))).toEqual([])
-  expect(result.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual([])
+  expect(result.warnings.filter((w) => w.includes('supabase.overrides.ts:'))).toEqual(warned)
   const text = result.text.replaceAll(
     /import\('[^']*supabase\.overrides\.js'\)/g,
     "import('./supabase.overrides.js')"
@@ -179,7 +179,11 @@ const untraced = supabase.from('users').select('username, claim_untraced_message
 export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untraced_messages'][number]['message'], string>>
 `
   it('keeps the null of an outer join and removes the one nothing proves', async () => {
-    expect(await rejected(OVERRIDES_TEXT, APP)).toEqual([])
+    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so
+    const warned = [
+      "src/supabase.overrides.ts:3:5 'public.claim_joined_messages(public.users)' (returns) changes nothing: no generated type or call is affected by it",
+    ]
+    expect(await rejected(OVERRIDES_TEXT, APP, warned)).toEqual([])
   }, 180_000)
 })
 

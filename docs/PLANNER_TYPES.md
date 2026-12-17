@@ -161,9 +161,9 @@ declare global {
   interface SupabaseSelects {
     'r|public|posts|title, author:authors!author_id(name), editor:authors!editor_id(name)': {
       row: {
-        title: SupabaseColumnType<'public.posts.title', string>
-        author: { name: SupabaseColumnType<'public.authors.name', string> }
-        editor: { name: SupabaseColumnType<'public.authors.name', string> } | null
+        title: string
+        author: { name: string }
+        editor: { name: string } | null
       }
       sources: { title: 'title' }
       embeds: {
@@ -188,8 +188,7 @@ declare global {
 ```
 
 - `row` is the result row.
-- `SupabaseColumnType<'schema.table.column', T>` is `T` unless the user overrides that column (see
-  [Overrides](#overrides)).
+- A column the project declares in `supabase.overrides.ts` (see [Overrides](#overrides)) is printed as the declared type.
 - `sources` and `embeds` describe where each field comes from. Filters use them to adjust the row (see
   [Filters](#filters-change-nullability)). An embed's `rels` names the relation each segment of its `path` embeds, and
   is printed only where an alias hides one: a `referencedTable` may name an embed by either, and PostgREST takes the
@@ -237,7 +236,6 @@ Everything the builders need lives in global interfaces in one generated file. G
 | `SupabaseSelects`     | One entry per select key the project uses: reads, mutations with `.select()`, and rpc calls.                                                                                       |
 | `SupabaseOperands`    | Filter targets that are not plain columns of the row: embedded columns (`author.name`), JSON paths, embeds tested with `is null`. Keyed by the select key followed by the operand. |
 | `SupabasePgrstStatus` | `state`, the `unplanned` policy (`'loose'` or `'error'`) and feature flags.                                                                                                        |
-| `SupabaseColumnTypes` | **User-owned.** Never generated. Overrides the type of a column by `schema.table.column`.                                                                                          |
 
 A bare `select('*')` has no entry: the builder takes the `Row` from `SupabaseDatabase`. A `Row` leaves out the relation's
 computed fields, as PostgREST's `*` does.
@@ -284,7 +282,7 @@ once. Only in content mapper mode does it create the `src/supabase.pgrst-index` 
 `init` again after an upgrade to 7.1 adds it then. It also adds `postgrest:watch`, `postgrest:check` and
 `postgrest:snapshot` package scripts (only `postgrest:snapshot` for the content mapper). When the project depends on
 `@supabase/supabase-js`, the entry gets the option `"importFrom": "@supabase/supabase-js"`: the module the generated
-declarations import `SupabaseColumnType` from, `@supabase/postgrest-js` by default. A step that cannot run, for example
+declarations import `Json` and `JsonIn` from, `@supabase/postgrest-js` by default. A step that cannot run, for example
 because the stack is down, is reported as skipped, and `init` says `already set up` only when nothing changed and no step
 was skipped.
 
@@ -701,14 +699,20 @@ shows the PostgREST error message, for example `PGRST200: Could not find a relat
 
 ## Overrides
 
-**`SupabaseColumnTypes`** sets the type of a column the database does not describe, such as a plain `jsonb` column or an
-array that may hold nulls. It applies everywhere the column appears: selects, filters and write payloads. The column's
-own nullability is kept.
+**`supabase.overrides.ts`** states what the database cannot prove, such as the shape of a plain `jsonb` column or an
+array that may hold nulls, in a file the mapper validates against the schema. Each declaration has a reason, applies
+everywhere the column appears (selects, filters and write payloads, per dimension) and keeps the column's own nullability
+unless it declares otherwise. A declared value that does not fit the type the database gives the column is a type error
+of the program that includes the generated `supabase.overrides.check.ts`.
 
 ```ts
-declare global {
-  interface SupabaseColumnTypes {
-    'public.authors.socials': { github?: string; mastodon?: string }
+// src/supabase.overrides.ts
+export type Overrides = {
+  columns: {
+    'public.authors.socials': {
+      read: { value: { github?: string; mastodon?: string } }
+      reason: 'the profile form writes these two keys'
+    }
   }
 }
 // select('name, socials') → { name: string; socials: { github?: string; mastodon?: string } | null }[]
@@ -716,7 +720,7 @@ declare global {
 
 **`.cast<T>()`** replaces the row type of one call and keeps the response shape (array, single row, count). v2's
 `.returns<T>()` and `.overrideTypes<T>()` still work with their v2 meaning, applied on top of the planned result, and
-are deprecated in favour of `.cast<T>()` and `SupabaseColumnTypes`. So is v2's type argument on `.single<T>()` and
+are deprecated in favour of `.cast<T>()` and `supabase.overrides.ts`. So is v2's type argument on `.single<T>()` and
 `.maybeSingle<T>()`, which now means `.cast<T>().single()`.
 
 ```ts
@@ -746,7 +750,7 @@ know:
 | rpc `{ get: true }` with an argument read as a filter   | Not checked                                                                       | Type error naming the key                                                             |
 | Unknown column or relationship                          | A parser error type                                                               | PostgREST's own error, e.g. `PGRST200: Could not find a relationship …`               |
 | Select string that is not a literal                     | Error type                                                                        | `unknown` rows, with or without `unplanned: 'error'`                                  |
-| Column type the database does not describe              | `.returns<T>()` / `.overrideTypes<T>()` per call                                  | `SupabaseColumnTypes` once per column, or `.cast<T>()` per call                       |
+| Column type the database does not describe              | `.returns<T>()` / `.overrideTypes<T>()` per call                                  | `supabase.overrides.ts` once per column, or `.cast<T>()` per call                     |
 
 More generally, any PostgREST behaviour the parser did not reimplement was wrong or missing in v2. In v3 it is right by
 construction, and a new PostgREST release is a rebuild of the wasm, not new type-level code.
@@ -897,7 +901,8 @@ picks the content mapper when the project resolves 7.1 or later.
 ## Known limits
 
 - **Arrays** are typed as one-dimensional with non-null elements (`int4[]` is `number[]`). Postgres enforces neither
-  property; use `SupabaseColumnTypes` when a column holds null elements or nested arrays.
+  property; state the row with `.cast<T>()` when a column holds null elements or nested arrays (a declaration of
+  `supabase.overrides.ts` must fit the type the database gives the column, and `(number | null)[]` does not fit `number[]`).
 - **Aggregates** assume Postgres' builtin `count`, `sum`, `avg`, `min` and `max`. A user function of the same name that
   Postgres would pick instead is only detected in the common cases.
 - **Dynamic select strings** are always unplanned, and their rows are `unknown` (see above).

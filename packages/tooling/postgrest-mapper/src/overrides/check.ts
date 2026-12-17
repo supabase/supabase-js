@@ -116,7 +116,7 @@ export const checkFileHeader = (source: string): string =>
  * declaration file is not checked under `skipLibCheck`, and the assertions are only worth anything when they are.
  */
 export function printCheckFile(body: string, importFrom: string, source: string): string {
-  const names = ['Json', 'JsonIn', 'SupabaseColumnType'].filter((name) =>
+  const names = ['Json', 'JsonIn'].filter((name) =>
     new RegExp(`\\b${name}\\b`).test(body)
   )
   return [

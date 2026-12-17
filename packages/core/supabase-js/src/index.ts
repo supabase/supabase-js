@@ -27,7 +27,6 @@ export type {
   PgrstJsonText,
   DefaultDatabase,
   GenericDatabase,
-  SupabaseColumnType,
   RpcOptions,
   SelectOptions,
   MutOptions,

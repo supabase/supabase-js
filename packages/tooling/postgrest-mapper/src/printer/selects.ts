@@ -1,4 +1,5 @@
 import type {
+  ColumnFilter,
   FieldProvenance,
   PlannerError,
   QualifiedName,
@@ -6,10 +7,17 @@ import type {
   ShapeEmbed,
   ShapeField,
 } from '@supabase/postgrest-planner'
-import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { columnKey, relationKey, type ColumnRef } from '../keys'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
-import { computedRoutine, computedRowsOf, type FunctionRows } from './function-rows'
+import {
+  computedRoutine,
+  computedRowsOf,
+  declarableBy,
+  rowFloor,
+  rowNullable,
+  type FunctionRows,
+} from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
 import { under, type Application, type RoutineColumn } from './overrides'
 import { resultRowType } from './routines'
@@ -545,7 +553,11 @@ class ShapePrinter {
   // Leaves
   // -------------------------------------------------------------------------------------------------------------
 
-  private leaf(field: ShapeField, rows: FunctionRows | undefined): string {
+  /**
+   * The type of a field. `valueOnly` is the value alone, without the NULL the field can be (what a filter compares
+   * against): the same resolution, so a filter on a column sees what a select of it returns.
+   */
+  private leaf(field: ShapeField, rows: FunctionRows | undefined, valueOnly = false): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
       // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
@@ -555,17 +567,22 @@ class ShapePrinter {
     this.learnDomain(field)
     if (prov.kind === 'plain' && prov.functionRows !== true) {
       const k = this.columnOf(prov.source)
-      const derived = this.derived(k.column, field.pgType)
-      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${derived}>`
-      return this.context.overrides.type(prov.source, 'read', column, k.nullable ?? field.nullable)
+      const column = this.derived(k.column, field.pgType)
+      return this.context.overrides.type(
+        prov.source,
+        'read',
+        column,
+        !valueOnly && (k.nullable ?? field.nullable),
+        valueOnly
+      )
     }
     if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
-      const value = this.functionColumn(prov, field.pgType, field.nullable, rows)
+      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly)
       if (value !== undefined) return value
     }
     if (prov.kind === 'computed') {
       const declared = this.computed(prov, field.nullable)
-      if (declared) return declared.nullable ? orNull(declared.value) : declared.value
+      if (declared) return declared.nullable && !valueOnly ? orNull(declared.value) : declared.value
     }
     if (prov.kind === 'jsonPath') {
       const path = this.jsonPath(prov, rows)
@@ -581,7 +598,7 @@ class ShapePrinter {
       const of = prov.of
       if (of.kind === 'plain' && of.functionRows !== true) {
         const k = this.columnOf(of.source)
-        const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, field.pgType)}>`
+        const column = this.derived(k.column, field.pgType)
         // the value is the column's, whether it is null is the planner's to say
         return this.context.overrides.type(of.source, 'read', column, field.nullable, true)
       }
@@ -601,7 +618,44 @@ class ShapePrinter {
     }
     // cast, count, sum, avg, computed, representation, constant: the value is computed, nothing of the column's type is left
     const ty = field.pgType === null ? 'unknown' : tsTypeOf(field.pgType, this.context.types)
-    return field.nullable ? orNull(ty) : ty
+    return field.nullable && !valueOnly ? orNull(ty) : ty
+  }
+
+  /**
+   * The value a filter on `filter` compares against: what a select of the same column returns, without its NULL. The
+   * rows are those of the node of the shape the filter is under (`filter.embed`). `undefined` for a JSON path nothing is
+   * known of.
+   */
+  operand(filter: ColumnFilter, shape: ResultShape | null): string | undefined {
+    const rows = this.rowsAt(shape, filter.embed)
+    const field: ShapeField = {
+      name: filter.column,
+      pgType: filter.pgType,
+      nullable: filter.nullable,
+      ...(filter.baseType === undefined ? {} : { baseType: filter.baseType }),
+      provenance: filter.provenance,
+      ...(filter.reason === undefined ? {} : { reason: filter.reason }),
+    }
+    this.learnDomain(field)
+    if (filter.jsonPath.length === 0) return this.leaf(field, rows, true)
+    return this.jsonPath({ kind: 'jsonPath', of: filter.provenance, path: filter.jsonPath }, rows)
+  }
+
+  /** The trace of the function the rows of the node at `path` of `shape` come from: the root's, or a computed relationship's */
+  private rowsAt(shape: ResultShape | null, path: readonly string[]): FunctionRows | undefined {
+    let rows = this.rootRows
+    let node = shape
+    for (let i = 1; i <= path.length; i++) {
+      const embed = node?.embeds.find((e) => e.path.join('\0') === path.slice(0, i).join('\0'))
+      if (!node || !embed) return undefined
+      // upstream finds the computed relationships of a node by (request schema, relation name)
+      rows =
+        node.relation.schema === this.requestSchema
+          ? computedRowsOf(this.context, embed, node.relation)
+          : undefined
+      node = embed.shape
+    }
+    return rows
   }
 
   /**
@@ -633,23 +687,22 @@ class ShapePrinter {
       // unless the trace of its body proves the column
       const k = this.columnOf(prov.source, origin)
       const bypass = origin === undefined || !this.isJson(pgType)
-      const column = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, pgType, bypass)}>`
-      const refs = traced ? this.declarableBy(prov.source, traced) : []
+      const column = this.derived(k.column, pgType, bypass)
+      const refs = traced ? declarableBy(prov.source, traced) : []
       if (traced && refs.length > 0) {
         return this.storedColumn(refs, traced, rows, column, routine, valueOnly)
       }
-      const left = !valueOnly && (traced ? this.rowNullable(traced, rows) : true)
+      const left = !valueOnly && (traced ? rowNullable(traced, rows) : true)
       return this.context.overrides.rowType([], column, left, false, routine)
     }
     const ty = pgType === null ? 'unknown' : tsTypeOf(pgType, this.context.types)
     if (traced) {
       // the rows of a function the trace of its body covers: a traced stored column keeps its identity
       if (origin) {
-        const derived = this.derived(origin, pgType, !this.isJson(pgType))
-        const column = `SupabaseColumnType<${quote(columnTypeKey(origin))}, ${derived}>`
+        const column = this.derived(origin, pgType, !this.isJson(pgType))
         return this.storedColumn([origin], traced, rows, column, routine, valueOnly)
       }
-      return this.rowOf(ty, !valueOnly && this.rowNullable(traced, rows), routine)
+      return this.rowOf(ty, !valueOnly && rowNullable(traced, rows), routine)
     }
     // a function the body of which was not traced: its rows are the planner's, but the file can declare columns
     return routine ? this.rowOf(ty, !valueOnly && nullable, routine) : undefined
@@ -687,18 +740,6 @@ class ShapePrinter {
   }
 
   /**
-   * The columns a declaration may name for a column of the rows of a function, the first that has one winning: the
-   * column of the relation the function returns (`exposed`) when the trace found the body read it through that very
-   * relation, a view, and the stored column the trace found it is unchanged. A declaration about the view's column says
-   * what its query leaves, and the rows of a body that read the stored column some other way, the table below the view
-   * or another view, need not satisfy that query: the same stored column is no evidence of the view.
-   */
-  private declarableBy(exposed: ColumnRef, traced: TracedColumn): ColumnRef[] {
-    const through = traced.via !== undefined && columnKey(traced.via) === columnKey(exposed)
-    return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
-  }
-
-  /**
    * A column of the rows of a function that the trace of its body tied to the columns `refs`: what the overrides file
    * declares of the first of them that has a declaration holds for it. The column's own NULL goes when the file declares
    * it never NULL and the trace found every NULL of it is the stored column's own (`storedNull`); what the query adds
@@ -713,9 +754,8 @@ class ShapePrinter {
     routine: RoutineColumn | undefined,
     valueOnly: boolean
   ): string {
-    const nullable = !valueOnly && this.rowNullable(traced, rows)
-    const floor =
-      !valueOnly && (traced.storedNull ? this.rowNullable({ nullable: false }, rows) : nullable)
+    const nullable = !valueOnly && rowNullable(traced, rows)
+    const floor = !valueOnly && rowFloor(traced, rows)
     return this.context.overrides.rowType(refs, column, nullable, floor, routine)
   }
 
@@ -730,11 +770,6 @@ class ShapePrinter {
   /** The column of the overload that has the rows, for what the file declares of it. */
   private routineColumn(column: string, rows: FunctionRows | undefined): RoutineColumn | undefined {
     return rows?.routine === undefined ? undefined : { routine: rows.routine, column }
-  }
-
-  /** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
-  private rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
-    return !rows?.setof || traced.nullable
   }
 
   private isJson(pgType: string | null): boolean {
@@ -805,12 +840,32 @@ class ShapePrinter {
     const star = this.context.plans.get(relationKey(base.source.schema, base.source.relation))
     const column = star?.find((f) => f.name === base.source.column)
     const k = this.columnOf(base.source)
-    const columnType = `SupabaseColumnType<${quote(columnTypeKey(k.column))}, ${this.derived(k.column, column?.pgType ?? 'jsonb')}>`
+    const columnType = this.derived(k.column, column?.pgType ?? 'jsonb')
     // a path through a column that can be NULL is NULL: the value the path walks starts from the column as the row has it
     const nullable = k.nullable ?? column?.nullable ?? true
     // the path walks the shape the overrides file declares for the column, when it declares one
     return walk(this.context.overrides.type(base.source, 'read', columnType, nullable))
   }
+}
+
+/**
+ * The value type a filter on a column compares against (design v5 section 4.2): resolved as a select of the column is,
+ * through the traces, the declared claims of the column or of the function whose rows it is, and the JSON path walked.
+ * `undefined` for a JSON path nothing is known of.
+ */
+export function operandValueOf(
+  context: SelectsContext,
+  filter: ColumnFilter,
+  shape: ResultShape | null,
+  degraded: readonly string[],
+  rows: FunctionRows | undefined,
+  requestSchema: string | undefined,
+  functionRoot: boolean
+): string | undefined {
+  return new ShapePrinter(context, degraded, rows, requestSchema, functionRoot).operand(
+    filter,
+    shape
+  )
 }
 
 /** The row, sources and embeds of a shape. Throws `EntryError` for a shape that cannot be typed. */

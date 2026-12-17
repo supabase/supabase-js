@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AcquiredSchema } from '../src'
+import { GENERATOR_REVISION, type AcquiredSchema } from '../src'
 import { runCli } from '../src/cli'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
@@ -87,7 +87,7 @@ describe('postgrest-mapper generate with an overrides file', () => {
     )
     expect(read(CHECK)).toContain("import('./supabase.overrides.js')")
     expect(JSON.parse(read(MANIFEST))).toMatchObject({
-      generator: 24,
+      generator: GENERATOR_REVISION,
       overrides: { file: 'supabase.overrides.ts' },
       claims: [
         {
@@ -478,6 +478,30 @@ export type Overrides = {
     )
   }, 180_000)
 
+  it('holds a declared value to the type the database gives the column, whatever a global in the program says', async () => {
+    await setup(
+      declare(`    'public.inference_cases.note': { read: { value: number }, reason: 'r' },`)
+    )
+    expect((await generate()).code).toBe(0)
+    const result = typecheckConsumer({
+      files: {
+        ...consumer(),
+        'augmentation.ts': `declare global {
+  interface SupabaseColumnTypes {
+    'public.inference_cases.note': number
+  }
+}
+export {}
+`,
+      },
+    })
+    expect(result.byFile.get(CHECK)).toEqual([
+      expect.stringMatching(
+        /public\.inference_cases\.note \(read\): the declared value is not assignable to the type the database gives the column/
+      ),
+    ])
+  }, 180_000)
+
   // `Price` is the shape of a vendor SDK type: named members and an index signature of unknown
   const PRICE = `interface Price { id: string; amount?: number; [key: string]: unknown }`
 
@@ -820,5 +844,107 @@ export const several = supabase.from('messages').select('id, channel:channels(id
       .flatMap((c) => c.applied)
       .filter((site) => site.startsWith('operand '))
     expect(applied.length).toBeGreaterThanOrEqual(3)
+  }, 180_000)
+})
+
+describe('the operand of a filter on a function the file declares', () => {
+  const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+declare const supabase: PostgrestClient
+`
+  // a function read as a field of a table, a column of the rows of a computed relationship the body passes through, and
+  // a JSON document of a field: a filter compares against what a select of the same field returns
+  const DECLARED = `export type Overrides = {
+  columns: {
+    'public.messages.message': { read: { nullable: false, value: 'a' | 'b' }, reason: 'message is one of two words' },
+  }
+  functions: {
+    'public.fc_org_label(public.fc_orgs)': { returns: { value: 'A' | 'B', nullable: false }, reason: 'a label is A or B' },
+    'public.fc_org_profile(public.fc_orgs)': { returns: { value: { plan: 'free' | 'pro' } }, reason: 'two plans' },
+  }
+}
+`
+  const ACCEPTED = `${PRELUDE}
+export const label = supabase.from('fc_orgs').select('id, fc_org_label').eq('fc_org_label', 'A')
+export const plan = supabase.from('fc_orgs').select('id, fc_org_profile').eq('fc_org_profile->>plan', 'pro')
+export const rows = supabase.from('users').select('username, get_messages(id, message)').eq('get_messages.message', 'b')
+`
+  const REJECTED = `${PRELUDE}
+// @ts-expect-error not one of the two labels
+export const label = supabase.from('fc_orgs').select('id, fc_org_label').eq('fc_org_label', 'C')
+// @ts-expect-error not one of the two plans
+export const plan = supabase.from('fc_orgs').select('id, fc_org_profile').eq('fc_org_profile->>plan', 'gold')
+// @ts-expect-error not one of the two words
+export const rows = supabase.from('users').select('username, get_messages(id, message)').eq('get_messages.message', 'c')
+`
+
+  async function errorsOf(overrides: string, app: string): Promise<string[]> {
+    await setup(overrides, app)
+    expect(await generate()).toMatchObject({ code: 0, stderr: '' })
+    const checked = typecheckConsumer({
+      files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('accepts the values the declarations allow', async () => {
+    expect(await errorsOf(DECLARED, ACCEPTED)).toEqual([])
+  }, 180_000)
+
+  it('rejects any other value', async () => {
+    expect(await errorsOf(DECLARED, REJECTED)).toEqual([])
+  }, 180_000)
+
+  it('takes any value of the database type where nothing is declared', async () => {
+    // the same calls: the rejections are unused directives, one per filter
+    const errors = await errorsOf(declare(''), REJECTED)
+    expect(errors).toHaveLength(3)
+    expect(errors.every((e) => /TS2578/.test(e))).toBe(true)
+  }, 180_000)
+})
+
+describe('the Returns of a function is the row a call of it answers with', () => {
+  const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient
+`
+  // the body of `fc_find_messages` selects the stored rows unchanged: the declaration of the column is the one of its
+  // rows, in the metadata a loose call falls back to and in the rows a planned call answers with
+  const DECLARED = `export type Overrides = {
+  columns: {
+    'public.messages.message': { read: { nullable: false, value: 'a' | 'b' }, reason: 'message is one of two words' },
+  }
+}
+`
+  const APP = `${PRELUDE}
+const call = supabase.rpc('fc_find_messages', { search_username: 'x' })
+type Called = NonNullable<Awaited<typeof call>['data']>[number]
+type Declared = SupabaseDatabase['public']['Functions']['fc_find_messages']['Returns'][number]
+export type Planned = Expect<Equal<Called['message'], 'a' | 'b'>>
+export type Metadata = Expect<Equal<Declared['message'], 'a' | 'b'>>
+export type Others = Expect<Equal<Declared['data'], Called['data']>>
+`
+
+  async function errorsOf(overrides: string, app: string): Promise<string[]> {
+    await setup(overrides, app)
+    expect(await generate()).toMatchObject({ code: 0, stderr: '' })
+    const checked = typecheckConsumer({
+      files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
+    })
+    return [...checked.byFile.entries()].flatMap(([file, errors]) =>
+      errors.map((e) => `${file}: ${e}`)
+    )
+  }
+
+  it('says the declared value of a column the body passes through, as the planned rows do', async () => {
+    expect(await errorsOf(DECLARED, APP)).toEqual([])
+  }, 180_000)
+
+  it('says the database type where nothing is declared', async () => {
+    // the same program: the declared value is not there, in either place
+    const errors = await errorsOf(declare(''), APP)
+    expect(errors).toHaveLength(2)
+    expect(errors.every((e) => /TS2344/.test(e))).toBe(true)
   }, 180_000)
 })

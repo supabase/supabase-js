@@ -2,7 +2,7 @@ import type { Supplementary } from '../schema'
 import { readRelationships } from '../schema/relationships'
 import { relationKey, type ColumnRef } from '../keys'
 import {
-  catalogType,
+  derivedColumnType,
   printedRelations,
   readFact,
   writableOf,
@@ -11,8 +11,9 @@ import {
   type PrintedRelation,
 } from './column-facts'
 import { PrintedOverrides, type Dimension } from './overrides'
+import { declarableBy, routineRowsOf, rowFloor } from './function-rows'
 import { memberName as key, quote } from './literal'
-import { attributesOf, classifyType, tsTypeOf, type TypeContext } from './pg-types'
+import { attributesOf, classifyType, DEFAULT_SCHEMA, tsTypeOf, type TypeContext } from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
@@ -106,7 +107,8 @@ export function printDatabase(input: PrintDatabaseInput): string {
   const overrides = input.overrides ?? new PrintedOverrides('', [])
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
-  const { types: ctx, routines, unenforcedViews } = createSelectsContext(input)
+  const selects = createSelectsContext(input)
+  const { types: ctx, routines, unenforcedViews } = selects
   const argCtx: TypeContext = { ...ctx, jsonType: 'JsonIn' }
 
   const schemaNames = new Set<string>(input.schemas ?? [])
@@ -117,8 +119,8 @@ export function printDatabase(input: PrintDatabaseInput): string {
 
   // ---- column values
   /**
-   * `SupabaseColumnType<'s.r.c', Derived>` with the column's own nullability outside the wrapper, or what the overrides
-   * file declares for `own` in this `dimension`
+   * The catalog type of the column with its own nullability, or what the overrides file declares for `own` in this
+   * `dimension`
    */
   const value = (
     own: ColumnRef,
@@ -127,7 +129,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
     pgType: string | null,
     nullable: boolean
   ): string =>
-    overrides.type(own, dimension, catalogType(column, pgType, ctx, input.jsonSchemas), nullable)
+    overrides.type(
+      own,
+      dimension,
+      derivedColumnType(column, pgType, ctx, input.jsonSchemas),
+      nullable
+    )
 
   const rowMembers = (p: PrintedRelation): Member[] =>
     p.fields.map((f) => {
@@ -219,35 +226,47 @@ export function printDatabase(input: PrintDatabaseInput): string {
   /**
    * `Returns` of an overload. What the overrides file declares of the result is applied here, once, as it is for the
    * planned rpc selects: its value (a scalar, an array, an anonymous record, an element of a set), that it is never
-   * NULL, and the columns of the rows of a table, a set of composites or OUT parameters.
+   * NULL, and the columns of the rows of a table, a set of composites or OUT parameters. A column the trace of the
+   * body found is a stored column unchanged takes what the file declares of that one, with the same NULL floor a
+   * planned select has, so the two agree.
    */
   const returnsOf = (r: RoutineDescriptor, indent: string): string => {
     const { result } = r
     const routine = r.signature.id
-    const column = (name: string, type: string): Member => {
+    const rows = routineRowsOf(selects, r)
+    const classified =
+      result.kind === 'named-composite' ? classifyType(result.type, ctx) : undefined
+    const column = (name: string, type: string): Member & { declared: boolean } => {
       const ts = tsTypeOf(type, ctx)
-      return {
-        name,
-        type:
-          overrides.declaredRow([], ts, true, false, { routine, column: name }) ?? `${ts} | null`,
-      }
+      const traced = rows?.traced ? (rows.columns.get(name) ?? { nullable: true }) : undefined
+      const exposed: ColumnRef | undefined =
+        classified?.kind === 'relation'
+          ? { schema: classified.schema ?? DEFAULT_SCHEMA, relation: classified.name, column: name }
+          : undefined
+      const declared = overrides.declaredRow(
+        traced ? declarableBy(exposed, traced) : [],
+        ts,
+        true,
+        traced ? rowFloor(traced, rows) : false,
+        { routine, column: name }
+      )
+      return { name, type: declared ?? `${ts} | null`, declared: declared !== undefined }
     }
     let row: string
     let nullable = result.nullable
     const attributes =
-      result.kind === 'named-composite' && overrides.hasFields(routine)
-        ? attributesOf(result.type, ctx, supplementary.composites)
+      result.kind === 'named-composite'
+        ? attributesOf(result.type, ctx, supplementary.composites)?.map((a) =>
+            column(a.name, a.type)
+          )
         : undefined
     if (result.kind === 'table') {
       row = object(
         result.columns.map((c) => column(c.name, c.type)),
         indent
       )
-    } else if (attributes) {
-      row = object(
-        attributes.map((a) => column(a.name, a.type)),
-        indent
-      )
+    } else if (attributes && (overrides.hasFields(routine) || attributes.some((a) => a.declared))) {
+      row = object(attributes, indent)
     } else {
       const base = resultRowType(result, ctx)
       const declared = overrides.returned(routine, base, nullable)

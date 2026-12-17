@@ -1,10 +1,5 @@
 // Hand-written stand-in for what the mapper would emit, modelled on the postgrest-js test schema.
-import type {
-  PgrstJson,
-  PgrstJsonNull,
-  PgrstJsonText,
-  SupabaseColumnType,
-} from '../../../src/index'
+import type { PgrstJson, PgrstJsonNull, PgrstJsonText } from '../../../src/index'
 
 export type Json = string | number | boolean | null | { [k: string]: Json | undefined } | Json[]
 // what `const` inference makes of a literal argument: readonly arrays and objects
@@ -30,7 +25,9 @@ type Settings = {
   list: { x: string }[]
   '0': { x: string } | null
 }
-type SettingsColumn = SupabaseColumnType<'public.users.settings', Settings> | null
+type SettingsColumn = Settings | null
+// what the CHECK of `users.data` says of the column, as the mapper prints it
+type UserData = { theme: 'light' | 'dark' }
 type Ident<K extends string> = { [P in K]: P }
 // FactColumns: columns whose returned value is the stored value (no jsonb, no composite, no representation)
 type UserFacts = 'username' | 'status' | 'age_range' | 'catchphrase'
@@ -43,12 +40,12 @@ type UserRow = {
   age_range: string | null
   catchphrase: string | null
   // the column's own nullability sits outside the wrapper: an override can't drop it
-  data: SupabaseColumnType<'public.users.data', Json> | null
+  data: UserData | null
 }
 type ChannelRow = {
   id: number
   slug: string | null
-  data: SupabaseColumnType<'public.channels.data', Json> | null
+  data: Json | null
   address: Address | null
 }
 type MessageRow = {
@@ -56,7 +53,7 @@ type MessageRow = {
   message: string | null
   username: string
   channel_id: number
-  data: SupabaseColumnType<'public.messages.data', Json> | null
+  data: Json | null
 }
 
 // the brand the generator gives the `SupabaseDatabase` it declares: only that database is looked up in the entries
@@ -286,7 +283,7 @@ declare global {
     'r|public|users|username, data': {
       row: PgrstObject<{
         username: string
-        data: SupabaseColumnType<'public.users.data', Json> | null
+        data: UserData | null
       }>
       base: 'inherit'
       sources: { username: 'username' }
@@ -300,7 +297,7 @@ declare global {
     }
     // spread through a left join: the null is outside the wrapper
     'r|public|messages|id, ...users(data)': {
-      row: PgrstObject<{ id: number; data: SupabaseColumnType<'public.users.data', Json> | null }>
+      row: PgrstObject<{ id: number; data: UserData | null }>
       base: 'inherit'
       sources: { id: 'id' }
       embeds: {}
@@ -310,7 +307,7 @@ declare global {
     'r|public|messages|username, data': {
       row: PgrstObject<{
         username: string
-        data: SupabaseColumnType<'public.messages.data', Json> | null
+        data: Json | null
       }>
       base: 'inherit'
       sources: { username: 'username' }
@@ -1051,7 +1048,7 @@ declare global {
       calls: [{ keys: 'cid'; method: 'POST'; type: number; embed: ['channels'] }]
     }
     'r|public|messages|id, channels(id)|channels.id': {
-      type: SupabaseColumnType<'public.channels.id', number>
+      type: number
       embed: ['channels']
     }
     'w|public|messages|id, channels(id)|channels.id': { type: number; embed: ['channels'] }
@@ -1113,7 +1110,7 @@ declare global {
       kind: 'embed'
     }
     'r|public|messages|id, channels!inner(id)|channels.id': {
-      type: SupabaseColumnType<'public.channels.id', number>
+      type: number
       embed: ['channels']
     }
     // the embed isn't in the select
@@ -1207,10 +1204,6 @@ declare global {
     }
     // same JSON path operand on a root column
     'r|public|users|username, data|data->theme': { type: string }
-  }
-
-  interface SupabaseColumnTypes {
-    'public.users.data': { theme: 'light' | 'dark' }
   }
 }
 

@@ -162,7 +162,7 @@ describe('builders returned from exported functions survive declaration emit', (
   })
 
   test('the emitted declarations carry no relation dump or generator alias', () => {
-    expect(flat).not.toMatch(/SupabaseColumnType|PgrstObject|PgrstJson|Row: \{|Relationships:/)
+    expect(flat).not.toMatch(/Overrides\[|PgrstObject|PgrstJson|Row: \{|Relationships:/)
   })
 
   test('a consumer of the emitted declarations type-checks, with the data it expects', () => {

@@ -54,7 +54,7 @@ const postgrest = new PostgrestClient(REST_URL)
 
 #### Typing
 
-Query results are typed by a planner: the real PostgREST planner (upstream PostgREST compiled to wasm) answers for every query in your project, and the `@supabase/postgrest-mapper` generator writes the answers as global interfaces (`SupabaseSelects`, `SupabaseOperands`, `SupabaseDatabase`, `SupabasePgrstStatus`, `SupabaseColumnTypes`) that the builders look up. `select('id, channels(id)')` returns the row that query produces, and filters take the column's type. The client no longer parses select strings at the type level.
+Query results are typed by a planner: the real PostgREST planner (upstream PostgREST compiled to wasm) answers for every query in your project, and the `@supabase/postgrest-mapper` generator writes the answers as global interfaces (`SupabaseSelects`, `SupabaseOperands`, `SupabaseDatabase`, `SupabasePgrstStatus`) that the builders look up. `select('id, channels(id)')` returns the row that query produces, and filters take the column's type. The client no longer parses select strings at the type level.
 
 A chain the generated declarations don't cover is typed from the `Database` you pass (`new PostgrestClient<Database>()` with a `supabase gen types typescript` database): the relation's `Row` (minus its computed fields) for `*`, exactly the columns for a select of plain columns, the plain columns it names plus an open record for a select that aliases or embeds, and `unknown` for a select that is not a literal. An rpc answers with the function's `Returns`. A Database without named columns, or no Database, gives `Record<string, unknown>` rows. With the mapper option `unplanned: 'error'`, a select literal the generator didn't cover is a type error and the fallback is off; a select that is not a literal stays `unknown`. Planned types and strict mode apply only to a client typed with the generated `SupabaseDatabase`; a client typed with another Database reads types derived from it. An rpc whose name is a union (`rpc(flag ? 'a' : 'b')`) gets no `Returns` fallback, so a call the generated declarations don't cover has `unknown` data; call each function by its literal name.
 
@@ -66,12 +66,16 @@ const { data } = await postgrest.from('users').select(columns).cast<{ id: number
 
 To set up generation, and for the v2 to v3 changes, see the [migration guide](./migrations/v3-planner-types.md).
 
-To type a column yourself everywhere it appears (selects, filters, mutation payloads), declare it in `SupabaseColumnTypes`, keyed by `schema.table.column`; the column's own nullability stays outside. Postgres arrays are typed with non-null, one-dimensional elements (`int4[]` is `number[]`), because Postgres doesn't enforce element nullability or dimensions; override a column that holds `NULL` elements or nested arrays:
+To type a column yourself everywhere it appears (selects, filters, mutation payloads), declare it in `supabase.overrides.ts`, keyed by `schema.table.column`, with a reason; the mapper validates the declaration against the schema and the column's own nullability stays outside. Postgres arrays are typed with non-null, one-dimensional elements (`int4[]` is `number[]`), because Postgres doesn't enforce element nullability or dimensions; a declaration must fit the type the database gives the column, so state the row of a call that reads such an array with `.cast<T>()`:
 
 ```ts
-declare global {
-  interface SupabaseColumnTypes {
-    'public.readings.samples': (number | null)[]
+// src/supabase.overrides.ts
+export type Overrides = {
+  columns: {
+    'public.authors.socials': {
+      read: { value: { github?: string; mastodon?: string } }
+      reason: 'the profile form writes these two keys'
+    }
   }
 }
 ```

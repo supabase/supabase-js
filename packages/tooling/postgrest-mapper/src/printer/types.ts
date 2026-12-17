@@ -1,6 +1,6 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import type { Supplementary } from '../schema'
-import type { TracedColumn } from '../tracer'
+import type { TracedColumn, TracedFunction } from '../tracer'
 import type { PrintedOverrides } from './overrides'
 import type { RoutineDescriptors } from './routines'
 
@@ -23,6 +23,8 @@ export interface PrintDatabaseInput {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   /** Tracer verdicts per `relationKey(schema, view)`, then per column name. A view without an entry has every column nullable */
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
+  /** The traced single-query SQL functions per `relationKey(schema, name)`, one per overload: what `Returns` is claimed through. Default: none */
+  functions?: ReadonlyMap<string, readonly TracedFunction[]>
   /** The routine descriptors of `supplementary` (`buildRoutineDescriptors`), when the caller has them already. Default: built here */
   routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */

@@ -25,7 +25,7 @@ describe('embeds that share an alias', () => {
     )
     const entry = onlyEntry(text)
     // the later embed holds the key of the row, as it does in a JSON object
-    expect(entry).toMatch(/\bx: PgrstObject<\{ id: SupabaseColumnType<'public\.channels\.id'/)
+    expect(entry).toMatch(/\bx: PgrstObject<\{ id: number \}>/)
     expect(entry.match(/^\s+x: \{ path:/gm)).toHaveLength(1)
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []

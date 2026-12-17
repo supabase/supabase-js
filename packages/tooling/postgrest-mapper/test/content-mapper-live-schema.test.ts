@@ -172,7 +172,7 @@ describe('content mapper server over a live schema', () => {
       // the stamp is what TypeScript watches: its write is what makes it close and open the project again
       await until(() => stampText().endsWith('\n'), 'the refresh stamp')
       await s.open('a')
-      expect(await s.transform('a')).toContain(`${scratch}.items.late_column`)
+      expect(await s.transform('a')).toContain('late_column: number | null')
     } finally {
       await s.stop()
       await withCatalogLock(dbUrl, () =>
@@ -246,7 +246,7 @@ describe('content mapper server over a live schema', () => {
       await s.open('a')
       await until(() => s.polls.fingerprints > 0, 'the baseline')
       const before = await s.transform('a')
-      const column = `reopen_column: SupabaseColumnType<'${scratch}.items.reopen_column', number>`
+      const column = `reopen_column: number`
       expect(before).toContain(`${column}\n`)
 
       await s.client.request('closeProject', { projectHandle: 'a' })

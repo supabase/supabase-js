@@ -2,20 +2,10 @@ import { supabase } from './client'
 
 // The planner derives types from the database. Four ways to say more, or to cope with what it cannot know.
 
-// --- 1. SupabaseColumnTypes: state the type of a column the database does not describe ------------------------------
-// `authors.socials` is a plain jsonb column (no JSON Schema CHECK), so it is `Json | null`. Declaring its shape here
-// replaces the type in every select, filter and write payload that reaches the column. Its nullability stays derived:
-// the column is nullable, so the result is `Socials | null`.
-export interface Socials {
-  github?: string
-  mastodon?: string
-}
-
-declare global {
-  interface SupabaseColumnTypes {
-    'public.authors.socials': Socials
-  }
-}
+// --- 1. supabase.overrides.ts: state the type of a column the database does not describe -----------------------------
+// `authors.socials` is a plain jsonb column (no JSON Schema CHECK), so it is `Json | null`. src/supabase.overrides.ts
+// declares its shape, with a reason: it replaces the type in every select, filter and write payload that reaches the
+// column. Its nullability stays derived: the column is nullable, so the result is `Socials | null`.
 
 export async function overrides() {
   // HOVER `socials`. `socials` is `Socials | null` instead of `Json | null`.
@@ -42,7 +32,7 @@ export async function overrides() {
   const columns = ['id', 'title'].join(',')
   const { data: dynamic } = await supabase.from('posts').select(columns)
 
-  // --- 4. supabase.overrides.ts: declare what the database cannot prove --------------------------------------------
+  // --- 4. More of supabase.overrides.ts: declare what the database cannot prove ---------------------------------------
   // The declarations live in src/supabase.overrides.ts, each with its reason. The mapper checks them against the schema,
   // so a column that does not exist, or a requirement the database imposes, is an error of `pnpm types`, and a declared
   // value that does not fit its column is an error of `pnpm check`. What was proven and what was declared is listed in

@@ -41,12 +41,11 @@ describe('JSON Schema CHECK constraints as facts about stored rows', () => {
 
   it('types a column by the constraint of its table', async () => {
     const text = await declarationsOf(SOURCE, withStringCheck(''))
-    expect(dataOf(text)).toMatch(/SupabaseColumnType<'public\.users\.data', string>/)
+    expect(dataOf(text)).toBe('string | null')
   }, 180_000)
 
   it('does not type a column by a NO INHERIT constraint, which says nothing about the rows of the tables inheriting it', async () => {
     const text = await declarationsOf(SOURCE, withStringCheck(' NO INHERIT'))
-    expect(dataOf(text)).toMatch(/SupabaseColumnType<'public\.users\.data', Json>/)
-    expect(dataOf(text)).not.toContain('string')
+    expect(dataOf(text)).toBe('Json | null')
   }, 180_000)
 })

@@ -1,6 +1,7 @@
 import type { RequiredDeep } from 'type-fest'
 import { z } from 'zod'
 import { PostgrestClient } from '../src/index'
+import type { CustomUserDataType } from './column-types'
 import { expectType, type TypeEqual } from './types'
 
 const REST_URL = 'http://localhost:54321/rest/v1'
@@ -1164,6 +1165,11 @@ describe('advanced rpc', () => {
     const ExpectedSchema = z.array(FunctionReturningSetOfRowsSchema)
     type Expected = FunctionSetOfUsersRow[]
     expectType<TypeEqual<Result, Expected>>(true)
+    // the metadata of the function says what the planned rows do of a column the table declares
+    type Returned =
+      SupabaseDatabase['public']['Functions']['function_returning_set_of_rows']['Returns']
+    expectType<TypeEqual<Returned[number]['data'], Result[number]['data']>>(true)
+    expectType<TypeEqual<Returned[number]['data'], CustomUserDataType | null>>(true)
     expect(res).toMatchInlineSnapshot(`
       {
         "count": null,

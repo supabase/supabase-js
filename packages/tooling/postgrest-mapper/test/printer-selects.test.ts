@@ -107,7 +107,7 @@ describe('the rows of a planned entry', () => {
     }),
     plans: new Map(),
     traces: new Map(),
-    // a column value that is an object literal: it stays an argument of `SupabaseColumnType`
+    // a column value that is an object literal
     jsonSchemas: new Map([
       [
         columnKey({ schema: 'public', relation: 'authors', column: 'settings' }),
@@ -133,10 +133,10 @@ describe('the rows of a planned entry', () => {
     const text = printSelects(context, [{ key: 'r|public|books|*', shape: books }])
     const row = /row: (.*)\n/.exec(text)?.[1]
     const settings =
-      "settings: SupabaseColumnType<'public.authors.settings', { theme: string }> | null"
-    const author = `PgrstObject<{ id: SupabaseColumnType<'public.authors.id', number>; ${settings} }>`
+      "settings: { theme: string } | null"
+    const author = `PgrstObject<{ id: number; ${settings} }>`
     expect(row).toBe(
-      `PgrstObject<{ id: SupabaseColumnType<'public.books.id', number>; author: ${author}; editor: ${author} | null; chapters: ${author}[] }>`
+      `PgrstObject<{ id: number; author: ${author}; editor: ${author} | null; chapters: ${author}[] }>`
     )
   })
 
@@ -411,10 +411,10 @@ describe('a computed relationship that returns a table of another schema than th
     const row = printedRow('public')
     // the key is on a stored column of `public.messages`, and so is the overload the parent row selects
     expect(row).toContain(
-      "channels: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>;"
+      "channels: PgrstObject<{ id: number }>;"
     )
     expect(row).toContain(
-      "message_channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> }>[]"
+      "message_channel: PgrstObject<{ id: number }>[]"
     )
   })
 
@@ -422,7 +422,7 @@ describe('a computed relationship that returns a table of another schema than th
     const row = printedRow('archive')
     expect(row).toMatch(/channels: PgrstObject<\{[^}]*\}> \| null/)
     expect(row).toContain(
-      "message_channel: PgrstObject<{ id: SupabaseColumnType<'public.channels.id', number> | null }>[]"
+      "message_channel: PgrstObject<{ id: number | null }>[]"
     )
   })
 })

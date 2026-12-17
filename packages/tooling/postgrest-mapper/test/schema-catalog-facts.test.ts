@@ -142,14 +142,14 @@ describe('materialized views (F5)', () => {
       return text.slice(start, text.indexOf('Insert:', start))
     }
     // the base table keeps its facts
-    expect(row('docs')).toContain(`id: SupabaseColumnType<'public.docs.id', number>`)
+    expect(row('docs')).toContain(`id: number`)
     expect(row('docs')).not.toMatch(/id: .*\| null/)
-    expect(row('docs')).toContain(`data: SupabaseColumnType<'public.docs.data', string>`)
+    expect(row('docs')).toContain(`data: string`)
     // the materialized view and a view over it prove nothing
-    expect(row('docs_mv')).toContain(`id: SupabaseColumnType<'public.docs_mv.id', number> | null`)
-    expect(row('docs_mv')).toContain(`data: SupabaseColumnType<'public.docs_mv.data', Json> | null`)
+    expect(row('docs_mv')).toContain(`id: number | null`)
+    expect(row('docs_mv')).toContain(`data: Json | null`)
     expect(row('docs_over_mv')).toContain(
-      `id: SupabaseColumnType<'public.docs_over_mv.id', number> | null`
+      `id: number | null`
     )
   })
 })

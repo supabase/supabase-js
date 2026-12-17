@@ -279,7 +279,7 @@ const isBuiltin = (schema: string | undefined, name: string): boolean =>
     (Object.hasOwn(EXTENSION_TYPES, schema) && EXTENSION_TYPES[schema]!.includes(name)))
 
 /** The schema of a non-builtin name spelled without one */
-const DEFAULT_SCHEMA = 'public'
+export const DEFAULT_SCHEMA = 'public'
 
 /** Kind of a normalised, non-array name: builtin, enum, composite, relation row, or unknown. */
 export type TypeKind = 'builtin' | 'enum' | 'composite' | 'relation' | 'unknown'
@@ -367,7 +367,7 @@ function compositeValue(attributes: readonly CompositeAttribute[], ctx: TypeCont
  * `T[]` per dimension; a union element gets parentheses. Elements stay non-null and the dimensions are the type's own
  * (`format_type` spells every array with one `[]`): PostgreSQL has no element-level NOT NULL and doesn't enforce
  * declared dimensions, so `{1,NULL}` and `{{1,2},{3,4}}` both fit an `int4[]` column. A column that holds either is
- * typed per column through `SupabaseColumnTypes` (`'public.t.c': (number | null)[]`).
+ * read with `.cast<T>()`.
  */
 export function withDims(ts: string, dims: number): string {
   if (dims === 0) return ts

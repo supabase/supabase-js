@@ -1,5 +1,4 @@
 import { PostgrestClient, PostgrestError } from '../src/index'
-import type { CustomUserDataType } from './column-types'
 
 const REST_URL = 'http://localhost:54321/rest/v1'
 const postgrest = new PostgrestClient(REST_URL)
@@ -1809,7 +1808,7 @@ test('select with no match', async () => {
 test('update with no match - return=minimal', async () => {
   const res = await postgrest
     .from('users')
-    .update({ data: '' as unknown as CustomUserDataType })
+    .update({ data: {} })
     .eq('username', 'missing')
   expect(res).toMatchInlineSnapshot(`
     {
@@ -1826,7 +1825,7 @@ test('update with no match - return=minimal', async () => {
 test('update with no match - return=representation', async () => {
   const res = await postgrest
     .from('users')
-    .update({ data: '' as unknown as CustomUserDataType })
+    .update({ data: {} })
     .eq('username', 'missing')
     .select()
   expect(res).toMatchInlineSnapshot(`

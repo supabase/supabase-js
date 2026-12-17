@@ -88,7 +88,7 @@ import type { RpcPlanKey } from './requests'
  * Bump when what the cache stores, or what the printer prints from it, changes. It is part of the identity and of
  * the cache validity, so the TypeScript server and the disk cache both see a new generator as a new input.
  */
-export const GENERATOR_REVISION = 24
+export const GENERATOR_REVISION = 27
 
 export interface GeneratorLogger {
   debug(message: string): void
@@ -291,7 +291,7 @@ const pollIntervalOf = (options: PostgrestMapperOptions): number => {
 
 /**
  * One request to plan. `select`: a relation's `SupabaseSelects` entry, stored with its shape; `call`: an rpc call, stored
- * with everything the printer reads of it; `operand`: an operand request, stored with its filters only.
+ * with everything the printer reads of it; `operand`: an operand request, stored the same, with its filters.
  */
 interface PlanItem {
   id: string
@@ -643,12 +643,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
             entries.set(k.id, {
               call: {
                 form: result.form ?? null,
-                shape: k.kind === 'call' ? (result.shape ?? null) : null,
-                rpc: k.kind === 'call' ? (result.rpc ?? null) : null,
-                routine:
-                  k.kind === 'call' && result.action === 'rpc'
-                    ? callRoutineOf(result.routine)
-                    : null,
+                shape: result.shape ?? null,
+                rpc: result.rpc ?? null,
+                routine: result.action === 'rpc' ? callRoutineOf(result.routine) : null,
                 filters: k.kind === 'operand' ? (result.filters ?? []) : [],
                 degraded: result.degraded ?? [],
               },
@@ -1004,6 +1001,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       schemas: exposedSchemas(acquired.config),
       plans: planned.context.plans,
       traces: planned.context.traces,
+      functions: planned.context.functions,
       jsonSchemas: planned.context.jsonSchemas,
       ...(applied ? { overrides: applied.overrides } : {}),
     })

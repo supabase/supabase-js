@@ -1,0 +1,481 @@
+{
+  "generator": 26,
+  "schemaInputFingerprint": "bd4929cc73cf8fbfb7fcd245454a76a3eb580c9011a4c165956cb7ec9af113be",
+  "overrides": {
+    "file": "supabase.overrides.ts",
+    "fingerprint": "2e6430941b9ac19b2869665b4e59d3fc2a6a00d2281e39671f82193d92f2eae7"
+  },
+  "proofs": {
+    "columns": [
+      {
+        "column": "public.active_users.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.fc_billing_subscriptions.id",
+        "basis": "view trace: passes through function_claims_private.subscriptions.id"
+      },
+      {
+        "column": "public.fc_billing_subscriptions.org_id",
+        "basis": "view trace: passes through function_claims_private.subscriptions.org_id"
+      },
+      {
+        "column": "public.inh_all_projects.id",
+        "basis": "view trace: passes through public.inh_projects.id"
+      },
+      {
+        "column": "public.inh_all_projects.org_id",
+        "basis": "view trace: passes through public.inh_projects.org_id"
+      },
+      {
+        "column": "public.inh_private_projects.id",
+        "basis": "view trace: passes through inh_private.projects.id"
+      },
+      {
+        "column": "public.inh_private_projects.org_id",
+        "basis": "view trace: passes through inh_private.projects.org_id"
+      },
+      {
+        "column": "public.non_updatable_view.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.orb_invoices.id",
+        "basis": "view trace: passes through public.orb_invoices_raw.id"
+      },
+      {
+        "column": "public.orb_invoices.line_items",
+        "basis": "view trace: passes through public.orb_invoices_raw.line_items"
+      },
+      {
+        "column": "public.recent_messages.channel_id",
+        "basis": "view trace: passes through public.messages.channel_id"
+      },
+      {
+        "column": "public.recent_messages.id",
+        "basis": "view trace: passes through public.messages.id"
+      },
+      {
+        "column": "public.recent_messages.username",
+        "basis": "view trace: passes through public.messages.username"
+      },
+      {
+        "column": "public.s14_subscriptions.id",
+        "basis": "view trace: passes through function_claims_private.s14_subscriptions.id"
+      },
+      {
+        "column": "public.s14_subscriptions.org_id",
+        "basis": "view trace: passes through function_claims_private.s14_subscriptions.org_id"
+      },
+      {
+        "column": "public.s14_things_view.id",
+        "basis": "view trace: passes through public.s14_things.id"
+      },
+      {
+        "column": "public.s14_things_view.parent_id",
+        "basis": "view trace: passes through public.s14_things.parent_id"
+      },
+      {
+        "column": "public.trigger_writable_view.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.updatable_view.non_updatable_column",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.updatable_view.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.update_only_trigger_view.username",
+        "basis": "view trace: passes through public.users.username"
+      },
+      {
+        "column": "public.vo_checked_projects.id",
+        "basis": "view trace: passes through view_origin_private.checked_projects.id"
+      },
+      {
+        "column": "public.vo_checked_projects.org_id",
+        "basis": "view trace: passes through view_origin_private.checked_projects.org_id"
+      },
+      {
+        "column": "public.vo_members.id",
+        "basis": "view trace: passes through view_origin_private.members.id"
+      },
+      {
+        "column": "public.vo_orgs_view.id",
+        "basis": "view trace: passes through public.vo_orgs.id"
+      },
+      {
+        "column": "public.vo_orgs_view.slug",
+        "basis": "view trace: passes through public.vo_orgs.slug"
+      },
+      {
+        "column": "public.vo_pair_projects.a",
+        "basis": "view trace: passes through view_origin_private.pair_projects.a"
+      },
+      {
+        "column": "public.vo_pair_projects.id",
+        "basis": "view trace: passes through view_origin_private.pair_projects.id"
+      },
+      {
+        "column": "public.vo_pair_transitions.a",
+        "basis": "view trace: passes through view_origin_private.pair_refs.a"
+      },
+      {
+        "column": "public.vo_pair_transitions.b",
+        "basis": "view trace: passes through view_origin_private.pair_refs.b"
+      },
+      {
+        "column": "public.vo_projects.id",
+        "basis": "view trace: passes through view_origin_private.projects.id"
+      },
+      {
+        "column": "public.vo_projects.name",
+        "basis": "view trace: passes through view_origin_private.projects.name"
+      },
+      {
+        "column": "public.vo_projects.org_id",
+        "basis": "view trace: passes through view_origin_private.projects.org_id"
+      },
+      {
+        "column": "public.vw_checked_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_checked_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
+      },
+      {
+        "column": "public.vw_checked_rule_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_checked_trigger_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_outer_checked_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_outer_checked_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
+      },
+      {
+        "column": "public.vw_outer_checked_rule_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_outer_checked_trigger_notes.id",
+        "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_outer_checked_trigger_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
+      }
+    ],
+    "embeds": [
+      {
+        "origin": "public.best_friends",
+        "via": "best_friends_first_user_fkey",
+        "target": "public.users",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.best_friends",
+        "via": "best_friends_second_user_fkey",
+        "target": "public.users",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.channel_details",
+        "via": "channel_details_id_fkey",
+        "target": "public.channels",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.inh_part_projects",
+        "via": "inh_part_projects_org_id_fkey",
+        "target": "public.inh_orgs",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.messages",
+        "via": "messages_channel_id_fkey",
+        "target": "public.channels",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.messages",
+        "via": "messages_channel_id_fkey",
+        "target": "public.channels",
+        "basis": "function rows: the key columns are stored ones of the table that declares the key"
+      },
+      {
+        "origin": "public.messages",
+        "via": "messages_username_fkey",
+        "target": "public.users",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.vo_projects",
+        "via": "projects_org_id_fkey",
+        "target": "public.vo_orgs",
+        "basis": "view trace: the key passes through a column of a base table whose key is validated"
+      }
+    ],
+    "routines": [
+      {
+        "routine": "personal.ext_defaulted(public.ext_label_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "personal.ext_label(public.ext_label_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "personal.ext_va_label(public.ext_label_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "personal.label(public.cast_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_default_first(public.default_arg_cases,integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_exact_first(public.default_arg_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_partial(public.default_arg_cases,integer,integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_required(public.default_arg_cases,integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_same_schema(public.default_arg_cases)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.da_same_schema(public.default_arg_cases,integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.note()",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_different_return(boolean)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_different_return(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_different_return(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_named_and_unnamed_jsonb(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_named_and_unnamed_jsonb(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_no_params_or_unnamed()",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_no_params_or_unnamed(boolean)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_no_params_or_unnamed(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default()",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default_overload()",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default_overload(boolean)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default_overload(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_default_overload(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_integer(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_json(json)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_jsonb(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_jsonb_and_text_default(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_jsonb_and_text_default(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_jsonb_default(jsonb)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_text(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.polymorphic_function_with_unnamed_xml(xml)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.postgrest_resolvable_with_override_function(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.postgrest_resolvable_with_override_function(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.postgrest_unresolvable_function(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.postgrest_unresolvable_function(text)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.proof_coalesce_default(integer)",
+        "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.proof_count_messages(text)",
+        "basis": "count() never returns NULL; an ungrouped aggregate query returns exactly one row, even over no input"
+      },
+      {
+        "routine": "public.proof_has_messages()",
+        "basis": "EXISTS is true or false; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.proof_is_not_three(integer)",
+        "basis": "IS [NOT] DISTINCT FROM is true or false; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.proof_message_ids()",
+        "basis": "non-null expression; every element is the value of a returned row"
+      },
+      {
+        "routine": "public.proof_size_label(integer)",
+        "basis": "every CASE branch, the ELSE included, is non-null; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.result_form_ints()",
+        "basis": "non-null expression; every element is the value of a returned row"
+      }
+    ]
+  },
+  "claims": [
+    {
+      "kind": "column",
+      "column": "personal.users.data",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the tests store documents of CustomUserDataType in the column",
+      "redundant": false,
+      "applied": [
+        "database personal.users Row",
+        "database public.get_personal_users() Returns"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.users.data",
+      "dimension": "read",
+      "declares": [
+        "value"
+      ],
+      "reason": "the tests store documents of CustomUserDataType in the column",
+      "redundant": false,
+      "applied": [
+        "database public.function_returning_row() Returns",
+        "database public.function_returning_set_of_rows() Returns",
+        "database public.function_returning_single_row(public.messages) Returns",
+        "database public.s14_active_bypassing_view() Returns",
+        "database public.s14_active_through_view() Returns",
+        "database public.users Row",
+        "database public.users_payload_and_name() Returns",
+        "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->>en",
+        "operand r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x|data->record",
+        "select f|public|function_returning_row|*",
+        "select f|public|function_returning_set_of_rows|*",
+        "select r|public|best_friends|first_user:users!best_friends_first_user_fkey(*), second_user:users!best_friends_second_user_fkey(*), third_wheel:users!best_friends_third_wheel_fkey(*)",
+        "select r|public|best_friends|first_user:users!first_user(*), second_user:users!second_user(*), third_wheel:users!third_wheel(*)",
+        "select r|public|best_friends|users!first_user(*)",
+        "select r|public|best_friends|users!first_user(*), users!second_user(*)",
+        "select r|public|messages|user:users(*)",
+        "select r|public|user_profiles|*,users!left(*)",
+        "select r|public|user_profiles|user:username(*)",
+        "select r|public|user_profiles|username(*)",
+        "select r|public|user_profiles|users!left(*)",
+        "select r|public|user_profiles|users(*)",
+        "select r|public|users|data",
+        "select r|public|users|data->foo->bar, data->foo->>baz",
+        "select r|public|users|first_friend_of:best_friends!first_user(*, first_user:users!first_user(*)), second_friend_of:best_friends!second_user(*), third_wheel_of:best_friends!third_wheel(*)",
+        "select r|public|users|username, t:data->>en, a:data->bar->baz, b:data->bar->>baz, r:data->record->>k, j:data->record, n:data->foo->nope, i:data->0->>x, k:data->\"0\"->>x"
+      ]
+    }
+  ],
+  "coverage": {
+    "relations": 80,
+    "proofs": 50,
+    "claims": 2,
+    "redundant": 0,
+    "applications": 27,
+    "calls": {
+      "escaped-builder": 43,
+      "speculative-select": 4,
+      "unconnected-select": 4,
+      "unresolved-function": 2,
+      "unresolved-operand": 8,
+      "unresolved-select": 9
+    },
+    "speculativePairings": 10
+  }
+}

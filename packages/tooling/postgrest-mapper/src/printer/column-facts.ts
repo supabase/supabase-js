@@ -1,8 +1,7 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
-import { columnKey, columnTypeKey, relationKey, type ColumnRef } from '../keys'
+import { columnKey, relationKey, type ColumnRef } from '../keys'
 import type { SupplementaryRelation } from '../schema'
 import type { TracedColumn } from '../tracer'
-import { quote } from './literal'
 import { tsTypeOf, type TypeContext } from './pg-types'
 import type { PrintDatabaseInput } from './types'
 
@@ -65,7 +64,7 @@ export interface ReadFact {
   pgType: string | null
   /** The column of the relation itself: what an override is keyed by */
   own: ColumnRef
-  /** The column the value is typed by (`SupabaseColumnType`'s key): the base column of a view column */
+  /** The column the value is typed by: the base column of a view column */
   base: ColumnRef
   nullable: boolean
 }
@@ -122,19 +121,11 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
 }
 
 /**
- * What the database says a column holds, before its nullability and before any declaration:
- * `SupabaseColumnType<'schema.relation.column', Derived>` of the column the value is typed by.
+ * What the database says a column holds, before its nullability and before any declaration: the JSON Schema type of
+ * the column the value is typed by when it has one, else the type of its Postgres type. The generated module prints it
+ * as is, and the validation of a declaration checks against it: nothing the application writes sits between the
+ * catalog and either.
  */
-export function catalogType(
-  column: ColumnRef,
-  pgType: string | null,
-  ctx: TypeContext,
-  jsonSchemas: ReadonlyMap<string, string>
-): string {
-  return `SupabaseColumnType<${quote(columnTypeKey(column))}, ${derivedColumnType(column, pgType, ctx, jsonSchemas)}>`
-}
-
-/** The type inside `catalogType`: the JSON Schema type of the column when it has one, else the type of its Postgres type. */
 export function derivedColumnType(
   column: ColumnRef,
   pgType: string | null,

@@ -228,6 +228,9 @@ export type ArgsForSet<K extends string, Defs> = [FitSet<K, Defs>] extends [neve
 export type SentUnder<A, K extends string> = {
   [P in K & keyof A]-?: Exclude<A[P], undefined>
 }
+// the values sent under a key set the consumer could not list (`[string]`, from too many maybe-keys): which maybe-keys
+// were sent is not known, so every one stays optional, as the object has them
+type SentFor<A, K extends string> = string extends K ? Sent<A> : SentUnder<A, K>
 // An overload with a single unnamed json or jsonb parameter (`Args: { '': Json }`, the key `supabase gen types` gives it,
 // optional when the parameter has a default): PostgREST hands it the whole POST body, whatever keys the body has, when
 // no overload is named by them. An unnamed text parameter takes a `text/plain` body, not this one, and an unnamed xml
@@ -271,7 +274,7 @@ type AllArgs<Defs> = Defs extends { Args: infer X } ? X : never
 // one per request: the expected Args of every set whose values fit none of them. `Body`: a set no named overload fits
 // is the body of the unnamed one
 type SetMismatch<A, Defs, KS, Body> = KS extends [infer K extends string]
-  ? [SentUnder<A, K>] extends [ArgsForSet<K, Defs>]
+  ? [SentFor<A, K>] extends [ArgsForSet<K, Defs>]
     ? never
     : Body extends true
       ? [FitSet<K, Defs>] extends [never]

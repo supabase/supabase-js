@@ -65,3 +65,28 @@ const p1 = fno.rpc('find_accounts_plain', { search_name: 'a', in_plan: 'pro' })
 type _50k = Expect<Equal<Data<typeof p1>, { id: number; name: string; plan: string | null }[]>>
 const p2 = fno.rpc('find_accounts_plain', { search_name: 'a', search: 'b', in_plan: 'pro' })
 type _50l = Expect<Equal<Data<typeof p2>, { id: number; name: string; plan: string | null }[]>>
+
+// ---- variants hold when the consumer cannot list the key sets: the nine optional keys (`o0` and `o1` are the variants')
+type Free = {
+  o2?: number
+  o3?: number
+  o4?: number
+  o5?: number
+  o6?: number
+  o7?: number
+  o8?: number
+}
+// a variable that may send `o0` without `o1` is refused, as the literal is
+declare const manyEither: { id: number; o0?: number; o1?: number } & Free
+// @ts-expect-error Argument of type '[{ id: number; o0?: number | undefined; o1?: number | undefined; } & Free]' is not assignable to parameter of type
+fno.rpc('many_options', manyEither)
+// ... one that sends neither, or both, is a call
+declare const manyNeither: { id: number } & Free
+const m1 = fno.rpc('many_options', manyNeither)
+type _50za = Expect<Equal<Data<typeof m1>, number | null>>
+declare const manyBoth: { id: number; o0: number; o1: number } & Free
+const m2 = fno.rpc('many_options', manyBoth)
+type _50zb = Expect<Equal<Data<typeof m2>, number | null>>
+// ... as the literals are
+// @ts-expect-error Argument of type '[{ id: number; o0: number; }]' is not assignable to parameter of type
+fno.rpc('many_options', { id: 1, o0: 1 })

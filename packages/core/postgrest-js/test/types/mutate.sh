@@ -94,6 +94,8 @@ mut test/postgrest.generated.d.ts "/^        proof_count_messages: {\$/,/Returns
 mut test/postgrest.generated.d.ts "/'f|public|proof_count_messages|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the planned result of a proven count regains its null"
 mut test/postgrest.generated.d.ts "/'f|public|proof_message_ids|\*'/,/source: never/s/row: number\$/row: number | null/" gen "proof forced off: the elements of a proven set regain their null"
 mut test/postgrest.generated.d.ts "/^        proof_strict_count: {\$/,/Returns:/s/Returns: number | null\$/Returns: number/" gen "proof forced on: an unproven STRICT result loses its null"
+# a column the file declares of a table reaches the `Returns` of a function whose body passes it through, as it does the planned rows
+mut test/postgrest.generated.d.ts "/^        function_returning_set_of_rows: {\$/,/}\[\]\$/s#^\( *data: \).*\$#\1Json | null#" gen "the Returns of a function loses the claim of the stored column it passes through"
 mut test/types/common/48-column-overrides.test-d.ts "s/^      t: 'light' | 'dark' | null\$/      t: string | null/" loose "a ->> of a declared string member no longer keeps its literals (expectation flipped)"
 mut test/types/common/48-column-overrides.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of an overridden Insert and Update are no longer expected"
 mut test/types/fixture/overrides.d.ts "/Insert: {/,/}/s/^\( *\)quantity:/\1quantity?:/" loose "an Insert requirement a column override declares is no longer required"
@@ -144,7 +146,10 @@ mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error#// ok#" l
 mut test/types/common/51-column-lists.test-d.ts "s#// @ts-expect-error is not assignable to type 'Pick<UserRow, C> | null'#// ok#" loose "a generic repository returning the whole Pick of a loose array is accepted"
 mut test/types/common/51-column-lists.test-d.ts "s/type _51zo = Expect<Equal<Awaited<typeof g3>, { username?: string } | null>>/type _51zo = Expect<Equal<Awaited<typeof g3>, { username: string } | null>>/" loose "the row of a non-tuple array expectation flipped"
 mut test/types/common/51-column-lists.test-d.ts "s/^  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | 'fly' | null }\[\]>\$/  Equal<Data<typeof o4>, { id: number; lane: 'open' | 'closed' | null }[]>/" loose "the widened enum of a list expectation flipped"
-mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: SupabaseColumnType<'ovr.cases.lane', Kind> | null/" loose "a list reads the column of the database, not its declaration"
+mut test/types/fixture/overrides.d.ts "s/^            lane: Lane | null\$/            lane: Kind | null/" loose "a list reads the column of the database, not its declaration"
 mut test/types/strict/column-lists.test-d.ts "s#// @ts-expect-error#// ok#" strict "the strict policy of what follows a column list is no longer expected"
+# argument variants on a call whose key sets the consumer cannot list (more than 6 maybe-keys)
+mut $P/rpc.ts "s/^type SentFor<A, K extends string> = string extends K ? Sent<A> : SentUnder<A, K>\$/type SentFor<A, K extends string> = SentUnder<A, K>/" loose "a call with too many optional keys is held to every key being sent, so a variant is satisfied by the all-present one"
+mut test/types/common/50-function-overrides.test-d.ts "s#// @ts-expect-error Argument of type '\[{ id: number; o0?: number | undefined; o1?: number | undefined; } \& Free\]'#// ok#" loose "the variable that may send one key of a pair is no longer expected to be refused"
 rm -rf .mut
 exit $rc

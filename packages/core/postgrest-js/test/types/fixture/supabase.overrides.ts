@@ -82,6 +82,11 @@ export type Overrides = {
       args: { variants: [['search', 'in_plan'], []] }
       reason: 'a plan is never searched without the word it is searched in'
     }
+    // more optional arguments than the consumer lists the key sets of: the variants still bind
+    'fno.many_options(integer,integer,integer,integer,integer,integer,integer,integer,integer,integer)': {
+      args: { variants: [['o0', 'o1'], []] }
+      reason: 'o0 and o1 are sent together'
+    }
     // an anonymous record
     'fno.account_record()': {
       returns: { value: { id: number; label: string } }

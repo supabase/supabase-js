@@ -4,7 +4,6 @@
 // `args.variants` prints the function once per variant: the keys it lists are required, the other keys some variant
 // lists are `never`, and the arguments no variant lists are what the catalog says. Everything not declared is what the
 // database proves.
-import type { SupabaseColumnType } from '../../../src/index'
 
 type PgrstObject<R> = [R] extends [unknown]
   ? { [K in keyof R as K extends string ? `${K}` : K]: R[K] }
@@ -17,9 +16,9 @@ type City = Fn['fno.addresses()']['returns']['fields']['city']['value']
 type Record_ = Fn['fno.account_record()']['returns']['value']
 
 type AccountRow = PgrstObject<{
-  id: SupabaseColumnType<'fno.accounts.id', number>
-  name: SupabaseColumnType<'fno.accounts.name', string>
-  plan: SupabaseColumnType<'fno.accounts.plan', string> | null
+  id: number
+  name: string
+  plan: string | null
 }>
 type AccountSources = { id: 'id'; name: 'name'; plan: 'plan' }
 
@@ -29,19 +28,19 @@ declare global {
       Tables: {
         accounts: {
           Row: {
-            id: SupabaseColumnType<'fno.accounts.id', number>
-            name: SupabaseColumnType<'fno.accounts.name', string>
-            plan: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id: number
+            name: string
+            plan: string | null
           }
           Insert: {
-            id?: SupabaseColumnType<'fno.accounts.id', number>
-            name: SupabaseColumnType<'fno.accounts.name', string>
-            plan?: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id?: number
+            name: string
+            plan?: string | null
           }
           Update: {
-            id?: SupabaseColumnType<'fno.accounts.id', number>
-            name?: SupabaseColumnType<'fno.accounts.name', string>
-            plan?: SupabaseColumnType<'fno.accounts.plan', string> | null
+            id?: number
+            name?: string
+            plan?: string | null
           }
           FactColumns: 'id' | 'name' | 'plan'
           Relationships: []
@@ -82,6 +81,38 @@ declare global {
           Returns: { id: number; name: string; plan: string | null }[]
           SetofOptions: { from: '*'; to: 'accounts'; isOneToOne: false; isSetofReturn: true }
         }
+        // seven free optional keys: the consumer cannot list the key sets a call serializes to, and the variants hold anyway
+        many_options:
+          | {
+              Args: {
+                id: number
+                o0: number
+                o1: number
+                o2?: number
+                o3?: number
+                o4?: number
+                o5?: number
+                o6?: number
+                o7?: number
+                o8?: number
+              }
+              Returns: number | null
+            }
+          | {
+              Args: {
+                id: number
+                o0?: never
+                o1?: never
+                o2?: number
+                o3?: number
+                o4?: number
+                o5?: number
+                o6?: number
+                o7?: number
+                o8?: number
+              }
+              Returns: number | null
+            }
         account_record: { Args: Record<string, never>; Returns: Record_ | null }
       }
       Enums: {}
@@ -117,9 +148,9 @@ declare global {
           allowed: 'name_param'
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+          row: PgrstObject<{ name: string; plan: Plan }>
           source: {
-            row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+            row: PgrstObject<{ name: string; plan: Plan }>
             sources: { name: 'name'; plan: 'plan' }
           }
         },
@@ -133,7 +164,7 @@ declare global {
           form: 'rows'
           row: PgrstObject<{ plan: Plan }>
           source: {
-            row: PgrstObject<{ name: SupabaseColumnType<'fno.accounts.name', string>; plan: Plan }>
+            row: PgrstObject<{ name: string; plan: Plan }>
             sources: { name: 'name'; plan: 'plan' }
           }
           sources: { plan: 'plan' }
@@ -177,6 +208,17 @@ declare global {
         },
       ]
     }
+    'f|fno|many_options|*': {
+      calls: [
+        {
+          allowed: 'id' | 'o0' | 'o1' | 'o2' | 'o3' | 'o4' | 'o5' | 'o6' | 'o7' | 'o8'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+      ]
+    }
     'f|fno|account_record|*': {
       calls: [
         {
@@ -190,3 +232,5 @@ declare global {
     }
   }
 }
+
+export {}

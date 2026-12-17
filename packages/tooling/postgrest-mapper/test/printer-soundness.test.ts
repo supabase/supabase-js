@@ -1,6 +1,6 @@
 import type { AcquiredSchema } from '../src'
 import { acquireFromStack } from './support/acquired'
-import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
+import { typecheckConsumer } from './support/consumer'
 import { generateText, withThemeCheck } from './support/declarations'
 
 let acquired: AcquiredSchema
@@ -91,9 +91,7 @@ describe('JSON Schema of a CHECK constraint', () => {
       withThemeCheck(acquired)
     )
     const derived = (key: string): string =>
-      /SupabaseColumnType<'public\.users\.data', (.*?)>(?: \| null)?, \[/.exec(
-        entryOf(text, key)
-      )?.[1] ?? ''
+      /PgrstJson(?:Text)?<(.*?)(?: \| null)?, \[/.exec(entryOf(text, key))?.[1] ?? ''
     // the table's own rows satisfy the CHECK
     expect(derived('r|public|users|theme:data->>theme')).toContain("'light' | 'dark'")
     // the rows of a function do not have to
@@ -104,45 +102,5 @@ describe('JSON Schema of a CHECK constraint', () => {
     ]) {
       expect(derived(key)).toBe('Json')
     }
-  }, 120_000)
-})
-
-describe('min and max of a JSON path', () => {
-  const OVERRIDE = `
-import type { Equal, Expect } from './helpers'
-declare global {
-  interface SupabaseColumnTypes {
-    'public.users.data': { theme: 'light' | 'dark' }
-  }
-}
-type Selects = SupabaseSelects
-export type Plain = Expect<Equal<Selects['r|public|users|theme:data->>theme']['row']['theme'], 'light' | 'dark' | null>>
-export type Latest = Expect<Equal<Selects['r|public|users|latest:data->>theme.max()']['row']['latest'], 'light' | 'dark' | null>>
-`
-
-  // the aggregate keeps the type of the value it aggregates, and the override of its column is part of that type
-  it('keeps the override of the column the path reads', async () => {
-    const text = await declarationsOf(`
-      supabase.from('users').select('theme:data->>theme')
-      supabase.from('users').select('latest:data->>theme.max()')
-      supabase.from('users').select('first:data->>theme.min()')
-    `)
-    for (const key of [
-      'r|public|users|latest:data->>theme.max()',
-      'r|public|users|first:data->>theme.min()',
-    ]) {
-      expect(entryOf(text, key)).toContain(
-        "PgrstJsonText<SupabaseColumnType<'public.users.data', Json> | null, [{ op: '->>'; key: 'theme' }]>"
-      )
-    }
-    const checked = typecheckConsumer({
-      files: {
-        'db.d.ts': text,
-        'helpers.ts': `import type { Json } from './db'\n${TYPE_HELPERS}export type { Json }\n`,
-        'override.ts': OVERRIDE,
-      },
-    })
-    expect(checked.byFile.get('override.ts') ?? []).toEqual([])
-    expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
   }, 120_000)
 })
