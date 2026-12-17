@@ -53,7 +53,7 @@ export interface SupplementaryRelation {
   updatable: { insert: boolean; update: boolean; delete: boolean }
   /** The view was created `WITH [LOCAL | CASCADED] CHECK OPTION` (`reloptions`): a write that its WHERE rejects fails */
   checkOption: boolean
-  /** The relation has an INSTEAD OF trigger for the statement: `updatable` does not count triggers */
+  /** The relation has an INSTEAD OF trigger for the statement that fires in a normal session (not a disabled or replica-only one): `updatable` does not count triggers */
   insteadTriggers: { insert: boolean; update: boolean }
   /** The relation has an INSTEAD rule (other than `_RETURN`) for INSERT or UPDATE, conditional or not */
   insteadRules: boolean

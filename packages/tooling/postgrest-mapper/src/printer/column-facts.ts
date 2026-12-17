@@ -85,19 +85,37 @@ export interface ReadFact {
   queryNull?: string
 }
 
-/** The plain columns of `Row`: any other provenance (`select=*` yields plain columns only) carries no source to override. */
-export function readFact(p: PrintedRelation, field: ShapeField): ReadFact | undefined {
+/**
+ * The plain columns of `Row`: any other provenance (`select=*` yields plain columns only) carries no source to override.
+ * With `triggered` the fact is that of the row an INSTEAD OF trigger returns, which the view's query says nothing of:
+ * the column's own type, and NULL whatever the query proves.
+ */
+export function readFact(
+  p: PrintedRelation,
+  field: ShapeField,
+  triggered = false
+): ReadFact | undefined {
   if (field.provenance.kind !== 'plain') return undefined
+  const own = { schema: p.relation.schema, relation: p.relation.name, column: field.name }
+  if (triggered) return { name: field.name, pgType: field.pgType, own, base: own, nullable: true }
   const k = columnOf(p, field.name)
   return {
     name: field.name,
     pgType: field.pgType,
-    own: { schema: p.relation.schema, relation: p.relation.name, column: field.name },
+    own,
     base: k.column,
     nullable: k.nullable ?? field.nullable,
     ...(k.queryNull ? { queryNull: k.queryNull } : {}),
   }
 }
+
+/**
+ * Whether an INSTEAD OF trigger takes the insert or the update of the relation. What a write to such a view answers with
+ * is the row the trigger returns, which one `WriteRow` and a `w|` select entry are shared by every statement for: the
+ * relation is triggered for both when it is for either.
+ */
+export const triggerWritten = (r: SupplementaryRelation): boolean =>
+  r.insteadTriggers.insert || r.insteadTriggers.update
 
 /** A column of `Insert` or `Update`, from the catalog. */
 export interface WriteFact {
@@ -113,7 +131,8 @@ export interface WriteFact {
 /**
  * The columns a write can set: a generated column and an identity `ALWAYS` one cannot be written, and neither can a
  * view column that is not a plain reference to a column of an updatable table, unless an INSTEAD OF trigger takes the
- * statement: the trigger receives every column of the view in `NEW`.
+ * statement: the trigger receives every column of the view in `NEW`, whatever the view's query proves of it, so each
+ * takes the column's own type and NULL.
  */
 export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): WriteFact[] {
   const facts: WriteFact[] = []
@@ -121,11 +140,12 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
   const trigger = p.placement === 'Views' && p.relation.insteadTriggers[mode]
   for (const c of columns) {
     if (c.generated !== null || c.identity === 'always' || !(c.updatable || trigger)) continue
-    const k = columnOf(p, c.name)
+    const own = { schema: p.relation.schema, relation: p.relation.name, column: c.name }
+    const k = trigger ? { column: own, nullable: true } : columnOf(p, c.name)
     facts.push({
       name: c.name,
       pgType: c.type,
-      own: { schema: p.relation.schema, relation: p.relation.name, column: c.name },
+      own,
       base: k.column,
       nullable: k.nullable ?? !c.notNull,
       required:

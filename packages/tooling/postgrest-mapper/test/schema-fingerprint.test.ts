@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { connectPg, schemaFingerprint, type DbConnection } from '../src'
+import { acquireSupplementary, connectPg, schemaFingerprint, type DbConnection } from '../src'
 import { stackDbUrl } from './support/acquired'
 
 /**
@@ -13,6 +13,7 @@ describe('schema fingerprint', () => {
   let server: DbConnection
   let reader: DbConnection
   let admin: DbConnection
+  let url: string
 
   const fingerprint = () => schemaFingerprint(reader)
 
@@ -32,10 +33,11 @@ describe('schema fingerprint', () => {
     const serverUrl = await stackDbUrl()
     server = await connectPg(serverUrl)
     await server.query(`CREATE DATABASE ${scratch}`)
-    const url = new URL(serverUrl)
-    url.pathname = `/${scratch}`
-    reader = await connectPg(url.toString())
-    admin = await connectPg(url.toString())
+    const scratchUrl = new URL(serverUrl)
+    scratchUrl.pathname = `/${scratch}`
+    url = scratchUrl.toString()
+    reader = await connectPg(url)
+    admin = await connectPg(url)
     await admin.query(`CREATE TYPE public.mood AS ENUM ('sad', 'ok')`)
     await admin.query(`CREATE TABLE public.items (id int PRIMARY KEY, label text)`)
     await admin.query(
@@ -92,6 +94,48 @@ describe('schema fingerprint', () => {
     expectChange(`CREATE CAST (public.mood AS int) WITH INOUT AS ASSIGNMENT`))
 
   test('dropping a table changes it', () => expectChange(`DROP TABLE public.doomed`))
+
+  // `relhastriggers` stays true while any trigger remains, so only the rows of `pg_trigger` tell which write paths a view
+  // has; what the acquisition reads of them follows
+  describe('the INSTEAD OF triggers of a view', () => {
+    const triggerFunction = `CREATE FUNCTION public.items_write() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'`
+    const instead = (name: string, event: 'INSERT' | 'UPDATE') =>
+      `CREATE TRIGGER ${name} INSTEAD OF ${event} ON public.items_writable FOR EACH ROW EXECUTE FUNCTION public.items_write()`
+    const paths = async () =>
+      (await acquireSupplementary(reader, ['public'], [])).relations.find(
+        (r) => r.name === 'items_writable'
+      )?.insteadTriggers
+
+    test('adding, dropping and disabling one of two changes it, and the write paths follow', async () => {
+      await admin.query(`CREATE VIEW public.items_writable AS SELECT id, label FROM public.items`)
+      await admin.query(triggerFunction)
+      expect(await paths()).toEqual({ insert: false, update: false })
+
+      await expectChange(instead('items_writable_insert', 'INSERT'))
+      expect(await paths()).toEqual({ insert: true, update: false })
+      await expectChange(instead('items_writable_update', 'UPDATE'))
+      expect(await paths()).toEqual({ insert: true, update: true })
+
+      // the view still has a trigger: only the trigger rows say that this one is gone
+      await expectChange(`DROP TRIGGER items_writable_insert ON public.items_writable`)
+      expect(await paths()).toEqual({ insert: false, update: true })
+
+      // `ALTER TABLE ... DISABLE TRIGGER` refuses a view, so the catalog is written directly, as a superuser
+      const superuser = new URL(url)
+      superuser.username = 'supabase_admin'
+      const owner = await connectPg(superuser.toString())
+      try {
+        const before = await fingerprint()
+        await owner.query(
+          `UPDATE pg_catalog.pg_trigger SET tgenabled = 'D' WHERE tgname = 'items_writable_update'`
+        )
+        expect(await fingerprint()).not.toBe(before)
+      } finally {
+        await owner.close()
+      }
+      expect(await paths()).toEqual({ insert: false, update: false })
+    })
+  })
 
   test('ANALYZE leaves it unchanged', () => expectUnchanged(`ANALYZE public.items`))
 

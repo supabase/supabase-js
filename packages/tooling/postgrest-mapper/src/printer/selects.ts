@@ -251,7 +251,9 @@ class ShapePrinter {
      */
     private readonly requestSchema?: string,
     /** The root rows are those of a function (an RPC): whether or not its trace is known */
-    private readonly functionRoot = false
+    private readonly functionRoot = false,
+    /** The root rows are the ones an INSTEAD OF trigger returns: the view's query proves nothing of them */
+    private readonly triggerRoot = false
   ) {}
 
   print(shape: ResultShape): PrintedShape {
@@ -294,7 +296,9 @@ class ShapePrinter {
   ): Member[] {
     const members: Member[] = []
     for (const field of shape.fields) {
-      const leaf = this.context.overrides.capture(() => this.leaf(field, rows))
+      const leaf = this.context.overrides.capture(() =>
+        this.leaf(field, rows, false, root && this.triggerRoot)
+      )
       const member: Member = {
         name: field.name,
         type: applyOps(leaf.value, ops),
@@ -556,7 +560,12 @@ class ShapePrinter {
    * The type of a field. `valueOnly` is the value alone, without the NULL the field can be (what a filter compares
    * against): the same resolution, so a filter on a column sees what a select of it returns.
    */
-  private leaf(field: ShapeField, rows: FunctionRows | undefined, valueOnly = false): string {
+  private leaf(
+    field: ShapeField,
+    rows: FunctionRows | undefined,
+    valueOnly = false,
+    triggered = false
+  ): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
       // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
@@ -565,7 +574,8 @@ class ShapePrinter {
     }
     this.learnDomain(field)
     if (prov.kind === 'plain' && prov.functionRows !== true) {
-      const k = this.columnOf(prov.source)
+      // the row a trigger returns is not the view's query: the column's own type, NULL
+      const k = triggered ? { column: prov.source, nullable: true } : this.columnOf(prov.source)
       const column = this.derived(k.column, field.pgType)
       return this.context.overrides.type(
         prov.source,
@@ -875,9 +885,13 @@ export function printResultShape(
   /** The schema of the request: that of the root relation, except for an RPC, whose function is in it */
   requestSchema: string = shape.relation.schema,
   /** The rows are those of a function (an RPC), traced or not */
-  functionRoot = false
+  functionRoot = false,
+  /** The rows are the ones an INSTEAD OF trigger returns */
+  triggerRoot = false
 ): PrintedShape {
-  return new ShapePrinter(context, degraded, rows, requestSchema, functionRoot).print(shape)
+  return new ShapePrinter(context, degraded, rows, requestSchema, functionRoot, triggerRoot).print(
+    shape
+  )
 }
 
 /** Whether a `!inner` embed is anywhere under the shape: it can drop the row the embed hangs from. */
@@ -925,7 +939,18 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     // claimed of it (an embed of the same view in the response is read through its query, and is left unclaimed too)
     const written =
       entry.key.startsWith('w|') && context.unenforcedViews.has(relationKey(schema, name))
-    const print = () => printResultShape(context, entry.shape, entry.degraded ?? [])
+    // and the row of one an INSTEAD OF trigger takes is the trigger's, of which the query proves nothing at all
+    const triggered = written && context.triggerViews.has(relationKey(schema, name))
+    const print = () =>
+      printResultShape(
+        context,
+        entry.shape,
+        entry.degraded ?? [],
+        undefined,
+        schema,
+        false,
+        triggered
+      )
     printed = context.overrides.within(
       `select ${entry.key}`,
       () => {

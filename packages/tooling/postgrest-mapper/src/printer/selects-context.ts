@@ -2,6 +2,7 @@ import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
 import { buildTraceCatalog, type Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
+import { triggerWritten } from './column-facts'
 import { PrintedOverrides } from './overrides'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
 import { buildRoutineDescriptors, type RoutineDescriptors } from './routines'
@@ -50,6 +51,11 @@ export interface SelectsContext {
    * to it returns
    */
   unenforcedViews: ReadonlySet<string>
+  /**
+   * `relationKey(schema, name)` of the views an INSTEAD OF trigger takes a write of (`triggerWritten`): a write answers
+   * with the row the trigger returns, of which the view's query proves nothing
+   */
+  triggerViews: ReadonlySet<string>
   /** `relationKey(schema, name)` of the tables with children by ordinary inheritance, whose foreign keys the children lack */
   inheritanceParents: ReadonlySet<string>
   jsonSchemas: ReadonlyMap<string, string>
@@ -107,6 +113,9 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
       buildTraceCatalog(supplementary)
         .relations.filter((r) => r.predicatesUnenforced)
         .map((r) => relationKey(r.schema, r.name))
+    ),
+    triggerViews: new Set(
+      supplementary.relations.filter(triggerWritten).map((r) => relationKey(r.schema, r.name))
     ),
     validatedForeignKeys: new Set(
       [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]

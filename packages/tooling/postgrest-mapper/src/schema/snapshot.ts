@@ -110,6 +110,45 @@ const SUPPLEMENTARY_ARRAYS = [
   'jsonSchemaChecks',
 ] as const
 
+/**
+ * The write facts of a relation, which decide the statements a view takes and what it answers with: a snapshot without
+ * one, or with one of another shape, would read as a relation no write can reach or one no trigger takes.
+ */
+const RELATION_BOOLEANS = ['checkOption', 'insteadRules', 'insteadRulesBelow'] as const
+const RELATION_STATEMENTS = {
+  updatable: ['insert', 'update', 'delete'],
+  insteadTriggers: ['insert', 'update'],
+} as const
+
+function checkWriteFacts(
+  relation: Record<string, unknown>,
+  path: string,
+  bad: (path: string, expected: string) => void
+): void {
+  for (const key of RELATION_BOOLEANS) {
+    if (typeof relation[key] !== 'boolean') bad(`${path}.${key}`, 'a boolean')
+  }
+  for (const [key, statements] of Object.entries(RELATION_STATEMENTS)) {
+    const value = relation[key]
+    if (!isRecord(value)) {
+      bad(`${path}.${key}`, `an object with a boolean per statement (${statements.join(', ')})`)
+      continue
+    }
+    for (const statement of statements) {
+      if (typeof value[statement] !== 'boolean') bad(`${path}.${key}.${statement}`, 'a boolean')
+    }
+  }
+  const columns = relation.columns
+  if (!Array.isArray(columns)) bad(`${path}.columns`, 'an array')
+  else {
+    columns.forEach((column, i) => {
+      if (!isRecord(column) || typeof column.updatable !== 'boolean') {
+        bad(`${path}.columns[${i}].updatable`, 'a boolean')
+      }
+    })
+  }
+}
+
 /** Parses and validates snapshot text. Every problem names its location. */
 export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
   const problems: string[] = []
@@ -160,6 +199,9 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
       else {
         const index = list.findIndex((item) => !isRecord(item))
         if (index >= 0) bad(`supplementary.${key}[${index}]`, 'an object')
+        else if (key === 'relations' || key === 'referencedRelations') {
+          list.forEach((item, i) => checkWriteFacts(item, `supplementary.${key}[${i}]`, bad))
+        }
       }
     }
   }

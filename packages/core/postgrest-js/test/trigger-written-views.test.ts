@@ -3,10 +3,18 @@ import { expectType, TypeEqual } from './types'
 
 const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
 
-// the writes below leave rows behind: a rerun against the same database needs the ids free
-afterAll(async () => {
-  await postgrest.from('s20_accounts').delete().gte('id', 90)
-})
+// The rows these tests own: every test sets up the rows it reads and writes, and the rows are released before it and
+// after it, so a test passes alone, in any order, and after a run that was interrupted. The ids are reserved for this
+// file.
+const ACCOUNTS = [9001, 9002, 9003]
+const THINGS = [9201, 9202, 9203]
+
+const release = async () => {
+  await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS)
+  await postgrest.from('s22_things').delete().in('id', THINGS)
+}
+beforeEach(release)
+afterEach(release)
 
 // `secret` is a computed column of the views: a CASE over two stored columns, which the database cannot update by
 // itself. An INSTEAD OF trigger receives the whole row, so the column is part of the statement the trigger takes, and
@@ -15,37 +23,40 @@ describe('a computed column of a view that an INSTEAD OF trigger writes', () => 
   test('is accepted by the insert and the update the trigger takes, and the trigger stores it', async () => {
     const inserted = await postgrest
       .from('s20_visible_accounts')
-      .insert({ id: 90, name: 'initech', secret: 'gamma' })
+      .insert({ id: 9001, name: 'initech', secret: 'gamma' })
       .select('id, secret')
     expect(inserted.error).toBeNull()
+    // the trigger returns NEW: the view's query proves nothing of the row
     type Inserted = Exclude<typeof inserted.data, null>
-    expectType<TypeEqual<Inserted, { id: number; secret: string | null }[]>>(true)
-    expect(inserted.data).toEqual([{ id: 90, secret: 'gamma' }])
+    expectType<TypeEqual<Inserted, { id: number | null; secret: string | null }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9001, secret: 'gamma' }])
 
     const updated = await postgrest
       .from('s20_visible_accounts')
       .update({ secret: 'delta' })
-      .eq('id', 90)
+      .eq('id', 9001)
       .select('id, secret')
     expect(updated.error).toBeNull()
-    expect(updated.data).toEqual([{ id: 90, secret: 'delta' }])
+    expect(updated.data).toEqual([{ id: 9001, secret: 'delta' }])
 
-    const stored = await postgrest.from('s20_accounts').select('secret').eq('id', 90)
+    const stored = await postgrest.from('s20_accounts').select('secret').eq('id', 9001)
     expect(stored.data).toEqual([{ secret: 'delta' }])
   })
 
   test('is left out of the statement that no trigger takes', async () => {
+    await postgrest.from('s20_accounts').insert({ id: 9002, name: 'hooli', secret: 'beta' })
+
     // the trigger takes the update only: the insert has the columns the view passes through
     const insert = await postgrest
       .from('s20_update_only_accounts')
       // @ts-expect-error `secret` is no column an insert can write: no INSTEAD OF INSERT trigger takes it
-      .insert({ id: 91, name: 'umbrella', secret: 'epsilon' })
+      .insert({ id: 9003, name: 'umbrella', secret: 'epsilon' })
     expect(insert.error).not.toBeNull()
 
     const update = await postgrest
       .from('s20_update_only_accounts')
       .update({ secret: 'zeta' })
-      .eq('id', 90)
+      .eq('id', 9002)
       .select('secret')
     expect(update.error).toBeNull()
     expect(update.data).toEqual([{ secret: 'zeta' }])
@@ -55,5 +66,70 @@ describe('a computed column of a view that an INSTEAD OF trigger writes', () => 
       .from('s20_untriggered_accounts')
       // @ts-expect-error `secret` is no column an update can write: no trigger and no automatic path takes it
       .update({ secret: 'eta' })
+  })
+})
+
+// `marker` is the constant 1 in the query of the views, and the triggers return NEW. What a read of the view proves is
+// no promise of what a trigger returns: a column the write leaves out is NULL in NEW, and so is the key of an update
+// that sets it to NULL.
+describe('the row an INSTEAD OF trigger returns', () => {
+  test('is what the trigger chose, and is typed as the wire type, not as the view proves it', async () => {
+    const inserted = await postgrest
+      .from('s22_trigger_things')
+      .insert({ id: 9201, label: 'first' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    type Inserted = Exclude<typeof inserted.data, null>
+    expectType<
+      TypeEqual<Inserted, { id: number | null; label: string | null; marker: number | null }[]>
+    >(true)
+    // the constant of the query is no part of NEW
+    expect(inserted.data).toEqual([{ id: 9201, label: 'first', marker: null }])
+
+    // a read goes through the query: the constant holds
+    const read = await postgrest.from('s22_trigger_things').select('id, marker').eq('id', 9201)
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; marker: number }[]>>(true)
+    expect(read.data).toEqual([{ id: 9201, marker: 1 }])
+  })
+
+  test('has a NULL key when the update sets it, and the update accepts the NULL', async () => {
+    await postgrest.from('s22_things').insert({ id: 9202, label: 'second' })
+
+    const updated = await postgrest
+      .from('s22_trigger_things')
+      .update({ id: null })
+      .eq('id', 9202)
+      .select('id')
+    expect(updated.error).toBeNull()
+    type Updated = Exclude<typeof updated.data, null>
+    expectType<TypeEqual<Updated, { id: number | null }[]>>(true)
+    expect(updated.data).toEqual([{ id: null }])
+  })
+
+  test('is the row of the view for a view PostgreSQL writes by itself', async () => {
+    const inserted = await postgrest
+      .from('s22_plain_things')
+      .insert({ id: 9203, label: 'third' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    type Inserted = Exclude<typeof inserted.data, null>
+    expectType<TypeEqual<Inserted, { id: number; label: string; marker: number }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9203, label: 'third', marker: 1 }])
+
+    const updated = await postgrest
+      .from('s22_plain_things')
+      .update({ label: 'fourth' })
+      .eq('id', 9203)
+      .select('id, marker')
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, { id: number; marker: number }[]>>(
+      true
+    )
+    expect(updated.data).toEqual([{ id: 9203, marker: 1 }])
+
+    // a NOT NULL column of the table the view updates takes no NULL
+    postgrest
+      .from('s22_plain_things')
+      // @ts-expect-error `label` is NOT NULL: nothing between the view and the table can make it NULL
+      .update({ label: null })
   })
 })

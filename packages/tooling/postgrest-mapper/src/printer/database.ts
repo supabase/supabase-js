@@ -116,7 +116,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
 
   // Its own instance: the domains that select entries learn while they print stay out of `SupabaseDatabase`
   const selects = createSelectsContext(input)
-  const { types: ctx, routines, unenforcedViews } = selects
+  const { types: ctx, routines, unenforcedViews, triggerViews } = selects
   const argCtx: TypeContext = { ...ctx, jsonType: 'JsonIn' }
 
   const schemaNames = new Set<string>(input.schemas ?? [])
@@ -144,9 +144,10 @@ export function printDatabase(input: PrintDatabaseInput): string {
       nullable
     )
 
-  const rowMembers = (p: PrintedRelation): Member[] =>
+  /** `triggered`: the row an INSTEAD OF trigger returns, whose columns the view's query proves nothing of */
+  const rowMembers = (p: PrintedRelation, triggered = false): Member[] =>
     p.fields.map((f) => {
-      const fact = readFact(p, f)
+      const fact = readFact(p, f, triggered)
       if (!fact) {
         // `select=*` yields plain columns only; anything else carries no source to override
         const derived = f.pgType === null ? 'unknown' : tsTypeOf(f.pgType, ctx)
@@ -203,12 +204,13 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const row = member('Row', () => rowMembers(p))
     const lines = [`${inner}Row: ${row}`]
     // a write to a view that does not enforce its query answers with a row the query rejects: the row of a read, minus
-    // what the file declares of what the view reads, when there is any
+    // what the file declares of what the view reads, when there is any. One an INSTEAD OF trigger takes answers with the
+    // row the trigger returns: the columns' own types, each NULL
     const key = relationKey(p.relation.schema, p.relation.name)
     if (unenforcedViews.has(key)) {
       const written = object(
         overrides.within(`database ${name} WriteRow`, () =>
-          overrides.withoutReadClaims(key, () => rowMembers(p))
+          overrides.withoutReadClaims(key, () => rowMembers(p, triggerViews.has(key)))
         ),
         inner
       )

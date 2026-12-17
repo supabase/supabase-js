@@ -356,6 +356,47 @@ describe('schema acquisition from the supabase-local stack', () => {
       )
     })
 
+    test('a current-format snapshot without the write facts of a relation is rejected, naming the fact', async () => {
+      const path = join(dir, 'malformed-writes.json')
+      const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
+      const relations: Record<string, unknown>[] = good.supplementary.relations
+      const index = relations.findIndex((r) => r.name === 'trigger_writable_view')
+      expect(index).toBeGreaterThanOrEqual(0)
+      const write = (edit: (relation: Record<string, unknown>) => Record<string, unknown>) =>
+        require('node:fs').writeFileSync(
+          path,
+          JSON.stringify({
+            ...good,
+            supplementary: {
+              ...good.supplementary,
+              relations: relations.map((r, i) => (i === index ? edit(r) : r)),
+            },
+          })
+        )
+      // the control: the snapshot as it was acquired reads
+      write((r) => r)
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 3 })
+      // the boolean of format 2
+      write((r) => ({ ...r, insteadTriggers: true }))
+      await expect(readSnapshot(path)).rejects.toThrow(
+        new RegExp(`supplementary\\.relations\\[${index}\\]\\.insteadTriggers: expected an object`)
+      )
+      // a statement missing, a fact missing, a column without its fact
+      write((r) => ({ ...r, insteadTriggers: { insert: true } }))
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /insteadTriggers\.update: expected a boolean/
+      )
+      write(({ insteadRulesBelow: _dropped, ...r }) => r)
+      await expect(readSnapshot(path)).rejects.toThrow(/insteadRulesBelow: expected a boolean/)
+      write((r) => ({
+        ...r,
+        columns: (r.columns as Record<string, unknown>[]).map(({ updatable: _u, ...c }) => c),
+      }))
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /columns\[0\]\.updatable: expected a boolean/
+      )
+    })
+
     test('an invalid snapshot is rejected with its location', async () => {
       const path = join(dir, 'bad.json')
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
