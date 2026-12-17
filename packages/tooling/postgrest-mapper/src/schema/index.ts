@@ -39,7 +39,7 @@ export {
   buildJsonSchemaInput,
   buildTraceCatalog,
   buildViewTraceInput,
-  writesIgnorePredicates,
+  unenforcedCatalog,
 } from './build'
 export type {
   BuildJsonSchemaOptions,
@@ -48,6 +48,8 @@ export type {
   JsonSchemaColumn,
   JsonSchemaInput,
 } from './build'
+export { createWriteTargets, writeEnforcement } from './write-chain'
+export type { WriteEnforcement, WriteTarget, WriteTargets } from './write-chain'
 export { DEFAULT_ACQUIRE_TIMEOUT_MS, DEFAULT_POSTGREST_IMAGE, SUPPLEMENTARY_FORMAT } from './types'
 export type {
   AcquiredSchema,

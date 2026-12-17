@@ -10,6 +10,8 @@ import {
   type TraceInput,
   type Tracer,
 } from '../src'
+import { relationKey } from '../src/keys'
+import { createWriteTargets, unenforcedCatalog, writeEnforcement } from '../src/schema'
 import { stackDbUrl } from './support/acquired'
 
 /**
@@ -84,6 +86,21 @@ create view soundness.noted_over_trigger as select id, note from soundness.noted
 create function soundness.noted_rows() returns table (id int, note text) language sql
   as 'select id, note from soundness.items where note is not null';
 
+-- the options along the chain of a write: a CASCADED option enforces every view below it whatever those have, a LOCAL
+-- one only its own view, and what takes the write (a rule, a trigger) ends what an option above reaches
+create view soundness.chain_cascaded as select id, note from soundness.noted where id > 0
+  with cascaded check option;
+create view soundness.chain_local_over_cascaded as select id, note from soundness.chain_cascaded where id < 1000
+  with local check option;
+create view soundness.chain_local as select id, note from soundness.noted where id > 0
+  with local check option;
+create view soundness.chain_local_over_local as select id, note from soundness.chain_local where id < 1000
+  with local check option;
+create view soundness.chain_cascaded_over_rule as select id, note from soundness.noted_local_rule where id > 0
+  with cascaded check option;
+create view soundness.chain_cascaded_over_trigger as select id, note from soundness.noted_local_trigger where id > 0
+  with cascaded check option;
+
 -- F7: an operator of the schema that wins over the builtin one for two varchar operands
 create function soundness.varchar_equal(varchar, varchar) returns boolean language sql immutable
   as 'select null::boolean';
@@ -109,7 +126,6 @@ let client: Client
 let tracer: Tracer
 let supplementary: Supplementary
 let catalog: TraceCatalog
-let responseCatalog: TraceCatalog
 
 beforeAll(async () => {
   tracer = await createTracer()
@@ -126,7 +142,6 @@ beforeAll(async () => {
   )
   await client.query(`set local search_path = soundness, public`)
   catalog = buildTraceCatalog(supplementary, { searchPath: ['soundness'] })
-  responseCatalog = buildTraceCatalog(supplementary, { searchPath: ['soundness'], response: true })
 }, 60_000)
 afterAll(async () => {
   await client?.query('rollback')
@@ -138,13 +153,20 @@ function viewInput(name: string): TraceInput {
   return buildViewTraceInput({ ...relation, viewDefinition: relation.viewDefinition! }, catalog)
 }
 
-/** The view traced as the row a write through it answers with */
-function responseInput(name: string): TraceInput {
+/** The view traced as the row a write through it answers with: the views of its chain that the write does not enforce are unenforced */
+async function responseInput(name: string): Promise<TraceInput> {
   const relation = supplementary.relations.find((r) => r.name === name)!
+  const byKey = new Map(
+    [...supplementary.relations, ...supplementary.referencedRelations].map((r) => [
+      relationKey(r.schema, r.name),
+      r,
+    ])
+  )
+  const { unenforced } = await writeEnforcement(relation, byKey, await createWriteTargets())
   return buildViewTraceInput(
     { ...relation, viewDefinition: relation.viewDefinition! },
-    responseCatalog,
-    true
+    unenforcedCatalog(catalog, unenforced),
+    unenforced.has(relationKey(relation.schema, relation.name))
   )
 }
 
@@ -198,7 +220,9 @@ describe('a predicate of a view that takes writes (F1)', () => {
     expect(
       await attempt(`update soundness.noted set note = null where id = 1 returning note`)
     ).toEqual([[null]])
-    expect(await verdicts(responseInput('noted'), 'select id, note from soundness.noted')).toEqual({
+    expect(
+      await verdicts(await responseInput('noted'), 'select id, note from soundness.noted')
+    ).toEqual({
       id: 'nn',
       note: 'null',
     })
@@ -216,7 +240,10 @@ describe('a predicate of a view that takes writes (F1)', () => {
       )
     ).toEqual([[null]])
     expect(
-      await verdicts(responseInput('noted_trigger'), 'select id, note from soundness.noted_trigger')
+      await verdicts(
+        await responseInput('noted_trigger'),
+        'select id, note from soundness.noted_trigger'
+      )
     ).toEqual({ id: 'nn', note: 'null' })
   })
 
@@ -232,12 +259,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
       )
     ).toEqual([[null]])
     for (const view of ['noted_local_trigger', 'noted_local_rule']) {
-      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
-        {
-          id: 'nn',
-          note: 'null',
-        }
-      )
+      expect(
+        await verdicts(await responseInput(view), `select id, note from soundness.${view}`)
+      ).toEqual({
+        id: 'nn',
+        note: 'null',
+      })
     }
   })
 
@@ -251,12 +278,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
           `insert into soundness.${view} (id, note) values (${id}, null) returning note`
         )
       ).toEqual([[null]])
-      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
-        {
-          id: 'nn',
-          note: 'null',
-        }
-      )
+      expect(
+        await verdicts(await responseInput(view), `select id, note from soundness.${view}`)
+      ).toEqual({
+        id: 'nn',
+        note: 'null',
+      })
     }
   })
 
@@ -268,7 +295,7 @@ describe('a predicate of a view that takes writes (F1)', () => {
     ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
-        responseInput('noted_over_trigger'),
+        await responseInput('noted_over_trigger'),
         'select id, note from soundness.noted_over_trigger'
       )
     ).toEqual({ id: 'nn', note: 'nn' })
@@ -279,12 +306,12 @@ describe('a predicate of a view that takes writes (F1)', () => {
       expect(
         await attempt(`insert into soundness.${view} (id, note) values (103, null) returning note`)
       ).toBe(CHECK_OPTION_VIOLATION)
-      expect(await verdicts(responseInput(view), `select id, note from soundness.${view}`)).toEqual(
-        {
-          id: 'nn',
-          note: 'nn',
-        }
-      )
+      expect(
+        await verdicts(await responseInput(view), `select id, note from soundness.${view}`)
+      ).toEqual({
+        id: 'nn',
+        note: 'nn',
+      })
     }
   })
 
@@ -296,10 +323,66 @@ describe('a predicate of a view that takes writes (F1)', () => {
     ).toBe(CHECK_OPTION_VIOLATION)
     expect(
       await verdicts(
-        responseInput('noted_over_local'),
+        await responseInput('noted_over_local'),
         'select id, note from soundness.noted_over_local'
       )
     ).toEqual({ id: 'nn', note: 'nn' })
+  })
+
+  it('proves it under a CASCADED option below a LOCAL one: the middle option enforces the view under it', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.chain_local_over_cascaded (id, note) values (201, null) returning note`
+      )
+    ).toBe(CHECK_OPTION_VIOLATION)
+    expect(
+      await verdicts(
+        await responseInput('chain_local_over_cascaded'),
+        'select id, note from soundness.chain_local_over_cascaded'
+      )
+    ).toEqual({ id: 'nn', note: 'nn' })
+  })
+
+  it('does not prove it under LOCAL options over a view without one: no option reaches its predicate', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.chain_local_over_local (id, note) values (202, null) returning note`
+      )
+    ).toEqual([[null]])
+    expect(
+      await verdicts(
+        await responseInput('chain_local_over_local'),
+        'select id, note from soundness.chain_local_over_local'
+      )
+    ).toEqual({ id: 'nn', note: 'null' })
+  })
+
+  it('does not prove it under a CASCADED option over a view an INSTEAD rule takes the write of', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.chain_cascaded_over_rule (id, note) values (203, null) returning note`
+      )
+    ).toEqual([[null]])
+    expect(
+      await verdicts(
+        await responseInput('chain_cascaded_over_rule'),
+        'select id, note from soundness.chain_cascaded_over_rule'
+      )
+    ).toEqual({ id: 'nn', note: 'null' })
+  })
+
+  it('does not prove it under a CASCADED option over a view an INSTEAD OF trigger takes the write of', async () => {
+    expect(
+      await attempt(
+        `insert into soundness.chain_cascaded_over_trigger (id, note) values (204, null) returning note`
+      )
+    ).toEqual([[null]])
+    expect(
+      await verdicts(
+        await responseInput('chain_cascaded_over_trigger'),
+        'select id, note from soundness.chain_cascaded_over_trigger'
+      )
+    ).toEqual({ id: 'nn', note: 'null' })
   })
 
   it('keeps the proof of a view that takes no write, and of a function body', async () => {

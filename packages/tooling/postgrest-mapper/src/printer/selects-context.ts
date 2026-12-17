@@ -1,8 +1,8 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { writesIgnorePredicates, type Supplementary } from '../schema'
+import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import { triggerViewsOf, writeAnswersWiderThanRead } from './column-facts'
+import { triggerViewsOf, writeTraceKey } from './column-facts'
 import { PrintedOverrides } from './overrides'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
 import { buildRoutineDescriptors, type RoutineDescriptors } from './routines'
@@ -46,10 +46,9 @@ export interface SelectsContext {
   /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
   validatedForeignKeys: ReadonlySet<string>
   /**
-   * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects: the view
-   * itself takes the write without a CHECK OPTION to refuse it (`writesIgnorePredicates`), or a view below it does and
-   * no CHECK OPTION above reaches it (`writeAnswersWiderThanRead`). What is declared of what such a view reads does
-   * not hold of the row a write to it returns
+   * `relationKey(schema, name)` of the views whose writes can answer with a row their query rejects: a view of the chain
+   * the write is rewritten through that no CHECK OPTION reaches (`writeEnforcement`), which is what a `writeTraceKey` trace
+   * is for. What is declared of what such a view reads does not hold of the row a write to it returns
    */
   unenforcedViews: ReadonlySet<string>
   /**
@@ -111,12 +110,9 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
         .map((r) => relationKey(r.schema, r.name))
     ),
     unenforcedViews: new Set(
-      supplementary.relations.flatMap((r) => {
-        const key = relationKey(r.schema, r.name)
-        return writesIgnorePredicates(r) || writeAnswersWiderThanRead(input.traces, key)
-          ? [key]
-          : []
-      })
+      supplementary.relations
+        .map((r) => relationKey(r.schema, r.name))
+        .filter((key) => input.traces.has(writeTraceKey(key)))
     ),
     triggerViews: triggerViewsOf(supplementary.relations),
     validatedForeignKeys: new Set(
