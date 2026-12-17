@@ -856,7 +856,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       }
     }
     // what a removed overrides file left behind, next to the tsconfig and next to where it was looked for
-    const obsoleteSidecars = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
+    const leftBehind = await findObsoleteSidecars(fs, [projectDir, dirname(overridesFile)])
     const watchedFiles = [
       ...new Set([
         ...resolved.files,
@@ -1095,6 +1095,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
             speculativePairings: scan.fallbacks.length,
           })
         : undefined
+    // a path this run writes is not left behind: `a.mts` renamed to `a.ts` has the same manifest path
+    const written = new Set([overrides?.checkFile.path, overrides?.manifest.path])
+    const obsoleteSidecars = leftBehind.filter((path) => !written.has(path))
 
     // what the planner answered per key, not the keys asked: a plan that timed out (no entry) and the same plan once
     // it recovers are different outputs (design v5 §5.1: the identity is the sorted (key, entry digest) list). The

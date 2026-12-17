@@ -31,16 +31,17 @@ async function sourceOf(
   name: string
 ): Promise<string | undefined> {
   const path = join(directory, name)
+  const check = CHECK_FILE.exec(name)
+  // by name first: a directory holds files nothing here made, and a read can block (a FIFO) or cost (a big file)
+  if (!check && !name.endsWith('.manifest.json')) return undefined
   const text = await fs.readFile(path).catch(() => undefined)
   if (text === undefined) return undefined
-  const check = CHECK_FILE.exec(name)
   if (check) {
     const sourceName = `${check[1]}.${check[2]}`
     if (!text.startsWith(`${checkFileHeader(sourceName)}\n`)) return undefined
     const source = join(directory, sourceName)
     return checkFileOf(source) === path ? source : undefined
   }
-  if (!name.endsWith('.manifest.json')) return undefined
   let manifest: unknown
   try {
     manifest = JSON.parse(text)

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AcquiredSchema } from '../src'
 import { runCli } from '../src/cli'
+import { findObsoleteSidecars } from '../src/overrides/obsolete'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { createTempProject, type TempProject } from './support/project'
 
@@ -135,6 +136,29 @@ describe('the files of an overrides file that is gone', () => {
     expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
   }, 240_000)
 
+  it('are not removed when the new overrides file shares their path: a.mts renamed to a.ts keeps the new manifest', async () => {
+    // `a.mts` and `a.ts` have different check files but the same manifest, `a.manifest.json`
+    const p = await setup({ 'src/a.overrides.mts': NOTE }, 'src/a.overrides.mts')
+    expect((await generate()).code).toBe(0)
+    expect(exists('src/a.overrides.manifest.json')).toBe(true)
+
+    rmSync(join(p.dir, 'src/a.overrides.mts'))
+    p.write('src/a.overrides.ts', NOTE)
+    p.write('tsconfig.json', tsconfig('src/a.overrides.ts'))
+    const written = await generate()
+    expect(written.code).toBe(0)
+    const lines = written.stdout.split('\n')
+    expect(lines).toContain('wrote src/a.overrides.check.ts')
+    expect(lines).toContain('removed src/a.overrides.check.mts')
+    // the manifest is rewritten for the new file, never removed in the same run
+    expect(lines).not.toContain('removed src/a.overrides.manifest.json')
+    expect(exists('src/a.overrides.manifest.json')).toBe(true)
+    expect(JSON.parse(read('src/a.overrides.manifest.json')).overrides.file).toBe('a.overrides.ts')
+    expect(exists('src/a.overrides.check.ts')).toBe(true)
+    expect(exists('src/a.overrides.check.mts')).toBe(false)
+    expect(await generate('--check')).toMatchObject({ code: 0, stdout: `${OUT} is up to date\n` })
+  }, 240_000)
+
   it('are the only files removed: nothing that merely looks generated is touched', async () => {
     const p = await setup({ 'supabase.overrides.ts': NOTE })
     expect((await generate()).code).toBe(0)
@@ -185,4 +209,28 @@ describe('the files of an overrides file that is gone', () => {
     expect(exists('old.manifest.json')).toBe(false)
     for (const [name, text] of Object.entries(kept)) expect(read(name)).toBe(text)
   }, 180_000)
+})
+
+describe('looking for the files of an overrides file that is gone', () => {
+  it('reads only the files that are named like a check file or a manifest', async () => {
+    const names = [
+      'app.ts',
+      'fifo',
+      'data.json',
+      'notes.manifest.txt',
+      'a.check.ts',
+      'b.manifest.json',
+      'c.check.d.ts',
+    ]
+    const read: string[] = []
+    const fs = {
+      readdir: async () => names.map((name) => ({ name, isDirectory: false })),
+      readFile: async (path: string) => {
+        read.push(path.slice(path.lastIndexOf('/') + 1))
+        throw Object.assign(new Error('unreadable'), { code: 'ENOENT' })
+      },
+    }
+    expect(await findObsoleteSidecars(fs, ['/project'])).toEqual([])
+    expect(read.sort()).toEqual(['a.check.ts', 'b.manifest.json'])
+  })
 })
