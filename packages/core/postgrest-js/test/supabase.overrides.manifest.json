@@ -1,5 +1,5 @@
 {
-  "generator": 37,
+  "generator": 38,
   "schemaInputFingerprint": "4e66526757803c1b9cfab3d86cd75acf83c4604f8058a29dc80e5a37399ccdd5",
   "overrides": {
     "file": "supabase.overrides.ts",
@@ -452,6 +452,10 @@
         "basis": "view trace: passes through public.s43_notes.id"
       },
       {
+        "column": "public.s43_noted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
         "column": "public.s43_trigger_things.id",
         "basis": "view trace: passes through public.s43_things.id"
       },
@@ -466,6 +470,10 @@
       {
         "column": "public.s43_unchecked_things.label",
         "basis": "view trace: passes through public.s43_things.label"
+      },
+      {
+        "column": "public.s43_unchecked_things.marker",
+        "basis": "view trace: an expression that is never null"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -544,8 +552,16 @@
         "basis": "view trace: passes through public.vw_notes.id"
       },
       {
+        "column": "public.vw_checked_rule_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
+      },
+      {
         "column": "public.vw_checked_trigger_notes.id",
         "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_checked_trigger_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
       },
       {
         "column": "public.vw_outer_checked_notes.id",
@@ -558,6 +574,10 @@
       {
         "column": "public.vw_outer_checked_rule_notes.id",
         "basis": "view trace: passes through public.vw_notes.id"
+      },
+      {
+        "column": "public.vw_outer_checked_rule_notes.note",
+        "basis": "view trace: passes through public.vw_notes.note"
       },
       {
         "column": "public.vw_outer_checked_trigger_notes.id",
@@ -1057,7 +1077,7 @@
   ],
   "coverage": {
     "relations": 145,
-    "proofs": 197,
+    "proofs": 202,
     "claims": 14,
     "redundant": 0,
     "applications": 69,

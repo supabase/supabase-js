@@ -2994,6 +2994,10 @@ declare global {
         s43_noted: {
           Row: {
             id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
             note: string | null
           }
           Insert: {
@@ -3034,6 +3038,11 @@ declare global {
         }
         s43_unchecked_things: {
           Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          WriteRow: {
             id: number
             label: string
             marker: number | null
@@ -3306,6 +3315,10 @@ declare global {
         vw_checked_rule_notes: {
           Row: {
             id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
             note: string | null
           }
           Insert: {
@@ -3321,6 +3334,10 @@ declare global {
         }
         vw_checked_trigger_notes: {
           Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
             id: number
             note: string | null
           }
@@ -3358,6 +3375,10 @@ declare global {
         }
         vw_outer_checked_rule_notes: {
           Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
             id: number
             note: string | null
           }
@@ -7094,6 +7115,18 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    'r|public|s43_noted|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s43_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -7750,13 +7783,13 @@ declare global {
       embeds: {}
     }
     'r|public|vw_checked_rule_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'r|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -7906,6 +7939,12 @@ declare global {
       embeds: {}
     }
     't|public|s40_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s43_unchecked_things|id, label, marker': {
       row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
@@ -8157,7 +8196,25 @@ declare global {
       embeds: {}
     }
     'w|public|s40_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number }>
+      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s43_noted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s43_noted|note': {
+      row: PgrstObject<{ note: string | null }>
+      base: 'inherit'
+      sources: { note: 'note' }
+      embeds: {}
+    }
+    'w|public|s43_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
