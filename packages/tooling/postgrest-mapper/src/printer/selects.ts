@@ -938,9 +938,10 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     // the row a write to a view answers with: one its own query need not accept, so what is declared of what it reads is not
     // claimed of it (an embed of the same view in the response is read through its query, and is left unclaimed too)
     const written =
-      entry.key.startsWith('w|') && context.unenforcedViews.has(relationKey(schema, name))
-    // and the row of one an INSTEAD OF trigger takes is the trigger's, of which the query proves nothing at all
-    const triggered = written && context.triggerViews.has(relationKey(schema, name))
+      /^[wt]\|/.test(entry.key) && context.unenforcedViews.has(relationKey(schema, name))
+    // and the row of a statement an INSTEAD OF trigger takes (`t|`) is the trigger's, of which the query proves nothing
+    // at all: the statements it does not take are `w|` and keep what the query proves
+    const triggered = written && entry.key.startsWith('t|')
     const print = () =>
       printResultShape(
         context,

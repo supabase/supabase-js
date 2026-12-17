@@ -47,7 +47,7 @@ directVar = supabase.rpc('get_online_users')
 type Parts<P> =
   P extends PostgrestFilterBuilder<infer B, infer E, infer F, infer M> ? [B, E, F, M] : never
 type _34b = Expect<Equal<Parts<typeof direct>[0], RB<DB, 'public', 'users', 'status'>>>
-type _34c = Expect<Equal<Parts<typeof written>[0], Reselect<WB<DB, 'public', 'users'>, 'status'>>>
+type _34c = Expect<Equal<Parts<typeof written>[0], Reselect<WB<DB, 'public', 'users', 'insert'>, 'status'>>>
 type _34d = Expect<
   Equal<Parts<typeof reselected>[0], Reselect<RB<DB, 'public', 'users', '*'>, 'status'>>
 >

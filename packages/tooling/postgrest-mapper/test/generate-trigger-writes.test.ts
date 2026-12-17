@@ -81,3 +81,37 @@ export type S20Updated = Expect<Equal<Data<typeof s20>, { id: number | null; nam
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// The row a statement answers with is the trigger's only for a statement the trigger takes: a view's write row used to be
+// shared by every statement, so a trigger for one of them widened the answers of the others, which PostgreSQL writes by
+// itself and which keep what the query proves. `secret` is a CASE with ELSE NULL; `id` and `name` are stored columns.
+describe('a statement an INSTEAD OF trigger does not take', () => {
+  const APP = `
+// the trigger takes the insert: its response is the row the trigger returns, and the update and the delete keep their proofs
+const insertedOnInsert = supabase.from('s24_insert_only_items').insert({ id: 1, name: 'a' }).select('id, name')
+export type InsertOnInsertTrigger = Expect<Equal<Data<typeof insertedOnInsert>, { id: number | null; name: string | null }[]>>
+const updatedOnInsert = supabase.from('s24_insert_only_items').update({ name: 'b' }).eq('id', 1).select('id, name')
+export type UpdateOnInsertTrigger = Expect<Equal<Data<typeof updatedOnInsert>, { id: number; name: string }[]>>
+const deletedOnInsert = supabase.from('s24_insert_only_items').delete().eq('id', 1).select('id, name')
+export type DeleteOnInsertTrigger = Expect<Equal<Data<typeof deletedOnInsert>, { id: number; name: string }[]>>
+// the trigger takes the update: the insert and the delete keep their proofs
+const insertedOnUpdate = supabase.from('s24_update_only_items').insert({ id: 1, name: 'a' }).select('id, name')
+export type InsertOnUpdateTrigger = Expect<Equal<Data<typeof insertedOnUpdate>, { id: number; name: string }[]>>
+const updatedOnUpdate = supabase.from('s24_update_only_items').update({ name: 'b' }).eq('id', 1).select('id, name')
+export type UpdateOnUpdateTrigger = Expect<Equal<Data<typeof updatedOnUpdate>, { id: number | null; name: string | null }[]>>
+const deletedOnUpdate = supabase.from('s24_update_only_items').delete().eq('id', 1).select('id, name')
+export type DeleteOnUpdateTrigger = Expect<Equal<Data<typeof deletedOnUpdate>, { id: number; name: string }[]>>
+// a trigger for both statements widens both, and the delete keeps its proofs
+const deletedBoth = supabase.from('s20_visible_accounts').delete().eq('id', 1).select('id, name')
+export type DeleteBoth = Expect<Equal<Data<typeof deletedBoth>, { id: number; name: string }[]>>
+const updatedBoth = supabase.from('s20_visible_accounts').update({ name: 'b' }).eq('id', 1).select('id, name')
+export type UpdateBoth = Expect<Equal<Data<typeof updatedBoth>, { id: number | null; name: string | null }[]>>
+// the input of the statement the trigger does not take is the view's: no secret for the insert of the update-only view
+// @ts-expect-error secret is no column the insert of this view takes
+supabase.from('s24_update_only_items').insert({ id: 1, name: 'a', secret: 'x' })
+supabase.from('s24_insert_only_items').insert({ id: 1, name: 'a', secret: 'x' })
+`
+  it('keeps its proofs, and only the statement the trigger takes answers with the wire type', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})

@@ -142,4 +142,11 @@ type _w1 = Expect<Equal<Data<typeof w1>, { id: number; label: string | null }[]>
 const w2 = supabase.schema('ovr').from('cases_view').select('id, label')
 type _w2 = Expect<Equal<Data<typeof w2>, { id: number; label: string }[]>>
 
+// ---- a write of a statement an INSTEAD OF trigger takes (`trig_things` takes the update): the row of the trigger, where no
+// entry plans the select, and the row of the view for the statements it does not take
+const w3 = supabase.from('trig_things').update({ name: 'b' }).eq('id', 1).select('name')
+type _w3 = Expect<Equal<Data<typeof w3>, { name: string | null }[]>>
+const w4 = supabase.from('trig_things').insert({ name: 'a' }).select('name')
+type _w4 = Expect<Equal<Data<typeof w4>, { name: string }[]>>
+
 export {}

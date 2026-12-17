@@ -206,17 +206,32 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const row = member('Row', () => rowMembers(p))
     const lines = [`${inner}Row: ${row}`]
     // a write to a view that does not enforce its query answers with a row the query rejects: the row of a read, minus
-    // what the file declares of what the view reads, when there is any. One an INSTEAD OF trigger takes answers with the
-    // row the trigger returns: the columns' own types, each NULL
+    // what the file declares of what the view reads, when there is any
     const key = relationKey(p.relation.schema, p.relation.name)
     if (unenforcedViews.has(key)) {
       const written = object(
         overrides.within(`database ${name} WriteRow`, () =>
-          overrides.withoutReadClaims(key, () => rowMembers(p, triggerViews.has(key)))
+          overrides.withoutReadClaims(key, () => rowMembers(p))
         ),
         inner
       )
       if (written !== row) lines.push(`${inner}WriteRow: ${written}`)
+    }
+    // a statement an INSTEAD OF trigger takes answers with the row the trigger returns instead: the columns' own types,
+    // each NULL. `InsteadOf` lists the statements that does, the others answer with `WriteRow`
+    if (triggerViews.has(key)) {
+      const taken = (['insert', 'update'] as const).filter(
+        (mode) => p.relation.insteadTriggers[mode]
+      )
+      lines.push(
+        `${inner}TriggerRow: ${object(
+          overrides.within(`database ${name} TriggerRow`, () =>
+            overrides.withoutReadClaims(key, () => rowMembers(p, true))
+          ),
+          inner
+        )}`,
+        `${inner}InsteadOf: ${taken.map(quote).join(' | ')}`
+      )
     }
     const writable = writableOf(p)
     if (writable.insert) {

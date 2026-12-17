@@ -1096,7 +1096,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
     values:
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'insert'>, never, {}, MutM<{}, false>>
   // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
   /**
    * Perform an INSERT into the table or view.
@@ -1226,7 +1226,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
     options: O
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'insert'>, never, {}, MutM<O, false>>
   insert(values: unknown, options?: InsertOptions): any {
     const { count, defaultToNull = true } = (options ?? {}) as InsertOptions
     const method = 'POST'
@@ -1481,7 +1481,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
     values:
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[]
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, false>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'insert' | 'update'>, never, {}, MutM<{}, false>>
   // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
   /**
    * Perform an UPSERT on the table or view. Depending on the column(s) passed
@@ -1708,7 +1708,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>
       | RejectExcessProperties<InsertOf<DB, S, R>, Row>[],
     options: O
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, false>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'insert' | 'update'>, never, {}, MutM<O, false>>
   upsert(values: unknown, options?: UpsertOptions): any {
     const {
       onConflict,
@@ -1899,7 +1899,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
    */
   update<Row extends UpdateOf<DB, S, R> = never>(
     values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<{}, true>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'update'>, never, {}, MutM<{}, true>>
   // With options. A call that names its row type leaves them uninferred: its `O` is then any the call may send.
   /**
    * Perform an UPDATE on the table or view.
@@ -2055,7 +2055,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
   >(
     values: RejectExcessProperties<UpdateOf<DB, S, R>, Row>,
     options: O
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, true>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'update'>, never, {}, MutM<O, true>>
   update(values: unknown, options?: MutOptions): any {
     const { count } = (options ?? {}) as MutOptions
     const method = 'PATCH'
@@ -2206,7 +2206,7 @@ export default class PostgrestQueryBuilder<DB, S extends string, R extends strin
    */
   delete<const O extends MutOptions | undefined = {}>(
     ...rest: [] | [options: O]
-  ): PostgrestFilterBuilder<WB<DB, S, R>, never, {}, MutM<O, true>>
+  ): PostgrestFilterBuilder<WB<DB, S, R, 'delete'>, never, {}, MutM<O, true>>
   delete(options?: MutOptions): any {
     const { count } = (options ?? {}) as MutOptions
     const method = 'DELETE'

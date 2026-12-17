@@ -2,7 +2,7 @@ import type { ShapeField } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
 import { buildTraceCatalog, type Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import { triggerWritten } from './column-facts'
+import { triggerViewsOf } from './column-facts'
 import { PrintedOverrides } from './overrides'
 import { catalogTypeFacts, rememberDomain, rowTypeOf, type TypeContext } from './pg-types'
 import { buildRoutineDescriptors, type RoutineDescriptors } from './routines'
@@ -114,9 +114,7 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
         .relations.filter((r) => r.predicatesUnenforced)
         .map((r) => relationKey(r.schema, r.name))
     ),
-    triggerViews: new Set(
-      supplementary.relations.filter(triggerWritten).map((r) => relationKey(r.schema, r.name))
-    ),
+    triggerViews: triggerViewsOf(supplementary.relations),
     validatedForeignKeys: new Set(
       [...supplementary.foreignKeys, ...supplementary.referencedForeignKeys]
         .filter((k) => k.validated)

@@ -45,7 +45,7 @@ export type EnclosingOf<B extends BState, C extends string> =
 // widening, not a requirement.)
 // The fact of a filter on a union of columns is a union (one member per column). Widening is what any member may do:
 // `wide` when one member is wide, an embed widened when one member widens it. One distributive pass per key set.
-export type Gate<B extends BState, X> = B['k'] extends 'w' ? Widening<X> : X
+export type Gate<B extends BState, X> = B['k'] extends 'w' | 't' ? Widening<X> : X
 type WideOf<X> = X extends { wide: true } ? true : never
 type WidenedEmbeds<X> = X extends { embeds: infer Em }
   ? { [P in keyof Em]: Em[P] extends { widen: true } ? P : never }[keyof Em]
