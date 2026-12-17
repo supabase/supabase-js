@@ -2056,6 +2056,90 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s56_always",
+            "schema": "public",
+            "element": "public.s56_always"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_conditional",
+            "schema": "public",
+            "element": "public.s56_conditional"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_insert_ruled",
+            "schema": "public",
+            "element": "public.s56_insert_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_over_insert_ruled",
+            "schema": "public",
+            "element": "public.s56_over_insert_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_over_over_ruled",
+            "schema": "public",
+            "element": "public.s56_over_over_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_over_ruled",
+            "schema": "public",
+            "element": "public.s56_over_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_plain",
+            "schema": "public",
+            "element": "public.s56_plain"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_reads_ruled",
+            "schema": "public",
+            "element": "public.s56_reads_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_rule_view",
+            "schema": "public",
+            "element": "public.s56_rule_view"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_ruled",
+            "schema": "public",
+            "element": "public.s56_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_sink",
+            "schema": "public",
+            "element": "public.s56_sink"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s56_update_ruled",
+            "schema": "public",
+            "element": "public.s56_update_ruled"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -3786,6 +3870,90 @@
             "base": null,
             "kind": "c",
             "name": "s55_stored_enabled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_always",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_conditional",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_insert_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_over_insert_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_over_over_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_over_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_plain",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_reads_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_rule_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_sink",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s56_update_ruled",
             "schema": "public",
             "element": null
         },
@@ -14424,6 +14592,186 @@
         {
             "kind": "r",
             "name": "s55_stored_enabled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_always",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_conditional",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_insert_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s56_over_insert_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s56_over_over_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s56_over_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_plain",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s56_reads_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s56_rule_view",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_ruled",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_sink",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s56_update_ruled",
             "schema": "public",
             "columns": [
                 {

@@ -1,5 +1,5 @@
 {
-  "format": 10,
+  "format": 11,
   "postgrest": {
     "release": "16.8"
   },
@@ -11111,10 +11111,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11170,10 +11176,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11219,10 +11231,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11289,10 +11307,16 @@
             "referencedTable": "s29_repositories"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11338,10 +11362,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11398,10 +11428,16 @@
             "referencedTable": "s29_guarded_repositories"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11447,10 +11483,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11507,10 +11549,16 @@
             "referencedTable": "s29_repositories"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11579,10 +11627,16 @@
             "referencedTable": "s29_pair_repositories"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11638,10 +11692,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11697,10 +11757,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11746,10 +11812,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11795,10 +11867,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11855,10 +11933,16 @@
             "referencedTable": "s31_repos"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11904,10 +11988,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -11953,10 +12043,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12002,10 +12098,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12061,10 +12163,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -12130,10 +12238,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12189,10 +12303,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12238,10 +12358,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12287,10 +12413,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12359,10 +12491,16 @@
             "referencedTable": "vo_pairs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12431,10 +12569,16 @@
             "referencedTable": "vo_pairs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12501,10 +12645,16 @@
             "referencedTable": "vo_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12635,10 +12785,16 @@
             "referencedTable": "users"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12704,10 +12860,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12783,10 +12945,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -12962,10 +13130,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13011,10 +13185,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13050,10 +13230,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13150,10 +13336,16 @@
             "referencedTable": "users"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13210,10 +13402,16 @@
             "referencedTable": "hotel"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13259,10 +13457,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13378,10 +13582,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13437,10 +13647,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13497,10 +13713,16 @@
             "referencedTable": "channels"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13556,10 +13778,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13626,10 +13854,16 @@
             "referencedTable": "collections"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13675,10 +13909,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13714,10 +13954,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13773,10 +14019,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13812,10 +14064,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13861,10 +14119,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13920,10 +14184,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -13969,10 +14239,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14018,10 +14294,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14087,10 +14369,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14156,10 +14444,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14225,10 +14519,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14264,10 +14564,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14323,10 +14629,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14372,10 +14684,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14442,10 +14760,16 @@
             "referencedTable": "fc_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14491,10 +14815,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14640,10 +14970,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14689,10 +15025,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14748,10 +15090,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14797,10 +15145,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14867,10 +15221,16 @@
             "referencedTable": "inh_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14937,10 +15297,16 @@
             "referencedTable": "inh_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -14986,10 +15352,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15045,10 +15417,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15105,10 +15483,16 @@
             "referencedTable": "s28_peers"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15205,10 +15589,16 @@
             "referencedTable": "lab"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15305,10 +15695,16 @@
             "referencedTable": "users"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15344,10 +15740,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15403,10 +15805,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15462,10 +15870,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15511,10 +15925,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15560,10 +15980,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15630,10 +16056,16 @@
             "referencedTable": "products"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15699,10 +16131,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15748,10 +16186,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15827,10 +16271,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15876,10 +16326,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15925,10 +16381,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -15964,10 +16426,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16023,10 +16491,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16082,10 +16556,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16141,10 +16621,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16190,10 +16676,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16239,10 +16731,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16288,10 +16786,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16358,10 +16862,16 @@
             "referencedTable": "s15_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16407,10 +16917,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16467,10 +16983,16 @@
             "referencedTable": "s18_plans"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16537,10 +17059,16 @@
             "referencedTable": "s18_accounts"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16617,10 +17145,16 @@
             "referencedTable": "s18_orgs"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16686,10 +17220,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16765,10 +17305,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16814,10 +17360,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16913,10 +17465,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -16983,10 +17541,16 @@
             "referencedTable": "s20_accounts"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17042,10 +17606,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17101,10 +17671,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -17160,10 +17736,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -17229,10 +17811,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17298,10 +17886,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17357,10 +17951,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17406,10 +18006,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17465,10 +18071,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -17524,10 +18136,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": false
@@ -17593,10 +18211,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17652,10 +18276,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -17721,10 +18351,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17780,10 +18416,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17829,10 +18471,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17878,10 +18526,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17938,10 +18592,16 @@
             "referencedTable": "s28_authors"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -17997,10 +18657,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18046,10 +18712,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18105,10 +18777,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18164,10 +18842,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18223,10 +18907,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18282,10 +18972,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18321,10 +19017,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18370,10 +19072,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18419,10 +19127,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18468,10 +19182,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -18507,10 +19227,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18546,10 +19272,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18605,10 +19337,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18654,10 +19392,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18723,10 +19467,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18782,10 +19532,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -18841,10 +19597,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18880,10 +19642,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18929,10 +19697,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -18988,10 +19762,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19057,10 +19837,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19116,10 +19902,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19165,10 +19957,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19224,10 +20022,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -19283,10 +20087,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19342,10 +20152,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -19391,10 +20207,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19450,10 +20272,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19519,10 +20347,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19578,10 +20412,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19627,10 +20467,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19686,10 +20532,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -19745,10 +20597,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19794,10 +20652,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19843,10 +20707,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19892,10 +20762,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -19951,10 +20827,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -20010,10 +20892,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20059,10 +20947,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20108,10 +21002,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20157,10 +21057,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20206,10 +21112,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20255,10 +21167,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20304,10 +21222,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20353,10 +21277,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20402,10 +21332,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20451,10 +21387,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20500,10 +21442,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20549,10 +21497,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20598,10 +21552,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20647,10 +21607,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20696,10 +21662,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20745,10 +21717,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20794,10 +21772,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20843,10 +21827,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20892,10 +21882,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20941,10 +21937,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -20990,10 +21992,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21039,10 +22047,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21088,10 +22102,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21137,10 +22157,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21186,10 +22212,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21235,10 +22267,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21284,10 +22322,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21333,10 +22377,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -21382,10 +22432,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21431,10 +22487,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21490,10 +22552,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21539,10 +22607,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -21588,10 +22662,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21637,10 +22717,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21686,10 +22772,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21735,10 +22827,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21784,10 +22882,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21833,10 +22937,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21882,10 +22992,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": true,
           "update": false
@@ -21931,10 +23047,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -21980,10 +23102,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22029,10 +23157,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22078,10 +23212,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -22127,10 +23267,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22196,10 +23342,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22245,10 +23397,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22294,10 +23452,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22343,10 +23507,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22392,10 +23562,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22441,10 +23617,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22490,10 +23672,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": false
@@ -22539,10 +23727,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22588,10 +23782,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22637,10 +23837,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22686,10 +23892,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -22735,10 +23947,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22784,10 +24002,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22833,10 +24057,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22882,10 +24112,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22931,10 +24167,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -22980,10 +24222,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23029,10 +24277,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23078,10 +24332,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23157,10 +24417,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23217,10 +24483,16 @@
             "referencedTable": "s55_regions"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23266,10 +24538,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23315,10 +24593,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23364,10 +24648,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23413,10 +24703,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23462,10 +24758,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23511,10 +24813,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23560,10 +24868,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23609,10 +24923,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23648,10 +24968,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23708,10 +25034,16 @@
             "referencedTable": "s55_accounts"
           }
         ],
-        "insteadDeleteRules": true,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23757,10 +25089,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23806,10 +25144,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23855,10 +25199,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23904,10 +25254,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": true,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": true,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -23964,10 +25320,16 @@
             "referencedTable": "s55_accounts"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24003,10 +25365,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24052,10 +25420,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24101,10 +25475,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24150,10 +25530,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24166,6 +25552,666 @@
         "name": "s55_stored_enabled",
         "rowSecurity": false,
         "rowType": "public.s55_stored_enabled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_always",
+        "rowSecurity": false,
+        "rowType": "public.s56_always",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_conditional",
+        "rowSecurity": false,
+        "rowType": "public.s56_conditional",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_insert_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_insert_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s56_over_insert_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_over_insert_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_insert_ruled;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s56_over_over_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_over_over_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_over_ruled\n  WHERE (id > 0);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s56_over_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_over_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_ruled;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_plain",
+        "rowSecurity": false,
+        "rowType": "public.s56_plain",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s56_reads_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_reads_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_plain\n  WHERE (id IN ( SELECT s56_ruled.id\n           FROM public.s56_ruled));"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s56_rule_view",
+        "rowSecurity": false,
+        "rowType": "public.s56_rule_view",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_plain;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_ruled",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_sink",
+        "rowSecurity": false,
+        "rowType": "public.s56_sink",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s56_update_ruled",
+        "rowSecurity": false,
+        "rowType": "public.s56_update_ruled",
         "schema": "public",
         "updatable": {
           "delete": true,
@@ -24209,10 +26255,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24258,10 +26310,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": true
@@ -24307,10 +26365,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24356,10 +26420,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": true
@@ -24416,10 +26486,16 @@
             "referencedTable": "users"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24465,10 +26541,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24544,10 +26626,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24603,10 +26691,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24673,10 +26767,16 @@
             "referencedTable": "projects"
           }
         ],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24722,10 +26822,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24771,10 +26877,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24820,10 +26932,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24869,10 +26987,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24928,10 +27052,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -24977,10 +27107,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25036,10 +27172,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25095,10 +27237,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25144,10 +27292,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25193,10 +27347,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25242,10 +27402,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": true,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25291,10 +27457,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": true,
           "update": false
@@ -25340,10 +27512,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25389,10 +27567,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25438,10 +27622,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": true,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -25487,10 +27677,16 @@
           }
         ],
         "enforcedKeys": [],
-        "insteadDeleteRules": false,
-        "insteadDeleteRulesBelow": false,
-        "insteadRules": false,
-        "insteadRulesBelow": false,
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
         "insteadTriggers": {
           "insert": false,
           "update": false
@@ -28155,6 +30351,102 @@
       },
       {
         "base": null,
+        "element": "public.s56_always",
+        "kind": "b",
+        "name": "_s56_always",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_conditional",
+        "kind": "b",
+        "name": "_s56_conditional",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_insert_ruled",
+        "kind": "b",
+        "name": "_s56_insert_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_over_insert_ruled",
+        "kind": "b",
+        "name": "_s56_over_insert_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_over_over_ruled",
+        "kind": "b",
+        "name": "_s56_over_over_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_over_ruled",
+        "kind": "b",
+        "name": "_s56_over_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_plain",
+        "kind": "b",
+        "name": "_s56_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_reads_ruled",
+        "kind": "b",
+        "name": "_s56_reads_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_rule_view",
+        "kind": "b",
+        "name": "_s56_rule_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_ruled",
+        "kind": "b",
+        "name": "_s56_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_sink",
+        "kind": "b",
+        "name": "_s56_sink",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s56_update_ruled",
+        "kind": "b",
+        "name": "_s56_update_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -30134,6 +32426,102 @@
         "element": null,
         "kind": "c",
         "name": "s55_stored_enabled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_always",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_conditional",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_insert_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_over_insert_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_over_over_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_over_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_plain",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_reads_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_rule_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_sink",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s56_update_ruled",
         "notNull": false,
         "schema": "public"
       },
@@ -51107,6 +53495,46 @@
       ],
       [
         {
+          "qiName": "s56_sink",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_sink",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s32_display_things",
           "qiSchema": "public"
         },
@@ -51288,6 +53716,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s24_update_only_items",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_reads_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s56_reads_ruled",
           "tablePKCols": [
             "id"
           ],
@@ -51542,6 +54010,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s50_private_values",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_rule_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s56_rule_view",
           "tablePKCols": [
             "id"
           ],
@@ -54345,6 +56853,46 @@
       ],
       [
         {
+          "qiName": "s56_always",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_always",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s18_invoices",
           "qiSchema": "public"
         },
@@ -54561,6 +57109,46 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": false
+        }
+      ],
+      [
+        {
+          "qiName": "s56_over_insert_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s56_over_insert_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
         }
       ],
       [
@@ -55769,6 +58357,46 @@
       ],
       [
         {
+          "qiName": "s56_insert_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_insert_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s47_cascaded_over_local",
           "qiSchema": "public"
         },
@@ -56493,6 +59121,46 @@
       ],
       [
         {
+          "qiName": "s56_over_over_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s56_over_over_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "inh_orgs",
           "qiSchema": "public"
         },
@@ -56874,6 +59542,46 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s47_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_conditional",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_conditional",
           "tablePKCols": [
             "id"
           ],
@@ -57627,6 +60335,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "messages",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_over_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s56_over_ruled",
           "tablePKCols": [
             "id"
           ],
@@ -59556,6 +62304,86 @@
       ],
       [
         {
+          "qiName": "s56_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_update_ruled",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_update_ruled",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s38_guarded_plain_things",
           "qiSchema": "public"
         },
@@ -60181,6 +63009,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "aggregate_types",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s56_plain",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s56_plain",
           "tablePKCols": [
             "id"
           ],

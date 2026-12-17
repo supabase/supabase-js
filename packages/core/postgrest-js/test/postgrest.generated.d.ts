@@ -2462,6 +2462,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
           Insert: {
             id: number
             note?: string | null
@@ -2469,6 +2474,143 @@ declare global {
           Update: {
             id?: number
             note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_always: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_conditional: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_insert_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_plain: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_sink: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_update_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -4076,17 +4218,18 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -4116,17 +4259,18 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -4182,21 +4326,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4207,21 +4347,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4305,21 +4441,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4330,21 +4462,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4355,21 +4483,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4380,21 +4504,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4405,21 +4525,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4488,16 +4604,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4529,16 +4646,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4549,21 +4667,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
-            note: string
+            note: string | null
           }
-          InsteadOf: 'insert'
+          InsteadOf: 'insert' | 'update'
           Insert: {
             id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4590,17 +4704,13 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
-            note: string
+            note: string | null
           }
-          InsteadOf: 'update'
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4615,21 +4725,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'insert'
+          InsteadOf: 'insert' | 'update'
           Insert: {
             id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4660,21 +4766,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'delete'
+          InsteadOf: 'insert' | 'update' | 'delete'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4706,17 +4808,13 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'update'
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4731,16 +4829,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'update'
           Insert: {
             id?: number
-            note?: string | null
+            note?: string
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -4783,17 +4882,13 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
-            note: string | null
-          }
           TriggerRow: {
             id: number | null
-            note: string
+            note: string | null
           }
-          InsteadOf: 'update'
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4833,8 +4928,13 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4849,8 +4949,13 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4869,9 +4974,9 @@ declare global {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'update'
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -4931,8 +5036,13 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
@@ -5063,16 +5173,17 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert' | 'update'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           FactColumns: 'id' | 'note'
@@ -5150,6 +5261,106 @@ declare global {
             data?: Json | null
           }
           FactColumns: 'id'
+          Relationships: []
+        }
+        s56_over_insert_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_over_over_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_over_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_reads_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s56_rule_view: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
           Relationships: []
         }
         trigger_writable_view: {
@@ -5403,17 +5614,18 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -5460,17 +5672,18 @@ declare global {
             id: number
             note: string
           }
-          WriteRow: {
-            id: number
+          TriggerRow: {
+            id: number | null
             note: string | null
           }
+          InsteadOf: 'insert'
           Insert: {
-            id?: number
+            id?: number | null
             note?: string | null
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -11192,6 +11405,60 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
+    'r|public|s55_stored_disabled|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s56_conditional|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s56_plain|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s56_plain|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s56_ruled|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s56_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s56_sink|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s56_sink|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s56_update_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -12015,6 +12282,12 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s47_over_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|s49_cascaded_over_ruled_join|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -12051,14 +12324,20 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s51_checked_over_both_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|s51_checked_over_insert_intercepted|id, note': {
-      row: PgrstObject<{ id: number | null; note: string }>
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     't|public|s51_checked_over_update_intercepted|id, note': {
-      row: PgrstObject<{ id: number | null; note: string }>
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12076,12 +12355,18 @@ declare global {
       embeds: {}
     }
     't|public|s53_checked_over_keyless|id, note': {
-      row: PgrstObject<{ id: number | null; note: string }>
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     't|public|s53_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_insert_ruled|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
@@ -12119,7 +12404,73 @@ declare global {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
       }
     }
+    't|public|s56_always|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_conditional|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_insert_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_over_insert_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_over_over_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_over_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_rule_view|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s56_update_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|vw_checked_rule_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|vw_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|vw_outer_checked_rule_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
@@ -12413,13 +12764,13 @@ declare global {
       embeds: {}
     }
     'w|public|s47_over_ruled|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'w|public|s49_cascaded_over_ruled_join|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12437,13 +12788,13 @@ declare global {
       embeds: {}
     }
     'w|public|s49_ruled_join|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'w|public|s49_ruled_union|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12461,19 +12812,19 @@ declare global {
       embeds: {}
     }
     'w|public|s51_checked_over_both_ruled|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'w|public|s51_checked_over_insert_intercepted|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'w|public|s51_checked_over_update_intercepted|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12503,7 +12854,7 @@ declare global {
       embeds: {}
     }
     'w|public|s53_checked_over_keyless|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12572,6 +12923,78 @@ declare global {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'w|public|s55_stored_disabled|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_always|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_conditional|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_insert_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_over_insert_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_over_over_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_over_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_plain|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_reads_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_rule_view|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s56_update_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'w|public|users|status': {
       row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null }>
       base: 'inherit'
@@ -12608,7 +13031,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_checked_rule_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -12626,7 +13049,7 @@ declare global {
       embeds: {}
     }
     'w|public|vw_outer_checked_rule_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}

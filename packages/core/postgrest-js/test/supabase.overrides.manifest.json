@@ -1,6 +1,6 @@
 {
   "generator": 43,
-  "schemaInputFingerprint": "e77ff5e31b9b84a01bde4318d94fe2b72e73c2552f1ac590da4276b307fc5a4f",
+  "schemaInputFingerprint": "a9252984c850d7441f0b01ef62753708f39e91965b560b7549fca234ea6823e6",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2ed135fb5a4b3a7efcf07f4b21d789b51bc6fc814ddde364f492e245570441ff"
@@ -920,6 +920,46 @@
         "basis": "view trace: passes through public.s55_jsoned.id"
       },
       {
+        "column": "public.s56_over_insert_ruled.id",
+        "basis": "view trace: passes through public.s56_insert_ruled.id"
+      },
+      {
+        "column": "public.s56_over_insert_ruled.note",
+        "basis": "view trace: passes through public.s56_insert_ruled.note"
+      },
+      {
+        "column": "public.s56_over_over_ruled.id",
+        "basis": "view trace: passes through public.s56_ruled.id"
+      },
+      {
+        "column": "public.s56_over_over_ruled.note",
+        "basis": "view trace: passes through public.s56_ruled.note"
+      },
+      {
+        "column": "public.s56_over_ruled.id",
+        "basis": "view trace: passes through public.s56_ruled.id"
+      },
+      {
+        "column": "public.s56_over_ruled.note",
+        "basis": "view trace: passes through public.s56_ruled.note"
+      },
+      {
+        "column": "public.s56_reads_ruled.id",
+        "basis": "view trace: passes through public.s56_plain.id"
+      },
+      {
+        "column": "public.s56_reads_ruled.note",
+        "basis": "view trace: passes through public.s56_plain.note"
+      },
+      {
+        "column": "public.s56_rule_view.id",
+        "basis": "view trace: passes through public.s56_plain.id"
+      },
+      {
+        "column": "public.s56_rule_view.note",
+        "basis": "view trace: passes through public.s56_plain.note"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1617,8 +1657,8 @@
     }
   ],
   "coverage": {
-    "relations": 228,
-    "proofs": 316,
+    "relations": 240,
+    "proofs": 326,
     "claims": 20,
     "redundant": 0,
     "applications": 78,
