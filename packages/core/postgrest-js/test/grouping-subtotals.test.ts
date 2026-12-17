@@ -424,3 +424,165 @@ describe('the common type of VALUES and COALESCE, aggregate results, array ranks
     expect(nulls(rows, 'online')).toHaveLength(0)
   })
 })
+
+// The rows of migration 00000000000057_grouping_identity_and_omitted_sets.sql: what makes two grouping expressions one
+// (the PostgreSQL type of an aggregate, of an operator or a function result, of an array name), and which sets of a
+// GROUPING SETS omit a column. Each function is run and its rows are read against the type the planner prints for it: a
+// control has the same shape and no NULL in its rows, a function whose expressions differ has the NULLs of the sets that omit
+// the column. `s57_items` has three rows (ids 10050-10052, the second without a status), so the counts are fixed.
+describe('what makes grouping expressions one, and the sets that omit a column (migration 57)', () => {
+  const nulls = <T>(rows: T[], field: keyof T) => rows.filter((row) => row[field] === null)
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+
+  test('F1: string_agg over an enum named bytea is the text aggregate, the cast to the built-in bytea converts it', async () => {
+    type Row = Fns['s57_string_agg_user_bytea']['Returns'][number]
+    expectType<TypeEqual<Row['missing'], boolean | null>>(true)
+    const rows = read(await postgrest.rpc('s57_string_agg_user_bytea'))
+    expect(rows).toHaveLength(2)
+    expect(nulls(rows, 'missing')).toHaveLength(1)
+    // the controls: the built-in bytea aggregate and the text one give the type the cast names, and `missing` is in every set
+    expectType<
+      TypeEqual<Fns['s57_string_agg_builtin_bytea']['Returns'][number]['missing'], boolean>
+    >(true)
+    const builtin = read(await postgrest.rpc('s57_string_agg_builtin_bytea'))
+    expect(builtin).toHaveLength(2)
+    expect(nulls(builtin, 'missing')).toHaveLength(0)
+    expectType<TypeEqual<Fns['s57_string_agg_text']['Returns'][number]['missing'], boolean>>(true)
+    const text = read(await postgrest.rpc('s57_string_agg_text'))
+    expect(text).toHaveLength(2)
+    expect(nulls(text, 'missing')).toHaveLength(0)
+  })
+
+  test('F3: the result type of `id + 1` is not that of `id::numeric + 1`, the converted operand is the same expression only where the operator converts it', async () => {
+    expectType<TypeEqual<Fns['s57_arith_other_result']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const other = read(await postgrest.rpc('s57_arith_other_result'))
+    expect(other).toHaveLength(6)
+    expect(nulls(other, 'k')).toHaveLength(3)
+    // the control: `id + 1.5` converts `id` to numeric itself, so the grouping item is the selected expression
+    expectType<TypeEqual<Fns['s57_arith_same_result']['Returns'][number]['k'], number | null>>(true)
+    const same = read(await postgrest.rpc('s57_arith_same_result'))
+    expect(same).toHaveLength(6)
+    expect(nulls(same, 'k')).toHaveLength(0)
+  })
+
+  test('F4: a function that takes the converted operand is the same expression as the stacked cast, through another conversion it is not', async () => {
+    expectType<TypeEqual<Fns['s57_function_other_hop']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const other = read(await postgrest.rpc('s57_function_other_hop'))
+    expect(other).toHaveLength(6)
+    expect(nulls(other, 'k')).toHaveLength(3)
+    expectType<TypeEqual<Fns['s57_function_stacked_cast']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const stacked = read(await postgrest.rpc('s57_function_stacked_cast'))
+    expect(stacked).toHaveLength(6)
+    expect(nulls(stacked, 'k')).toHaveLength(0)
+  })
+
+  test('F5: `pg_catalog._int8` and `bigint[]` are one array type, `_int4` is another', async () => {
+    expectType<TypeEqual<Fns['s57_array_other_type']['Returns'][number]['k'], number[] | null>>(
+      true
+    )
+    const other = read(await postgrest.rpc('s57_array_other_type'))
+    expect(other).toHaveLength(6)
+    expect(nulls(other, 'k')).toHaveLength(3)
+    expectType<TypeEqual<Fns['s57_array_two_spellings']['Returns'][number]['k'], number[] | null>>(
+      true
+    )
+    const spellings = read(await postgrest.rpc('s57_array_two_spellings'))
+    expect(spellings).toHaveLength(6)
+    expect(nulls(spellings, 'k')).toHaveLength(0)
+  })
+
+  test('F6: a COALESCE of columns the sets omit has a label in each set that keeps a value, none in a set that keeps none', async () => {
+    // `(a, b)` has exactly one of the complementary labels and `(c)` the identifier: five rows, each with a label
+    for (const fn of [
+      's57_grouped_complementary_third',
+      's57_grouped_complementary_third_star',
+    ] as const) {
+      expectType<TypeEqual<Fns[typeof fn]['Returns'][number]['label'], string | null>>(true)
+    }
+    const third = read(await postgrest.rpc('s57_grouped_complementary_third'))
+    expect(third).toHaveLength(5)
+    expect(nulls(third, 'label')).toHaveLength(0)
+    const star = read(await postgrest.rpc('s57_grouped_complementary_third_star'))
+    expect(star).toHaveLength(5)
+    expect(nulls(star, 'label')).toHaveLength(0)
+    // the controls: the empty set omits all three columns, and a set that keeps the CASE without a value has no label
+    expectType<TypeEqual<Fns['s57_grouped_empty_set']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    const empty = read(await postgrest.rpc('s57_grouped_empty_set'))
+    expect(empty).toHaveLength(6)
+    expect(nulls(empty, 'label')).toHaveLength(1)
+    expectType<
+      TypeEqual<Fns['s57_grouped_disjoint_sets']['Returns'][number]['label'], string | null>
+    >(true)
+    const disjoint = read(await postgrest.rpc('s57_grouped_disjoint_sets'))
+    expect(disjoint).toHaveLength(4)
+    expect(nulls(disjoint, 'label')).toHaveLength(2)
+  })
+
+  test('F7: an INTERSECT with an arm that is NULL in every row keeps the NULL in its only row', async () => {
+    expectType<
+      TypeEqual<Fns['s57_intersect_always_null']['Returns'][number]['label'], string | null>
+    >(true)
+    const always = read(await postgrest.rpc('s57_intersect_always_null'))
+    expect(always).toHaveLength(1)
+    expect(nulls(always, 'label')).toHaveLength(1)
+    // the control: neither arm is NULL in every row, and each of the rows has a value in one of the two columns
+    expectType<
+      TypeEqual<Fns['s57_intersect_conditional_arms']['Returns'][number]['label'], string | null>
+    >(true)
+    const conditional = read(await postgrest.rpc('s57_intersect_conditional_arms'))
+    expect(conditional).toHaveLength(3)
+    expect(nulls(conditional, 'label')).toHaveLength(0)
+  })
+
+  test('F8: a type named pg_... or like an array name pg_catalog lacks is the type of its own schema', async () => {
+    // the cast of `public.pg_s57_tag` is the identity: `missing` is in every set under a plain grouping, not under a ROLLUP alone
+    expectType<TypeEqual<Fns['s57_pg_prefixed_domain']['Returns'][number]['missing'], boolean>>(
+      true
+    )
+    const prefixed = read(await postgrest.rpc('s57_pg_prefixed_domain'))
+    expect(prefixed).toHaveLength(2)
+    expect(nulls(prefixed, 'missing')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s57_pg_prefixed_domain_rollup']['Returns'][number]['missing'], boolean | null>
+    >(true)
+    const rollup = read(await postgrest.rpc('s57_pg_prefixed_domain_rollup'))
+    expect(rollup).toHaveLength(2)
+    expect(nulls(rollup, 'missing')).toHaveLength(1)
+    // `_void` is the domain of `public`, as `void` has no array type
+    expectType<TypeEqual<Fns['s57_array_name_of_void']['Returns'][number]['missing'], boolean>>(
+      true
+    )
+    const ofVoid = read(await postgrest.rpc('s57_array_name_of_void'))
+    expect(ofVoid).toHaveLength(2)
+    expect(nulls(ofVoid, 'missing')).toHaveLength(0)
+    // the control: `_int8` is the array type of pg_catalog
+    expectType<TypeEqual<Fns['s57_array_name_owned']['Returns'][number]['missing'], boolean>>(true)
+    const owned = read(await postgrest.rpc('s57_array_name_owned'))
+    expect(owned).toHaveLength(2)
+    expect(nulls(owned, 'missing')).toHaveLength(0)
+  })
+
+  test('F11: array_agg over a domain is the array of the domain, not the array of its base type', async () => {
+    expectType<TypeEqual<Fns['s57_array_agg_domain']['Returns'][number]['missing'], boolean>>(true)
+    const domain = read(await postgrest.rpc('s57_array_agg_domain'))
+    expect(domain).toHaveLength(2)
+    expect(nulls(domain, 'missing')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s57_array_agg_domain_base']['Returns'][number]['missing'], boolean | null>
+    >(true)
+    const base = read(await postgrest.rpc('s57_array_agg_domain_base'))
+    expect(base).toHaveLength(2)
+    expect(nulls(base, 'missing')).toHaveLength(1)
+  })
+})

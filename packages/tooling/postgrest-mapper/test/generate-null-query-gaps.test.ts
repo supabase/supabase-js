@@ -1,6 +1,7 @@
+import { Client } from 'pg'
 import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
 import { DiagnosticCode } from '../src/content-mapper/options'
-import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { createTempProject } from './support/project'
 
 // A NULL the query makes itself is no declaration's to remove, through a `*` under grouping sets, a CASE with no ELSE
@@ -949,16 +950,27 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     expect(rowOf('s57_array_agg_domain_base')).toBe('missing: boolean | null; n: number')
   })
 
+  // the functions whose rows have a NULL in the field, and those whose rows have none
+  const refused = [
+    ['s57_arith_other_result', { k: '' }],
+    ['s57_array_other_type', { k: '' }],
+    ['s57_grouped_empty_set', { label: '' }],
+    ['s57_grouped_disjoint_sets', { label: '' }],
+    ['s57_intersect_always_null', { label: '' }],
+    ['s57_pg_prefixed_domain_rollup', { missing: '' }],
+    ['s57_array_agg_domain_base', { missing: '' }],
+  ] as const
+  // every set has the value (a function supplies a conversion, a spelling of one array type, a label in every set)
+  const kept = [
+    ['s57_arith_same_result', { k: '' }],
+    ['s57_function_stacked_cast', { k: '' }],
+    ['s57_array_two_spellings', { k: '' }],
+    ['s57_grouped_complementary_third', { label: '' }],
+    ['s57_grouped_complementary_third_star', { label: '' }],
+    ['s57_intersect_conditional_arms', { label: '' }],
+  ] as const
+
   it('refuses the declarations that remove a NULL the query makes', async () => {
-    const refused = [
-      ['s57_arith_other_result', { k: '' }],
-      ['s57_array_other_type', { k: '' }],
-      ['s57_grouped_empty_set', { label: '' }],
-      ['s57_grouped_disjoint_sets', { label: '' }],
-      ['s57_intersect_always_null', { label: '' }],
-      ['s57_pg_prefixed_domain_rollup', { missing: '' }],
-      ['s57_array_agg_domain_base', { missing: '' }],
-    ] as const
     const result = await run(`export type Overrides = {
   functions: {
 ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
@@ -971,16 +983,6 @@ ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
-    // every set has the value (a function supplies a conversion, a spelling of one array type, a label in every set), or
-    // the tracer cannot tell the expressions apart: the declaration is applied
-    const kept = [
-      ['s57_arith_same_result', { k: '' }],
-      ['s57_function_stacked_cast', { k: '' }],
-      ['s57_array_two_spellings', { k: '' }],
-      ['s57_grouped_complementary_third', { label: '' }],
-      ['s57_grouped_complementary_third_star', { label: '' }],
-      ['s57_intersect_conditional_arms', { label: '' }],
-    ] as const
     const result = await run(`export type Overrides = {
   functions: {
 ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
@@ -992,4 +994,24 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
     )
   }, 360_000)
+
+  it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const hasNull = async (fn: string, field: string): Promise<boolean> => {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${fn}()`)
+        expect(rows.length).toBeGreaterThan(0)
+        return rows.some((row) => row[field] === null)
+      }
+      for (const [fn, fields] of refused)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
+      for (const [fn, fields] of kept)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
 })
