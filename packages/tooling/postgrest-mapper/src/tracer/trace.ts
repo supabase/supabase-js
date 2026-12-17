@@ -207,11 +207,16 @@ function castKeepsNonNull(from: string, to: string): boolean {
   )
 }
 
-/** The type of an expression with two possible types (set operation arms, COALESCE arguments, VALUES rows). */
+/** The numeric types in the order the implicit casts widen them: PostgreSQL gives branches of two of them the later one */
+const WIDENING = ['int2', 'int4', 'int8', 'numeric', 'float4', 'float8']
+
+/** The type of an expression with two possible types (set operation arms, COALESCE arguments, CASE branches, VALUES rows). */
 function joinTypes(a: string | undefined, b: string | undefined): string | undefined {
   if (a === undefined || b === undefined) return undefined
   if (a === b || b === UNKNOWN) return a
-  return a === UNKNOWN ? b : undefined
+  if (a === UNKNOWN) return b
+  const wider = Math.max(WIDENING.indexOf(a), WIDENING.indexOf(b))
+  return WIDENING.includes(a) && WIDENING.includes(b) ? WIDENING[wider] : undefined
 }
 
 const INTEGERS = ['int2', 'int4', 'int8']
@@ -1176,6 +1181,7 @@ class Run {
           key.referencedSchema === target.schema &&
           key.referencedTable === target.name &&
           key.columns.length === pairs.size &&
+          new Set(key.columns).size === pairs.size &&
           key.columns.every((column, i) => pairs.get(column) === key.referencedColumns[i])
       ) ?? false
     )
@@ -1638,8 +1644,10 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
   const key = c.id === undefined ? undefined : columnKey(c.id)
   if (key !== undefined && sets.every.has(key)) return c
   const omitted = key !== undefined && sets.omitted.has(key)
+  // what a join that matched says of the column is no more true of the rows of a set that leaves it out
+  const { guarded: _guarded, joinNull: _joinNull, ...rest } = c
   return {
-    ...c,
+    ...rest,
     nullable: true,
     reason: c.reason ?? (omitted ? GROUPING_REASON : GROUPING_UNKNOWN),
     ...(omitted ? { queryNull: GROUPING_REASON } : {}),

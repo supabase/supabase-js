@@ -157,11 +157,12 @@ function checkWriteFacts(
         typeof key.referencedTable !== 'string' ||
         !names(key.columns) ||
         !names(key.referencedColumns) ||
-        key.columns.length !== key.referencedColumns.length
+        key.columns.length !== key.referencedColumns.length ||
+        new Set(key.referencedColumns).size !== key.referencedColumns.length
       ) {
         bad(
           `${path}.enforcedKeys[${i}]`,
-          'a key with the referenced schema and table, and as many referencing as referenced column names'
+          'a key with the referenced schema and table, and as many referencing as distinct referenced column names'
         )
       }
     })
@@ -243,6 +244,8 @@ export function parseSnapshot(text: string, label = 'snapshot'): Snapshot {
           list.forEach((item, i) => {
             if (typeof item.signature !== 'string')
               bad(`supplementary.functions[${i}].signature`, 'a function signature')
+            if (typeof item.strict !== 'boolean')
+              bad(`supplementary.functions[${i}].strict`, 'a boolean')
             if (
               !Array.isArray(item.nullDefaults) ||
               !Array.isArray(item.argTypes) ||
