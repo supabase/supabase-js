@@ -12,6 +12,14 @@ export type Overrides = {
       read: { value: CustomUserDataType }
       reason: 'the tests store documents of CustomUserDataType in the column'
     }
+    'public.s47_named_active_users.status': {
+      read: { nullable: false }
+      reason: 'the view below keeps the online users, which have a status'
+    }
+    'public.s47_named_active_users_cascaded.status': {
+      read: { nullable: false }
+      reason: 'the view below keeps the online users, which have a status'
+    }
   }
   functions: {
     'public.s24_strict_double(integer)': {
