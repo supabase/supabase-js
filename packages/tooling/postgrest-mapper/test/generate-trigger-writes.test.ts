@@ -184,3 +184,100 @@ export type Control = Expect<Equal<Data<typeof control>, { id: number; label: st
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// An INSTEAD OF trigger on a view outside the exposed schemas takes a write to the exposed view over it as well: the
+// answer is the row the trigger returns, whatever schema the view the trigger is on belongs to. `s32_outer_private_things`
+// selects from `s32_private.trigger_things`, which selects the constant `marker` and has triggers that return `NEW`.
+describe('a view over a trigger view of a schema PostgREST does not expose', () => {
+  const APP = `
+// the trigger returns NEW, in which a column the application did not write is NULL
+const inserted = supabase.from('s32_outer_private_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+// the trigger receives what the application writes, NULL included
+supabase.from('s32_outer_private_things').insert({ id: null, label: null, marker: null })
+// the outer view still reads what its query proves
+const read = supabase.from('s32_outer_private_things').select('id, label, marker')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; label: string; marker: number }[]>>
+// the control: the same chain with the trigger view in an exposed schema
+const exposed = supabase.from('s28_outer_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Exposed = Expect<Equal<Data<typeof exposed>, { id: number | null; label: string | null; marker: number | null }[]>>
+`
+  it('answers with the wire type, as it does over a trigger view of an exposed schema', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A view PostgreSQL cannot update by itself does not inherit the statements of a trigger view it selects from: only a
+// view it rewrites a write of to the view below does, and of that one the columns that pass through. `s32_thing_summary`
+// aggregates the trigger view of migration 22, `s32_display_things` selects its columns and adds `upper(label)`.
+describe('a view that PostgreSQL cannot update over a trigger view', () => {
+  const APP = `
+// an aggregate takes no write
+// @ts-expect-error no write to an aggregate view is rewritten to the view below
+supabase.from('s32_thing_summary').insert({ n: 1 })
+// @ts-expect-error no write to an aggregate view is rewritten to the view below
+supabase.from('s32_thing_summary').update({ n: 1 })
+// the view that PostgreSQL updates takes the columns that pass through, NULL included, and answers as the trigger does
+supabase.from('s32_display_things').insert({ id: null, label: null, marker: null })
+supabase.from('s32_display_things').update({ id: null, label: null, marker: null })
+const inserted = supabase.from('s32_display_things').insert({ id: 1, label: 'a' }).select('id, label')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null }[]>>
+// an expression is no column a write can set
+// @ts-expect-error display is an expression of the view
+supabase.from('s32_display_things').insert({ id: 1, label: 'a', display: 'A' })
+// @ts-expect-error display is an expression of the view
+supabase.from('s32_display_things').update({ display: 'A' })
+// the controls: the view the trigger is on takes its columns
+supabase.from('s22_trigger_things').insert({ id: null, label: null, marker: null })
+`
+  it('takes no write, or the columns that pass through, and no more than the view PostgreSQL rewrites it to', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A CHECK OPTION on the view above a trigger is what the returned row is checked against: it proves a column of the
+// response, and says nothing of what the trigger accepts. `s32_normalized_things` has a trigger that stores a `marker` of
+// 1 where the write holds NULL, and `s32_checked_normalized_things` selects the rows with a `marker` WITH CHECK OPTION.
+describe('a CHECK OPTION above an INSTEAD OF trigger', () => {
+  const APP = `
+// the trigger takes a NULL marker, and what it returns is never NULL
+supabase.from('s32_checked_normalized_things').insert({ id: 1, label: 'a', marker: null })
+supabase.from('s32_checked_normalized_things').update({ marker: null })
+supabase.from('s32_checked_normalized_things').insert({ id: 1, label: 'a' })
+const inserted = supabase.from('s32_checked_normalized_things').insert({ id: 1, label: 'a' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number }[]>>
+const updated = supabase.from('s32_checked_normalized_things').update({ label: 'b' }).eq('id', 1).select('marker')
+export type Updated = Expect<Equal<Data<typeof updated>, { marker: number }[]>>
+`
+  it('proves the response and leaves the input of the trigger alone', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// A relation union keeps the pairing of each member with the statement it is written by: the view with a trigger is
+// looked up as the one the trigger answers, the other as the write PostgreSQL does itself.
+describe('a union of a trigger view and a view PostgreSQL updates', () => {
+  const APP = `
+declare const flag: boolean
+const inserted = supabase.from(flag ? 's22_trigger_things' : 's22_plain_things').insert({ id: 1, label: 'x' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>,
+  ({ id: number | null; label: string | null; marker: number | null } | { id: number; label: string; marker: number })[]>>
+const updated = supabase.from(flag ? 's22_plain_things' : 's22_trigger_things').update({ label: 'y' }).eq('id', 1).select('id, marker')
+export type Updated = Expect<Equal<Data<typeof updated>,
+  ({ id: number | null; marker: number | null } | { id: number; marker: number })[]>>
+// the statement the trigger does not take is no member's trigger: both keep their proofs
+const deleted = supabase.from(flag ? 's22_trigger_things' : 's22_plain_things').delete().eq('id', 1).select('id')
+export type Deleted = Expect<Equal<Data<typeof deleted>[number]['id'], number>>
+// a table next to a trigger view keeps what it proves
+const withTable = supabase.from(flag ? 's22_trigger_things' : 's22_things').insert({ id: 1, label: 'x' }).select('id')
+export type WithTable = Expect<Equal<Data<typeof withTable>, ({ id: number | null } | { id: number })[]>>
+// the controls: each member alone
+const alone = supabase.from('s22_plain_things').insert({ id: 1, label: 'x' }).select('id, marker')
+export type Alone = Expect<Equal<Data<typeof alone>, { id: number; marker: number }[]>>
+const triggerAlone = supabase.from('s22_trigger_things').insert({ id: 1, label: 'x' }).select('id, marker')
+export type TriggerAlone = Expect<Equal<Data<typeof triggerAlone>, { id: number | null; marker: number | null }[]>>
+`
+  it('plans each member by the statement that answers it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
