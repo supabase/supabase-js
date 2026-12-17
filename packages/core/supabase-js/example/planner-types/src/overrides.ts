@@ -39,11 +39,9 @@ export async function overrides() {
   // src/supabase.overrides.manifest.json.
 
   // HOVER `declared`. `email` is a template literal (declared: the sign-up form validates it) where the database says
-  // `string`; `editor_name` has no null (declared) while `author_name` never had one (proven by the planner).
+  // `string`; `bio` has no null (declared) where the database says `string | null`.
   const { data: email } = await supabase.from('authors').select('name, email')
-  const { data: declared } = await supabase
-    .from('post_summaries')
-    .select('author_name, editor_name')
+  const { data: declared } = await supabase.from('authors').select('name, bio')
 
   // A declared requirement applies to an insert, and only there: the column keeps its default for the table.
   supabase.from('comments').insert({ post_id: 1, commenter: 'x', body: 'y', likes: 0 })

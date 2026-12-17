@@ -18,10 +18,11 @@ export type Overrides = {
       update: { value: Socials }
       reason: 'the profile form writes these two keys'
     }
-    // The planner traces `post_summaries` and finds `editor_name` nullable (a left join). The feed never lacks an editor.
-    'public.post_summaries.editor_name': {
+    // `bio` is a nullable column the database cannot speak for. The data decides its null, so a declaration removes it.
+    // (A null the query makes itself, such as the left join of `post_summaries.editor_name`, is refused: see `view`.)
+    'public.authors.bio': {
       read: { nullable: false }
-      reason: 'every post in the feed has an editor'
+      reason: 'the sign-up form requires a bio'
     }
     // A text column narrowed: the value stays a string, and a plain `string` is no longer what a select returns.
     'public.authors.email': {

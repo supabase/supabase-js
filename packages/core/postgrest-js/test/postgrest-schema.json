@@ -1,5 +1,5 @@
 {
-  "format": 2,
+  "format": 3,
   "postgrest": {
     "release": "16.8"
   },
@@ -362,6 +362,12 @@
         "constraint": "s18_plans_org_id_fkey",
         "schema": "public",
         "table": "s18_plans",
+        "validated": true
+      },
+      {
+        "constraint": "s20_notes_account_id_fkey",
+        "schema": "public",
+        "table": "s20_notes",
         "validated": true
       },
       {
@@ -4029,6 +4035,25 @@
         "volatility": "s"
       },
       {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s20_write_account",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -4417,7 +4442,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_subscriptions",
         "schema": "function_claims_private",
@@ -4464,7 +4492,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "subscriptions",
         "schema": "function_claims_private",
@@ -4501,7 +4532,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "projects",
         "schema": "inh_private",
@@ -4538,7 +4572,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "checked_projects",
         "schema": "view_origin_private",
@@ -4575,7 +4612,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "members",
         "schema": "view_origin_private",
@@ -4622,7 +4662,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "pair_projects",
         "schema": "view_origin_private",
@@ -4669,7 +4712,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "pair_refs",
         "schema": "view_origin_private",
@@ -4716,7 +4762,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "projects",
         "schema": "view_origin_private",
@@ -4791,7 +4840,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "user_notes",
         "schema": "personal",
@@ -4848,7 +4900,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users",
         "schema": "personal",
@@ -4915,7 +4970,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "active_users",
         "schema": "public",
@@ -5082,7 +5140,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "aggregate_types",
         "schema": "public",
@@ -5119,7 +5180,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "arity_children",
         "schema": "public",
@@ -5146,7 +5210,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "arity_parents",
         "schema": "public",
@@ -5203,7 +5270,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "best_friends",
         "schema": "public",
@@ -5240,7 +5310,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "booking",
         "schema": "public",
@@ -5277,7 +5350,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "builtin_named_enum_cases",
         "schema": "public",
@@ -5384,7 +5460,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "cast_cases",
         "schema": "public",
@@ -5431,7 +5510,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "categories",
         "schema": "public",
@@ -5468,7 +5550,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "channel_details",
         "schema": "public",
@@ -5515,7 +5600,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "channels",
         "schema": "public",
@@ -5562,7 +5650,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "collections",
         "schema": "public",
@@ -5599,7 +5690,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "computed_children",
         "schema": "public",
@@ -5626,7 +5720,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "computed_parents",
         "schema": "public",
@@ -5673,7 +5770,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "cornercase",
         "schema": "public",
@@ -5700,7 +5800,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "default_arg_cases",
         "schema": "public",
@@ -5737,7 +5840,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "domain_items",
         "schema": "public",
@@ -5784,7 +5890,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_cpk",
         "schema": "public",
@@ -5821,7 +5930,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_nopk",
         "schema": "public",
@@ -5858,7 +5970,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "empty_select_pk",
         "schema": "public",
@@ -5915,7 +6030,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "p",
         "name": "events",
         "schema": "public",
@@ -5972,7 +6090,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "events_2024",
         "schema": "public",
@@ -6029,7 +6150,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "events_2025",
         "schema": "public",
@@ -6056,7 +6180,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "ext_label_cases",
         "schema": "public",
@@ -6103,7 +6230,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "fc_billing_subscriptions",
         "schema": "public",
@@ -6140,7 +6270,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "fc_orgs",
         "schema": "public",
@@ -6187,7 +6320,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "fc_projects",
         "schema": "public",
@@ -6224,7 +6360,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "hotel",
         "schema": "public",
@@ -6361,7 +6500,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inference_cases",
         "schema": "public",
@@ -6398,7 +6540,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "inh_all_projects",
         "schema": "public",
@@ -6445,7 +6590,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_archived_projects",
         "schema": "public",
@@ -6482,7 +6630,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_orgs",
         "schema": "public",
@@ -6529,7 +6680,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "p",
         "name": "inh_part_projects",
         "schema": "public",
@@ -6576,7 +6730,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_part_projects_low",
         "schema": "public",
@@ -6613,7 +6770,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "inh_private_projects",
         "schema": "public",
@@ -6660,7 +6820,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "inh_projects",
         "schema": "public",
@@ -6727,7 +6890,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "lab",
         "schema": "public",
@@ -6794,7 +6960,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "messages",
         "schema": "public",
@@ -6821,7 +6990,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "non_updatable_view",
         "schema": "public",
@@ -6868,7 +7040,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "orb_invoices",
         "schema": "public",
@@ -6915,7 +7090,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "orb_invoices_raw",
         "schema": "public",
@@ -6952,7 +7130,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "out_domain_users",
         "schema": "public",
@@ -6989,7 +7170,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "product_categories",
         "schema": "public",
@@ -7046,7 +7230,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "products",
         "schema": "public",
@@ -7083,7 +7270,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "quoted_amounts",
         "schema": "public",
@@ -7150,7 +7340,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "recent_messages",
         "schema": "public",
@@ -7187,7 +7380,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "f",
         "name": "remote_users",
         "schema": "public",
@@ -7224,7 +7420,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_orgs",
         "schema": "public",
@@ -7251,7 +7450,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_parents",
         "schema": "public",
@@ -7298,7 +7500,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s14_subscriptions",
         "schema": "public",
@@ -7345,7 +7550,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s14_things",
         "schema": "public",
@@ -7392,7 +7600,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s14_things_view",
         "schema": "public",
@@ -7429,7 +7640,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_a",
         "schema": "public",
@@ -7466,7 +7680,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_a.b",
         "schema": "public",
@@ -7503,7 +7720,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_orgs",
         "schema": "public",
@@ -7550,7 +7770,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s15_subscriptions",
         "schema": "public",
@@ -7587,7 +7810,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_accounts",
         "schema": "public",
@@ -7624,7 +7850,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_invoices",
         "schema": "public",
@@ -7671,7 +7900,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_orgs",
         "schema": "public",
@@ -7728,7 +7960,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "s18_plans",
         "schema": "public",
@@ -7785,7 +8020,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "s18_subscriptions",
         "schema": "public",
@@ -7795,6 +8033,406 @@
           "update": true
         },
         "viewDefinition": " SELECT id,\n    org_id,\n    (metadata ->> 'tier'::text) AS tier,\n    note\n   FROM public.s18_plans;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "visible",
+            "notNull": true,
+            "type": "boolean",
+            "updatable": true
+          },
+          {
+            "attnum": 5,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "metadata",
+            "notNull": true,
+            "type": "jsonb",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s20_accounts",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "body",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s20_accounts_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT a.id,\n    n.body\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "else_null",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "no_else",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "constant_null",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 5,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "stored_null",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 6,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "tier",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          },
+          {
+            "attnum": 7,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "non_null_else",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s20_column_nulls",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS else_null,\n        CASE\n            WHEN visible THEN name\n            ELSE NULL::text\n        END AS no_else,\n    NULL::text AS constant_null,\n    secret AS stored_null,\n    (metadata ->> 'tier'::text) AS tier,\n        CASE\n            WHEN visible THEN secret\n            ELSE 'hidden'::text\n        END AS non_null_else\n   FROM public.s20_accounts t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "account_id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "body",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s20_notes",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s20_untriggered_accounts",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s20_update_only_accounts",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
+      },
+      {
+        "checkOption": false,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "insteadRules": false,
+        "insteadRulesBelow": false,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
+        "kind": "v",
+        "name": "s20_visible_accounts",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
       },
       {
         "checkOption": false,
@@ -7832,7 +8470,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "shops",
         "schema": "public",
@@ -7869,7 +8510,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": true,
+        "insteadTriggers": {
+          "insert": true,
+          "update": true
+        },
         "kind": "v",
         "name": "trigger_writable_view",
         "schema": "public",
@@ -7906,7 +8550,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "updatable_view",
         "schema": "public",
@@ -7943,7 +8590,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": true,
+        "insteadTriggers": {
+          "insert": false,
+          "update": true
+        },
         "kind": "v",
         "name": "update_only_trigger_view",
         "schema": "public",
@@ -7980,7 +8630,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "user_profiles",
         "schema": "public",
@@ -8017,7 +8670,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "m",
         "name": "user_status_counts",
         "schema": "public",
@@ -8084,7 +8740,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users",
         "schema": "public",
@@ -8131,7 +8790,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "users_audit",
         "schema": "public",
@@ -8178,7 +8840,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_branches",
         "schema": "public",
@@ -8215,7 +8880,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_checked_projects",
         "schema": "public",
@@ -8252,7 +8920,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_members",
         "schema": "public",
@@ -8289,7 +8960,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_orgs",
         "schema": "public",
@@ -8326,7 +9000,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_orgs_view",
         "schema": "public",
@@ -8373,7 +9050,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_pair_projects",
         "schema": "public",
@@ -8410,7 +9090,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_pair_transitions",
         "schema": "public",
@@ -8457,7 +9140,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vo_pairs",
         "schema": "public",
@@ -8504,7 +9190,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vo_projects",
         "schema": "public",
@@ -8541,7 +9230,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "m",
         "name": "vo_projects_mat",
         "schema": "public",
@@ -8578,7 +9270,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_notes",
         "schema": "public",
@@ -8615,7 +9310,10 @@
         ],
         "insteadRules": true,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_rule_notes",
         "schema": "public",
@@ -8652,7 +9350,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": true,
+        "insteadTriggers": {
+          "insert": true,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_checked_trigger_notes",
         "schema": "public",
@@ -8689,7 +9390,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "vw_notes",
         "schema": "public",
@@ -8726,7 +9430,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_notes",
         "schema": "public",
@@ -8763,7 +9470,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": true,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_rule_notes",
         "schema": "public",
@@ -8800,7 +9510,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "vw_outer_checked_trigger_notes",
         "schema": "public",
@@ -10123,6 +10836,55 @@
       },
       {
         "base": null,
+        "element": "public.s20_accounts",
+        "kind": "b",
+        "name": "_s20_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_accounts_notes",
+        "kind": "b",
+        "name": "_s20_accounts_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_column_nulls",
+        "kind": "b",
+        "name": "_s20_column_nulls",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_notes",
+        "kind": "b",
+        "name": "_s20_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_untriggered_accounts",
+        "kind": "b",
+        "name": "_s20_untriggered_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_update_only_accounts",
+        "kind": "b",
+        "name": "_s20_update_only_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s20_visible_accounts",
+        "kind": "b",
+        "name": "_s20_visible_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -10783,6 +11545,55 @@
         "base": null,
         "element": null,
         "kind": "c",
+        "name": "s20_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_accounts_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_column_nulls",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_notes",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_untriggered_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_update_only_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s20_visible_accounts",
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
         "name": "shops",
         "schema": "public"
       },
@@ -11184,6 +11995,161 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "s18_invoices",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s20_notes",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_accounts",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s20_accounts_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s20_column_nulls",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s20_untriggered_accounts",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s20_update_only_accounts",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
+          },
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "account_id",
+                  "id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "M2O"
+            },
+            "relFTableIsView": true,
+            "relForeignTable": {
+              "qiName": "s20_visible_accounts",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_notes",
               "qiSchema": "public"
             },
             "relTableIsView": false,
@@ -11647,6 +12613,76 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "inh_all_projects",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s20_visible_accounts",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_visible_accounts",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s20_accounts_notes",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_accounts_notes",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -13024,6 +14060,41 @@
       [
         [
           {
+            "qiName": "s20_untriggered_accounts",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_untriggered_accounts",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "s18_accounts",
             "qiSchema": "public"
           },
@@ -13457,6 +14528,41 @@
             "relIsSelf": false,
             "relTable": {
               "qiName": "vo_projects_mat",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s20_update_only_accounts",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_update_only_accounts",
               "qiSchema": "public"
             },
             "relTableIsView": true,
@@ -14697,6 +15803,41 @@
       [
         [
           {
+            "qiName": "s20_column_nulls",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_column_nulls",
+              "qiSchema": "public"
+            },
+            "relTableIsView": true,
+            "tag": "Relationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
             "qiName": "users",
             "qiSchema": "public"
           },
@@ -15885,6 +17026,41 @@
             },
             "relToOne": true,
             "tag": "ComputedRelationship"
+          }
+        ]
+      ],
+      [
+        [
+          {
+            "qiName": "s20_accounts",
+            "qiSchema": "public"
+          },
+          "public"
+        ],
+        [
+          {
+            "relCardinality": {
+              "relColumns": [
+                [
+                  "id",
+                  "account_id"
+                ]
+              ],
+              "relCons": "s20_notes_account_id_fkey",
+              "tag": "O2M"
+            },
+            "relFTableIsView": false,
+            "relForeignTable": {
+              "qiName": "s20_notes",
+              "qiSchema": "public"
+            },
+            "relIsSelf": false,
+            "relTable": {
+              "qiName": "s20_accounts",
+              "qiSchema": "public"
+            },
+            "relTableIsView": false,
+            "tag": "Relationship"
           }
         ]
       ],
@@ -20988,6 +22164,76 @@
     "dbTables": [
       [
         {
+          "qiName": "s20_accounts",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "metadata": {
+              "colDefault": "'{}'::jsonb",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "metadata",
+              "colNominalType": "jsonb",
+              "colNullable": false,
+              "colType": "jsonb"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "visible": {
+              "colDefault": "true",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "visible",
+              "colNominalType": "boolean",
+              "colNullable": false,
+              "colType": "boolean"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s20_accounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s14_things_view",
           "qiSchema": "public"
         },
@@ -21432,6 +22678,96 @@
       ],
       [
         {
+          "qiName": "s20_column_nulls",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "constant_null": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "constant_null",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "else_null": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "else_null",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "no_else": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "no_else",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "non_null_else": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "non_null_else",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "stored_null": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "stored_null",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "tier": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "tier",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s20_column_nulls",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "vw_outer_checked_notes",
           "qiSchema": "public"
         },
@@ -21505,6 +22841,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "builtin_named_enum_cases",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s20_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "account_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "account_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "body": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "body",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s20_notes",
           "tablePKCols": [
             "id"
           ],
@@ -21787,6 +23173,46 @@
       ],
       [
         {
+          "qiName": "s20_accounts_notes",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "body": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "body",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s20_accounts_notes",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "shops",
           "qiSchema": "public"
         },
@@ -21828,6 +23254,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "shops",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s20_update_only_accounts",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s20_update_only_accounts",
           "tablePKCols": [
             "id"
           ],
@@ -24318,6 +25794,56 @@
       ],
       [
         {
+          "qiName": "s20_visible_accounts",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s20_visible_accounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "user_status_counts",
           "qiSchema": "public"
         },
@@ -25126,6 +26652,56 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "quoted_amounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s20_untriggered_accounts",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s20_untriggered_accounts",
           "tablePKCols": [
             "id"
           ],

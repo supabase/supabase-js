@@ -16,7 +16,7 @@ declare global {
             id: number
             name: string
             email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value']
-            bio: string | null
+            bio: string
             socials: import('./supabase.overrides.js').Overrides['columns']['public.authors.socials']['read']['value'] | null
           }
           Insert: {
@@ -144,7 +144,7 @@ declare global {
             status: SupabaseDatabase['public']['Enums']['post_status']
             views: number
             author_name: string
-            editor_name: string
+            editor_name: string | null
           }
           FactColumns: 'author_name' | 'editor_name' | 'id' | 'slug' | 'status' | 'title' | 'views'
           Relationships: []
@@ -352,6 +352,12 @@ declare global {
         },
       ]
     }
+    'r|public|authors|name, bio': {
+      row: PgrstObject<{ name: string; bio: string }>
+      base: 'inherit'
+      sources: { name: 'name'; bio: 'bio' }
+      embeds: {}
+    }
     'r|public|authors|name, email': {
       row: PgrstObject<{ name: string; email: import('./supabase.overrides.js').Overrides['columns']['public.authors.email']['read']['value'] }>
       base: 'inherit'
@@ -364,14 +370,8 @@ declare global {
       sources: { name: 'name' }
       embeds: {}
     }
-    'r|public|post_summaries|author_name, editor_name': {
-      row: PgrstObject<{ author_name: string; editor_name: string }>
-      base: 'inherit'
-      sources: { author_name: 'author_name'; editor_name: 'editor_name' }
-      embeds: {}
-    }
     'r|public|post_summaries|title, author_name, editor_name': {
-      row: PgrstObject<{ title: string; author_name: string; editor_name: string }>
+      row: PgrstObject<{ title: string; author_name: string; editor_name: string | null }>
       base: 'inherit'
       sources: { title: 'title'; author_name: 'author_name'; editor_name: 'editor_name' }
       embeds: {}

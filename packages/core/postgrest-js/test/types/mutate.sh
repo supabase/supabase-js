@@ -164,5 +164,9 @@ mut test/types/strict/column-lists.test-d.ts "s#// @ts-expect-error#// ok#" stri
 # argument variants on a call whose key sets the consumer cannot list (more than 6 maybe-keys)
 mut $P/rpc.ts "s/^type SentFor<A, K extends string> = string extends K ? Sent<A> : SentUnder<A, K>\$/type SentFor<A, K extends string> = SentUnder<A, K>/" loose "a call with too many optional keys is held to every key being sent, so a variant is satisfied by the all-present one"
 mut test/types/common/50-function-overrides.test-d.ts "s#// @ts-expect-error Argument of type '\[{ id: number; o0?: number | undefined; o1?: number | undefined; } \& Free\]'#// ok#" loose "the variable that may send one key of a pair is no longer expected to be refused"
+# a computed column of a view is written by the statements an INSTEAD OF trigger takes, and by no other (migration 20)
+mut test/postgrest.generated.d.ts "/^        s20_visible_accounts: {\$/,/Update: {/{/secret?/d;}" gen "a trigger-written computed column is left out of the insert the trigger takes"
+mut test/postgrest.generated.d.ts "/^        s20_update_only_accounts: {\$/,/Update: {/s/^            name?: string\$/&; secret?: string | null/" gen "a computed column is written by an insert no trigger takes"
+mut test/postgrest.generated.d.ts "/^        s20_untriggered_accounts: {\$/,/FactColumns/s/^            name?: string\$/&; secret?: string | null/" gen "a computed column is written through a view no trigger takes"
 rm -rf .mut
 exit $rc

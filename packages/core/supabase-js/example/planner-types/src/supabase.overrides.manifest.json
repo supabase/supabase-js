@@ -1,9 +1,9 @@
 {
-  "generator": 28,
-  "schemaInputFingerprint": "29a1bd1f429f32fd0651fa9f1a8e6c86fc2798e8aeac5fb68ec48b69449fe93e",
+  "generator": 29,
+  "schemaInputFingerprint": "f7176caa30a64761427d89ddc77c67078d1603cf5b338d796275f6fde18b419f",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "ea9bfa554f4db564f8a4352b3f5b97c8cf27cbee0820e11dec0224c981caf3a5"
+    "fingerprint": "3d563b04e480cfbb91ca01d71f0240faa7f88c779035348382ab01b099de0a67"
   },
   "proofs": {
     "columns": [
@@ -54,6 +54,20 @@
     ]
   },
   "claims": [
+    {
+      "kind": "column",
+      "column": "public.authors.bio",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the sign-up form requires a bio",
+      "redundant": false,
+      "applied": [
+        "database public.authors Row",
+        "select r|public|authors|name, bio @ bio"
+      ]
+    },
     {
       "kind": "column",
       "column": "public.authors.email",
@@ -124,21 +138,6 @@
       ]
     },
     {
-      "kind": "column",
-      "column": "public.post_summaries.editor_name",
-      "dimension": "read",
-      "declares": [
-        "nullable"
-      ],
-      "reason": "every post in the feed has an editor",
-      "redundant": false,
-      "applied": [
-        "database public.post_summaries Row",
-        "select r|public|post_summaries|author_name, editor_name @ editor_name",
-        "select r|public|post_summaries|title, author_name, editor_name @ editor_name"
-      ]
-    },
-    {
       "kind": "embed",
       "origin": "public.posts",
       "via": "posts_editor_id_fkey",
@@ -171,7 +170,7 @@
     "proofs": 9,
     "claims": 8,
     "redundant": 0,
-    "applications": 14,
+    "applications": 13,
     "calls": {
       "unresolved-select": 1
     },

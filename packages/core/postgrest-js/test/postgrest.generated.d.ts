@@ -1359,6 +1359,93 @@ declare global {
             }
           ]
         }
+        s20_accounts: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+            visible: boolean
+            metadata: Json
+          }
+          Insert: {
+            id: number
+            name: string
+            secret?: string | null
+            visible?: boolean
+            metadata?: Json
+          }
+          Update: {
+            id?: number
+            name?: string
+            secret?: string | null
+            visible?: boolean
+            metadata?: Json
+          }
+          FactColumns: 'id' | 'name' | 'secret' | 'visible'
+          Relationships: []
+        }
+        s20_notes: {
+          Row: {
+            id: number
+            account_id: number
+            body: string
+          }
+          Insert: {
+            id: number
+            account_id: number
+            body: string
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            body?: string
+          }
+          FactColumns: 'account_id' | 'body' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_accounts'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_accounts_notes'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_column_nulls'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_untriggered_accounts'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_update_only_accounts'
+              referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's20_visible_accounts'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: number
@@ -1827,10 +1914,101 @@ declare global {
             }
           ]
         }
+        s20_accounts_notes: {
+          Row: {
+            id: number
+            body: string | null
+          }
+          FactColumns: 'body' | 'id'
+          Relationships: []
+        }
+        s20_column_nulls: {
+          Row: {
+            id: number
+            else_null: string | null
+            no_else: string | null
+            constant_null: string | null
+            stored_null: string | null
+            tier: string | null
+            non_null_else: string | null
+          }
+          Insert: {
+            id?: number
+            stored_null?: string | null
+          }
+          Update: {
+            id?: number
+            stored_null?: string | null
+          }
+          FactColumns: 'constant_null' | 'else_null' | 'id' | 'no_else' | 'non_null_else' | 'stored_null' | 'tier'
+          Relationships: []
+        }
+        s20_untriggered_accounts: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s20_update_only_accounts: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s20_visible_accounts: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           FactColumns: 'status' | 'username'
           Relationships: []
@@ -1853,6 +2031,10 @@ declare global {
           Row: {
             username: string
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           FactColumns: 'status' | 'username'
           Relationships: []
@@ -4477,6 +4659,12 @@ declare global {
         categories: { path: ['categories']; outputs: [['categories']]; join: 'left'; cardinality: 'many' }
       }
     }
+    'r|public|s20_accounts|secret': {
+      row: PgrstObject<{ secret: string | null }>
+      base: 'inherit'
+      sources: { secret: 'secret' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -5226,6 +5414,18 @@ declare global {
         channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
         users: { path: ['users']; outputs: []; join: 'inner'; cardinality: 'one' }
       }
+    }
+    'w|public|s20_update_only_accounts|secret': {
+      row: PgrstObject<{ secret: string | null }>
+      base: 'inherit'
+      sources: { secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s20_visible_accounts|id, secret': {
+      row: PgrstObject<{ id: number; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; secret: 'secret' }
+      embeds: {}
     }
     'w|public|users|status': {
       row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null }>

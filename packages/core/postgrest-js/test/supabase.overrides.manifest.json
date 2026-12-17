@@ -1,6 +1,6 @@
 {
-  "generator": 28,
-  "schemaInputFingerprint": "98f19d7ae6de16d714a414d1b90abd675dfc0b21725fde104cf3c32d0e75cc72",
+  "generator": 29,
+  "schemaInputFingerprint": "4a8d4e26dccd8241206119bd33de7e59c5b0fd18a90f7f53ff267eeb9387ba8e",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2e6430941b9ac19b2869665b4e59d3fc2a6a00d2281e39671f82193d92f2eae7"
@@ -82,6 +82,38 @@
       {
         "column": "public.s18_subscriptions.org_id",
         "basis": "view trace: passes through public.s18_plans.org_id"
+      },
+      {
+        "column": "public.s20_accounts_notes.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s20_column_nulls.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s20_untriggered_accounts.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s20_untriggered_accounts.name",
+        "basis": "view trace: passes through public.s20_accounts.name"
+      },
+      {
+        "column": "public.s20_update_only_accounts.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s20_update_only_accounts.name",
+        "basis": "view trace: passes through public.s20_accounts.name"
+      },
+      {
+        "column": "public.s20_visible_accounts.id",
+        "basis": "view trace: passes through public.s20_accounts.id"
+      },
+      {
+        "column": "public.s20_visible_accounts.name",
+        "basis": "view trace: passes through public.s20_accounts.name"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -483,8 +515,8 @@
     }
   ],
   "coverage": {
-    "relations": 85,
-    "proofs": 97,
+    "relations": 92,
+    "proofs": 105,
     "claims": 2,
     "redundant": 0,
     "applications": 39,

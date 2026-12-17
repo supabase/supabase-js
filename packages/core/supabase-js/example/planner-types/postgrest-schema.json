@@ -1,5 +1,5 @@
 {
-  "format": 2,
+  "format": 3,
   "postgrest": {
     "release": "16.8"
   },
@@ -328,7 +328,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "authors",
         "schema": "public",
@@ -405,7 +408,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "comments",
         "schema": "public",
@@ -492,7 +498,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "v",
         "name": "post_summaries",
         "schema": "public",
@@ -629,7 +638,10 @@
         ],
         "insteadRules": false,
         "insteadRulesBelow": false,
-        "insteadTriggers": false,
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
         "kind": "r",
         "name": "posts",
         "schema": "public",
