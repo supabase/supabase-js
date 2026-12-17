@@ -212,6 +212,56 @@ const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp
     [],
   ],
   [
+    'an optional variant, beside an empty one: the empty one alone is not every combination',
+    functions(
+      `    'public.fc_settings(text)': { args: { variants: [[], ['owner_name']?] }, reason: 'r' },`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a variant that is not a tuple, beside an empty one',
+    functions(`    'public.fc_settings(text)': { args: { variants: [[], string] }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an optional via of a requires entry, which is not also missing',
+    embeds(
+      `{ origin: 'public.messages', via: 'messages_channel_id_fkey', target: 'public.channels', nullable: false, requires: [{ via?: 'fk', target: 'public.channels' }], reason: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an optional via of an embed, which is not also missing',
+    embeds(
+      `{ origin: 'public.messages', via?: 'messages_username_fkey', target: 'public.users', nullable: false, reason: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an optional reason of an embed, which is not also missing',
+    embeds(
+      `{ origin: 'public.messages', via: 'messages_username_fkey', target: 'public.users', nullable: false, reason?: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an optional reason of a column, which is not also missing',
+    columns(`    'public.users.data': { read: { nullable: false }, reason?: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an optional reason of a function, which is not also missing',
+    functions(`    'public.get_status(text)': { returns: { nullable: false }, reason?: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
     'a function reason that is not a literal',
     functions(`    'public.get_status(text)': { returns: { nullable: false }, reason: string },`),
     [DiagnosticCode.OverridesInvalid],
