@@ -34,6 +34,7 @@ supabase.from('s18_orgs').select('id, s18_orgs_bypassing_view(tier, note)')
 supabase.from('s18_orgs').select('id, s18_orgs_unmatched(tier, note)')
 supabase.rpc('s18_all_subscriptions').select('id, tier, note')
 supabase.from('s18_accounts').select('id, s18_orgs(id, s18_subscriptions(tier))').eq('s18_orgs.s18_subscriptions.tier', 'pro')
+supabase.from('s18_orgs').select('id, s18_orgs_subscriptions(tier)').eq('s18_orgs_subscriptions.tier', 'pro')
 `
 
 let generated: GenerateDeclarationsResult
@@ -62,8 +63,8 @@ function entryOf(key: string): string {
 }
 
 const CLAIM = "OV.Overrides['columns']['public.s18_subscriptions.tier']['read']['value']"
-const CATALOG_TIER = "SupabaseColumnType<'public.s18_subscriptions.tier', string> | null"
-const NOTE = "SupabaseColumnType<'public.s18_plans.note', string> | null"
+const CATALOG_TIER = 'string | null'
+const NOTE = 'string | null'
 
 /** What the first `tier` of the `row:` of `key` is typed as, and what the first `note` is */
 function tierAndNote(key: string): { tier: string | undefined; note: string | undefined } {
@@ -134,6 +135,27 @@ describe('a claim on a view column reaches every select position that reads the 
         'r|public|s18_accounts|id, s18_orgs(id, s18_subscriptions(tier))|s18_orgs.s18_subscriptions.tier'
       )
     ).toContain(`type: ${CLAIM};`)
+  })
+
+  it('applies it to the operand of a filter on the rows of a computed relationship', () => {
+    expect(
+      entryOf('r|public|s18_orgs|id, s18_orgs_subscriptions(tier)|s18_orgs_subscriptions.tier')
+    ).toContain(`type: ${CLAIM};`)
+  })
+
+  it('applies it to the Returns of a function that reads the view, with the null it keeps where the body adds one', () => {
+    const returns = (name: string) => {
+      const schema = generated.text.indexOf('\n    public: {\n      Tables: {')
+      const start = generated.text.indexOf(
+        `\n        ${name}: `,
+        generated.text.indexOf('\n      Functions: {', schema)
+      )
+      expect(start).toBeGreaterThan(0)
+      return shortened(generated.text.slice(start, generated.text.indexOf('SetofOptions', start)))
+    }
+    expect(returns('s18_all_subscriptions')).toContain(`tier: ${CLAIM}`)
+    expect(returns('s18_all_subscriptions')).not.toContain(`${CLAIM} | null`)
+    expect(returns('s18_orgs_bypassing_view')).toContain('tier: string | null')
   })
 
   it('applies it to an inner spread, whose rows are matched', () => {

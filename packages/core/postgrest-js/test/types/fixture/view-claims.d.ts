@@ -5,7 +5,6 @@
 // view, and the operand of a filter on the nested path. What the query itself adds stays: the null of a left spread
 // whose parent has no match, and the null a body adds by left-joining the view. A column nobody declared is what the
 // database proves.
-import type { SupabaseColumnType } from '../../../src/index'
 
 type PgrstObject<R> = [R] extends [unknown]
   ? { [K in keyof R as K extends string ? `${K}` : K]: R[K] }
@@ -13,7 +12,7 @@ type PgrstObject<R> = [R] extends [unknown]
 type Tier =
   import('./supabase.overrides.js').Overrides['columns']['vcl.subscriptions.tier']['read']['value']
 
-type Note = SupabaseColumnType<'vcl.plans.note', string> | null
+type Note = string | null
 type Subscription = PgrstObject<{ tier: Tier; note: Note }>
 
 declare global {
@@ -21,23 +20,23 @@ declare global {
     vcl: {
       Tables: {
         accounts: {
-          Row: { id: SupabaseColumnType<'vcl.accounts.id', number> }
-          Insert: { id?: SupabaseColumnType<'vcl.accounts.id', number> }
-          Update: { id?: SupabaseColumnType<'vcl.accounts.id', number> }
+          Row: { id: number }
+          Insert: { id?: number }
+          Update: { id?: number }
           FactColumns: 'id'
           Relationships: []
         }
         orgs: {
-          Row: { id: SupabaseColumnType<'vcl.orgs.id', number> }
-          Insert: { id?: SupabaseColumnType<'vcl.orgs.id', number> }
-          Update: { id?: SupabaseColumnType<'vcl.orgs.id', number> }
+          Row: { id: number }
+          Insert: { id?: number }
+          Update: { id?: number }
           FactColumns: 'id'
           Relationships: []
         }
         invoices: {
-          Row: { id: SupabaseColumnType<'vcl.invoices.id', number> }
-          Insert: { id?: SupabaseColumnType<'vcl.invoices.id', number> }
-          Update: { id?: SupabaseColumnType<'vcl.invoices.id', number> }
+          Row: { id: number }
+          Insert: { id?: number }
+          Update: { id?: number }
           FactColumns: 'id'
           Relationships: []
         }
@@ -45,7 +44,7 @@ declare global {
       Views: {
         subscriptions: {
           Row: {
-            id: SupabaseColumnType<'vcl.plans.id', number>
+            id: number
             tier: Tier
             note: Note
           }
@@ -74,9 +73,9 @@ declare global {
     // a column nested two embeds deep
     'r|vcl|accounts|id, orgs(id, subscriptions(tier, note))': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'vcl.accounts.id', number>
+        id: number
         orgs: PgrstObject<{
-          id: SupabaseColumnType<'vcl.orgs.id', number>
+          id: number
           subscriptions: Subscription[]
         }>[]
       }>
@@ -102,7 +101,7 @@ declare global {
     // the rows of a computed relationship that reads the view
     'r|vcl|orgs|id, org_subscriptions(tier, note)': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'vcl.orgs.id', number>
+        id: number
         org_subscriptions: Subscription[]
       }>
       base: 'inherit'
@@ -120,7 +119,7 @@ declare global {
     // a left spread: the invoice may have no subscription, and that null is the query's, not the view's
     'r|vcl|invoices|id, ...subscriptions(tier, note)': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'vcl.invoices.id', number>
+        id: number
         tier: Tier | null
         note: Note
       }>
@@ -139,7 +138,7 @@ declare global {
     // an inner spread keeps only the invoices that have one
     'r|vcl|invoices|id, ...subscriptions!inner(tier, note)': {
       row: PgrstObject<{
-        id: SupabaseColumnType<'vcl.invoices.id', number>
+        id: number
         tier: Tier
         note: Note
       }>
@@ -162,13 +161,13 @@ declare global {
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{
-            id: SupabaseColumnType<'vcl.plans.id', number>
+            id: number
             tier: Tier
             note: Note
           }>
           source: {
             row: PgrstObject<{
-              id: SupabaseColumnType<'vcl.plans.id', number>
+              id: number
               tier: Tier
               note: Note
             }>
@@ -184,13 +183,13 @@ declare global {
           method: 'POST'
           form: 'rows'
           row: PgrstObject<{
-            id: SupabaseColumnType<'vcl.plans.id', number>
+            id: number
             tier: Tier
             note: Note
           }>
           source: {
             row: PgrstObject<{
-              id: SupabaseColumnType<'vcl.plans.id', number>
+              id: number
               tier: Tier
               note: Note
             }>
