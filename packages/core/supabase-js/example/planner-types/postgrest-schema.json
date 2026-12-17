@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "postgrest": {
     "release": "16.8"
   },
@@ -663,6 +663,7 @@
         "element": "public.authors",
         "kind": "b",
         "name": "_authors",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -670,6 +671,7 @@
         "element": "public.comments",
         "kind": "b",
         "name": "_comments",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -677,6 +679,7 @@
         "element": "public.post_status",
         "kind": "b",
         "name": "_post_status",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -684,6 +687,7 @@
         "element": "public.post_summaries",
         "kind": "b",
         "name": "_post_summaries",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -691,6 +695,7 @@
         "element": "public.posts",
         "kind": "b",
         "name": "_posts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -698,6 +703,7 @@
         "element": "public.slug",
         "kind": "b",
         "name": "_slug",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -705,6 +711,7 @@
         "element": null,
         "kind": "c",
         "name": "authors",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -712,6 +719,7 @@
         "element": null,
         "kind": "c",
         "name": "comments",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -719,6 +727,7 @@
         "element": null,
         "kind": "e",
         "name": "post_status",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -726,6 +735,7 @@
         "element": null,
         "kind": "c",
         "name": "post_summaries",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -733,6 +743,7 @@
         "element": null,
         "kind": "c",
         "name": "posts",
+        "notNull": false,
         "schema": "public"
       },
       {
@@ -740,6 +751,7 @@
         "element": null,
         "kind": "d",
         "name": "slug",
+        "notNull": false,
         "schema": "public"
       }
     ],

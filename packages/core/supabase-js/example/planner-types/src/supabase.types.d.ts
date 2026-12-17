@@ -153,21 +153,21 @@ declare global {
       Functions: {
         author_post_count: {
           Args: {
-            author_id: number
+            author_id: number | null
           }
           Returns: number
         }
         excerpt: {
           Args: {
-            p: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: JsonIn | null; published_at: string | null; created_at: string | null }
+            p: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: JsonIn | null; published_at: string | null; created_at: string | null } | null
           }
           Returns: string | null
         }
         find_posts: 
           | {
             Args: {
-              author_id: number
-              status?: SupabaseDatabase['public']['Enums']['post_status']
+              author_id: number | null
+              status?: SupabaseDatabase['public']['Enums']['post_status'] | null
             }
             Returns: {
               id: number
@@ -183,7 +183,7 @@ declare global {
           }
           | {
             Args: {
-              term: string
+              term: string | null
             }
             Returns: {
               id: number
@@ -208,7 +208,7 @@ declare global {
           }
         posts_matching: {
           Args: {
-            criteria: import('./supabase.overrides.js').Overrides['functions']['public.posts_matching(jsonb)']['args']['fields']['criteria']['value']
+            criteria: import('./supabase.overrides.js').Overrides['functions']['public.posts_matching(jsonb)']['args']['fields']['criteria']['value'] | null
           }
           Returns: {
             id: number
@@ -233,7 +233,7 @@ declare global {
         }
         recent_posts: {
           Args: {
-            max_rows?: number
+            max_rows?: number | null
           }
           Returns: {
             id: number
