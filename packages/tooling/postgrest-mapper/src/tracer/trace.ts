@@ -78,6 +78,12 @@ interface Col {
    */
   queryNull?: string
   /**
+   * Every NULL the query makes of this column (`queryNull`) is a CASE condition's: the rows where the condition fails.
+   * Another CASE can have a value there, so two such columns need not be NULL together, as two outer joins' or a
+   * constant's are (a COALESCE of them is NULL where neither side matches).
+   */
+  conditional?: true
+  /**
    * The value is NULL in every row, whatever the data and the grouping set: a NULL constant, and what only NULL gives (a
    * CASE of NULL results, an operator or a cast of a NULL, a column of a CTE or a subquery that is one). A NULL some rows
    * have (an absent ELSE next to a value) is only `queryNull`. It survives a projection, where a per-set fact does not.
@@ -171,7 +177,15 @@ const NO_GROUPING: Grouping = { nonEmpty: false }
 
 type Verdict = Pick<
   Col,
-  'nullable' | 'reason' | 'source' | 'via' | 'type' | 'queryNull' | 'exact' | 'alwaysNull'
+  | 'nullable'
+  | 'reason'
+  | 'source'
+  | 'via'
+  | 'type'
+  | 'queryNull'
+  | 'conditional'
+  | 'exact'
+  | 'alwaysNull'
 > & {
   /**
    * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain because a set
@@ -191,8 +205,11 @@ const queryNull = (reason: string): Verdict => ({ nullable: true, reason, queryN
 /** A NULL in every row (`Col.alwaysNull`) */
 const alwaysNull = (reason: string): Verdict => ({ ...queryNull(reason), alwaysNull: true })
 /** The NULLs the query makes of `v` (`queryNull`, `alwaysNull`, `groupNull`), as the fields of a verdict */
-const nulls = (v: Verdict): Pick<Verdict, 'queryNull' | 'alwaysNull' | 'groupNull'> => ({
+const nulls = (
+  v: Verdict
+): Pick<Verdict, 'queryNull' | 'conditional' | 'alwaysNull' | 'groupNull'> => ({
   ...(v.queryNull ? { queryNull: v.queryNull } : {}),
+  ...(v.queryNull && v.conditional ? { conditional: true as const } : {}),
   ...(v.alwaysNull ? { alwaysNull: v.alwaysNull } : {}),
   ...(v.groupNull ? { groupNull: v.groupNull } : {}),
 })
@@ -720,7 +737,8 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
 
 /** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
 function nullify(scope: Scope, reason: string, join: number): Scope {
-  const mark = (c: Col): Col =>
+  // the join's NULL is no CASE's: a column that had only a CASE's has another now
+  const mark = ({ conditional: _conditional, ...c }: Col): Col =>
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
@@ -760,6 +778,7 @@ function assume(scope: Scope, facts: Facts): Scope {
       guarded: _guarded,
       joinNull: _joinNull,
       queryNull: _queryNull,
+      conditional: _conditional,
       alwaysNull: _alwaysNull,
       ...rest
     } = c
@@ -1656,10 +1675,12 @@ class Run {
         }
         const typed = commonTyped(this.catalog, verdicts)
         if (proven) return { nullable: false, ...typed }
-        // The NULL is the query's own where the arguments that can be NULL are one that is: two of them can be NULL in
-        // different rows (two CASE without an ELSE), and it is NULL in every row where there is none
-        const own = (live.length === 0 ? verdicts[0] : live.length === 1 ? live[0] : undefined)
-          ?.queryNull
+        // The NULL is the query's own where every argument that can be NULL has one that is: of two of them that are a
+        // CASE condition's one can have a value where the other has not (two CASE without an ELSE), which an outer join's
+        // or a constant's NULL has not
+        const own = live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
+          ? (live[0] ?? verdicts[0]).queryNull
+          : undefined
         return {
           ...nullable(reason),
           ...(own ? { queryNull: own } : {}),
@@ -1737,6 +1758,8 @@ class Run {
         // in every row
         let groupNull = everySet(grouping)
         let always = true
+        // whether every NULL a result has is the CASE's: a NULL result is only where its condition holds
+        let conditional = true
         const results: Verdict[] = []
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
@@ -1754,6 +1777,7 @@ class Run {
             own ??= v.queryNull
           }
           results.push(v)
+          if (v.queryNull && !v.alwaysNull) conditional &&= v.conditional === true
           groupNull &= nullSets(v, grouping)
           always &&= v.alwaysNull === true
           if (searched && when) addFacts(before, this.notTrueFacts(when, scope))
@@ -1763,6 +1787,7 @@ class Run {
           ? {
               ...nullable(bad.reason ?? 'CASE branch is nullable'),
               ...(own ? { queryNull: own } : {}),
+              ...(own && conditional ? { conditional: true as const } : {}),
               ...(always ? { alwaysNull: true as const } : {}),
               ...(groupNull ? { groupNull } : {}),
               ...typed,
@@ -1835,11 +1860,13 @@ class Run {
       // The operators of `operatorType` return NULL for a NULL operand: one the query makes NULL makes the result NULL,
       // and the result is NULL in the sets of any of its operands
       const own = type === undefined ? undefined : verdicts.find((v) => v.queryNull)?.queryNull
+      const conditional = verdicts.every((v) => !v.queryNull || v.conditional)
       const groupNull =
         type === undefined ? 0n : verdicts.reduce((sets, v) => sets | nullSets(v, grouping), 0n)
       return {
         ...nullable(bad.reason ?? `operand of ${op} is nullable`),
         ...(own ? { queryNull: own } : {}),
+        ...(own && conditional ? { conditional: true as const } : {}),
         ...(type !== undefined && verdicts.some((v) => v.alwaysNull)
           ? { alwaysNull: true as const }
           : {}),
@@ -2017,6 +2044,7 @@ class Run {
           type: found.type,
           exact: found.exact,
           queryNull: found.queryNull,
+          conditional: found.conditional,
           alwaysNull: found.alwaysNull,
         }
       }
