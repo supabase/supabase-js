@@ -525,17 +525,19 @@ export class FileScanner {
 
   /**
    * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
-   * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an embedded
-   * `limit` / `range` / `order` with `referencedTable`. A discarded root-column filter is not reported: it narrows
-   * rows, not the shape the planner types. Every call of the chain is read, not only the last: the result of
-   * `q.match({ 'channels.id': 1 }).eq('id', 1)` is dropped with its `match`.
+   * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an
+   * embedded `limit` / `range` / `order` / `filter` / `or` with `referencedTable`. A discarded root-column filter is
+   * not reported: it narrows rows, not the shape the planner types. Every call of the chain is read, not only the last:
+   * the result of `q.match({ 'channels.id': 1 }).eq('id', 1)` is dropped with its `match`. A chain ending in a
+   * result method (`then`) is consumed, not discarded.
    */
   private checkDiscarded(expression: Node, scope: Scope): void {
     let call = unwrapReceiver(expression)
     while (call.type === 'CallExpression') {
       const callee = unwrapReceiver(call.callee as Node)
       const name = memberName(callee)
-      if (!name) return
+      // a consumed builder is not discarded: `.then(f)` passes the filtered builder's typed response on
+      if (!name || RESULT_METHODS.has(name)) return
       const receiver = unwrapReceiver(callee.object as Node)
       if (isForeignReceiver(receiver)) return
       const reason = this.discardedWidening(name, call.arguments as Node[], scope)
@@ -553,13 +555,7 @@ export class FileScanner {
   private discardedWidening(name: string, args: Node[], scope: Scope): string | undefined {
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
       const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
-      if (
-        'tables' in ref &&
-        ref.tables.length > 0 &&
-        !ref.root &&
-        name !== 'or' &&
-        name !== 'filter'
-      ) {
+      if ('tables' in ref && ref.tables.length > 0 && !ref.root) {
         return `\`${name}\` with referencedTable changes the request, not the builder's type`
       }
     }
