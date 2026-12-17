@@ -2870,6 +2870,11 @@ declare global {
             label: string
             marker: number
           }
+          WriteRow: {
+            id: number
+            label: string
+            marker: number | null
+          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -2972,6 +2977,11 @@ declare global {
             label: string
             marker: number
           }
+          WriteRow: {
+            id: number
+            label: string
+            marker: number | null
+          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3064,6 +3074,62 @@ declare global {
             marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s45_cascaded_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s45_checked_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s45_local_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
           Relationships: []
         }
         trigger_writable_view: {
@@ -5579,6 +5645,76 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s44_grouped_integer_spelling: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            ok: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s44_grouped_meaningful_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s44_grouped_other_integer: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            ok: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s44_star_rollup_identity_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            bio: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s44_star_rollup_meaningful_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+            secret: string | null
+            visible: boolean | null
+            metadata: Json | null
+            n: number
           }[]
           SetofOptions: {
             from: '*'

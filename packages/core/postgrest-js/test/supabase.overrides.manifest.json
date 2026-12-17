@@ -1,6 +1,6 @@
 {
   "generator": 38,
-  "schemaInputFingerprint": "4e66526757803c1b9cfab3d86cd75acf83c4604f8058a29dc80e5a37399ccdd5",
+  "schemaInputFingerprint": "3fb8bdf7bea29a06a3769ed7b413718425bb9b11744ab4c2006eb0b4709ba8fe",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "8ba15d60e9ea52751e587e97d253fdf088ee452dc8aad5102be63cf631f04c28"
@@ -474,6 +474,30 @@
       {
         "column": "public.s43_unchecked_things.marker",
         "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s45_cascaded_noted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s45_cascaded_noted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s45_checked_noted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s45_checked_noted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
+      },
+      {
+        "column": "public.s45_local_noted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s45_local_noted.note",
+        "basis": "view trace: passes through public.s43_notes.note"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -1076,8 +1100,8 @@
     }
   ],
   "coverage": {
-    "relations": 145,
-    "proofs": 202,
+    "relations": 148,
+    "proofs": 208,
     "claims": 14,
     "redundant": 0,
     "applications": 69,
