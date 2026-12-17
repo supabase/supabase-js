@@ -499,32 +499,36 @@ const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
 export const TRUSTED_AGGREGATES = [...KEEPS_NULL_INPUT, ...SKIPS_NULL_INPUT]
 
 /**
- * The type of such an aggregate over arguments of the types `args`, when it is a built-in one. `string_agg` has the
- * overloads (text, text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a
- * value and a delimiter that are both of no type give `text`.
+ * The type of such an aggregate over arguments `args`, when it is a built-in one. `string_agg` has the overloads (text,
+ * text) and (bytea, bytea): an argument of no type fits either, so one of each is no overload, and a value and a
+ * delimiter that are both of no type give `text`. An argument is read by its exact type, a domain by its base type: only
+ * an argument whose type the tracer does not have at all is of no known family.
  */
 function groupedAggregateType(
+  index: CatalogIndex,
   name: string,
-  args: readonly (string | undefined)[]
+  args: readonly Pick<Verdict, 'type' | 'exact'>[]
 ): string | undefined {
   switch (name) {
     case 'array_agg': {
-      const [arg] = args
+      const arg = args[0]?.type
       return arg !== undefined && arg !== UNKNOWN && !arg.endsWith('[]') ? `${arg}[]` : undefined
     }
     case 'json_agg':
     case 'jsonb_agg':
       return name.slice(0, -4)
     case 'string_agg': {
-      const families = args.map((t) =>
-        t === 'bytea'
+      const families = args.map((v) => {
+        const base = v.exact === undefined ? undefined : baseType(index, v.exact)
+        const t = v.exact === undefined ? v.type : base?.dims === 0 ? base.name : undefined
+        return t === 'bytea'
           ? t
           : t === UNKNOWN
             ? t
             : t !== undefined && TEXTUAL.includes(t)
               ? 'text'
               : undefined
-      )
+      })
       if (families.length !== 2 || families.includes(undefined)) return undefined
       const typed = new Set(families.filter((f) => f !== UNKNOWN))
       return typed.size > 1 ? undefined : (typed.values().next().value ?? 'text')
@@ -1732,10 +1736,7 @@ class Run {
           // (`coalesce(array_agg(x), '{}'::text[])`) needs to know the type of its result
           const typed = TRUSTED_AGGREGATES.includes(name) && n.args?.length && !n.agg_star
           const type = typed
-            ? groupedAggregateType(
-                name,
-                (await this.operands(n, scope, ctx, grouping)).map((v) => v.type)
-              )
+            ? groupedAggregateType(this.catalog, name, await this.operands(n, scope, ctx, grouping))
             : undefined
           if (type !== undefined)
             return { ...nullable(`aggregate ${name}()`), type, ...exactOfType(type) }
@@ -1950,10 +1951,7 @@ class Run {
     if (!call.args?.length) return undefined
     const inputs = await this.operands(call, scope, ctx, grouping)
     if (skips && inputs[0]!.nullable) return undefined
-    const type = groupedAggregateType(
-      name,
-      inputs.map((v) => v.type)
-    )
+    const type = groupedAggregateType(this.catalog, name, inputs)
     return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
   }
 

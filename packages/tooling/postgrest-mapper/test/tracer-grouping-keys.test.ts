@@ -1486,3 +1486,58 @@ describe('a type whose domain status the catalog does not give keeps no NULL thr
     expect(await label('text', listing(undefined))).toEqual(['label:null!', 'n:nn'])
   })
 })
+
+describe('an aggregate is resolved by the exact type of every argument, a domain included (c20a: F10)', () => {
+  const docs: CatalogRelation = {
+    schema: 'public',
+    name: 'docs',
+    kind: 'table',
+    columns: [
+      col('id', 'bigint', true),
+      col('account_id', 'bigint', true),
+      col('d', 'public.req', true),
+      col('raw', 'public.blob', true),
+    ],
+  }
+  const withBlob: TraceCatalog = {
+    ...withReq,
+    relations: [...withReq.relations, docs],
+    aggregateOverloads: {
+      ...withReq.aggregateOverloads!,
+      domains: [...reqDomains, { schema: 'public', name: 'blob', base: 'bytea' }],
+    },
+  }
+  // the aggregate of a group is never NULL for a text `x` of `notes` or `docs`, which `x::text` leaves as it is; a bytea one
+  // the cast converts
+  const label = (call: string, from: 'notes' | 'docs') =>
+    columns(
+      `with s as materialized (select ${call} as x from ${from} group by account_id) select x::text as label, count(*) as n from s group by x, rollup (x::text)`,
+      ['label', 'n'],
+      withBlob
+    )
+
+  it('is text for a delimiter or a value of a domain over text', async () => {
+    expect(await label("string_agg(body, ','::public.req)", 'notes')).toEqual(['label:nn', 'n:nn'])
+    expect(await label("string_agg(d, ',')", 'docs')).toEqual(['label:nn', 'n:nn'])
+    expect(await label("string_agg(d, ','::public.req)", 'docs')).toEqual(['label:nn', 'n:nn'])
+    // the control: a delimiter that is a text
+    expect(await label("string_agg(body, ','::text)", 'notes')).toEqual(['label:nn', 'n:nn'])
+  })
+
+  it('is bytea for a domain over bytea, which the cast to text converts', async () => {
+    expect(await label("string_agg(raw, ','::public.blob)", 'docs')).toEqual([
+      'label:null!',
+      'n:nn',
+    ])
+    expect(await label("string_agg(raw, ',')", 'docs')).toEqual(['label:null!', 'n:nn'])
+    expect(await label("string_agg('x', ','::public.blob)", 'docs')).toEqual([
+      'label:null!',
+      'n:nn',
+    ])
+  })
+
+  it('is no type for a pair of types no overload takes, a domain included', async () => {
+    expect((await label('string_agg(raw, d)', 'docs'))[0]).toBe('label:null')
+    expect((await label("string_agg(body, ','::public.blob)", 'notes'))[0]).toBe('label:null')
+  })
+})
