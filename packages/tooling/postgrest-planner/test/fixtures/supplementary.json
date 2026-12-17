@@ -1225,6 +1225,48 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s38_checked_things",
+            "schema": "public",
+            "element": "public.s38_checked_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s38_display_wrapper",
+            "schema": "public",
+            "element": "public.s38_display_wrapper"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s38_guarded_plain_things",
+            "schema": "public",
+            "element": "public.s38_guarded_plain_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s38_things",
+            "schema": "public",
+            "element": "public.s38_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s38_trigger_things",
+            "schema": "public",
+            "element": "public.s38_trigger_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s38_unchecked_things",
+            "schema": "public",
+            "element": "public.s38_unchecked_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2206,6 +2248,48 @@
             "base": null,
             "kind": "e",
             "name": "s34_color",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_checked_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_display_wrapper",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_guarded_plain_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_trigger_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s38_unchecked_things",
             "schema": "public",
             "element": null
         },
@@ -6189,6 +6273,126 @@
             "volatility": "s"
         },
         {
+            "name": "s36_org_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s36_org_tag",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s36_org_value",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s15_orgs",
+                "text"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s36_strict_body",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s36_strict_body",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+                "jsonb"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s37_class_row",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "pg_class",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s37_class_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "pg_class",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s38_write_thing",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -8351,6 +8555,120 @@
                 {
                     "name": "label",
                     "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s38_checked_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s38_display_wrapper",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                },
+                {
+                    "name": "display",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s38_guarded_plain_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s38_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s38_trigger_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s38_unchecked_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
                 }
             ]
         },
