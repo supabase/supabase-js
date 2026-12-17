@@ -266,6 +266,27 @@ export async function f(column: 'channels.id', x: boolean) {
     ])
   })
 
+  it('reports a discarded embed filter that a later call hides, and one on a JSON path of an embed', async () => {
+    const { failures } = await run({
+      'src/app.ts': `import { supabase } from './client'
+export async function f(x: boolean) {
+  const q = supabase.from('messages').select('id, channels(slug)')
+  if (x) {
+    q.match({ 'channels.slug': 'a' }).eq('id', 1)
+    q.eq('channels.slug->>x', 'a')
+    q.match({ id: 1 }).eq('id', 1)
+    q.eq('id->>x', 'a')
+  }
+  await q
+}
+`,
+    })
+    expect(failures).toEqual([
+      'src/app.ts:5:7 discarded-widening',
+      'src/app.ts:6:7 discarded-widening',
+    ])
+  })
+
   it('does not take other libraries .from for a table', async () => {
     const { failures, result } = await run({
       'src/app.ts': `import { Readable } from 'node:stream'

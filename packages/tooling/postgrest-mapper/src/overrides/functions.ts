@@ -592,10 +592,11 @@ function validateArgs(
       variants.push(allowedKeys.filter((k) => keys.includes(k)))
     }
     // every combination of the optional arguments the variants are about is listed: they restrict nothing, so none is
-    // kept. Only the sets that were all read and passed are assessed: a refused one is not part of the combinations
+    // kept. Only a list whose elements were all read and passed is assessed: a refused one is not part of the
+    // combinations
     if (
       allPassed &&
-      listed.length === declared.variants.sets.length &&
+      !declared.variants.rejected &&
       variants.length === 2 ** affected.filter((k) => !requiredKeys.includes(k)).length
     ) {
       warn(

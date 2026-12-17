@@ -320,6 +320,81 @@ describe('the requests one call plans across schemas', () => {
   })
 })
 
+describe('the implicit select of an rpc call', () => {
+  it('counts the schemas and functions it plans, like a select written out', () => {
+    const r = scan(`
+      function f(db: ${union(32, 'db')}, fn: ${union(33, 'fn')}) {
+        supabase.schema(db).rpc(fn)
+      }
+    `)
+    expect(r.selects).toEqual([])
+    expect(r.coverage).toEqual([
+      {
+        kind: 'unresolved-select',
+        location: expect.objectContaining({ line: 3, column: 29 }),
+        reason: `the alternatives multiply to ${32 * 33} requests (33 relations or functions x 32 schemas), more than ${MAX_CALL_REQUESTS}`,
+      },
+    ])
+  })
+
+  it('is planned while the call stays within the limit', () => {
+    const r = scan(`
+      function f(db: ${union(32, 'db')}, fn: ${union(32, 'fn')}) {
+        supabase.schema(db).rpc(fn)
+      }
+    `)
+    expect(r.selects).toHaveLength(32)
+    expect(r.selects.every((x) => x.target.schemas.length === 32)).toBe(true)
+    expect(kinds(r)).toEqual([])
+  })
+})
+
+describe('a discarded chain', () => {
+  it('reports a match on an embed that a later call hides, not the root filter it ends with', () => {
+    const r = scan(`
+      function f() {
+        const q = supabase.from('messages').select('id, channels(id)')
+        q.match({ 'channels.id': -1 }).eq('id', 1)
+        q.eq('channels.slug', 'a').limit(1).order('id')
+        q.match({ id: 1 }).eq('id', 1)
+        q.eq('id', 1).limit(1)
+      }
+    `)
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
+      ['discarded-widening', 4],
+      ['discarded-widening', 5],
+    ])
+  })
+
+  it('reports a filter on a JSON path of an embed, but not on a JSON path of the root', () => {
+    const r = scan(`
+      function f() {
+        const q = supabase.from('s20_notes').select('id, s20_accounts(id)')
+        q.match({ 's20_accounts.metadata->>tier': 'free' })
+        q.eq('s20_accounts.metadata->tier', 'free')
+        q.match({ 'metadata->>tier': 'free' })
+        q.eq('metadata->a.b', 'free')
+      }
+    `)
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
+      ['discarded-widening', 4],
+      ['discarded-widening', 5],
+    ])
+  })
+
+  it('reports nothing for a chain that is used', () => {
+    const r = scan(`
+      async function f() {
+        const q = supabase.from('messages').select('id, channels(id)')
+        const a = q.match({ 'channels.id': -1 }).eq('id', 1)
+        await q.match({ 'channels.id': -1 }).eq('id', 1)
+        return q.match({ 'channels.id': -1 }).eq('id', 1)
+      }
+    `)
+    expect(kinds(r)).toEqual([])
+  })
+})
+
 describe('a filter on an embed whose column is resolved from a type', () => {
   it('is still a discarded widening', () => {
     const r = scan(`

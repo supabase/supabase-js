@@ -102,6 +102,8 @@ export interface DeclaredArgs {
   /** `variants`: each tuple lists the keys a call carries of the ones the tuples name */
   variants?: {
     at: number
+    /** `rejected`: the reader reported an element of the list or of a set: the sets read are not all that was meant */
+    rejected?: true
     /** `rejected`: the reader reported it, and what it holds of its keys is not the key set that was meant */
     sets: { at: number; keys: DeclaredString[]; rejected?: true }[]
   }
@@ -179,8 +181,16 @@ export function readOverrides(
   }
   const program = parsed.program as unknown as Node
 
-  /** The members of an object type literal, each as `[name, member]`; anything else is reported, not read. */
-  const membersOf = (type: Node | undefined, what: string, at: number): [string, Node][] => {
+  /**
+   * The members of an object type literal, each as `[name, member]`; anything else is reported, not read. A named
+   * member that is reported (optional, without a type) is added to `refused`: it is there, so it is not also missing.
+   */
+  const membersOf = (
+    type: Node | undefined,
+    what: string,
+    at: number,
+    refused?: Set<string>
+  ): [string, Node][] => {
     if (type?.type !== 'TSTypeLiteral') {
       invalid(`${what} must be an object type literal`, type?.start ?? at)
       return []
@@ -197,10 +207,12 @@ export function readOverrides(
       }
       if (member.optional) {
         invalid(`'${nameOf(member)}' must not be optional: leave it out instead`, member.start)
+        refused?.add(nameOf(member))
         continue
       }
       if (!member.typeAnnotation) {
         invalid(`'${nameOf(member)}' needs a type`, member.start)
+        refused?.add(nameOf(member))
         continue
       }
       members.push([nameOf(member), member])
@@ -291,7 +303,8 @@ export function readOverrides(
     const out: DeclaredColumn = { key, at: member.start, dimensions: [] }
     const seen = new Set<string>()
     const before = problems
-    for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start)) {
+    const refused = new Set<string>()
+    for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start, refused)) {
       if (seen.has(name)) duplicate(`'${key}' ${name}`, entry.start)
       seen.add(name)
       if (name === 'reason') {
@@ -307,6 +320,7 @@ export function readOverrides(
         )
       }
     }
+    if (refused.has('reason')) out.reasonRejected = true
     if (problems > before) out.rejected = true
     return out
   }
@@ -315,7 +329,8 @@ export function readOverrides(
     elementsOf(type, what).map((element) => {
       const out: DeclaredRequirement = { at: element.start, requires: [] }
       const seen = new Set<string>()
-      for (const [name, entry] of membersOf(element, what, element.start)) {
+      const refused = new Set<string>()
+      for (const [name, entry] of membersOf(element, what, element.start, refused)) {
         if (seen.has(name)) duplicate(`'${name}' of ${what}`, entry.start)
         seen.add(name)
         if (name === 'via' || name === 'target') {
@@ -329,10 +344,8 @@ export function readOverrides(
       }
       // a member that is there and malformed was reported where it was read: it is not also missing, and an element
       // that is not an object was reported whole by `membersOf`
-      if (
-        element.type === 'TSTypeLiteral' &&
-        (!(out.via || seen.has('via')) || !(out.target || seen.has('target')))
-      ) {
+      const lacks = (name: string): boolean => !seen.has(name) && !refused.has(name)
+      if (element.type === 'TSTypeLiteral' && (lacks('via') || lacks('target'))) {
         invalid(`${what} needs a 'via' and a 'target'`, element.start)
       }
       return out
@@ -342,7 +355,13 @@ export function readOverrides(
     const out: DeclaredEmbed = { at: element.start, requires: [], queries: [] }
     const seen = new Set<string>()
     const before = problems
-    for (const [name, entry] of membersOf(element, 'an embed declaration', element.start)) {
+    const refused = new Set<string>()
+    for (const [name, entry] of membersOf(
+      element,
+      'an embed declaration',
+      element.start,
+      refused
+    )) {
       if (seen.has(name)) duplicate(`'${name}' of an embed declaration`, entry.start)
       seen.add(name)
       if (name === 'origin' || name === 'via' || name === 'target' || name === 'reason') {
@@ -388,14 +407,11 @@ export function readOverrides(
     }
     // a member that is there and malformed was reported where it was read: it is not also missing, and a declaration
     // that is not an object was reported whole by `membersOf`
-    if (
-      element.type === 'TSTypeLiteral' &&
-      (!(out.origin || seen.has('origin')) ||
-        !(out.via || seen.has('via')) ||
-        !(out.target || seen.has('target')))
-    ) {
+    const lacks = (name: string): boolean => !seen.has(name) && !refused.has(name)
+    if (element.type === 'TSTypeLiteral' && (lacks('origin') || lacks('via') || lacks('target'))) {
       invalid("an embed declaration needs an 'origin', a 'via' and a 'target'", element.start)
     }
+    if (refused.has('reason')) out.reasonRejected = true
     if (problems > before) out.rejected = true
     return out
   }
@@ -472,17 +488,20 @@ export function readOverrides(
       if (name === 'fields') {
         out.fields = readMembers(entry, 'an argument', ['value'])
       } else if (name === 'variants') {
+        const listing = problems
+        const sets = elementsOf(typeOf(entry), "'variants'").map((set) => {
+          const first = problems
+          const keys = elementsOf(set, 'a variant').flatMap((key) => {
+            const value = stringLiteral(key)
+            if (value === undefined) invalid('a variant can only hold string literals', key.start)
+            return value === undefined ? [] : [{ value, at: key.start }]
+          })
+          return { at: set.start, keys, ...(problems > first ? { rejected: true as const } : {}) }
+        })
         out.variants = {
           at: entry.start,
-          sets: elementsOf(typeOf(entry), "'variants'").map((set) => {
-            const first = problems
-            const keys = elementsOf(set, 'a variant').flatMap((key) => {
-              const value = stringLiteral(key)
-              if (value === undefined) invalid('a variant can only hold string literals', key.start)
-              return value === undefined ? [] : [{ value, at: key.start }]
-            })
-            return { at: set.start, keys, ...(problems > first ? { rejected: true as const } : {}) }
-          }),
+          sets,
+          ...(problems > listing ? { rejected: true as const } : {}),
         }
       } else {
         invalid(`'${name}' is not a field of 'args' (fields, variants)`, entry.start)
@@ -495,7 +514,8 @@ export function readOverrides(
   const readFunction = (key: string, member: Node): DeclaredFunction => {
     const out: DeclaredFunction = { key, at: member.start }
     const seen = new Set<string>()
-    for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start)) {
+    const refused = new Set<string>()
+    for (const [name, entry] of membersOf(typeOf(member), `'${key}'`, member.start, refused)) {
       if (seen.has(name)) duplicate(`'${key}' ${name}`, entry.start)
       seen.add(name)
       if (name === 'reason') {
@@ -508,6 +528,7 @@ export function readOverrides(
         invalid(`'${name}' is not a declaration of a function (args, returns, reason)`, entry.start)
       }
     }
+    if (refused.has('reason')) out.reasonRejected = true
     return out
   }
 
