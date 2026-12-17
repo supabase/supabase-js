@@ -34,16 +34,24 @@ type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknow
         : D['length'] extends 12
           ? 'nested too deep to inspect'
           : T extends readonly unknown[]
-            ? OverrideProblem<T[number], Mode, [...D, 0], S>
+            ? { [I in keyof T]: OverrideProblem<T[I], Mode, [...D, 0], S> }[number]
             : T extends object
               ? [keyof T] extends [never]
                 ? Mode extends 'plain'
                   ? never
                   : 'object'
                 : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> }[keyof T]
+                  | OverrideDeclared<T, Mode, D, S>
               : Mode extends 'plain'
                 ? never
                 : 'unsupported'
+
+type OverrideDeclared<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
+  number extends keyof T
+    ? { [K in keyof T as {} extends Record<K, 1> ? never : K]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> } extends infer M
+      ? M[keyof M]
+      : never
+    : never
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]
