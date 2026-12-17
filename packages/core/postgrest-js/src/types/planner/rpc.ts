@@ -58,8 +58,7 @@ export type Sent<A> = A extends unknown
 // - a reserved key: `select`, `columns`, `on_conflict`, or one whose last `.`-separated segment is `order`, `limit`,
 //   `offset`, `and` or `or` (`x.limit` is, `color` isn't). Only literal keys.
 // - a value whose type holds `null`: the query string has no NULL, `String(null)` is the text 'null'. The runtime sends
-//   it as it is, so this is the types' alone (a `Json` value, which holds `null`, is refused as well); `any` and
-//   `unknown` are not, nothing is known of them.
+//   it as it is, so this is the types' alone (a `Json` value, which holds `null`, is refused as well).
 // Maybe-keys are checked too, on the value type without `undefined`: whenever one is sent the runtime refuses.
 export type All<T> = [T] extends [never] ? false : false extends T ? false : true
 export type OpName =
@@ -87,7 +86,7 @@ export type IsReserved<K extends string> = string extends K
     : LastSegment<K> extends 'order' | 'limit' | 'offset' | 'and' | 'or'
       ? true
       : false
-type HoldsNull<V> = unknown extends V ? false : null extends V ? true : false
+type HoldsNull<V> = null extends V ? true : false
 // one message per offending key, so the rejection names it
 export type KeyRefusal<A, K> = K extends keyof A & string
   ? string extends K
