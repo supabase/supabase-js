@@ -17,42 +17,54 @@ import type { ValidClaim } from './validate'
  *   says no more than the database does), and is not one in an insert or an update, where the value is stored and has
  *   to be assignable to `Json`. An interface is accepted, though it has no index signature, which `Json` itself would
  *   refuse.
- * - A value nested more than twelve levels is not inspected, and is rejected: a check that cannot see all of a value
- *   cannot vouch for it.
+ * - A recursive type (a `Json` alias, a tree) is inspected once: a type met again inside itself is one the check is
+ *   already inspecting, so it adds nothing to see. Apart from that, a value nested more than twelve levels is not
+ *   inspected, and is rejected: a check that cannot see all of a value cannot vouch for it.
  *
  * A violation is the message of the failed constraint in the program that includes the file: the first line names the
  * declaration, the position is the assertion that holds it.
  */
-const HELPERS = `type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = []> =
+const HELPERS = `type OverrideSeen<T, S extends unknown[]> = S extends [infer H, ...infer R]
+  ? (<G>() => G extends T ? 1 : 2) extends <G>() => G extends H ? 1 : 2
+    ? true
+    : OverrideSeen<T, R>
+  : false
+
+type OverrideProblem<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[] = [], S extends unknown[] = []> =
   0 extends 1 & T
     ? 'any'
     : unknown extends T
       ? Mode extends 'write'
         ? 'unknown'
         : never
-      : T extends string | number | boolean | null
+      : OverrideSeen<T, S> extends true
         ? never
-        : T extends undefined
-          ? Mode extends 'plain'
-            ? never
-            : 'undefined'
-          : T extends (...args: never[]) => unknown
-            ? Mode extends 'plain'
-              ? never
-              : 'function'
-            : D['length'] extends 12
-              ? 'nested too deep to inspect'
-              : T extends readonly unknown[]
-                ? OverrideProblem<T[number], Mode, [...D, 0]>
-                : T extends object
-                  ? [keyof T] extends [never]
-                    ? Mode extends 'plain'
-                      ? never
-                      : 'object'
-                    : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0]> }[keyof T]
-                  : Mode extends 'plain'
-                    ? never
-                    : 'unsupported'
+        : OverrideMember<T, Mode, D, [...S, T]>
+
+type OverrideMember<T, Mode extends 'plain' | 'read' | 'write', D extends unknown[], S extends unknown[]> =
+  T extends string | number | boolean | null
+    ? never
+    : T extends undefined
+      ? Mode extends 'plain'
+        ? never
+        : 'undefined'
+      : T extends (...args: never[]) => unknown
+        ? Mode extends 'plain'
+          ? never
+          : 'function'
+        : D['length'] extends 12
+          ? 'nested too deep to inspect'
+          : T extends readonly unknown[]
+            ? OverrideProblem<T[number], Mode, [...D, 0], S>
+            : T extends object
+              ? [keyof T] extends [never]
+                ? Mode extends 'plain'
+                  ? never
+                  : 'object'
+                : { [K in keyof T]-?: OverrideProblem<Exclude<T[K], undefined>, Mode, [...D, 0], S> }[keyof T]
+              : Mode extends 'plain'
+                ? never
+                : 'unsupported'
 
 type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read extends boolean> = IsJson extends true
   ? [OverrideProblem<V, Read extends true ? 'read' : 'write'>] extends [never]

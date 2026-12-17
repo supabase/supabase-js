@@ -444,6 +444,40 @@ export type Overrides = {
     expect(result.output).toBe('')
   }, 180_000)
 
+  // the consumer's own JSON alias: a recursive type the check meets again inside itself, at every depth
+  const OWN_JSON = `type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+type JsonObject = { [key: string]: Json | undefined }`
+
+  it('accepts a recursive JSON alias of the consumer in a read, an insert and an update', async () => {
+    const result = await checked(
+      `${OWN_JSON}
+export type Overrides = {
+  columns: {
+    'public.users.data': { read: { value: JsonObject }, insert: { value: JsonObject }, update: { value: { rules: Json[] } }, reason: 'r' },
+  }
+}
+`
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
+  it('still finds an any in a recursive type', async () => {
+    const result = await checked(
+      `type Tree = { label: string; children: Tree[]; extra: { payload: any } }
+export type Overrides = {
+  columns: {
+    'public.users.data': { read: { value: Tree }, reason: 'r' },
+  }
+}
+`
+    )
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0]).toMatch(
+      /public\.users\.data \(read\): the declared value is not a JSON document \(any\)/
+    )
+  }, 180_000)
+
   // `Price` is the shape of a vendor SDK type: named members and an index signature of unknown
   const PRICE = `interface Price { id: string; amount?: number; [key: string]: unknown }`
 
@@ -604,13 +638,17 @@ describe('the check file, for the declarations of a function', () => {
   // rows of the function have the type the check gives it, whose own value is what the declaration is asserted against
   it('accepts a value that fits the JSON Schema of a stored column a function passes through, and rejects one that does not', async () => {
     const accepted = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: 'light' } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(accepted.output).toBe('')
     project.remove()
     const rejected = await checked(
-      declareFunctions(`    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`),
+      declareFunctions(
+        `    'public.function_returning_set_of_rows()': { returns: { fields: { data: { value: { theme: number } } } }, reason: 'r' },`
+      ),
       withThemeCheck(acquired)
     )
     expect(rejected.errors).toHaveLength(1)
@@ -632,6 +670,15 @@ describe('the check file, for the declarations of a function', () => {
     },
     'public.result_form_record()': { returns: { value: { a: number; b: string } }, reason: 'r' },
     'public.fc_find_messages(text,text,bigint)': { args: { variants: [['search_username']] }, reason: 'r' },`)
+    )
+    expect(result.output).toBe('')
+    expect(result.all.size).toBe(0)
+  }, 180_000)
+
+  it('accepts a record result with a member of a recursive JSON alias', async () => {
+    const result = await checked(
+      `type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+${declareFunctions(`    'public.result_form_record()': { returns: { value: { a: number; b: string; notes: Json[] } }, reason: 'r' },`)}`
     )
     expect(result.output).toBe('')
     expect(result.all.size).toBe(0)
