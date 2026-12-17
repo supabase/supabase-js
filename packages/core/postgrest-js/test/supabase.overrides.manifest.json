@@ -1,9 +1,9 @@
 {
-  "generator": 39,
+  "generator": 40,
   "schemaInputFingerprint": "66dab12e3e5f65c5eabd20e01a5ff31e2042e2dc27b69b7b30c3f93abcde2337",
   "overrides": {
     "file": "supabase.overrides.ts",
-    "fingerprint": "8ba15d60e9ea52751e587e97d253fdf088ee452dc8aad5102be63cf631f04c28"
+    "fingerprint": "da7a7e120bb086fc1757a1fcbbd00c077d8b18c57fb3fa72d4aea42926e8f2a8"
   },
   "proofs": {
     "columns": [
@@ -942,6 +942,33 @@
     },
     {
       "kind": "column",
+      "column": "public.s47_named_active_users.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s47_named_active_users Row",
+        "select r|public|s47_named_active_users|username, status @ status"
+      ]
+    },
+    {
+      "kind": "column",
+      "column": "public.s47_named_active_users_cascaded.status",
+      "dimension": "read",
+      "declares": [
+        "nullable"
+      ],
+      "reason": "the view below keeps the online users, which have a status",
+      "redundant": false,
+      "applied": [
+        "database public.s47_named_active_users_cascaded Row"
+      ]
+    },
+    {
+      "kind": "column",
       "column": "public.users.data",
       "dimension": "read",
       "declares": [
@@ -1166,9 +1193,9 @@
   "coverage": {
     "relations": 157,
     "proofs": 224,
-    "claims": 14,
+    "claims": 16,
     "redundant": 0,
-    "applications": 69,
+    "applications": 72,
     "calls": {
       "escaped-builder": 46,
       "speculative-select": 4,
