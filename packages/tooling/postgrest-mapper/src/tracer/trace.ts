@@ -1,6 +1,7 @@
 import { relationKey } from '../keys'
 import { normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
+import { pgCatalogOwns } from './pg-catalog-types'
 import type { RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
@@ -627,11 +628,12 @@ interface TargetType {
 /**
  * The type a cast target names. A name with a schema is that type. A bare name is the first schema of the function's
  * search path that defines it, where the catalog lists that: the schemas before `pg_catalog` (`UserDefinitions.types`;
- * a path that does not name it searches it first, so none), then, for a name that is no built-in one, those after it
- * (`typesAfter`). Else it is the `pg_catalog` type of that name. A catalog without a function's path (a view's
- * definition qualifies every name) has no schema to search. A schema the catalog does not list entirely may define the
- * name, and a name nothing lists that is no built-in one may be a type of any schema: `undefined`. An array is one type
- * whatever rank is written: `int8[][]` is `int8[]`.
+ * a path that does not name it searches it first, so none), then, for a name `pg_catalog` does not own, those after it
+ * (`typesAfter`). Else it is the `pg_catalog` type of that name, none the tracer reads where `pg_catalog` owns the name
+ * and the tracer does not know the type. A catalog without a function's path (a view's definition qualifies every name)
+ * has no schema to search. A schema the catalog does not list entirely may define the name, and a name nothing lists
+ * that is no built-in one may be a type of any schema: `undefined`. An array is one type whatever rank is written:
+ * `int8[][]` is `int8[]`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -643,14 +645,17 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const name = names[0] as string
   const defined = ctx.userDefinitions
   if (defined?.types === null) return undefined
-  // `pg_catalog` has the built-in names, so the search for one ends there
-  const builtin = BUILTIN_TYPES.has(name)
-  const path = [...(defined?.types ?? []), ...(builtin ? [] : (defined?.typesAfter ?? []))]
+  // `pg_catalog` owns its names, the ones the tracer does not read among them: the search for one ends there, after the
+  // schemas the path lists before it
+  const path = [
+    ...(defined?.types ?? []),
+    ...(pgCatalogOwns(name) ? [] : (defined?.typesAfter ?? [])),
+  ]
   for (const searched of path) {
     if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
     if (!searched.complete) return undefined
   }
-  return builtin ? { schema: 'pg_catalog', name, dims } : undefined
+  return BUILTIN_TYPES.has(name) ? { schema: 'pg_catalog', name, dims } : undefined
 }
 
 /** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */

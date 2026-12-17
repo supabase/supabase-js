@@ -1137,6 +1137,51 @@ describe('a bare type name that the definitions of the search path give (c19a: F
         )
       ).toEqual(['id:nn', 'n:nn'])
     })
+
+    // (c20a: F1) the names pg_catalog has are its own, the ones the tracer reads as a type or not, arrays included
+    const unread = ['xid8', '_xid8', 'pg_node_tree', '_pg_node_tree', '_regtype']
+    const cast = (name: string) =>
+      `select id, count(*) as n from items group by id::${name}, rollup (id)`
+    const defining = (name: string) => ({ schema: 'public', names: [name], complete: true })
+
+    it('is unknown for a name pg_catalog owns whichever schema after it defines the name', async () => {
+      // `id::xid8` is no type of `public`: PostgreSQL finds the type of pg_catalog first, which the tracer does not read
+      for (const name of unread) {
+        expect(await columns(cast(name), ['id', 'n'], after(defining(name)))).toEqual([
+          'id:null',
+          'n:nn',
+        ])
+      }
+    })
+
+    it('is the type of pg_catalog for an owned name that the tracer reads, a type of the schema after it or not', async () => {
+      // `regtype` is a builtin: `id` (bigint) converts to it, whichever schema defines the name
+      expect(await columns(cast('regtype'), ['id', 'n'], after(defining('regtype')))).toEqual([
+        'id:null!',
+        'n:nn',
+      ])
+      expect(await columns(cast('regtype'), ['id', 'n'])).toEqual(['id:null!', 'n:nn'])
+    })
+
+    it('is the type of the schema that the path lists before pg_catalog', async () => {
+      // the control: the same names are the types of `public` where the path lists it first
+      for (const name of unread) {
+        expect(await columns(cast(name), ['id', 'n'], types(defining(name)))).toEqual([
+          'id:null!',
+          'n:nn',
+        ])
+      }
+    })
+
+    it('is a type of the schema after pg_catalog for a name pg_catalog does not own, close as it is', async () => {
+      // a second underscore, a lookalike prefix and a name that only ends like an owned one
+      for (const name of ['__xid8', 'pgxid8', '_item_amount', 'my_xid8']) {
+        expect(await columns(cast(name), ['id', 'n'], after(defining(name)))).toEqual([
+          'id:null!',
+          'n:nn',
+        ])
+      }
+    })
   })
 })
 
