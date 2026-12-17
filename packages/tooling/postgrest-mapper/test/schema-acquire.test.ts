@@ -527,6 +527,49 @@ describe('schema acquisition from the supabase-local stack', () => {
           )
         )
       }
+      // how many trailing input arguments have a default: an integer up to the argument count, and no NULL default
+      // marker before them
+      const defaulted = functions.findIndex((f) => (f.defaults as number) > 0)
+      expect(defaulted).toBeGreaterThanOrEqual(0)
+      const target = functions[defaulted]!
+      const argCount = (target.argTypes as string[]).length
+      const withFunction = (change: Record<string, unknown>) =>
+        require('node:fs').writeFileSync(
+          path,
+          JSON.stringify({
+            ...good,
+            supplementary: {
+              ...good.supplementary,
+              functions: functions.map((f, k) => (k === defaulted ? { ...f, ...change } : f)),
+            },
+          })
+        )
+      for (const damaged of [undefined, '1', 1.5, -1, argCount + 1]) {
+        withFunction({ defaults: damaged })
+        await expect(readSnapshot(path)).rejects.toThrow(
+          new RegExp(
+            `supplementary\\.functions\\[${defaulted}\\]\\.defaults: expected an integer up to the input arguments`
+          )
+        )
+      }
+      // a NULL default marker on an argument that has no default
+      withFunction({
+        defaults: 0,
+        nullDefaults: (target.nullDefaults as boolean[]).map(() => true),
+      })
+      await expect(readSnapshot(path)).rejects.toThrow(
+        new RegExp(
+          `supplementary\\.functions\\[${defaulted}\\]\\.nullDefaults: expected NULL defaults among the trailing arguments that have a default`
+        )
+      )
+      // controls: the committed counts, and a default count of every length with its markers inside the suffix
+      withFunction({})
+      await expect(readSnapshot(path)).resolves.toBeDefined()
+      withFunction({
+        defaults: argCount,
+        nullDefaults: (target.nullDefaults as boolean[]).map(() => true),
+      })
+      await expect(readSnapshot(path)).resolves.toBeDefined()
       // whether a function is STRICT: a boolean, which a snapshot of the current format always carries
       for (const damaged of [undefined, 'yes', 1]) {
         require('node:fs').writeFileSync(

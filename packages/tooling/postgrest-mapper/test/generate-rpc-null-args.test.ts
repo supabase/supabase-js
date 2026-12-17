@@ -28,6 +28,8 @@ const DECLARED = `export type Overrides = {
     'public.s36_org_tag(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the caller always passes prefix' }
     'public.s36_org_value(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the prefix is a value' }
     'public.s36_org_plain(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the body never answers NULL' }
+    'public.s41_org_tag(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the caller always passes the argument' }
+    'public.s41_org_value(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the argument is a value' }
   }
 }
 `
@@ -259,6 +261,15 @@ export type TagPrefix = Expect<Equal<Fns['s36_org_tag']['Args']['prefix'], strin
 `
   it('leaves a default that is a value, or a function that is not STRICT, as declared', async () => {
     expect(await rejected(CONTROLS)).toEqual([])
+  }, 180_000)
+
+  // migration 41: the arguments have no names, so the select leaves out the second one by its position
+  const UNNAMED = `
+const tag = supabase.from('s15_orgs').select('id, s41_org_tag, s41_org_value')
+export type UnnamedData = Expect<Equal<Data<typeof tag>, { id: number; s41_org_tag: string | null; s41_org_value: string }[]>>
+`
+  it('keeps the NULL of a computed field whose arguments have no names, and a default that is a value', async () => {
+    expect(await rejected(UNNAMED)).toEqual([])
   }, 180_000)
 })
 

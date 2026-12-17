@@ -200,5 +200,7 @@ mut $P/rpc.ts "/^    ? never\$/{n;s/^    : string\$/    : never/;}" loose "an in
 mut test/postgrest.generated.d.ts "/^        s34_strict_null_default: {\$/,/Returns/s/n: number/n?: number/" gen "an argument that defaults to NULL of a STRICT function declared never NULL is optional again"
 mut test/postgrest.generated.d.ts "/^    'f|public|s36_strict_body|\*': {\$/,/keys: 'a'/s/row: number | null/row: number/" gen "an rpc call body-admitted without its NULL default argument is typed never NULL"
 mut test/postgrest.generated.d.ts "/^    'r|public|s15_orgs|id, s36_org_tag/,/row:/s/s36_org_tag: string | null/s36_org_tag: string/" gen "a computed field that leaves out a NULL default argument is typed never NULL"
+# the entry of a function that takes no argument allows no key, and a call of its generated `Args` type is matched to it (only the strict policy rejects one the lookup misses)
+mut $P/lookup.ts "s/^    ? \[S | P\] extends \[L\]\$/    ? [L] extends [never] ? never : [S | P] extends [L]/" strict "an rpc entry that allows no key is no longer matched"
 rm -rf .mut
 exit $rc

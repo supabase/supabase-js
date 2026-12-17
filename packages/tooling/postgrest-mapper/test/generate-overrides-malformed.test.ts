@@ -262,6 +262,18 @@ const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp
     [],
   ],
   [
+    'an optional returns of a function, which is not also said to declare nothing',
+    functions(`    'public.get_status(text)': { returns?: { nullable: false }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a member a function does not have, which is not also said to declare nothing',
+    functions(`    'public.get_status(text)': { note: 'x', reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
     'a function reason that is not a literal',
     functions(`    'public.get_status(text)': { returns: { nullable: false }, reason: string },`),
     [DiagnosticCode.OverridesInvalid],

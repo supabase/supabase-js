@@ -328,16 +328,19 @@ export const requiresNullDefaults = (r: RoutineDescriptor): boolean =>
   r.strict && r.result.nullable && !r.result.setof
 
 /**
- * Whether a call that carries the argument names `sent` leaves out an argument that defaults to NULL: it sends NULL,
+ * Whether a call leaves out an argument that defaults to NULL, `sent` saying which arguments it carries: it sends NULL,
  * which a STRICT function answers with NULL whatever the file declares (a set answers with no row). The call the types
  * admit sends the arguments `requiresNullDefaults` requires; a computed field and the `{}` an unnamed json overload
- * admits do not.
+ * admit do not.
  */
-export const leavesOutNullDefault = (r: RoutineDescriptor, sent: readonly string[]): boolean =>
+export const leavesOutNullDefault = (
+  r: RoutineDescriptor,
+  sent: (arg: RoutineArg, index: number) => boolean
+): boolean =>
   r.strict &&
   !r.result.setof &&
   r.transport.body === null &&
-  r.args.some((a) => a.nullDefault && !sent.includes(a.name))
+  r.args.some((a, i) => a.nullDefault && !sent(a, i))
 
 /** The key sets of one overload as the generator plans them: the names a call must pass, and those it may leave out. */
 export interface RoutineSignature {

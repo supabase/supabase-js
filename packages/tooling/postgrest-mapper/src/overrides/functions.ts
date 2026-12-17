@@ -172,7 +172,7 @@ export function validateFunctions(
       if (args) claim.args = args
       else if (!fn.args.rejected) nothing('args', fn.args.at, before)
     }
-    if (!fn.returns && !fn.args) {
+    if (!fn.returns && !fn.args && !fn.rejected) {
       report(DiagnosticCode.OverridesRedundant, `'${fn.key}' declares nothing`, fn.at, 'warning')
     }
     if (!claim.returns && !claim.args) continue
@@ -528,22 +528,14 @@ function validateArgs(
     }
     // a set the reader rejected is reported there: what it kept of its keys is not the set that was meant
     const listed = declared.variants.sets.filter((s) => !s.rejected)
-    // the arguments the variants are about: a call carries the ones a variant lists and none of the others of these
-    const affected = unique(
-      listed
-        .flatMap((s) => s.keys.map((k) => k.value))
-        .filter((k) => allowedKeys.includes(k) && !bodyKey(k))
-    )
-    let allPassed = true
-    for (const set of listed) {
+    // each set on its own: a body key, a key that is no argument, or a key listed twice
+    const wellFormed = listed.map((set) => {
       const keys = set.keys.map((k) => k.value)
       let valid = true
-      let unknownKey = false
       for (const key of set.keys) {
         if (bodyKey(key.value)) {
           refuseBody(key.at, DiagnosticCode.OverridesInvalidVariant)
           valid = false
-          unknownKey = true
         } else if (!allowedKeys.includes(key.value)) {
           refuse(
             DiagnosticCode.OverridesInvalidVariant,
@@ -551,7 +543,6 @@ function validateArgs(
             key.at
           )
           valid = false
-          unknownKey = true
         } else if (keys.indexOf(key.value) !== keys.lastIndexOf(key.value)) {
           if (keys.indexOf(key.value) === set.keys.indexOf(key)) {
             refuse(
@@ -563,10 +554,20 @@ function validateArgs(
           valid = false
         }
       }
-      // a misspelt key is already reported: the argument it was meant to be would be reported missing as well
-      const missing = unknownKey
-        ? []
-        : requiredKeys.filter((k) => affected.includes(k) && !keys.includes(k))
+      return valid
+    })
+    // the arguments the variants are about: a call carries the ones a variant lists and none of the others of these. A
+    // set that is refused is reported alone: the arguments it lists do not make another set's omission a missing one
+    const affected = unique(
+      listed.flatMap((s, i) => (wellFormed[i] ? s.keys.map((k) => k.value) : []))
+    )
+    let allPassed = true
+    for (const [i, set] of listed.entries()) {
+      const keys = set.keys.map((k) => k.value)
+      let valid = wellFormed[i]!
+      const missing = valid
+        ? requiredKeys.filter((k) => affected.includes(k) && !keys.includes(k))
+        : []
       if (missing.length > 0) {
         refuse(
           DiagnosticCode.OverridesInvalidVariant,

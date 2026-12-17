@@ -219,4 +219,26 @@ describe('a call that leaves out an argument that defaults to NULL (migration 00
       expect(removed.error).toBeNull()
     }
   })
+
+  test('a computed field whose arguments have no names leaves the second out by position', async () => {
+    const ID = 9611
+    const created = await postgrest.from('s15_orgs').upsert({ id: ID, name: 'acme' })
+    expect(created.error).toBeNull()
+    try {
+      const { data, error } = await postgrest
+        .from('s15_orgs')
+        .select('id, s41_org_tag, s41_org_value')
+        .eq('id', ID)
+        .single()
+      if (error) throw error
+      // the default that is NULL is sent, whatever the declaration says; the one that is a value never answers NULL
+      expectType<
+        TypeEqual<typeof data, { id: number; s41_org_tag: string | null; s41_org_value: string }>
+      >(true)
+      expect(data).toEqual({ id: ID, s41_org_tag: null, s41_org_value: 'org ' })
+    } finally {
+      const removed = await postgrest.from('s15_orgs').delete().eq('id', ID)
+      expect(removed.error).toBeNull()
+    }
+  })
 })

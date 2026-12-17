@@ -1,4 +1,5 @@
 import type { PostgrestClient } from '../../../src/index'
+import { supabase } from '../client'
 import type { MaybeKeys, SureKeys } from '../../../src/types/planner/rpc'
 import type { Data, Equal, Expect } from '../helpers'
 
@@ -39,3 +40,17 @@ type _57h = Expect<Equal<SureKeys<NoArgs>, never>>
 
 // ---- control: a bag of values that can be sent has keys nobody can list
 type _57i = Expect<Equal<MaybeKeys<Record<string, string>>, string>>
+
+// ---- the generated database: the entry the planner printed for a function without arguments allows no key, and a call of
+// the generated `Args` type is looked up in it. The strict policy rejects a call the lookup misses; the loose one reads the
+// Database's own types, which is why the unbranded `Db` above (never looked up in the entries) cannot tell
+type ProvenArgs = SupabaseDatabase['public']['Functions']['proven_count']['Args']
+declare const provenArgs: ProvenArgs
+const planned = supabase.rpc('proven_count', provenArgs)
+const plannedEmpty = supabase.rpc('proven_count', {})
+const plannedRows = supabase.rpc('proven_ids', provenArgs)
+const plannedNull = supabase.rpc('unproven_count', provenArgs)
+type _57j = Expect<Equal<Data<typeof planned>, number>>
+type _57k = Expect<Equal<Data<typeof plannedEmpty>, number>>
+type _57l = Expect<Equal<Data<typeof plannedRows>, number[]>>
+type _57m = Expect<Equal<Data<typeof plannedNull>, number | null>>
