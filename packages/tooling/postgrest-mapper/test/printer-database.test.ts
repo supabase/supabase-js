@@ -136,7 +136,7 @@ export type Col = Expect<Equal<
 >>
 `,
     'rpc.ts': `
-import type { Equal, Expect } from './helpers'
+import type { Equal, Expect, Json } from './helpers'
 import type { JsonIn } from './db'
 type F = SupabaseDatabase['public']['Functions']
 export type GetStatus = Expect<Equal<F['get_status'], {
@@ -153,11 +153,15 @@ export type OutComposite = Expect<Equal<F['out_composite']['Returns'], { id: num
 export type UnnamedOut = Expect<Equal<F['unnamed_out']['Returns'], { column1: number | null; column2: string | null }>>
 // a function without arguments takes none
 export type NoArgs = Expect<Equal<F['void_func'], { Args: Record<string, never>; Returns: undefined }>>
-// a table's row used as a function's value is a composite value, not a stored row: PostgreSQL enforces the table's
-// constraints on its rows only, so every attribute can be null
-type Value<R> = { [K in keyof R]: R[K] | null }
-// a set-returning function over a table returns composite values
-export type SetOf = Expect<Equal<F['get_user_messages']['Returns'], Value<SupabaseDatabase['public']['Tables']['messages']['Row']>[]>>
+// a set-returning function over a table returns composite values: its rows are the ones its body reads, so a column
+// the body proves non-null is non-null (the same calculation as the planned row), and the rest can be null
+export type SetOf = Expect<Equal<F['get_user_messages']['Returns'], {
+  id: number
+  data: Json | null
+  message: string | null
+  username: string
+  channel_id: number
+}[]>>
 // a set keeps its multiplicity beside \`Returns\` (\`SetofOptions\`, as \`supabase gen types\` has it): over a table, it names it
 export type SetOfOptions = Expect<Equal<F['get_user_messages']['SetofOptions'], {
   from: '*'
@@ -229,9 +233,7 @@ export {}
     expect(warnings).toEqual([])
     expect(notes.join('\n')).toMatch(/events_2024 is not in the PostgREST schema cache: left out/)
     expect(text).toContain('declare global {')
-    expect(text).toContain(
-      "import type { Json, JsonIn } from '@supabase/postgrest-js'"
-    )
+    expect(text).toContain("import type { Json, JsonIn } from '@supabase/postgrest-js'")
     // `Json` and `JsonIn` are the SDK's, re-exported: a declaration here would make the types of a project that
     // infers one of them non-portable (`printer-declaration-emit.test.ts`)
     expect(text).toContain('export type { Json, JsonIn }')
@@ -255,12 +257,10 @@ export {}
   })
 
   test('every source column value is the catalog type, with its own nullability', () => {
-    expect(text).toContain("username: string\n")
-    expect(text).toContain("data: Json | null\n")
+    expect(text).toContain('username: string\n')
+    expect(text).toContain('data: Json | null\n')
     // a view column is the type of the base column it was traced to
-    expect(text).toMatch(
-      /active_users: \{\s+Row: \{\s+username: string/
-    )
+    expect(text).toMatch(/active_users: \{\s+Row: \{\s+username: string/)
   })
 
   test('printing twice gives the same text', async () => {

@@ -304,6 +304,13 @@ function validateReturns(
         declared.nullable.at
       )
     }
+  } else if (declared.nullable && routine.proof?.queryNull !== undefined) {
+    // the NULL of a call that finds no row is the one a declaration removes, not the one the body makes
+    refuse(
+      DiagnosticCode.OverridesConflict,
+      `nullable: false contradicts the function's query, which makes its result NULL whatever the data holds (${routine.proof.queryNull})`,
+      declared.nullable.at
+    )
   } else if (declared.nullable) {
     if (result.nullable) sink.effective.add('returns')
     else {
@@ -391,7 +398,14 @@ function validateField(
       member.nullable.at
     )
   } else if (member.nullable) {
-    if (routine.result.setof) {
+    const query = tracedOf(routine, facts.traced)?.get(member.name)?.queryNull
+    if (query !== undefined) {
+      refuse(
+        DiagnosticCode.OverridesConflict,
+        `'returns.fields.${member.name}': nullable: false contradicts the function's query, which makes '${member.name}' NULL whatever the data holds (${query})`,
+        member.nullable.at
+      )
+    } else if (routine.result.setof) {
       field.nonNull = true
       effective.add('returns')
       declares.returns.push(`fields.${member.name}.nullable`)

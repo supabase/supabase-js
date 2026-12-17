@@ -203,8 +203,8 @@ function embedWarnings(
 
 /**
  * The function declarations that changed nothing in what was printed, and the `nullable: false` of a column that
- * changed nothing in it: the query of the function adds a null to the column (`kept`), which a declaration does not
- * remove, so the column stays nullable wherever the declaration is read.
+ * changed nothing in it: the query of the function can make the column null besides the stored column's own NULL
+ * (`kept`), which a declaration does not remove, so the column stays nullable wherever the declaration is read.
  */
 function functionWarnings(
   source: OverridesSource,
@@ -233,7 +233,7 @@ function functionWarnings(
       .map(({ column }) =>
         locate(
           declared.returns?.fields.find((f) => f.name === column)?.nullable?.at ?? declared.at,
-          `nullable: false for '${column}' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove`
+          `nullable: false for '${column}' is not kept: the query of the function can make it null besides the stored column's own NULL (an expression, an aggregate), which a declaration does not remove`
         )
       ),
   ])

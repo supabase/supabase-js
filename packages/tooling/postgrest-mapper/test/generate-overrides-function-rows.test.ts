@@ -197,12 +197,16 @@ describe('the Returns of a function keeps a claim off a column the body does not
   it('gives no claim to a cast column, which is no longer the stored column', () => {
     // `n::varchar(10) AS label`, and `n` selected into a bigint: neither is the column `public.cast_cases.n`
     const returns = returnsOf('output_text_and_bigint_from_varchar_and_integer')
-    expect(returns).toContain('label: string | null')
+    // the cast of a NOT NULL column is proved non-null, by the same calculation as the planned row
+    expect(returns).toContain('label: string\n')
     expect(returns).not.toContain('OV.')
   })
 
   it('gives no claim to a coalesced column, though the view it reads has one', () => {
-    expect(returnsOf('s14_thing_via_view_coalesced')).toContain('tier: string | null')
+    // `COALESCE(tier, 'a')` is proved non-null, and carries no claim
+    const coalesced = returnsOf('s14_thing_via_view_coalesced')
+    expect(coalesced).toContain('tier: string\n')
+    expect(coalesced).not.toContain('OV.')
     // the same view column, read as it is
     expect(returnsOf('s14_thing_via_view')).toContain(
       "tier: OV.Overrides['columns']['public.s14_things_view.tier']['read']['value'] | null"

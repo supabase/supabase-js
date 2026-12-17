@@ -104,30 +104,30 @@ export function declarableBy(exposed: ColumnRef | undefined, traced: TracedColum
   return [...(through ? [exposed] : []), ...(traced.source ? [traced.source] : [])]
 }
 
-/** A single composite can be a null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. */
-export function rowNullable(traced: TracedColumn, rows: FunctionRows | undefined): boolean {
-  return !rows?.setof || traced.nullable
-}
-
 /**
- * What is left of the NULL of a column of the rows of a function once the NULL the file declares away is gone: the
- * column's own NULL goes when the trace found every NULL of it belongs to the column the declaration is about, the
- * view's own (`viewNull`) for the column of the view the body read, the stored column's (`storedNull`) for the table's;
- * what the query adds (an outer join, a null single composite) stays. `refs` are the columns that may declare it
- * (`declarableBy`), the first the file declares winning.
+ * What the rows of a function leave of the NULL of a column (`nullable`), and what is left of it once the NULL the file
+ * declares away is gone (`floor`): a declaration lowers `nullable` to `floor`, no further. A single composite can be a
+ * null one, expanded to a row of nulls: every field of it is nullable whatever the trace says. In a set the column's
+ * own NULL goes when the trace found every NULL of it belongs to the column the declaration is about, the view's own
+ * (`viewNull`) for the column of the view the body read, the stored column's (`storedNull`) for the table's; what the
+ * query makes stays, a NULL it makes itself (`queryNull`) among it, whether the column is tied to a stored one or not.
+ * `refs` are the columns that may declare it (`declarableBy`), the first the file declares winning. A column the trace
+ * has no verdict on is nullable, and has no NULL the query is known to add.
  */
-export function rowFloor(
+export function rowNulls(
   overrides: { declares(ref: ColumnRef): boolean },
   refs: readonly ColumnRef[],
-  traced: TracedColumn,
+  traced: TracedColumn | undefined,
   rows: FunctionRows | undefined
-): boolean {
+): { nullable: boolean; floor: boolean } {
+  if (!traced) return { nullable: true, floor: false }
   const winner = refs.find((ref) => overrides.declares(ref))
   const own =
     winner !== undefined && traced.via !== undefined && columnKey(winner) === columnKey(traced.via)
       ? traced.viewNull
       : traced.storedNull
-  return own ? rowNullable({ nullable: false }, rows) : rowNullable(traced, rows)
+  const nullable = !rows?.setof || traced.nullable
+  return { nullable, floor: own ? !rows?.setof : nullable }
 }
 
 /**
