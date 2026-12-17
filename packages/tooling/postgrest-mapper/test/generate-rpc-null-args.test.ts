@@ -7,7 +7,8 @@ import { createTempProject } from './support/project'
 // that excludes it, and one the call sends is not one it leaves out: omission selects the default, an explicit NULL is
 // the argument. A GET or HEAD call encodes its arguments in the query string, where no NULL exists, so those calls take
 // none. A STRICT function answers a NULL argument with NULL: a result declared never NULL holds only for a call that
-// cannot send one. The objects are those of migration 24 (`s24_*`), migration 33 (`s33_*`) and migration 34 (`s34_*`).
+// cannot send one. The objects are those of migration 24 (`s24_*`), migration 33 (`s33_*`), migration 34 (`s34_*`) and
+// migration 36 (`s36_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -23,6 +24,10 @@ const DECLARED = `export type Overrides = {
     'public.s34_strict_null_default(integer)': { returns: { nullable: false }, reason: 'the caller always passes n' }
     'public.s34_strict_mixed(integer,integer,integer,public.s34_color)': { returns: { nullable: false }, reason: 'the caller always passes b and d' }
     'public.s34_strict_value_default(integer)': { returns: { nullable: false }, reason: 'the caller never passes NULL' }
+    'public.s36_strict_body(integer)': { returns: { nullable: false }, reason: 'the caller always passes n' }
+    'public.s36_org_tag(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the caller always passes prefix' }
+    'public.s36_org_value(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the prefix is a value' }
+    'public.s36_org_plain(public.s15_orgs,text)': { returns: { nullable: false }, reason: 'the body never answers NULL' }
   }
 }
 `
@@ -220,6 +225,40 @@ supabase.rpc('s34_plain_null_default', { n: null })
 `
   it('keeps the argument optional, and the result NULL, where nothing is declared or the function is not STRICT', async () => {
     expect(await rejected(OPEN)).toEqual([])
+  }, 180_000)
+})
+
+describe('a STRICT function declared never NULL and a call that leaves out an argument that defaults to NULL', () => {
+  // The typed call of the function sends the argument (above). Two paths do not: a computed field, which the select
+  // supplies the row alone for, and a `{}` an unnamed jsonb overload admits next to the named one, which PostgREST gives
+  // to the named overload all the same. Both send NULL, so both answer NULL, whatever the declaration says.
+  const APP = `
+const tag = supabase.from('s15_orgs').select('id, s36_org_tag')
+export type TagData = Expect<Equal<Data<typeof tag>, { id: number; s36_org_tag: string | null }[]>>
+const omitted = supabase.rpc('s36_strict_body', {})
+export type OmittedData = Expect<Equal<Data<typeof omitted>, number | null>>
+// the arguments of the named overload do reach it, and the key sets it does not take are the body's
+const sent = supabase.rpc('s36_strict_body', { n: 2 })
+export type SentData = Expect<Equal<Data<typeof sent>, number>>
+const body = supabase.rpc('s36_strict_body', { a: 1 })
+export type BodyData = Expect<Equal<Data<typeof body>, number>>
+export type NamedArgs = Expect<Equal<Extract<Fns['s36_strict_body'], { Returns: number }>['Args'], { n: number } | { '': JsonIn }>>
+`
+  it('keeps the NULL of a computed field and of the named overload a body call is given to', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+
+  const CONTROLS = `
+// a default that is a value, and a function that is not STRICT, answer what the declaration says
+const value = supabase.from('s15_orgs').select('id, s36_org_value')
+export type ValueData = Expect<Equal<Data<typeof value>, { id: number; s36_org_value: string }[]>>
+const plain = supabase.from('s15_orgs').select('id, s36_org_plain')
+export type PlainData = Expect<Equal<Data<typeof plain>, { id: number; s36_org_plain: string }[]>>
+// the call that sends the argument is the one the declaration is about
+export type TagPrefix = Expect<Equal<Fns['s36_org_tag']['Args']['prefix'], string>>
+`
+  it('leaves a default that is a value, or a function that is not STRICT, as declared', async () => {
+    expect(await rejected(CONTROLS)).toEqual([])
   }, 180_000)
 })
 

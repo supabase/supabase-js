@@ -4908,6 +4908,40 @@ declare global {
           }
           Returns: number
         }
+        s36_org_plain: {
+          Args: {
+            org: { id: number | null; name: string | null } | null
+            prefix?: string | null
+          }
+          Returns: string
+        }
+        s36_org_tag: {
+          Args: {
+            org: { id: number | null; name: string | null }
+            prefix: string
+          }
+          Returns: string
+        }
+        s36_org_value: {
+          Args: {
+            org: { id: number | null; name: string | null }
+            prefix?: string
+          }
+          Returns: string
+        }
+        s36_strict_body: 
+          | {
+            Args: {
+              n: number
+            }
+            Returns: number
+          }
+          | {
+            Args: {
+              '': JsonIn
+            }
+            Returns: number
+          }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -5947,6 +5981,31 @@ declare global {
         },
       ]
     }
+    'f|public|s36_strict_body|*': {
+      calls: [
+        {
+          keys: never
+          method: 'POST'
+          form: 'single-scalar'
+          row: number | null
+          source: never
+        },
+        {
+          keys: 'a'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+        {
+          keys: 'n'
+          method: 'POST'
+          form: 'single-scalar'
+          row: number
+          source: never
+        },
+      ]
+    }
     'f|public|set_users_offline|*': {
       calls: [
         {
@@ -6350,6 +6409,12 @@ declare global {
       embeds: {
         categories: { path: ['categories']; outputs: [['categories']]; join: 'left'; cardinality: 'many' }
       }
+    }
+    'r|public|s15_orgs|id, s36_org_tag, s36_org_value, s36_org_plain': {
+      row: PgrstObject<{ id: number; s36_org_tag: string | null; s36_org_value: string; s36_org_plain: string }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
     }
     'r|public|s20_accounts|secret': {
       row: PgrstObject<{ secret: string | null }>

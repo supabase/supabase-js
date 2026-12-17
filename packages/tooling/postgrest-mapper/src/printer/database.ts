@@ -15,7 +15,7 @@ import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
 import { attributesOf, classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
-import { resultRowType, type RoutineDescriptor } from './routines'
+import { requiresNullDefaults, resultRowType, type RoutineDescriptor } from './routines'
 import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
@@ -340,11 +340,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
     // only of a call that sends none: a call that leaves out an argument that defaults to NULL sends one, so that
     // argument is required. The body of the request is neither: it is whatever the request holds. A type that holds NULL
     // itself (`unknown`, `JsonIn`) has it taken out of the top level, not of a JSON document's members.
-    const strictNeverNull =
-      r.strict &&
-      r.result.nullable &&
-      !r.result.setof &&
-      overrides.declaresNeverNull(r.signature.id)
+    const strictNeverNull = requiresNullDefaults(r) && overrides.declaresNeverNull(r.signature.id)
     for (const arg of r.args) {
       if (seen.has(arg.name)) continue
       seen.add(arg.name)

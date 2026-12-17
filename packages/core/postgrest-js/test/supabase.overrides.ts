@@ -38,5 +38,21 @@ export type Overrides = {
       returns: { nullable: false }
       reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
     }
+    'public.s36_strict_body(integer)': {
+      returns: { nullable: false }
+      reason: 'the tests pass n where they name the overload, which a STRICT function answers with NULL when it is left out'
+    }
+    'public.s36_org_tag(public.s15_orgs,text)': {
+      returns: { nullable: false }
+      reason: 'the tests always pass prefix, which a STRICT function answers with NULL when it is left out'
+    }
+    'public.s36_org_value(public.s15_orgs,text)': {
+      returns: { nullable: false }
+      reason: 'the prefix defaults to a value, so the function never answers NULL'
+    }
+    'public.s36_org_plain(public.s15_orgs,text)': {
+      returns: { nullable: false }
+      reason: 'the body never answers NULL'
+    }
   }
 }

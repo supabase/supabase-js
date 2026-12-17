@@ -126,6 +126,7 @@ describe('an argument that defaults to NULL (migration 00000000000034_rpc_null_d
     // what the type rules out is what the database answers NULL
     const omitted = await postgrest.rpc('s34_strict_null_default', {} as { n: number })
     expect(omitted.error).toBeNull()
+    expect(omitted.status).toBe(200)
     expect(omitted.data).toBeNull()
   })
 
@@ -142,6 +143,8 @@ describe('an argument that defaults to NULL (migration 00000000000034_rpc_null_d
       a: 1,
       d: 'red',
     } as Fns['s34_strict_mixed']['Args'])
+    expect(omitted.error).toBeNull()
+    expect(omitted.status).toBe(200)
     expect(omitted.data).toBeNull()
   })
 
@@ -153,11 +156,67 @@ describe('an argument that defaults to NULL (migration 00000000000034_rpc_null_d
     expect(value.data).toBe(10)
     expectType<TypeEqual<Fns['s34_plain_null_default']['Args'], { n?: number | null }>>(true)
     const plain = await postgrest.rpc('s34_plain_null_default')
+    expect(plain.error).toBeNull()
     expect(plain.data).toBe(-1)
     // without the declaration the argument is optional and the result may be NULL: it is, when it is left out
     expectType<TypeEqual<Fns['s34_strict_open_default']['Args'], { n?: number | null }>>(true)
     const open = await postgrest.rpc('s34_strict_open_default')
+    expect(open.error).toBeNull()
+    expect(open.status).toBe(200)
     expectType<TypeEqual<typeof open.data, number | null>>(true)
     expect(open.data).toBeNull()
+  })
+})
+
+describe('a call that leaves out an argument that defaults to NULL (migration 00000000000036_strict_null_default_bypasses.sql)', () => {
+  test('a `{}` an unnamed jsonb overload admits is the named overload, which answers NULL', async () => {
+    // the named overload takes the request that names none of its arguments (n has a default): PostgREST picks it
+    // over the one that takes the body, so the declared result does not hold of it
+    const omitted = await postgrest.rpc('s36_strict_body', {})
+    if (omitted.error) throw omitted.error
+    expect(omitted.status).toBe(200)
+    expectType<TypeEqual<typeof omitted.data, number | null>>(true)
+    expect(omitted.data).toBeNull()
+    // controls: the named overload given its argument, and the body overload given a body no named one takes
+    const sent = await postgrest.rpc('s36_strict_body', { n: 2 })
+    if (sent.error) throw sent.error
+    expect(sent.status).toBe(200)
+    expectType<TypeEqual<typeof sent.data, number>>(true)
+    expect(sent.data).toBe(4)
+    const body = await postgrest.rpc('s36_strict_body', { a: 1 })
+    if (body.error) throw body.error
+    expect(body.status).toBe(200)
+    expectType<TypeEqual<typeof body.data, number>>(true)
+    expect(body.data).toBe(42)
+  })
+
+  test('a computed field leaves the argument out, so a STRICT function answers NULL', async () => {
+    const ID = 9601
+    const created = await postgrest.from('s15_orgs').upsert({ id: ID, name: 'acme' })
+    expect(created.error).toBeNull()
+    try {
+      const { data, error } = await postgrest
+        .from('s15_orgs')
+        .select('id, s36_org_tag, s36_org_value, s36_org_plain')
+        .eq('id', ID)
+        .single()
+      if (error) throw error
+      // declared never NULL, and it is: for the function that is not STRICT or whose default is a value
+      expectType<
+        TypeEqual<
+          typeof data,
+          { id: number; s36_org_tag: string | null; s36_org_value: string; s36_org_plain: string }
+        >
+      >(true)
+      expect(data).toEqual({
+        id: ID,
+        s36_org_tag: null,
+        s36_org_value: 'org acme',
+        s36_org_plain: 'acme',
+      })
+    } finally {
+      const removed = await postgrest.from('s15_orgs').delete().eq('id', ID)
+      expect(removed.error).toBeNull()
+    }
   })
 })

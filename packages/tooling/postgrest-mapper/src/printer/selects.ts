@@ -20,7 +20,7 @@ import {
 } from './function-rows'
 import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
 import { NO_FLOOR, under, type Application, type RoutineColumn } from './overrides'
-import { resultRowType } from './routines'
+import { leavesOutNullDefault, resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
 import type { TracedColumn } from '../tracer'
 
@@ -731,7 +731,9 @@ class ShapePrinter {
     const routine = computedRoutine(this.context, prov.function, prov.relation)
     if (!routine || routine.result.kind === 'table') return undefined
     const row = resultRowType(routine.result, this.context.types)
-    return this.context.overrides.returned(routine.signature.id, row, nullable)
+    // the select supplies the row and leaves out every other argument: one that defaults to NULL is sent as NULL
+    const sendsNull = leavesOutNullDefault(routine, [routine.args[0]!.name])
+    return this.context.overrides.returned(routine.signature.id, row, nullable, sendsNull)
   }
 
   /** What the trace of the function body says about its output column, when the rows of the field's node have a trace. */
