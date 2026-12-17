@@ -195,5 +195,9 @@ mut test/postgrest.generated.d.ts "/^        s24_default_arg: {\$/,/Returns/s/b?
 # an argument object typed by an index signature: its values decide the GET and HEAD refusal, and it is no known empty key set
 mut $P/rpc.ts "s/^    ? NullRefusal<A, K>\$/    ? never/" loose "an index signature is no longer checked for NULL under GET and HEAD"
 mut $P/rpc.ts "/^    ? never\$/{n;s/^    : string\$/    : never/;}" loose "an index signature is a known empty key set again"
+# a STRICT function declared never NULL: an argument that defaults to NULL is required, and a call that leaves it out keeps NULL (migration 36)
+mut test/postgrest.generated.d.ts "/^        s34_strict_null_default: {\$/,/Returns/s/n: number/n?: number/" gen "an argument that defaults to NULL of a STRICT function declared never NULL is optional again"
+mut test/postgrest.generated.d.ts "/^    'f|public|s36_strict_body|\*': {\$/,/keys: 'a'/s/row: number | null/row: number/" gen "an rpc call body-admitted without its NULL default argument is typed never NULL"
+mut test/postgrest.generated.d.ts "/^    'r|public|s15_orgs|id, s36_org_tag/,/row:/s/s36_org_tag: string | null/s36_org_tag: string/" gen "a computed field that leaves out a NULL default argument is typed never NULL"
 rm -rf .mut
 exit $rc
