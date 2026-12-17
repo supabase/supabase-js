@@ -1,6 +1,6 @@
 {
   "generator": 43,
-  "schemaInputFingerprint": "fbcefce847af4393d8be5809b2d1bff4f36ac19f7d50aed305623aafaa62595d",
+  "schemaInputFingerprint": "e77ff5e31b9b84a01bde4318d94fe2b72e73c2552f1ac590da4276b307fc5a4f",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "2ed135fb5a4b3a7efcf07f4b21d789b51bc6fc814ddde364f492e245570441ff"
@@ -876,6 +876,50 @@
         "basis": "view trace: passes through public.s53_notes.note"
       },
       {
+        "column": "public.s55_checked_over_disabled_rules.id",
+        "basis": "view trace: passes through public.s55_stored_disabled.id"
+      },
+      {
+        "column": "public.s55_checked_over_disabled_rules.note",
+        "basis": "view trace: passes through public.s55_stored_disabled.note"
+      },
+      {
+        "column": "public.s55_checked_over_enabled_rules.id",
+        "basis": "view trace: passes through public.s55_stored_enabled.id"
+      },
+      {
+        "column": "public.s55_checked_over_enabled_rules.note",
+        "basis": "view trace: passes through public.s55_stored_enabled.note"
+      },
+      {
+        "column": "public.s55_over_archive_disabled.id",
+        "basis": "view trace: passes through public.s55_archive_disabled.id"
+      },
+      {
+        "column": "public.s55_over_archive_disabled.note",
+        "basis": "view trace: passes through public.s55_archive_disabled.note"
+      },
+      {
+        "column": "public.s55_over_archive_origin.id",
+        "basis": "view trace: passes through public.s55_archive_origin.id"
+      },
+      {
+        "column": "public.s55_over_archive_origin.note",
+        "basis": "view trace: passes through public.s55_archive_origin.note"
+      },
+      {
+        "column": "public.s55_over_archive_replica.id",
+        "basis": "view trace: passes through public.s55_archive_replica.id"
+      },
+      {
+        "column": "public.s55_over_archive_replica.note",
+        "basis": "view trace: passes through public.s55_archive_replica.note"
+      },
+      {
+        "column": "public.s55_over_jsoned.id",
+        "basis": "view trace: passes through public.s55_jsoned.id"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1029,6 +1073,18 @@
         "origin": "public.messages",
         "via": "messages_username_fkey",
         "target": "public.users",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.s55_orders",
+        "via": "s55_orders_account_id_fkey",
+        "target": "public.s55_accounts",
+        "basis": "foreign key: NOT NULL key columns and a validated constraint"
+      },
+      {
+        "origin": "public.s55_plain_orders",
+        "via": "s55_plain_orders_account_id_fkey",
+        "target": "public.s55_accounts",
         "basis": "foreign key: NOT NULL key columns and a validated constraint"
       },
       {
@@ -1561,8 +1617,8 @@
     }
   ],
   "coverage": {
-    "relations": 207,
-    "proofs": 303,
+    "relations": 228,
+    "proofs": 316,
     "claims": 20,
     "redundant": 0,
     "applications": 78,

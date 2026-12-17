@@ -2186,6 +2186,293 @@ declare global {
           FactColumns: 'id' | 'note'
           Relationships: []
         }
+        s54_items: {
+          Row: {
+            id: number
+            account_id: number
+            body: string | null
+            tag: string | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            id: number
+            account_id: number
+            body?: string | null
+            tag?: string | null
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            body?: string | null
+            tag?: string | null
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'account_id' | 'body' | 'id' | 'status' | 'tag'
+          Relationships: []
+        }
+        s55_accounts: {
+          Row: {
+            id: number
+            region_id: number
+          }
+          Insert: {
+            id: number
+            region_id: number
+          }
+          Update: {
+            id?: number
+            region_id?: number
+          }
+          FactColumns: 'id' | 'region_id'
+          Relationships: [
+            {
+              foreignKeyName: 's55_accounts_region_id_fkey'
+              columns: ['region_id']
+              isOneToOne: false
+              referencedRelation: 's55_regions'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s55_archive_always: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_archive_disabled: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_archive_origin: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_archive_replica: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_jsoned: {
+          Row: {
+            id: number
+            data: Json | null
+          }
+          TriggerRow: {
+            id: number | null
+            data: Json | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id: number
+            data?: Json | null
+          }
+          Update: {
+            id?: number
+            data?: Json | null
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s55_jsoned_plain: {
+          Row: {
+            id: number
+            data: Json | null
+          }
+          Insert: {
+            id: number
+            data?: Json | null
+          }
+          Update: {
+            id?: number
+            data?: Json | null
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s55_ledger: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s55_orders: {
+          Row: {
+            id: number
+            account_id: number
+          }
+          TriggerRow: {
+            id: number | null
+            account_id: number | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id: number
+            account_id: number
+          }
+          Update: {
+            id?: number
+            account_id?: number
+          }
+          FactColumns: 'account_id' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's55_orders_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's55_accounts'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s55_plain_orders: {
+          Row: {
+            id: number
+            account_id: number
+          }
+          Insert: {
+            id: number
+            account_id: number
+          }
+          Update: {
+            id?: number
+            account_id?: number
+          }
+          FactColumns: 'account_id' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's55_plain_orders_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's55_accounts'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s55_regions: {
+          Row: {
+            id: number
+          }
+          Insert: {
+            id: number
+          }
+          Update: {
+            id?: number
+          }
+          FactColumns: 'id'
+          Relationships: []
+        }
+        s55_sink: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_stored_disabled: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_stored_enabled: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -4753,6 +5040,116 @@ declare global {
             note?: string | null
           }
           FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_checked_over_disabled_rules: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_checked_over_enabled_rules: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_over_archive_disabled: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_over_archive_origin: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_over_archive_replica: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s55_over_jsoned: {
+          Row: {
+            id: number
+            data: Json | null
+          }
+          TriggerRow: {
+            id: number | null
+            data: Json | null
+          }
+          InsteadOf: 'delete'
+          Insert: {
+            id?: number
+            data?: Json | null
+          }
+          Update: {
+            id?: number
+            data?: Json | null
+          }
+          FactColumns: 'id'
           Relationships: []
         }
         trigger_writable_view: {
@@ -8223,6 +8620,347 @@ declare global {
             isSetofReturn: true
           }
         }
+        s54_case_else_text: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_case_else_varchar: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_casts_other_type: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_casts_same_type: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_coalesce_nested_cases: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_coalesce_one_case: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_coalesce_text_first: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_coalesce_varchar_first: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_grouped_conditional_kept: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_grouped_conditional_omitted: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_grouped_conditional_star: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_grouped_conditional_star_kept: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_intersect_null_fallback: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_intersect_value_fallback: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_operand_cast_implicit: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_operand_cast_other_type: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_owned_name_after_schema: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_owned_name_catalog_first: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_owned_name_implicit: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_string_agg_domain_delimiter: {
+          Args: Record<string, never>
+          Returns: {
+            x: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_string_agg_domain_kept: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_union_conditional_cases: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_union_null_arm: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_values_conditional_cases: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_values_null_row: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_values_text_first: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s54_values_varchar_first: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -10442,6 +11180,18 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    'r|public|s55_ledger|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
+    'r|public|s55_orders|id': {
+      row: PgrstObject<{ id: number }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -11349,6 +12099,26 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s55_archive_always|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s55_archive_origin|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s55_orders|account_id, key:account_id::text, s55_accounts(id)': {
+      row: PgrstObject<{ account_id: number | null; key: string | null; s55_accounts: PgrstObject<{ id: number }> | null }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
+    }
     't|public|vw_checked_trigger_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -11761,6 +12531,46 @@ declare global {
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
+    }
+    'w|public|s55_archive_always|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s55_archive_disabled|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s55_archive_origin|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s55_archive_replica|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s55_orders|account_id, key:account_id::text, s55_accounts(id)': {
+      row: PgrstObject<{ account_id: number; key: string; s55_accounts: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|s55_plain_orders|account_id, key:account_id::text, s55_accounts(id)': {
+      row: PgrstObject<{ account_id: number; key: string; s55_accounts: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
     }
     'w|public|users|status': {
       row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null }>
