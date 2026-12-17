@@ -532,8 +532,7 @@ describe('NULLs the query makes (queryNull)', () => {
   })
 
   it('says no more than nullable where it cannot tell which set leaves a column out', async () => {
-    // by its alias, a column of `*`, an expression of grouping columns that no grouping expression is
-    await checkQueryNull(`select label as a from accounts group by rollup (a)`, { a: 'data' })
+    // a column of `*`, an expression of grouping columns that no grouping expression is
     await checkQueryNull(`select * from owners group by rollup (id, name)`, {
       id: 'data',
       name: 'data',
@@ -594,5 +593,99 @@ describe('NULLs the query makes (queryNull)', () => {
     ])
     // a WHERE that rejects the NULL proves the column
     await checkQueryNull(`select shown as a from v where shown = 'a'`, { a: 'nn' }, [traced])
+  })
+})
+
+describe('NULLs the query makes, kept through every step (c10a: F1, F2, F10)', () => {
+  const outer = 'from accounts a left join owners o on o.id = a.owner_id'
+
+  it('F1: a column grouped by its output alias is the grouping expression, the column of the input wins over the alias', async () => {
+    await checkQueryNull(
+      `select 1 as marker, count(*) as n from accounts group by rollup (marker)`,
+      { marker: 'query', n: 'nn' }
+    )
+    await checkQueryNull(
+      `select (note is distinct from 'n1') as flagged, count(*) as n from accounts group by rollup (flagged)`,
+      { flagged: 'query', n: 'nn' }
+    )
+    await checkQueryNull(`select label as a from accounts group by rollup (a)`, { a: 'query' })
+    // the input column `label` is what a bare name in GROUP BY is, whatever the output column is called
+    await checkQueryNull(`select 1 as label, count(*) as n from accounts group by rollup (label)`, {
+      label: 'nn',
+      n: 'nn',
+    })
+    // control: a constant no grouping set names
+    await checkQueryNull(`select 1 as marker, id from accounts group by rollup (id)`, {
+      marker: 'nn',
+      id: 'query',
+    })
+  })
+
+  it('F1: the qualified and the bare name of a column are one grouping expression', async () => {
+    await checkQueryNull(
+      `select a.id as x, a.id + 1 as y from accounts a group by grouping sets ((a.id, a.label), (id))`,
+      { x: 'nn', y: 'nn' }
+    )
+    await checkQueryNull(
+      `select a.id as x, a.label as y from accounts a group by grouping sets ((a.id, a.label), (id))`,
+      { x: 'nn', y: 'query' }
+    )
+    // two columns of one name in two relations are two grouping expressions
+    await checkQueryNull(
+      `select a.id as x, o.id as y from accounts a join owners o on true
+        group by grouping sets ((a.id, o.id), (a.id))`,
+      { x: 'nn', y: 'query' }
+    )
+  })
+
+  it('F1: says no more than nullable where it cannot tell what a grouping name is', async () => {
+    // `g` is a function's column or the alias: the tracer does not know the columns of a function
+    await checkQueryNull(
+      `select 1 as marker, count(*) as n from generate_series(1, 2) g group by rollup (marker)`,
+      { marker: 'data', n: 'nn' }
+    )
+    await checkQueryNull(
+      `select (g is distinct from 1) as flagged from generate_series(1, 2) g group by rollup (flagged)`,
+      { flagged: 'data' }
+    )
+  })
+
+  it('F2: a strict operator keeps the NULL of the query through the next one, and so does NOT', async () => {
+    await checkQueryNull(
+      `select o.name || '!' || '?' as a, o.id + 1 + 2 as b, not (o.id = 1) as c, not not (o.id = 1) as d ${outer}`,
+      { a: 'query', b: 'query', c: 'query', d: 'query' }
+    )
+    // control: the NULLs of the stored columns are the data's, a NOT over a non-null operand is non-null
+    await checkQueryNull(
+      `select a.note || '!' || '?' as a, not a.maybe as b, not a.flag as c, coalesce(o.name, 'x') || '!' || '?' as d ${outer}`,
+      { a: 'data', b: 'data', c: 'nn', d: 'nn' }
+    )
+    // AND and OR are three-valued: no mark
+    await checkQueryNull(`select (o.id = 1) and a.flag as a, (o.id = 1) or a.flag as b ${outer}`, {
+      a: 'data',
+      b: 'data',
+    })
+  })
+
+  it('F10: a WHERE that rejects the NULLs of a joined column says the join matched', async () => {
+    const from = `from owners o left join accounts a on a.owner_id = o.id`
+    await checkQueryNull(
+      `select a.label as x, a.label || '!' as y, a.qty + 1 as z ${from} where a.id is not null`,
+      { x: 'nn', y: 'nn', z: 'nn' }
+    )
+    await checkQueryNull(`select a.label as x, a.label || '!' as y ${from} where a.qty > 2`, {
+      x: 'nn',
+      y: 'nn',
+    })
+    // control: another join the WHERE says nothing of, and a condition that does not reject the NULL
+    await checkQueryNull(
+      `select b.label as x, a.label as y ${from} left join accounts b on b.owner_id = o.id + 100
+        where a.id is not null`,
+      { x: 'query', y: 'nn' }
+    )
+    await checkQueryNull(`select a.label as x ${from} where a.id is not null or o.id = 3`, {
+      x: 'query',
+    })
+    await checkQueryNull(`select a.label as x ${from} where a.id is null`, { x: 'query' })
   })
 })

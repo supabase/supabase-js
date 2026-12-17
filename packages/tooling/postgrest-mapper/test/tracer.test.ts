@@ -202,11 +202,20 @@ describe('joins', () => {
     ])
   })
 
-  it('keeps an outer join nullable across a later inner join', async () => {
+  it('keeps an outer join nullable across a later inner join, unless that join rejects its NULLs', async () => {
+    // channels joins on m.channel_id: a null-extended m row can never pass, so m matched.
     expect(await view('v_multi')).toEqual([
       'username:nn@public.users.username',
-      'mid:null@public.messages.id',
+      'mid:nn@public.messages.id',
       'slug:null@public.channels.slug',
+    ])
+    const unrelated = await sql(
+      'select u.username, m.id as mid from users u left join messages m on m.username = u.username join channels c on c.id = u.id',
+      ['username', 'mid']
+    )
+    expect(render(['username', 'mid'], unrelated)).toEqual([
+      'username:nn@public.users.username',
+      'mid:null@public.messages.id',
     ])
   })
 

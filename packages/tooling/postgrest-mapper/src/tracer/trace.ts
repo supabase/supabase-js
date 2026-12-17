@@ -107,9 +107,11 @@ interface Ctx {
 interface Grouping {
   /**
    * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`groupingKey`) that every set keeps, and those that a set
-   * leaves out, which are NULL in its rows
+   * leaves out, which are NULL in its rows. `unresolved` is set when a grouping item names something the tracer cannot
+   * resolve (a column of a relation whose columns are unknown, a name that is no column and no output alias), so that
+   * any expression may be one of the grouping expressions a set leaves out.
    */
-  sets?: { every: ReadonlySet<string>; omitted: ReadonlySet<string> }
+  sets?: { every: ReadonlySet<string>; omitted: ReadonlySet<string>; unresolved: boolean }
   /** A plain GROUP BY on an input column: the query has no group without a row */
   nonEmpty: boolean
 }
@@ -417,24 +419,10 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
   }
 }
 
-/** `scope` with the columns that carry one of `ids` proven non-null, wherever the scope holds a copy of them */
-function narrow(scope: Scope, ids: ReadonlySet<number>): Scope {
-  if (ids.size === 0) return scope
-  const prove = (c: Col): Col => {
-    if (!c.nullable || c.id === undefined || !ids.has(c.id)) return c
-    const { reason: _reason, guarded: _guarded, queryNull: _queryNull, ...rest } = c
-    return { ...rest, nullable: false }
-  }
-  return {
-    rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(prove) })),
-    visible: scope.visible.map(prove),
-    open: scope.open,
-  }
-}
-
 /**
- * `scope` as a branch that `facts` hold in sees it (a CASE result, the right operand of AND or OR): a column of
- * `facts.ids` is non-null, and so is a column whose every outer join matched (`Col.guarded`), whatever else it carries.
+ * `scope` as the rows `facts` hold in see it (a WHERE, an inner join's ON, a CASE result, the right operand of AND or
+ * OR): a column of `facts.ids` is non-null, and so is a column whose every outer join matched (`Col.guarded`), whatever
+ * else it carries.
  */
 function assume(scope: Scope, facts: Facts): Scope {
   if (facts.ids.size === 0 && facts.joins.size === 0) return scope
@@ -669,14 +657,17 @@ class Run {
     const guarantee = await this.simpleRowGuarantee(stmt, scope, ctx)
     if (guarantee) this.guarantees.set(stmt, guarantee)
 
-    // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain
+    // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain, and says the
+    // outer joins that column guards matched
     if (stmt.whereClause && !ctx.predicatesUnenforced)
-      scope = narrow(scope, (await this.nonNullWhenTrue(stmt.whereClause, scope, ctx)).ids)
+      scope = assume(scope, await this.nonNullWhenTrue(stmt.whereClause, scope, ctx))
 
     // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
-    const sets = groupClause.some((n: Node) => n.GroupingSet) ? groupingSets(stmt) : undefined
+    const sets = groupClause.some((n: Node) => n.GroupingSet)
+      ? groupingSets(stmt, this.lookup(scope))
+      : undefined
     const grouping: Grouping = { sets, nonEmpty: !sets && groupClause.some(mentionsColumn) }
     const out: Col[] = []
     for (const target of stmt.targetList ?? []) {
@@ -1042,7 +1033,7 @@ class Run {
     }
     // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side
     if (type === 'JOIN_INNER' && join.quals && !ctx.predicatesUnenforced) {
-      result = narrow(result, (await this.nonNullWhenTrue(join.quals, result, ctx)).ids)
+      result = assume(result, await this.nonNullWhenTrue(join.quals, result, ctx))
     }
     if (join.alias?.aliasname) {
       const cols = rename(result.visible, strings(join.alias.colnames))
@@ -1059,13 +1050,20 @@ class Run {
     if (grouping.sets) {
       // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of
       // the others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
-      const key = groupingKey(node)
+      const { key } = groupingKey(node, this.lookup(scope))
       const here = { ...grouping, sets: undefined }
       if (grouping.sets.every.has(key)) return this.expr(node, scope, ctx, here)
       const omitted = grouping.sets.omitted.has(key)
-      // The rest is no grouping expression, or one that was written another way (or by its alias): a column or an expression
-      // that proves non-null whatever it reads may be replaced by NULL, so it is no more than nullable
-      if (omitted || kind === 'ColumnRef' || GROUPING_SETS_WITHHELD.includes(kind)) {
+      // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
+      // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
+      // not be resolved, any expression but a call (`count`) may be that item.
+      const maybeGrouped = grouping.sets.unresolved && kind !== 'FuncCall'
+      if (
+        omitted ||
+        maybeGrouped ||
+        kind === 'ColumnRef' ||
+        GROUPING_SETS_WITHHELD.includes(kind)
+      ) {
         const verdict = await this.expr(node, scope, ctx, here)
         return {
           ...verdict,
@@ -1232,7 +1230,14 @@ class Run {
         const earlier = noFacts()
         for (const arg of args) {
           const v = await this.expr(arg, assume(scope, earlier), ctx, grouping)
-          if (v.nullable) return nullable(v.reason ?? 'operand of a boolean operator is nullable')
+          if (v.nullable) {
+            const verdict = nullable(v.reason ?? 'operand of a boolean operator is nullable')
+            // NOT of NULL is NULL, so a boolean operand's NULL, the query's included, goes through it (AND and OR may
+            // decide without the NULL operand)
+            return n.boolop === 'NOT_EXPR' && v.type === 'bool'
+              ? { ...verdict, type: 'bool', ...(v.queryNull ? { queryNull: v.queryNull } : {}) }
+              : verdict
+          }
           // an operand of another type is coerced to boolean by a cast, which may return NULL for a value that is not
           if (v.type !== 'bool') {
             return nullable('operand of a boolean operator is not known to be a built-in boolean')
@@ -1280,6 +1285,8 @@ class Run {
       return {
         ...nullable(bad.reason ?? `operand of ${op} is nullable`),
         ...(own ? { queryNull: own } : {}),
+        // the result type is known whether or not the value is NULL: the next operator needs it
+        ...(type === undefined ? {} : { type }),
       }
     }
     return type === undefined
@@ -1425,6 +1432,11 @@ class Run {
     }
   }
 
+  /** `findColumn` in `scope`, for the grouping keys */
+  private lookup(scope: Scope): ColumnLookup {
+    return (fields) => this.findColumn(scope, fields)
+  }
+
   private findRel(scope: Scope, qualifier: string[]): Rel | undefined {
     if (qualifier.length === 1) return scope.rels.find((r) => r.alias === qualifier[0])
     if (qualifier.length === 2)
@@ -1463,21 +1475,56 @@ const GROUPING_SETS_WITHHELD = [
   'SubLink',
 ]
 
-/** A grouping expression, to be matched with the expressions of the target list: its parse tree, without positions */
-const groupingKey = (node: Node): string =>
-  JSON.stringify(node, (k, v) => (k === 'location' ? undefined : v))
+type ColumnLookup = (fields: string[]) => Col | 'open' | 'ambiguous' | undefined
+
+/**
+ * A grouping expression, or an expression of the target list to match it with: its parse tree without positions, where
+ * a column is the column it names (`id` and `a.id` are one key). A column that does not resolve to one column of the
+ * scope stays as written and makes the key `unresolved`; a subquery is read as written, its columns are its own.
+ */
+function groupingKey(node: Node, lookup: ColumnLookup): { key: string; unresolved: boolean } {
+  let unresolved = false
+  const key = JSON.stringify(node, (k, v) => {
+    if (k === 'location') return undefined
+    if (v?.SubLink) return JSON.stringify(v, (name, w) => (name === 'location' ? undefined : w))
+    if (v?.ColumnRef) {
+      const fields: unknown[] = (v.ColumnRef.fields ?? []).map((f: Node) => f.String?.sval)
+      const found = fields.every((f) => typeof f === 'string')
+        ? lookup(fields as string[])
+        : undefined
+      if (typeof found === 'object' && found.id !== undefined) return `#${found.id}`
+      unresolved = true
+    }
+    return v
+  })
+  return { key, unresolved }
+}
 
 /**
  * The grouping expressions of a SELECT with GROUPING SETS, ROLLUP or CUBE that every set keeps, and those some set
  * leaves out. A plain item belongs to every set; `ROLLUP` and `CUBE` have the empty set; the items of `SETS` are the
- * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names.
+ * sets, so what they all share is kept. An ordinal (`group by 1`) is the expression of the target list it names, and a
+ * bare name that is no input column is the output column of that name (an input column wins, as in PostgreSQL).
  */
-function groupingSets(stmt: Node): NonNullable<Grouping['sets']> {
+function groupingSets(stmt: Node, lookup: ColumnLookup): NonNullable<Grouping['sets']> {
   type Keys = { all: Set<string>; some: Set<string> }
   const targets: Node[] = (stmt.targetList ?? []).map((t: Node) => t.ResTarget?.val)
+  const names: string[] = (stmt.targetList ?? []).map((t: Node) =>
+    t.ResTarget?.val ? t.ResTarget.name || figureColname(t.ResTarget.val) : ''
+  )
+  let unresolved = false
   const keyOf = (item: Node): string => {
     const ordinal = item?.A_Const?.ival?.ival
-    return groupingKey(typeof ordinal === 'number' ? (targets[ordinal - 1] ?? item) : item)
+    let expression = typeof ordinal === 'number' ? (targets[ordinal - 1] ?? item) : item
+    const bare: unknown[] | undefined = item?.ColumnRef?.fields?.map((f: Node) => f.String?.sval)
+    if (bare?.length === 1 && typeof bare[0] === 'string' && lookup([bare[0]]) === undefined) {
+      const named = targets.filter((_, i) => names[i] === bare[0])
+      const keys = new Set(named.map((t) => groupingKey(t, lookup).key))
+      if (keys.size === 1) expression = named[0]
+    }
+    const resolved = groupingKey(expression, lookup)
+    unresolved ||= resolved.unresolved
+    return resolved.key
   }
   const keys = (item: Node): Keys => {
     const set = item?.GroupingSet
@@ -1507,7 +1554,7 @@ function groupingSets(stmt: Node): NonNullable<Grouping['sets']> {
     k.all.forEach((key) => every.add(key))
     k.some.forEach((key) => some.add(key))
   }
-  return { every, omitted: new Set([...some].filter((k) => !every.has(k))) }
+  return { every, omitted: new Set([...some].filter((k) => !every.has(k))), unresolved }
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {
@@ -1591,9 +1638,13 @@ export async function proveRoutineResult(
   const outputs = overload.outColumns ?? [{ name: overload.name, type: overload.returns.type }]
   if (outputs.length !== 1) return unproven('the function has several output columns')
   if (overload.returns.type === 'void') return unproven('the function returns void')
-  if (overload.strict && overload.args.length > 0) {
-    return unproven('STRICT function: a NULL argument returns NULL without running the body')
-  }
+  // PostgREST passes a JSON `null` as SQL NULL, and a STRICT function then returns NULL without running its body: the
+  // call is never proven non-null. The body is still traced, for the NULL it makes for non-NULL arguments.
+  const strict = overload.strict && overload.args.length > 0
+  const blocked = (basis: string): ProofResult =>
+    unproven(
+      strict ? 'STRICT function: a NULL argument returns NULL without running the body' : basis
+    )
   const run = new Run(parse, indexCatalog(catalog))
   try {
     const { select, cols } = await run.body(overload.source, {
@@ -1609,11 +1660,11 @@ export async function proveRoutineResult(
       predicatesUnenforced: false,
       userDefinitions: catalog.userDefinitions,
     })
-    if (cols.length !== 1) return unproven(`the query returns ${cols.length} columns, expected 1`)
+    if (cols.length !== 1) return blocked(`the query returns ${cols.length} columns, expected 1`)
     const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
-    if (column.nullable) {
+    if (column.nullable || strict) {
       return {
-        ...unproven(column.reason ?? 'not proven non-null'),
+        ...blocked(column.reason ?? 'not proven non-null'),
         ...(column.queryNull ? { queryNull: column.queryNull } : {}),
       }
     }
@@ -1635,9 +1686,7 @@ export async function proveRoutineResult(
     }
     return { nonNull: true, basis: `${valueBasis(target)}; ${rows}` }
   } catch (e) {
-    return unproven(
-      e instanceof Unsupported ? e.message : `internal error: ${(e as Error).message}`
-    )
+    return blocked(e instanceof Unsupported ? e.message : `internal error: ${(e as Error).message}`)
   }
 }
 
