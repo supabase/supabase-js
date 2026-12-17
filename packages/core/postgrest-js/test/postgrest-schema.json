@@ -3787,6 +3787,34 @@
       },
       {
         "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": [
+          "org",
+          "prefix"
+        ],
+        "argTypes": [
+          "public.s15_orgs",
+          "text"
+        ],
+        "defaults": 1,
+        "language": "sql",
+        "name": "s16_orgs_tag",
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "source": "\n  SELECT prefix || org.name;\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
           "in"
         ],
         "argNames": [
@@ -17970,6 +17998,49 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s16_orgs_tag",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s16_orgs_tag",
+            "pdParams": [
+              {
+                "ppName": "org",
+                "ppReq": true,
+                "ppType": "public.s15_orgs",
+                "ppTypeMaxLength": "public.s15_orgs",
+                "ppVar": false
+              },
+              {
+                "ppName": "prefix",
+                "ppReq": false,
+                "ppType": "text",
+                "ppTypeMaxLength": "text",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "text",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
