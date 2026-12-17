@@ -18,5 +18,13 @@ export type Overrides = {
       returns: { nullable: false }
       reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
     }
+    'public.s33_strict_ip(inet)': {
+      returns: { nullable: false }
+      reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
+    }
+    'public.s33_strict_json(jsonb)': {
+      returns: { nullable: false }
+      reason: 'the tests never pass NULL, which a STRICT function answers with NULL'
+    }
   }
 }

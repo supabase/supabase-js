@@ -257,12 +257,13 @@ export function catalogTypeFacts(types: readonly SupplementaryType[]): {
 
 /**
  * Whether no value of a type is NULL: it is a domain declared NOT NULL, or one over such a domain. An array of a domain
- * is a value of its own, which can be NULL whatever its elements are.
+ * is a value of its own, which can be NULL whatever its elements are. The spellings are a catalog's, which names the
+ * schema of every type but a `pg_catalog` one (`sameType`): a bare name is a builtin, never a domain of the same name.
  */
 export function excludesNull(type: string, ctx: TypeContext): boolean {
   let current = normalizeType(type)
   for (let i = 0; i < 8 && current.dims === 0; i++) {
-    const key = relationKey(current.schema ?? DEFAULT_SCHEMA, current.name)
+    const key = relationKey(current.schema ?? 'pg_catalog', current.name)
     if (ctx.notNullDomains?.has(key)) return true
     const next = ctx.domains.get(key)
     if (next === undefined) return false

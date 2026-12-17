@@ -1,4 +1,4 @@
-import { PostgrestClient } from '../src/index'
+import { PostgrestClient, type JsonIn } from '../src/index'
 import { expectType, TypeEqual } from './types'
 
 // An argument takes NULL (migration 00000000000024_rpc_null_args.sql): a call that sends one sends the argument, where
@@ -53,6 +53,8 @@ describe('a STRICT function', () => {
   test('answers a NULL argument with NULL, so the result that takes one may be NULL', async () => {
     const triple = await postgrest.rpc('s24_strict_triple', { n: null })
     expectType<TypeEqual<typeof triple.data, number | null>>(true)
+    expect(triple.error).toBeNull()
+    expect(triple.status).toBe(200)
     expect(triple.data).toBeNull()
     const ok = await postgrest.rpc('s24_strict_triple', { n: 2 })
     expect(ok.data).toBe(6)
@@ -67,6 +69,8 @@ describe('a STRICT function', () => {
     expect(data).toBe(4)
     // what the declaration rules out is what the database answers NULL
     const sent = await postgrest.rpc('s24_strict_double', { n: null as unknown as number })
+    expect(sent.error).toBeNull()
+    expect(sent.status).toBe(200)
     expect(sent.data).toBeNull()
   })
 
@@ -76,5 +80,38 @@ describe('a STRICT function', () => {
     expect(rows.data).toEqual([])
     const some = await postgrest.rpc('s24_strict_rows', { n: 3 })
     expect(some.data).toEqual([1, 2, 3])
+  })
+})
+
+describe('an argument whose type holds NULL itself (migration 00000000000033_rpc_null_args_top_level.sql)', () => {
+  test('a declared result never NULL takes no top-level NULL, a JSON document keeps its nested ones', async () => {
+    expectType<TypeEqual<Fns['s33_strict_ip']['Args'], { p: NonNullable<unknown> }>>(true)
+    expectType<TypeEqual<Fns['s33_strict_json']['Args'], { j: NonNullable<JsonIn> }>>(true)
+    const ip = await postgrest.rpc('s33_strict_ip', { p: '10.0.0.1' })
+    expect(ip.error).toBeNull()
+    expect(ip.data).toBe('10.0.0.1/32')
+    const json = await postgrest.rpc('s33_strict_json', { j: { a: null, b: [null, 1] } })
+    expect(json.error).toBeNull()
+    expect(json.data).toBe('{"a": null, "b": [null, 1]}')
+    // what the types rule out is what the database answers NULL
+    const sent = await postgrest.rpc('s33_strict_ip', { p: null as unknown as string })
+    expect(sent.error).toBeNull()
+    expect(sent.data).toBeNull()
+  })
+
+  test('a NOT NULL domain over them takes none, the database refuses it', async () => {
+    expectType<TypeEqual<Fns['s33_domain_ip']['Args'], { p: NonNullable<unknown> }>>(true)
+    expectType<TypeEqual<Fns['s33_domain_json']['Args'], { j: NonNullable<JsonIn> }>>(true)
+    const ip = await postgrest.rpc('s33_domain_ip', { p: '10.0.0.1' })
+    expect(ip.error).toBeNull()
+    expect(ip.data).toBe('10.0.0.1/32')
+    const refused = await postgrest.rpc('s33_domain_json', { j: null as unknown as string })
+    expect(refused.error?.message).toMatch(/does not allow null values/)
+    // control: the same arguments over the base type take it
+    expectType<TypeEqual<Fns['s33_plain_ip']['Args'], { p: unknown }>>(true)
+    expectType<TypeEqual<Fns['s33_plain_json']['Args'], { j: JsonIn }>>(true)
+    const none = await postgrest.rpc('s33_plain_json', { j: null })
+    expect(none.error).toBeNull()
+    expect(none.data).toBe('none')
   })
 })
