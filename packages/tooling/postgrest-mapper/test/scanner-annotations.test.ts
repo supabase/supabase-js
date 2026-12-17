@@ -86,6 +86,16 @@ describe('a parameter annotated with string literal types', () => {
     expect(kinds(r)).toEqual(['unresolved-relation', 'unresolved-relation', 'unresolved-relation'])
   })
 
+  it('reads the parameter of an enclosing function from a nested one that does not shadow it', () => {
+    const r = scan(`
+      function f(t: 'a' | 'b') {
+        return () => supabase.from(t).select('nested')
+      }
+    `)
+    expect(selects(r)).toEqual(['r|*|a|nested', 'r|*|b|nested'])
+    expect(kinds(r)).toEqual([])
+  })
+
   it('reports a literal type of more than the resolvable number of alternatives, a const one too', () => {
     const wide = union(MAX_RESOLVED_VALUES + 1, 't')
     const r = scan(`
