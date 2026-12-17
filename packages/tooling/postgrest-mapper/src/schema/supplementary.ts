@@ -484,8 +484,9 @@ export async function querySupplementary(
  * reads) and that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to that relation: a view
  * whose only tie to one is a predicate updates another relation. Walk the views from the view down through the one
  * relation each selects from, and keep the statement only when that chain reaches a relation that takes it: a view with a
- * trigger for it, or a relation with a rule for it. A relation the chain leaves the catalog at, or a definition the parser
- * cannot read, keeps what the SQL said.
+ * trigger for it, or a relation with a rule for it, and only the kind of interception it finds stays (a trigger or a rule
+ * in a predicate takes nothing). A relation the chain leaves the catalog at, or a definition the parser cannot read, keeps
+ * what the SQL said.
  */
 async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
   const modes = ['insert', 'update', 'delete'] as const
@@ -523,7 +524,14 @@ async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
         }
         const next = byKey.get(target)
         if (!next) break
-        if (takes(next, mode)) break
+        if (takes(next, mode)) {
+          // the walk found what takes the statement, so what else is in reach (a predicate reads it) takes nothing: a
+          // rule of the relation takes the statement before a trigger does
+          if (next.insteadRules[mode]) {
+            if (mode !== 'delete') root.insteadTriggersBelow[mode] = false
+          } else root.insteadRulesBelow[mode] = false
+          break
+        }
         if (next.kind !== 'v' || next.viewDefinition === null) {
           drop(root, mode)
           break
