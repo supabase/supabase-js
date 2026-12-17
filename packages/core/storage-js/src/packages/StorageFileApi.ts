@@ -837,7 +837,7 @@ export default class StorageFileApi extends BaseApiClient<StorageError> {
         (datum: { error: string | null; path: string | null; signedURL: string | null }) => ({
           ...datum,
           signedUrl: datum.signedURL
-            ? encodeURI(`${this.url}${datum.signedURL}${queryString ? `&${queryString}` : ''}`)
+            ? `${encodeURI(`${this.url}${datum.signedURL}`)}${queryString ? `&${queryString}` : ''}`
             : null,
         })
       )
