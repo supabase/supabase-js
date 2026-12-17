@@ -74,6 +74,17 @@ export interface SupplementaryRelation {
    * PostgreSQL then ignores every check option of the query, the view's own too. An `INSTEAD OF` trigger below does not.
    */
   insteadRulesBelow: boolean
+  /**
+   * The relation has an INSTEAD rule (other than `_RETURN`) for DELETE, conditional or not. Such a rule answers a DELETE
+   * with the RETURNING list it was written with, which says nothing of what the view reads: `insteadRules` leaves it out
+   * (its statements are the ones a CHECK OPTION applies to)
+   */
+  insteadDeleteRules: boolean
+  /**
+   * A relation the view selects from, through the views a DELETE to it is rewritten through, has such a rule: it takes
+   * the DELETE, and the view answers with what the rule returns
+   */
+  insteadDeleteRulesBelow: boolean
   /** `pg_class.relrowsecurity`: a policy can hide a row of the table from the role that reads it */
   rowSecurity: boolean
   /**

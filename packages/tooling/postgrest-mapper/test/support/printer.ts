@@ -54,6 +54,8 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   insteadTriggersBelow: { insert: false, update: false },
   insteadRules: false,
   insteadRulesBelow: false,
+  insteadDeleteRules: false,
+  insteadDeleteRulesBelow: false,
   rowSecurity: false,
   enforcedKeys: [],
 })

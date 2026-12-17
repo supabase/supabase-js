@@ -3,7 +3,7 @@ import { OPERATOR_NAMES, TRUSTED_AGGREGATES } from '../tracer/trace'
 import { SchemaAcquisitionError } from './errors'
 import { withReadOnlyTransaction } from './db'
 import { SUPPLEMENTARY_FORMAT } from './types'
-import type { DbClient, Supplementary } from './types'
+import type { DbClient, Supplementary, SupplementaryRelation } from './types'
 import { createWriteTargets } from './write-chain'
 
 /**
@@ -156,6 +156,16 @@ rel as (
       'insteadRulesBelow', exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                    where x.root = c.oid and x.oid <> c.oid and w.is_instead
                                      and w.ev_type in ('2', '3')),
+      -- an INSTEAD rule for DELETE answers the statement with its own RETURNING list, which says nothing of what the
+      -- relation reads (no check option applies to a DELETE, so insteadRules leaves it out). Below the view the same:
+      -- reach also holds what a predicate reads, so querySupplementary narrows this to the relations a DELETE is
+      -- rewritten through
+      'insteadDeleteRules', exists (select 1 from pg_rewrite w where w.ev_class = c.oid and w.is_instead
+                                    and w.ev_type = '4'),
+      'insteadDeleteRulesBelow', (pg_relation_is_updatable(c.oid, true) & 16) <> 0
+                                 and exists (select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
+                                             where x.root = c.oid and x.oid <> c.oid and w.is_instead
+                                               and w.ev_type = '4'),
       -- a policy can hide a row of the table from the role that reads it
       'rowSecurity', c.relrowsecurity,
       -- the foreign keys every row of the table satisfies as a statement sees it: validated and not deferrable. A
@@ -464,26 +474,34 @@ export async function querySupplementary(
 }
 
 /**
- * The SQL says a relation below the view has a trigger (`reach`, which also holds what a WHERE or a sublink reads) and
- * that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to the trigger's view: a view
- * whose only tie to one is a predicate updates another relation. Walk the views from the view down through the one
- * relation each selects from, and keep the statement only when that chain reaches a view with a trigger for it. A
- * relation the chain leaves the catalog at, or a definition the parser cannot read, keeps what the SQL said.
+ * The SQL says a relation below the view has a trigger or a DELETE rule (`reach`, which also holds what a WHERE or a
+ * sublink reads) and that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to that
+ * relation: a view whose only tie to one is a predicate updates another relation. Walk the views from the view down
+ * through the one relation each selects from, and keep the statement only when that chain reaches a relation that takes
+ * it: a view with a trigger for it, or a relation with a rule for the DELETE. A relation the chain leaves the catalog at,
+ * or a definition the parser cannot read, keeps what the SQL said.
  */
 async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
+  const modes = ['insert', 'update', 'delete'] as const
+  type Mode = (typeof modes)[number]
+  const below = (r: SupplementaryRelation, mode: Mode): boolean =>
+    mode === 'delete' ? r.insteadDeleteRulesBelow : r.insteadTriggersBelow[mode]
+  const takes = (r: SupplementaryRelation, mode: Mode): boolean =>
+    mode === 'delete' ? r.insteadDeleteRules : r.insteadTriggers[mode]
+  const drop = (r: SupplementaryRelation, mode: Mode): void => {
+    if (mode === 'delete') r.insteadDeleteRulesBelow = false
+    else r.insteadTriggersBelow[mode] = false
+  }
   const all = [...doc.relations, ...doc.referencedRelations]
   const candidates = all.filter(
-    (r) =>
-      r.kind === 'v' &&
-      r.viewDefinition !== null &&
-      (r.insteadTriggersBelow?.insert || r.insteadTriggersBelow?.update)
+    (r) => r.kind === 'v' && r.viewDefinition !== null && modes.some((mode) => below(r, mode))
   )
   if (candidates.length === 0) return
   const targetOf = await createWriteTargets()
   const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
   for (const root of candidates) {
-    for (const mode of ['insert', 'update'] as const) {
-      if (!root.insteadTriggersBelow[mode]) continue
+    for (const mode of modes) {
+      if (!below(root, mode)) continue
       let current = root
       const seen = new Set<string>()
       for (;;) {
@@ -493,14 +511,14 @@ async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
         const { target } = await targetOf(current)
         if (target === undefined) break
         if (target === null) {
-          root.insteadTriggersBelow[mode] = false
+          drop(root, mode)
           break
         }
         const next = byKey.get(target)
         if (!next) break
-        if (next.insteadTriggers[mode]) break
+        if (takes(next, mode)) break
         if (next.kind !== 'v' || next.viewDefinition === null) {
-          root.insteadTriggersBelow[mode] = false
+          drop(root, mode)
           break
         }
         current = next

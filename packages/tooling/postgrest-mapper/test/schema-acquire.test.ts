@@ -131,6 +131,40 @@ describe('schema acquisition from the supabase-local stack', () => {
       insteadRulesBelow: false,
     })
     expect(view).toMatchObject({ insteadRulesBelow: false })
+    // a DELETE rule is told apart from the rules of the other statements: the table's own, the view's own, and the one of
+    // a view below, which a view over it that PostgreSQL deletes through reaches. The INSERT and UPDATE rules above take
+    // no DELETE, and a trigger's views have no rule below
+    const named = (name: string) => supplementary.relations.find((r) => r.name === name)
+    expect(named('s53_archive')).toMatchObject({
+      insteadDeleteRules: true,
+      insteadDeleteRulesBelow: false,
+    })
+    expect(named('s53_ruled_delete')).toMatchObject({
+      insteadRules: false,
+      insteadDeleteRules: true,
+      insteadDeleteRulesBelow: false,
+    })
+    expect(named('s53_over_ruled_delete')).toMatchObject({
+      insteadDeleteRules: false,
+      insteadDeleteRulesBelow: true,
+    })
+    expect(named('s53_over_over_ruled_delete')).toMatchObject({
+      insteadDeleteRules: false,
+      insteadDeleteRulesBelow: true,
+    })
+    expect(named('vw_checked_rule_notes')).toMatchObject({
+      insteadRules: true,
+      insteadDeleteRules: false,
+      insteadDeleteRulesBelow: false,
+    })
+    expect(named('s53_insert_ruled')).toMatchObject({
+      insteadRules: true,
+      insteadDeleteRules: false,
+    })
+    expect(named('s53_checked_delete_triggered')).toMatchObject({
+      insteadDeleteRules: false,
+      insteadDeleteRulesBelow: false,
+    })
     const table = supplementary.relations.find((r) => r.schema === 'public' && r.name === 'users')
     expect(table?.columns.find((c) => c.name === 'username')).toMatchObject({
       notNull: true,
@@ -375,7 +409,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 1 \(this version reads format 9\); re-acquire the snapshot/
+        /unsupported snapshot format 1 \(this version reads format 10\); re-acquire the snapshot/
       )
       await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
         code: 'snapshot-invalid',
@@ -401,7 +435,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 2 \(this version reads format 9\); re-acquire the snapshot/
+        /unsupported snapshot format 2 \(this version reads format 10\); re-acquire the snapshot/
       )
     })
 
@@ -430,7 +464,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         expect(optionOf('s45_cascaded_noted')).toBe('cascaded')
         const path = join(dir, 'capitals.json')
         await writeSnapshot(path, { ...schema, supplementary })
-        await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+        await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       } finally {
         await client.query('rollback')
         await client.end()
@@ -442,11 +476,11 @@ describe('schema acquisition from the supabase-local stack', () => {
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
       require('node:fs').writeFileSync(path, JSON.stringify({ ...good, format: 8 }))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 8 \(this version reads format 9\); re-acquire the snapshot/
+        /unsupported snapshot format 8 \(this version reads format 10\); re-acquire the snapshot/
       )
       // the control: the same snapshot of the current format is read
       require('node:fs').writeFileSync(path, JSON.stringify(good))
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
     })
 
     test('a snapshot of format 7, which can hold the earlier trigger classification, is refused and must be re-acquired', async () => {
@@ -454,11 +488,11 @@ describe('schema acquisition from the supabase-local stack', () => {
       const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
       require('node:fs').writeFileSync(path, JSON.stringify({ ...good, format: 7 }))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 7 \(this version reads format 9\); re-acquire the snapshot/
+        /unsupported snapshot format 7 \(this version reads format 10\); re-acquire the snapshot/
       )
       // the control: the same snapshot of the current format is read
       require('node:fs').writeFileSync(path, JSON.stringify(good))
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
     })
 
     test('a snapshot of format 3, without whether a domain is NOT NULL, is refused, and a type without the fact is rejected', async () => {
@@ -487,7 +521,7 @@ describe('schema acquisition from the supabase-local stack', () => {
           })
         )
       write((t) => t)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       write(({ notNull: _dropped, ...t }) => t)
       await expect(readSnapshot(path)).rejects.toThrow(
         /supplementary\.types\[\d+\]\.notNull: expected a boolean/
@@ -513,7 +547,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         )
       // the control: the snapshot as it was acquired reads
       write((r) => r)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       // the boolean of format 2
       write((r) => ({ ...r, insteadTriggers: true }))
       await expect(readSnapshot(path)).rejects.toThrow(
@@ -526,6 +560,12 @@ describe('schema acquisition from the supabase-local stack', () => {
       )
       write(({ insteadRulesBelow: _dropped, ...r }) => r)
       await expect(readSnapshot(path)).rejects.toThrow(/insteadRulesBelow: expected a boolean/)
+      write(({ insteadDeleteRules: _dropped, ...r }) => r)
+      await expect(readSnapshot(path)).rejects.toThrow(/insteadDeleteRules: expected a boolean/)
+      write(({ insteadDeleteRulesBelow: _dropped, ...r }) => r)
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /insteadDeleteRulesBelow: expected a boolean/
+      )
       // the kind of CHECK OPTION: the boolean of format 8 and an option PostgreSQL does not have are refused
       write((r) => ({ ...r, checkOption: true }))
       await expect(readSnapshot(path)).rejects.toThrow(
@@ -540,7 +580,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         /checkOption: expected 'local', 'cascaded' or null/
       )
       write((r) => ({ ...r, checkOption: 'cascaded' }))
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       // the type of its row, as the server writes it
       write(({ rowType: _dropped, ...r }) => r)
       await expect(readSnapshot(path)).rejects.toThrow(/rowType: expected a type name/)
@@ -681,10 +721,10 @@ describe('schema acquisition from the supabase-local stack', () => {
         )
       // the control: the key as it was acquired reads
       write([key])
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       // the control: a repeated referencing column is a key PostgreSQL accepts, and it proves nothing
       write([{ ...key, columns: [columns[0], columns[0]] }])
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 9 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 10 })
       const location = new RegExp(`supplementary\\.${at}\\[${index}\\]\\.enforcedKeys\\[0\\]`)
       for (const damaged of [
         null,
@@ -709,8 +749,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 10 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 10/)
+      await write({ ...good, format: 11 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 11/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/

@@ -107,17 +107,21 @@ export interface WriteEnforcement {
  * relation reachable from its definition (views through views, in any shape: a subquery in FROM, a join, a CTE, a set
  * operation) is unenforced, a predicate or not.
  *
- * Whether a rule takes a statement is not told per statement (`insteadRules` holds for an INSERT or an UPDATE rule): one
- * counts as taking both, which can only enforce less, since a rule voids the options. A layer the walk cannot see
- * (outside the catalog, or a definition that does not parse) ends it, and the SQL's own account of the rules below the
- * view (`insteadRulesBelow`) says whether they void the options.
+ * Whether a rule takes a statement is not told per statement for an INSERT or an UPDATE (`insteadRules` holds for either
+ * kind): one counts as taking both, which can only enforce less, since a rule voids the options. A DELETE rule is told
+ * apart (`insteadDeleteRules`), and only that one takes a DELETE: no check option applies to a DELETE, so the walk of one
+ * leaves unenforced exactly the layers a rule takes, as it does for the other statements, and nothing else (a layer
+ * filters the rows it deletes, and the rows it returns are the ones it read). A layer the walk cannot see (outside the
+ * catalog, or a definition that does not parse) ends it, and the SQL's own account of the rules below the view
+ * (`insteadRulesBelow`, `insteadDeleteRulesBelow`) says whether they void the options.
  */
 export async function writeEnforcement(
   view: SupplementaryRelation,
   relations: ReadonlyMap<string, SupplementaryRelation>,
   targetOf: WriteTargets,
-  statement: 'insert' | 'update'
+  statement: 'insert' | 'update' | 'delete'
 ): Promise<WriteEnforcement> {
+  const deleting = statement === 'delete'
   const above: { key: string; layer: SupplementaryRelation; filtered: boolean }[] = []
   const seen = new Set<string>()
   let taken: SupplementaryRelation | undefined
@@ -126,7 +130,9 @@ export async function writeEnforcement(
     const key = relationKey(layer.schema, layer.name)
     if (seen.has(key)) break
     seen.add(key)
-    if (layer.insteadRules || layer.insteadTriggers[statement]) {
+    if (
+      deleting ? layer.insteadDeleteRules : layer.insteadRules || layer.insteadTriggers[statement]
+    ) {
       taken = layer
       break
     }
@@ -137,12 +143,15 @@ export async function writeEnforcement(
     layer = target === undefined ? undefined : relations.get(target)
     blind = layer === undefined
   }
-  const ruled = taken ? taken.insteadRules : blind && view.insteadRulesBelow
+  const ruled = taken
+    ? deleting || taken.insteadRules
+    : blind && (deleting ? view.insteadDeleteRulesBelow : view.insteadRulesBelow)
   const unenforced = new Set<string>()
   let cascaded = false
   for (const { key, layer, filtered } of above) {
     cascaded ||= layer.checkOption === 'cascaded'
-    if (filtered && (ruled || !(cascaded || layer.checkOption === 'local'))) unenforced.add(key)
+    if (filtered && (ruled || (!deleting && !(cascaded || layer.checkOption === 'local'))))
+      unenforced.add(key)
   }
   for (const reading = taken?.kind === 'v' ? [taken] : []; reading.length > 0; ) {
     const layer = reading.pop()!
