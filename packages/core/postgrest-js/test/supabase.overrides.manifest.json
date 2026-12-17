@@ -1,6 +1,6 @@
 {
   "generator": 37,
-  "schemaInputFingerprint": "b111f7530e9c7820d14e30d8b9c359cfb1cb548a00dca4222899df0aeabcf1ae",
+  "schemaInputFingerprint": "4e66526757803c1b9cfab3d86cd75acf83c4604f8058a29dc80e5a37399ccdd5",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "8ba15d60e9ea52751e587e97d253fdf088ee452dc8aad5102be63cf631f04c28"
@@ -446,6 +446,26 @@
       {
         "column": "public.s40_unchecked_things.marker",
         "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s43_noted.id",
+        "basis": "view trace: passes through public.s43_notes.id"
+      },
+      {
+        "column": "public.s43_trigger_things.id",
+        "basis": "view trace: passes through public.s43_things.id"
+      },
+      {
+        "column": "public.s43_trigger_things.label",
+        "basis": "view trace: passes through public.s43_things.label"
+      },
+      {
+        "column": "public.s43_unchecked_things.id",
+        "basis": "view trace: passes through public.s43_things.id"
+      },
+      {
+        "column": "public.s43_unchecked_things.label",
+        "basis": "view trace: passes through public.s43_things.label"
       },
       {
         "column": "public.trigger_writable_view.username",
@@ -1036,8 +1056,8 @@
     }
   ],
   "coverage": {
-    "relations": 140,
-    "proofs": 192,
+    "relations": 145,
+    "proofs": 197,
     "claims": 14,
     "redundant": 0,
     "applications": 69,

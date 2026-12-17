@@ -125,9 +125,15 @@ interface Grouping {
    * GROUPING SETS, ROLLUP or CUBE: the grouping expressions (`groupingKey`) that every set keeps, and those that a set
    * leaves out, which are NULL in its rows. `unresolved` is set when a grouping item names something the tracer cannot
    * resolve (a column of a relation whose columns are unknown, a name that is no column and no output alias), so that
-   * any expression may be one of the grouping expressions a set leaves out.
+   * any expression may be one of the grouping expressions a set leaves out. `omittedLoose` holds the keys of the omitted
+   * ones with every cast taken off (`groupingKey`).
    */
-  sets?: { every: ReadonlySet<string>; omitted: ReadonlySet<string>; unresolved: boolean }
+  sets?: {
+    every: ReadonlySet<string>
+    omitted: ReadonlySet<string>
+    omittedLoose: ReadonlySet<string>
+    unresolved: boolean
+  }
   /** A plain GROUP BY on an input column: the query has no group without a row */
   nonEmpty: boolean
 }
@@ -224,8 +230,6 @@ function joinTypes(a: string | undefined, b: string | undefined): string | undef
   return WIDENING.includes(a) && WIDENING.includes(b) ? WIDENING[wider] : undefined
 }
 
-const INTEGERS = ['int2', 'int4', 'int8']
-const FLOATS = ['float4', 'float8']
 /** Types besides the numbers and the text types whose six comparison operators the tracer trusts */
 const ORDERED = [
   'bool',
@@ -252,8 +256,8 @@ export const OPERATOR_NAMES = [...ARITHMETIC, ...COMPARISONS, '||']
  *
  * - `+ - * /` between two numbers (`arithmeticType` is the result), and the unary minus of a number (arithmetic out of
  *   range raises an error instead of returning NULL);
- * - `= <> < <= > >=` between the integer types, the float types, the text types and `name`, and between two values of
- *   `numeric`, `bool`, `bytea`, a date or time type, `interval`, `uuid` or `oid`: the result is `bool`;
+ * - `= <> < <= > >=` between any two numbers (an implicit cast makes them one type), between the text types and `name`,
+ *   and between two values of `bool`, `bytea`, a date or time type, `interval`, `uuid` or `oid`: the result is `bool`;
  * - text `||` between the text types: the result is `text`.
  *
  * A string literal that no cast types takes the type of the other operand. `undefined` for any other operator and type.
@@ -281,10 +285,9 @@ function arithmeticType(left: string, right: string): string | undefined {
 }
 
 function comparisonFamily(type: string): string | undefined {
-  if (INTEGERS.includes(type)) return 'integer'
-  if (FLOATS.includes(type)) return 'float'
+  if (NUMBERS.includes(type)) return 'number'
   if (NAMED.includes(type)) return 'text'
-  return type === 'numeric' || ORDERED.includes(type) ? type : undefined
+  return ORDERED.includes(type) ? type : undefined
 }
 
 function comparable(left: string, right: string): boolean {
@@ -408,17 +411,31 @@ function castTarget(typeName: Node): string | undefined {
 }
 
 /**
+ * An integer as the PostgreSQL lexer spells it: decimal digits, or a `0x`, `0o` or `0b` prefix and digits of that base,
+ * with single underscores between digits (and after the prefix). A sign is no part of it.
+ */
+const INTEGER_SPELLING = /^(?:0x(?:_?[0-9a-f])+|0o(?:_?[0-7])+|0b(?:_?[01])+|\d+(?:_\d+)*)$/i
+/** A number with a fraction or an exponent, whose digits may carry underscores */
+const DECIMAL_SPELLING =
+  /^(?:\d+(?:_\d+)*\.?(?:\d+(?:_\d+)*)?|\.\d+(?:_\d+)*)(?:e[+-]?\d+(?:_\d+)*)?$/i
+
+/**
  * The type of a literal that is not a string: PostgreSQL types it `int4`, `int8`, `numeric`, `bool` or `bit`. A number
- * the lexer cannot read as an `int4` (`ival`) is an `fval`: a whole number is the narrowest of `int4` (the minimum of
- * `int4` arrives this way, with its sign), `int8` and `numeric` that holds it, one with a fraction or an exponent is
- * `numeric`.
+ * the lexer cannot read as an `int4` (`ival`) is an `fval`, which keeps the token as written: a whole number
+ * (`INTEGER_SPELLING`, with the sign of a negative one in front) is the narrowest of `int4` (the minimum of `int4`
+ * arrives this way), `int8` and `numeric` that holds it, one with a fraction or an exponent is `numeric`. A token of
+ * no spelling the tracer knows has no type.
  */
 function literalType(constant: Node): string | undefined {
   if (constant.ival !== undefined) return 'int4'
   if (constant.fval !== undefined) {
     const text: string = constant.fval.fval
-    if (!/^-?\d+$/.test(text)) return 'numeric'
-    const value = BigInt(text)
+    const negative = text.startsWith('-')
+    const digits = negative ? text.slice(1) : text
+    if (!INTEGER_SPELLING.test(digits)) return DECIMAL_SPELLING.test(digits) ? 'numeric' : undefined
+    // BigInt reads the prefixes, not the underscores
+    const magnitude = BigInt(digits.replaceAll('_', ''))
+    const value = negative ? -magnitude : magnitude
     return value >= -(2n ** 31n) && value < 2n ** 31n
       ? 'int4'
       : value >= -(2n ** 63n) && value < 2n ** 63n
@@ -1216,10 +1233,12 @@ class Run {
     if (grouping.sets) {
       // A grouping expression is replaced by NULL in the rows of a set that leaves it out, and is itself in the rows of
       // the others (a CASE, a cast or an operator over the grouped columns, a COALESCE of one, a constant)
-      const { key } = groupingKey(node, this.lookup(scope))
+      const { key, loose } = groupingKey(node, this.lookup(scope))
       const here = { ...grouping, sets: undefined }
       if (grouping.sets.every.has(key)) return this.expr(node, scope, ctx, here)
-      const omitted = grouping.sets.omitted.has(key)
+      // PostgreSQL drops a cast to the type the expression has, so an expression that is an omitted one up to its casts
+      // may be it: no proof reads it as a different expression
+      const omitted = grouping.sets.omitted.has(key) || grouping.sets.omittedLoose.has(loose)
       // The rest is no grouping expression, or one that was written another way: a column or an expression that proves
       // non-null whatever it reads may be replaced by NULL, so it is no more than nullable. Where a grouping item could
       // not be resolved, any expression but a call (`count`) may be that item.
@@ -1687,11 +1706,18 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
  * A grouping expression, or an expression of the target list to match it with: its parse tree without positions, where
  * a column is the column it names (`id` and `a.id` are one key). A column that does not resolve to one column of the
  * scope stays as written and makes the key `unresolved`; a subquery is read as written, its columns are its own.
+ * `loose` is the key with every cast taken off: a cast to the type the expression has is no part of the expression
+ * PostgreSQL matches, and the tracer does not know which casts those are.
  */
-function groupingKey(node: Node, lookup: ColumnLookup): { key: string; unresolved: boolean } {
+function groupingKey(
+  node: Node,
+  lookup: ColumnLookup,
+  uncast = false
+): { key: string; loose: string; unresolved: boolean } {
   let unresolved = false
   const key = JSON.stringify(node, (k, v) => {
     if (k === 'location') return undefined
+    while (uncast && v?.TypeCast) v = v.TypeCast.arg
     if (v?.SubLink) return JSON.stringify(v, (name, w) => (name === 'location' ? undefined : w))
     if (v?.ColumnRef) {
       const fields: unknown[] = (v.ColumnRef.fields ?? []).map((f: Node) => f.String?.sval)
@@ -1703,7 +1729,7 @@ function groupingKey(node: Node, lookup: ColumnLookup): { key: string; unresolve
     }
     return v
   })
-  return { key, unresolved }
+  return { key, loose: uncast ? key : groupingKey(node, lookup, true).key, unresolved }
 }
 
 /**
@@ -1719,8 +1745,11 @@ function groupingSets(
 ): NonNullable<Grouping['sets']> {
   type Keys = { all: Set<string>; some: Set<string> }
   let unresolved = false
-  const keyOfOutput = (o: OutputItem): { key: string; unresolved: boolean } =>
-    o.node ? groupingKey(o.node, lookup) : { key: o.key ?? '', unresolved: o.key === undefined }
+  const looseOf = new Map<string, string>()
+  const keyOfOutput = (o: OutputItem): { key: string; loose: string; unresolved: boolean } =>
+    o.node
+      ? groupingKey(o.node, lookup)
+      : { key: o.key ?? '', loose: o.key ?? '', unresolved: o.key === undefined }
   const keyOf = (item: Node): string => {
     const ordinal = item?.A_Const?.ival?.ival
     let resolved = keyOfOutput(
@@ -1732,6 +1761,7 @@ function groupingSets(
       if (new Set(named.map((o) => keyOfOutput(o).key)).size === 1) resolved = keyOfOutput(named[0])
     }
     unresolved ||= resolved.unresolved
+    looseOf.set(resolved.key, resolved.loose)
     return resolved.key
   }
   const keys = (item: Node): Keys => {
@@ -1762,7 +1792,13 @@ function groupingSets(
     k.all.forEach((key) => every.add(key))
     k.some.forEach((key) => some.add(key))
   }
-  return { every, omitted: new Set([...some].filter((k) => !every.has(k))), unresolved }
+  const omitted = new Set([...some].filter((k) => !every.has(k)))
+  return {
+    every,
+    omitted,
+    omittedLoose: new Set([...omitted].map((k) => looseOf.get(k) ?? k)),
+    unresolved,
+  }
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {
