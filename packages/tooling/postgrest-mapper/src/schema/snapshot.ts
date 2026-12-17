@@ -26,8 +26,11 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * saved, and would give a view the nullable inputs of a trigger no write reaches.
  * Format 9 records the kind of a view's `checkOption` (`local` or `cascaded`) instead of whether it has one: a snapshot of
  * format 8 cannot say whether a check option enforces the predicates of the views below it.
+ * Format 10 added `insteadDeleteRules` and `insteadDeleteRulesBelow` of every relation: a snapshot of format 9 would read
+ * as a catalog in which no rule takes a DELETE, and a DELETE an INSTEAD rule takes would be answered with the row the
+ * view reads, which the rule's RETURNING list does not have to.
  */
-export const SNAPSHOT_FORMAT = 9
+export const SNAPSHOT_FORMAT = 10
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
@@ -129,7 +132,13 @@ const SUPPLEMENTARY_ARRAYS = [
  * The write facts of a relation, which decide the statements a view takes and what it answers with: a snapshot without
  * one, or with one of another shape, would read as a relation no write can reach or one no trigger takes.
  */
-const RELATION_BOOLEANS = ['insteadRules', 'insteadRulesBelow', 'rowSecurity'] as const
+const RELATION_BOOLEANS = [
+  'insteadRules',
+  'insteadRulesBelow',
+  'insteadDeleteRules',
+  'insteadDeleteRulesBelow',
+  'rowSecurity',
+] as const
 const RELATION_STATEMENTS = {
   updatable: ['insert', 'update', 'delete'],
   insteadTriggers: ['insert', 'update'],

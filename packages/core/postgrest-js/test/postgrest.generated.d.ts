@@ -2138,6 +2138,11 @@ declare global {
             id: number
             note: string
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id: number
             note: string
@@ -3894,6 +3899,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -3914,6 +3924,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4007,6 +4022,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4027,6 +4047,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4047,6 +4072,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4067,6 +4097,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4087,6 +4122,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4337,6 +4377,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4480,7 +4525,7 @@ declare global {
             id: number | null
             note: string | null
           }
-          InsteadOf: 'insert'
+          InsteadOf: 'insert' | 'delete'
           Insert: {
             id?: number | null
             note?: string | null
@@ -4574,6 +4619,11 @@ declare global {
             id: number
             note: string
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string
@@ -4614,6 +4664,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4634,6 +4689,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4654,6 +4714,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -4674,6 +4739,11 @@ declare global {
             id: number
             note: string | null
           }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'delete'
           Insert: {
             id?: number
             note?: string | null
@@ -7820,7 +7890,7 @@ declare global {
         s52_array_rank_item: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -7856,46 +7926,7 @@ declare global {
             isSetofReturn: true
           }
         }
-        s52_bare_builtin_target_implicit: {
-          Args: Record<string, never>
-          Returns: {
-            id: number
-            n: number
-          }[]
-          SetofOptions: {
-            from: '*'
-            to: ''
-            isOneToOne: false
-            isSetofReturn: true
-          }
-        }
         s52_bare_domain_target: {
-          Args: Record<string, never>
-          Returns: {
-            id: number | null
-            n: number
-          }[]
-          SetofOptions: {
-            from: '*'
-            to: ''
-            isOneToOne: false
-            isSetofReturn: true
-          }
-        }
-        s52_bare_domain_target_catalog_first: {
-          Args: Record<string, never>
-          Returns: {
-            id: number | null
-            n: number
-          }[]
-          SetofOptions: {
-            from: '*'
-            to: ''
-            isOneToOne: false
-            isSetofReturn: true
-          }
-        }
-        s52_bare_domain_target_implicit: {
           Args: Record<string, never>
           Returns: {
             id: number | null
@@ -7934,18 +7965,6 @@ declare global {
             isSetofReturn: true
           }
         }
-        s52_coalesce_join_and_case: {
-          Args: Record<string, never>
-          Returns: {
-            label: string | null
-          }[]
-          SetofOptions: {
-            from: '*'
-            to: ''
-            isOneToOne: false
-            isSetofReturn: true
-          }
-        }
         s52_coalesce_null_and_case: {
           Args: Record<string, never>
           Returns: {
@@ -7962,7 +7981,7 @@ declare global {
         s52_coalesce_text_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -7977,18 +7996,6 @@ declare global {
           Returns: {
             label: string | null
             n: number
-          }[]
-          SetofOptions: {
-            from: '*'
-            to: ''
-            isOneToOne: false
-            isSetofReturn: true
-          }
-        }
-        s52_coalesce_two_joins: {
-          Args: Record<string, never>
-          Returns: {
-            label: string | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8013,7 +8020,7 @@ declare global {
         s52_string_agg_bytea: {
           Args: Record<string, never>
           Returns: {
-            label: string | null
+            label: string
             n: number
           }[]
           SetofOptions: {
@@ -8091,7 +8098,7 @@ declare global {
         s52_values_domain_literal: {
           Args: Record<string, never>
           Returns: {
-            present: boolean | null
+            present: boolean
             n: number
           }[]
           SetofOptions: {
@@ -8104,7 +8111,7 @@ declare global {
         s52_values_numeric_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8130,7 +8137,7 @@ declare global {
         s52_values_text_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9580,292 +9587,6 @@ declare global {
         },
       ]
     }
-    'f|public|s52_array_rank_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_array_rank_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_builtin_target_implicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_builtin_target|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target_catalog_first|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target_implicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_body_domain_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ online: boolean | null; n: number }>
-          source: { row: PgrstObject<{ online: boolean | null; n: number }>; sources: { online: 'online'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_domain_literal|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_join_and_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_null_and_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_text_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_two_cases|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_two_joins|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s52_null_column_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_string_agg_bytea|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_string_agg_text|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_typed_literal_other_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_typed_literal_same_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_value_column_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_domain_all|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ present: boolean; n: number }>
-          source: { row: PgrstObject<{ present: boolean; n: number }>; sources: { present: 'present'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_domain_literal|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ present: boolean | null; n: number }>
-          source: { row: PgrstObject<{ present: boolean | null; n: number }>; sources: { present: 'present'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_numeric_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_numeric_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_text_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_text_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
     'f|public|set_users_offline|*': {
       calls: [
         {
@@ -10358,6 +10079,18 @@ declare global {
       row: PgrstObject<{ username: string; status: SupabaseDatabase['public']['Enums']['user_status'] }>
       base: 'inherit'
       sources: { username: 'username'; status: 'status' }
+      embeds: {}
+    }
+    'r|public|s53_archive|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s53_notes|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'r|public|user_profiles|*,users!left(*)': {
@@ -11183,8 +10916,26 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s49_cascaded_over_ruled_join|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|s49_cascaded_over_triggered_subquery|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s49_ruled_join|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s49_ruled_union|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -11215,6 +10966,36 @@ declare global {
     }
     't|public|s51_triggered_wrapper|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_archive|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_checked_over_keyless|id, note': {
+      row: PgrstObject<{ id: number | null; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_over_over_ruled_delete|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    't|public|s53_over_ruled_delete|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -11580,6 +11361,54 @@ declare global {
     }
     'w|public|s51_triggered_wrapper|id, note': {
       row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_archive|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_checked_delete_triggered|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_checked_notes|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_checked_over_keyless|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_checked_trigger_notes|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_insert_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_over_over_ruled_delete|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s53_over_ruled_delete|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}

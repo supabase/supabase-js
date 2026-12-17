@@ -29,6 +29,10 @@ const S49_USERS = ['s49_user_1', 's49_user_2', 's49_user_3', 's49_user_4']
 // the rows of migration 51, in `s43_notes` as well (the ids 9960 to 9999 are reserved for it): the wrappers of the
 // interception tests stop at 9970, so the ids 9990 and above are ones their option refuses
 const INTERCEPTED_NOTED = [9960, 9961, 9962, 9963, 9964, 9965, 9966, 9967, 9968, 9969, 9990, 9991]
+// the rows of migration 53 (the ids 9850 to 9899 are reserved for it): the notes the DELETE rules remove, and the rows of
+// the table without a key. `s53_archive` holds the row 9899 for good: its rule takes every DELETE, so none removes it
+const DELETED_NOTES = [9850, 9851, 9852, 9853, 9854, 9855, 9856, 9857, 9858, 9899]
+const KEYLESS = [9860, 9861, 9862]
 
 const release = async () => {
   const results = [
@@ -58,6 +62,8 @@ const release = async () => {
       .from('users')
       .delete()
       .in('username', [...S47_USERS, ...S49_USERS]),
+    await postgrest.from('s53_notes').delete().in('id', DELETED_NOTES),
+    await postgrest.from('s53_keyless').delete().in('id', KEYLESS),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -1441,5 +1447,201 @@ describe('the option above a layer an INSTEAD rule or trigger takes', () => {
       TypeEqual<Exclude<typeof triggered.data, null>, { id: number; note: string | null }[]>
     >(true)
     expect(triggered.data).toEqual([{ id: 9968, note: null }])
+  })
+})
+
+// A DELETE an INSTEAD rule takes answers with the rule's RETURNING list, not with the rows it removed (migration 53). The
+// rules here return the id and no note: under views whose predicate keeps the notes that have one, and on a table whose
+// note is NOT NULL. A view above the rule composes its own RETURNING over it, and the predicate of a layer above is one
+// of the rows removed, not of the row the rule returns.
+describe('a DELETE an INSTEAD rule takes', () => {
+  type Taken = { id: number | null; note: string | null }[]
+  const seed = async (id: number) => {
+    const stored = await postgrest.from('s53_notes').insert({ id, note: 'kept' })
+    expect(stored.error).toBeNull()
+  }
+  const kept = async (id: number) =>
+    (await postgrest.from('s53_notes').select('id, note').eq('id', id)).data
+
+  test('the rule is on the view, or below it: the row it returns has no note', async () => {
+    await seed(9850)
+    const ruled = await postgrest.from('s53_ruled_delete').delete().eq('id', 9850).select()
+    expect(ruled.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof ruled.data, null>, Taken>>(true)
+    expect(ruled.data).toEqual([{ id: 9850, note: null }])
+    expect(await kept(9850)).toEqual([])
+
+    await seed(9851)
+    const over = await postgrest
+      .from('s53_over_ruled_delete')
+      .delete()
+      .eq('id', 9851)
+      .select('id, note')
+    expect(over.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof over.data, null>, Taken>>(true)
+    expect(over.data).toEqual([{ id: 9851, note: null }])
+    expect(await kept(9851)).toEqual([])
+
+    await seed(9852)
+    const plain = await postgrest
+      .from('s53_plain_over_ruled_delete')
+      .delete()
+      .eq('id', 9852)
+      .select(['id', 'note'] as const)
+    expect(plain.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof plain.data, null>, Taken>>(true)
+    expect(plain.data).toEqual([{ id: 9852, note: null }])
+
+    await seed(9853)
+    const deep = await postgrest
+      .from('s53_over_over_ruled_delete')
+      .delete()
+      .eq('id', 9853)
+      .select('id, note')
+    expect(deep.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deep.data, null>, Taken>>(true)
+    expect(deep.data).toEqual([{ id: 9853, note: null }])
+    expect(await kept(9853)).toEqual([])
+  })
+
+  test('the rule is on a table whose note is NOT NULL: the table does not hold what the rule returns', async () => {
+    await seed(9899)
+    const direct = await postgrest.from('s53_archive').delete().eq('id', 9899).select('id, note')
+    expect(direct.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof direct.data, null>, Taken>>(true)
+    expect(direct.data).toEqual([{ id: 9899, note: null }])
+    expect(await kept(9899)).toEqual([])
+
+    await seed(9899)
+    const over = await postgrest.from('s53_over_archive').delete().eq('id', 9899).select()
+    expect(over.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof over.data, null>, Taken>>(true)
+    expect(over.data).toEqual([{ id: 9899, note: null }])
+    // the rule took both, and the row of the table stayed
+    const archived = await postgrest.from('s53_archive').select('id, note').eq('id', 9899)
+    expect(archived.data).toEqual([{ id: 9899, note: 'archived' }])
+  })
+
+  test('a view with an INSERT trigger and a LOCAL option: the rule takes the DELETE, the UPDATE still answers with the row the view reads', async () => {
+    await seed(9854)
+    const deleted = await postgrest
+      .from('s53_checked_trigger_notes')
+      .delete()
+      .eq('id', 9854)
+      .select('id, note')
+    expect(deleted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof deleted.data, null>, Taken>>(true)
+    expect(deleted.data).toEqual([{ id: 9854, note: null }])
+
+    await seed(9855)
+    const updated = await postgrest
+      .from('s53_checked_trigger_notes')
+      .update({ note: 'changed' })
+      .eq('id', 9855)
+      .select('id, note')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, { id: number; note: string }[]>>(true)
+    expect(updated.data).toEqual([{ id: 9855, note: 'changed' }])
+  })
+
+  test('the controls: a DELETE nothing takes answers with the rows it removed', async () => {
+    await seed(9856)
+    const checked = await postgrest
+      .from('s53_checked_notes')
+      .delete()
+      .eq('id', 9856)
+      .select('id, note')
+    expect(checked.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof checked.data, null>, { id: number; note: string }[]>>(true)
+    expect(checked.data).toEqual([{ id: 9856, note: 'kept' }])
+
+    // an INSTEAD OF trigger for the DELETE answers with the row it was given, as the view reads it
+    await seed(9857)
+    const triggered = await postgrest
+      .from('s53_checked_delete_triggered')
+      .delete()
+      .eq('id', 9857)
+      .select('id, note')
+    expect(triggered.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof triggered.data, null>, { id: number; note: string }[]>>(
+      true
+    )
+    expect(triggered.data).toEqual([{ id: 9857, note: 'kept' }])
+
+    // a rule for the INSERT is no rule for the DELETE: the rows removed come back, with their note
+    await seed(9858)
+    const insertRuled = await postgrest
+      .from('s53_insert_ruled')
+      .delete()
+      .eq('id', 9858)
+      .select('id, note')
+    expect(insertRuled.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof insertRuled.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(insertRuled.data).toEqual([{ id: 9858, note: 'kept' }])
+  })
+})
+
+// An upsert is an INSERT that may update, and PostgREST sends `ON CONFLICT` only when the target has a key: over a table
+// without one it is a plain INSERT, whichever statement the application meant (migration 53). The INSERT is rewritten
+// to the rule below the view, which stores the note as written and drops the CASCADED option above it; the UPDATE is
+// taken by a trigger, whose row the option checks. The response of an upsert is the row of either statement.
+describe('an upsert whose INSERT and UPDATE are answered differently', () => {
+  type Written = { id: number; note: string | null }
+  type Returned = { id: number | null; note: string }
+  const CHECK_OPTION_VIOLATION = '44000'
+
+  test('over a table without a key the upsert is an INSERT, which the rule answers with the note as written', async () => {
+    const bare = await postgrest
+      .from('s53_checked_over_keyless')
+      .upsert({ id: 9860, note: null })
+      .select()
+    expect(bare.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof bare.data, null>, (Written | Returned)[]>>(true)
+    expect(bare.data).toEqual([{ id: 9860, note: null }])
+
+    const columns = await postgrest
+      .from('s53_checked_over_keyless')
+      .upsert({ id: 9861, note: null })
+      .select(['id', 'note'] as const)
+    expect(columns.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof columns.data, null>, (Written | Returned)[]>>(true)
+    expect(columns.data).toEqual([{ id: 9861, note: null }])
+
+    const planned = await postgrest
+      .from('s53_checked_over_keyless')
+      .upsert({ id: 9862, note: null })
+      .select('id, note')
+    expect(planned.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof planned.data, null>, (Written | Returned)[]>>(true)
+    expect(planned.data).toEqual([{ id: 9862, note: null }])
+  })
+
+  test('the statements alone: the INSERT answers with the rule, the UPDATE with the row the option checks', async () => {
+    const inserted = await postgrest
+      .from('s53_checked_over_keyless')
+      .insert({ id: 9860, note: null })
+      .select('id, note')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Written[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9860, note: null }])
+
+    const stored = await postgrest.from('s53_keyless').insert({ id: 9861, note: 'kept' })
+    expect(stored.error).toBeNull()
+    const refused = await postgrest
+      .from('s53_checked_over_keyless')
+      .update({ note: null })
+      .eq('id', 9861)
+    expect(refused.error?.code).toBe(CHECK_OPTION_VIOLATION)
+
+    const updated = await postgrest
+      .from('s53_checked_over_keyless')
+      .update({ note: 'changed' })
+      .eq('id', 9861)
+      .select('id, note')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, Returned[]>>(true)
+    expect(updated.data).toEqual([{ id: 9861, note: 'changed' }])
   })
 })

@@ -164,6 +164,8 @@ describe('catalog builders', () => {
     insteadTriggersBelow: { insert: false, update: false },
     insteadRules: false,
     insteadRulesBelow: false,
+    insteadDeleteRules: false,
+    insteadDeleteRulesBelow: false,
     rowSecurity: false,
     enforcedKeys: [],
   })

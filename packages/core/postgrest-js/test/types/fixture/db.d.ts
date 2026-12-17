@@ -121,6 +121,49 @@ declare global {
           FactColumns: 'id' | 'name'
           Relationships: []
         }
+        // an INSERT a rule rewrites a write to stores a name that the predicate of the view above would refuse, and an INSTEAD OF
+        // trigger takes the update alone: the two statements of an upsert answer differently, each with a row the other's
+        // does not cover. `mixed_things_rev` is the same the other way round
+        mixed_things: {
+          Row: { id: number; name: string }
+          WriteRow: { id: number; name: string | null }
+          TriggerRow: { id: number | null; name: string }
+          InsteadOf: 'update'
+          Insert: { id?: number; name?: string | null }
+          Update: { id?: number | null; name?: string | null }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        mixed_things_rev: {
+          Row: { id: number; name: string }
+          WriteRow: { id: number; name: string | null }
+          TriggerRow: { id: number | null; name: string }
+          InsteadOf: 'insert'
+          Insert: { id?: number | null; name?: string | null }
+          Update: { id?: number; name?: string | null }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        // a trigger for both statements of an upsert answers both
+        trig_both_things: {
+          Row: { id: number; name: string }
+          TriggerRow: { id: number | null; name: string | null }
+          InsteadOf: 'insert' | 'update'
+          Insert: { id?: number | null; name?: string | null }
+          Update: { id?: number | null; name?: string | null }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        // an INSTEAD rule takes the delete: it answers with the row it returns, and the other statements keep the view's row
+        ruled_delete_things: {
+          Row: { id: number; name: string }
+          TriggerRow: { id: number | null; name: string | null }
+          InsteadOf: 'delete'
+          Insert: { id?: number; name?: string }
+          Update: { id?: number; name?: string }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
       }
       Functions: {
         // Database-only: no generated entry, so a chain on them reads the Database types
@@ -626,6 +669,79 @@ declare global {
     }
     'w|public|plain_things|id, name': {
       row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    // the views of the upserts that mix the answers of the statements, and of the rule that takes a delete
+    'r|public|mixed_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|mixed_things|id, name': {
+      row: PgrstObject<{ id: number; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|mixed_things|id, name': {
+      row: PgrstObject<{ id: number | null; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'r|public|mixed_things_rev|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|mixed_things_rev|id, name': {
+      row: PgrstObject<{ id: number; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|mixed_things_rev|id, name': {
+      row: PgrstObject<{ id: number | null; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'r|public|trig_both_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|trig_both_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|trig_both_things|id, name': {
+      row: PgrstObject<{ id: number | null; name: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'r|public|ruled_delete_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    'w|public|ruled_delete_things|id, name': {
+      row: PgrstObject<{ id: number; name: string }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name' }
+      embeds: {}
+    }
+    't|public|ruled_delete_things|id, name': {
+      row: PgrstObject<{ id: number | null; name: string | null }>
       base: 'inherit'
       sources: { id: 'id'; name: 'name' }
       embeds: {}

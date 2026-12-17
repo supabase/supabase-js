@@ -4,7 +4,12 @@ import type { PlannerHost } from '../host'
 import { jsonSchemaToTs } from '../jsonschema'
 import { columnKey, relationKey } from '../keys'
 import type { PrintDiagnostic } from '../printer'
-import { takenByTrigger, triggerTraceKey, writeTraceKey } from '../printer/column-facts'
+import {
+  takenByDeleteRule,
+  takenByTrigger,
+  triggerTraceKey,
+  writeTraceKey,
+} from '../printer/column-facts'
 import {
   anyOfEnforcements,
   buildFunctionTraceInputs,
@@ -198,10 +203,15 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
 
   // ---- view nullability (design v5 §6.2)
   const catalog = buildTraceCatalog(supplementary)
-  // the views with an INSTEAD OF trigger of their own, exposed or not: a trace reaches the ones of schemas that are not
-  const triggered = new Set(
+  // the relations with an INSTEAD OF trigger or an INSTEAD rule that takes a DELETE of their own, exposed or not: a trace
+  // reaches the ones of schemas that are not. A table's rule takes the DELETE of the table itself
+  const intercepting = new Set(
     [...relations, ...supplementary.referencedRelations]
-      .filter((r) => r.kind === 'v' && (r.insteadTriggers.insert || r.insteadTriggers.update))
+      .filter(
+        (r) =>
+          (r.kind === 'v' && (r.insteadTriggers.insert || r.insteadTriggers.update)) ||
+          r.insteadDeleteRules
+      )
       .map((r) => relationKey(r.schema, r.name))
   )
   const traces = new Map<string, Map<string, TracedColumn>>()
@@ -229,19 +239,18 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
 
   // ---- the row a write answers with and the one it takes: PostgreSQL enforces the predicates of a view along the chain
   // a statement is rewritten through only where a CHECK OPTION reaches, and a rule or a trigger takes it out of the chain
-  // (`writeEnforcement`, one walk for each of the INSERT and the UPDATE: a check option does not apply to a DELETE); the
+  // (`writeEnforcement`, one walk for each of the INSERT and the UPDATE, and for a DELETE only where a rule takes it: no
+  // check option applies to a DELETE, so one PostgreSQL carries out itself answers with the rows the view read); the
   // predicates of the views a statement bypasses do not hold of the row, so each view is traced again with exactly those
   // views unenforced (`predicatesUnenforced`), and only when there is any. A view has two answers, and each one takes the
-  // walks of the statements it answers: `WriteRow` those no INSTEAD OF trigger takes, which PostgreSQL carries out by
-  // itself, and `TriggerRow` those a trigger takes. The latter is the row the trigger returns, which the views below it say
-  // nothing of, so the view is traced once more with the views that have a trigger opaque. A view with a trigger of its
-  // own has none: its own columns are the trigger's, each NULL
-  const withTriggersOpaque = (catalog: TraceCatalog): TraceCatalog => ({
+  // walks of the statements it answers: `WriteRow` those no INSTEAD OF trigger or INSTEAD rule takes, which PostgreSQL
+  // carries out by itself, and `TriggerRow` those one takes. The latter is the row the trigger or the rule returns, which
+  // the views below it say nothing of, so the view is traced once more with the relations that intercept a statement
+  // opaque. A relation that does of its own has none: its own columns are the ones returned, each NULL
+  const withInterceptorsOpaque = (catalog: TraceCatalog): TraceCatalog => ({
     ...catalog,
     relations: catalog.relations.map((c) =>
-      c.kind === 'view' && triggered.has(relationKey(c.schema, c.name))
-        ? { ...c, kind: 'other' as const }
-        : c
+      intercepting.has(relationKey(c.schema, c.name)) ? { ...c, kind: 'other' as const } : c
     ),
   })
   const columnsOf = async (input: TraceInput): Promise<Map<string, TracedColumn>> => {
@@ -259,11 +268,14 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
     const walks = { written: [] as WriteEnforcement[], triggered: [] as WriteEnforcement[] }
-    for (const statement of ['insert', 'update'] as const) {
-      // a statement the view does not take has no row to answer with
-      if (!r.updatable[statement] && !takenByTrigger(r, statement)) continue
+    for (const statement of ['insert', 'update', 'delete'] as const) {
+      const intercepted =
+        statement === 'delete' ? takenByDeleteRule(r) : takenByTrigger(r, statement)
+      // a statement the view does not take has no row to answer with, and a DELETE PostgreSQL carries out itself answers
+      // with the rows the view read
+      if (!intercepted && (statement === 'delete' || !r.updatable[statement])) continue
       const walk = await writeEnforcement(r, byKey, targetOf, statement)
-      ;(takenByTrigger(r, statement) ? walks.triggered : walks.written).push(walk)
+      ;(intercepted ? walks.triggered : walks.written).push(walk)
     }
     const view = { ...r, viewDefinition: r.viewDefinition }
     const written = anyOfEnforcements(walks.written)
@@ -279,15 +291,15 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
         )
       )
     }
-    // the statement a trigger below takes: the chain reaches its view, so the walk bypasses it
-    if (walks.triggered.length === 0 || triggered.has(key)) continue
+    // the statement a trigger or a rule below takes: the chain reaches its view, so the walk bypasses it
+    if (walks.triggered.length === 0 || intercepting.has(key)) continue
     const taken = anyOfEnforcements(walks.triggered)
     traces.set(
       triggerTraceKey(key),
       await columnsOf(
         buildViewTraceInput(
           view,
-          withTriggersOpaque(unenforcedCatalog(catalog, taken.unenforced)),
+          withInterceptorsOpaque(unenforcedCatalog(catalog, taken.unenforced)),
           taken.unenforced.has(key)
         )
       )

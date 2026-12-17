@@ -123,6 +123,16 @@ export const takenByTrigger = (r: SupplementaryRelation, mode: 'insert' | 'updat
   r.insteadTriggers[mode] || r.insteadTriggersBelow[mode]
 
 /**
+ * Whether an INSTEAD rule takes the DELETE of the relation: one of its own (a table's included: the rule takes the
+ * DELETE before anything is deleted), or one of a relation the view is rewritten down to. A DELETE the rule takes answers
+ * with the rule's RETURNING list, as an INSTEAD OF trigger's does with the row it returns, and the relation's query
+ * proves nothing of it. No check option applies to a DELETE, so it has no `triggerColumns` or `Insert`/`Update` input
+ * either: it is never a statement the application writes a row of.
+ */
+export const takenByDeleteRule = (r: SupplementaryRelation): boolean =>
+  r.insteadDeleteRules || r.insteadDeleteRulesBelow
+
+/**
  * The statements a printed relation accepts: a table all of them, a view the ones `pg_relation_is_updatable` says it
  * takes automatically and the ones an INSTEAD OF trigger takes.
  */
@@ -193,14 +203,14 @@ export function readFact(
 }
 
 /**
- * Whether an INSTEAD OF trigger takes the insert or the update of the relation (`takenByTrigger`). What a statement it
- * takes answers with is the row the trigger returns (`TriggerRow`, and the `t|` select entries); the statements it does
- * not take keep what the view proves.
+ * Whether an INSTEAD OF trigger takes the insert or the update of the relation (`takenByTrigger`), or an INSTEAD rule its
+ * delete (`takenByDeleteRule`). What a statement they take answers with is the row the trigger or the rule returns
+ * (`TriggerRow`, and the `t|` select entries); the statements they do not take keep what the view proves.
  */
 export const triggerWritten = (r: SupplementaryRelation): boolean =>
-  takenByTrigger(r, 'insert') || takenByTrigger(r, 'update')
+  takenByTrigger(r, 'insert') || takenByTrigger(r, 'update') || takenByDeleteRule(r)
 
-/** `relationKey(schema, name)` of every view an INSTEAD OF trigger takes a statement of. */
+/** `relationKey(schema, name)` of every relation an INSTEAD OF trigger or an INSTEAD rule takes a statement of. */
 export const triggerViewsOf = (relations: readonly SupplementaryRelation[]): Set<string> =>
   new Set(relations.filter(triggerWritten).map((r) => relationKey(r.schema, r.name)))
 

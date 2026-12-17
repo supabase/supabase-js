@@ -25,9 +25,10 @@ type _54e = Expect<Equal<Data<typeof insStar>, Proven>>
 const read = supabase.from('trig_things').select('id, name')
 type _54f = Expect<Equal<Data<typeof read>, Proven>>
 
-// ---- an upsert is an insert that may update: the trigger may take it
+// ---- an upsert is an insert that may update: the trigger takes the update and not the insert, so the response is either
+// row (the two answers of a view that mixes them are in 58-mixed-upsert.test-d.ts)
 const ups = supabase.from('trig_things').upsert({ name: 'a' }).select('id, name')
-type _54g = Expect<Equal<Data<typeof ups>, Returned>>
+type _54g = Expect<Equal<Data<typeof ups>, (Returned[number] | Proven[number])[]>>
 
 // ---- the filters of a write test the rows as they were read, whoever answers: an embed's column is planned once
 const emb = supabase

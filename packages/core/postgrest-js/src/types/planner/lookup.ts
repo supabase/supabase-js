@@ -17,8 +17,9 @@ export type Kind = 'r' | 'w' | 'f'
 // which a call with no entry answers with), current select, and for rpc the possible requests: per member of the
 // argument union and method, the keys certainly serialized and the keys possibly serialized (`[[sure, maybe], method]`),
 // which travel together because the method depends on the member. `row` is the row a chain answers with, `opRow` the one
-// its filters and orders test: the row of the reads, whatever a write answers with. `tk`: the `schema|relation` of the
-// members of a write whose statement an INSTEAD OF trigger takes, never for any other chain
+// its filters and orders test: the row of the reads, whatever a write answers with. `tk`: the `kind|schema|relation` of
+// every member of a write, when an INSTEAD OF trigger takes a statement of any of them (`t` for the row of the trigger,
+// `w` for PostgreSQL's own; a member whose statements an upsert answers both ways has both), never for any other chain
 export type BState = {
   k: Kind
   s: string
@@ -78,17 +79,11 @@ export type SetM<M extends MState, P> = {
 }
 
 // ---------------------------------------------------------------- §4.3 lookup
-// a member of a relation union is looked up as the statement that answers it, so the kind is told per `schema|relation`
-// (`tk`) and not for the union as a whole
+// a member of a relation union is looked up as the statement that answers it, so the kind is told per member (`tk`) and
+// not for the union as a whole
 export type Key<B extends BState, Q extends string> = [B['tk']] extends [never]
   ? `${B['k']}|${B['s']}|${B['r']}|${Q}`
-  : TakenKey<B, Q>
-type TakenKey<B extends BState, Q extends string> = `${B['s']}|${B['r']}` extends infer SR extends
-  string
-  ? SR extends unknown
-    ? `${SR extends B['tk'] ? 't' : B['k']}|${SR}|${Q}`
-    : never
-  : never
+  : `${B['tk']}|${Q}`
 // a filter tests the rows before the statement, so the operands of a write are planned once, as `w`, whichever statement
 // it is and whoever answers it
 export type OKey<
@@ -639,7 +634,8 @@ export type RB<DB, S extends string, R extends string, Q extends string> = {
 // the relation a write answers with: a view that does not enforce its own query can hand back a row the query rejects, so
 // the Database lists the row of its writes apart (`WriteRow`) where it differs from the row of its reads. A statement an
 // INSTEAD OF trigger takes (`InsteadOf`) answers with the row the trigger returns instead (`TriggerRow`): the other
-// statements of the same view are PostgreSQL's own and keep `WriteRow`
+// statements of the same view are PostgreSQL's own and keep `WriteRow`. `St` is the statement of the builder, or the
+// statements an upsert may be (`insert` or `update`): the two may answer differently, and the write answers with either
 type Answering<Rel, Row> = { [K in keyof Rel]: K extends 'Row' ? Row : Rel[K] }
 type WriteRel<Rel> = Rel extends { WriteRow: infer W } ? Answering<Rel, W> : Rel
 type TakenBy<Rel, St extends string> = Rel extends { InsteadOf: infer I }
@@ -648,26 +644,29 @@ type TakenBy<Rel, St extends string> = Rel extends { InsteadOf: infer I }
     : false
   : false
 type AnswerRel<Rel, St extends string> = Rel extends unknown
-  ? true extends TakenBy<Rel, St>
-    ? Rel extends { TriggerRow: infer T }
-      ? Answering<Rel, T>
-      : Rel
-    : WriteRel<Rel>
+  ?
+      | (true extends TakenBy<Rel, St>
+          ? Rel extends { TriggerRow: infer T }
+            ? Answering<Rel, T>
+            : Rel
+          : never)
+      | (false extends TakenBy<Rel, St> ? WriteRel<Rel> : never)
   : never
-// `St` is the statement of the builder, or the statements an upsert may be (`insert` or `update`): taken when any of them is.
-// Each member of a relation union is looked up as the statement that answers it: `t` where a trigger takes it, `w` for the
-// others (`Key`)
-type TakenIn<
-  DB,
-  S extends string,
-  R extends string,
-  St extends 'insert' | 'update' | 'delete',
-> = S extends unknown
-  ? R extends unknown
-    ? [TakenBy<RelOf<DB, S, R>, St>] extends [false]
-      ? never
-      : `${SchemaOf<DB, S>}|${R}`
+// the entry a member is looked up as, per statement that answers it: `t` where a trigger takes it, `w` for the others
+// (`Key`). A write no trigger takes has no `tk`, and is looked up as its builder's own kind
+type MemberKey<SR extends string, Taken extends boolean> = Taken extends true
+  ? `t|${SR}`
+  : `w|${SR}`
+type TakenIn<DB, S extends string, R extends string, St extends 'insert' | 'update' | 'delete'> = (
+  S extends unknown
+    ? R extends unknown
+      ? MemberKey<`${SchemaOf<DB, S>}|${R}`, TakenBy<RelOf<DB, S, R>, St>>
+      : never
     : never
+) extends infer K extends string
+  ? [Extract<K, `t|${string}`>] extends [never]
+    ? never
+    : K
   : never
 export type WB<
   DB,

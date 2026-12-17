@@ -764,6 +764,101 @@ ${update ? '' : `${reason}\n`}supabase.from('${view}').update({ note: null })
   }, 180_000)
 })
 
+// A DELETE a rule takes answers with the rule's RETURNING list, which PostgreSQL substitutes into the query, and a view above
+// the rule composes its own RETURNING over it (`rewriteHandler.c`). The rule is free to return what the views it is on and
+// below never hold: the rules of migration 53 return no note under a predicate that keeps the notes that have one. So the
+// statement answers as an interception does, with the columns' own types, each NULL, and a predicate above it does not
+// narrow the row it returns. A DELETE nothing takes removes rows the view reads and answers with them, and no CHECK OPTION
+// applies to it: it keeps the narrow row of a view whose INSERT and UPDATE enforce every predicate.
+describe('a DELETE an INSTEAD rule takes', () => {
+  const NARROW = '{ id: number; note: string }'
+  const TAKEN = '{ id: number | null; note: string | null }'
+  /** The surfaces of a statement through `view` (`id`, `note`), and the row each answers with */
+  const surfaces = (name: string, view: string, call: string, row: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, select: string): string => `
+const ${name}${suffix} = supabase.from('${view}')${call}.${select}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('Bare', 'select()'),
+      surface('Columns', `select(['id', 'note'] as const)`),
+      surface('String', `select('id, note')`),
+    ].join('')
+  }
+  const deleted = (name: string, view: string, row: string): string =>
+    surfaces(name, view, `.delete().eq('id', 1)`, row)
+  const APP = [
+    // the rule is on the view
+    deleted('ruledDelete', 's53_ruled_delete', TAKEN),
+    // the rule is below it: the predicate above it is one of the rows removed, not of the row the rule returns, and a layer
+    // without a predicate is no different
+    deleted('overRuledDelete', 's53_over_ruled_delete', TAKEN),
+    deleted('plainOverRuledDelete', 's53_plain_over_ruled_delete', TAKEN),
+    deleted('overOverRuledDelete', 's53_over_over_ruled_delete', TAKEN),
+    // the rule is on a table, whose note is NOT NULL: the DELETE of the table itself is taken by it, and so is the one of a
+    // view over it
+    deleted('archive', 's53_archive', TAKEN),
+    deleted('overArchive', 's53_over_archive', TAKEN),
+    // an INSERT trigger takes the INSERT, the UPDATE enforces the LOCAL option, a rule takes the DELETE
+    deleted('checkedTriggerDelete', 's53_checked_trigger_notes', TAKEN),
+    surfaces('checkedTriggerInsert', 's53_checked_trigger_notes', `.insert({ id: 1 })`, TAKEN),
+    surfaces(
+      'checkedTriggerUpdate',
+      's53_checked_trigger_notes',
+      `.update({ id: 1 }).eq('id', 1)`,
+      NARROW
+    ),
+    // the controls: no rule, and the INSERT and UPDATE of the view enforce its predicate: the DELETE keeps the narrow row
+    deleted('checkedDelete', 's53_checked_notes', NARROW),
+    // an INSTEAD OF trigger for the DELETE answers with the row as the view reads it
+    deleted('checkedDeleteTriggered', 's53_checked_delete_triggered', NARROW),
+    // a rule for another statement is no rule for this one: the DELETE shares the ordinary write row, which the INSERT
+    // rule's bypass widens in the note alone (a rule it takes would widen the id as well)
+    deleted('insertRuled', 's53_insert_ruled', '{ id: number; note: string | null }'),
+    deleted('overInsertRuled', 's53_over_insert_ruled', '{ id: number; note: string | null }'),
+  ].join('')
+
+  it('answers with the wire type wherever the rule is, and keeps the narrow row where none takes it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
+// An upsert is an INSERT that may update, and PostgREST makes it a plain INSERT when the target has no key to conflict on:
+// it is typed by both statements. Each statement answers by what it is rewritten through (migration 51): the row a rule
+// stores, or the row a trigger returns and a CHECK OPTION above checks. Where the two differ the response is either of them,
+// on every surface, whichever of the two statements the interception is at.
+describe('an upsert whose statements are answered differently', () => {
+  const RULED = '{ id: number; note: string | null }'
+  const CHECKED = '{ id: number | null; note: string }'
+  const upserted = (name: string, view: string, row: string): string => {
+    const type = capitalized(name)
+    const surface = (suffix: string, select: string): string => `
+const ${name}${suffix} = supabase.from('${view}').upsert({ id: 1 }).${select}
+export type ${type}${suffix} = Expect<Equal<Data<typeof ${name}${suffix}>, ${row}[]>>`
+    return [
+      surface('Bare', 'select()'),
+      surface('Columns', `select(['id', 'note'] as const)`),
+      surface('String', `select('id, note')`),
+    ].join('')
+  }
+  const EITHER = `(${RULED} | ${CHECKED})`
+  const APP = [
+    // the INSERT is rewritten to the rule, the UPDATE is taken by the trigger: the table has no key, so the upsert is an INSERT
+    upserted('keyless', 's53_checked_over_keyless', EITHER),
+    upserted('updateIntercepted', 's51_checked_over_update_intercepted', EITHER),
+    // the reverse: the trigger takes the INSERT, the UPDATE is rewritten to the rule
+    upserted('insertIntercepted', 's51_checked_over_insert_intercepted', EITHER),
+    // the controls: both statements are answered alike, and the response is that one
+    upserted('bothIntercepted', 's51_checked_over_both_intercepted', CHECKED),
+    upserted('bothRuled', 's51_checked_over_both_ruled', RULED),
+    upserted('plain', 's51_checked_over_plain', '{ id: number; note: string }'),
+  ].join('')
+
+  it('answers with the row either statement answers with, and keeps the row of statements that answer alike', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
+
 // The walk behind the types above, read directly where a type cannot tell: a layer an INSTEAD OF trigger takes answers with
 // the row the trigger returns, and the statement answers through a trace in which the trigger view is opaque, so the
 // closure of what it reads is invisible in a consumer. The same walk over the chains of the tests above: the views a write
@@ -771,7 +866,7 @@ ${update ? '' : `${reason}\n`}supabase.from('${view}').update({ note: null })
 describe('the views a write through a chain leaves unenforced', () => {
   const walk = async (
     name: string,
-    ...statements: ('insert' | 'update')[]
+    ...statements: ('insert' | 'update' | 'delete')[]
   ): Promise<{ unenforced: string[]; bypass: boolean }> => {
     const all = [...acquired.supplementary.relations, ...acquired.supplementary.referencedRelations]
     const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
@@ -913,5 +1008,86 @@ describe('the views a write through a chain leaves unenforced', () => {
         bypass: false,
       })
     }
+  })
+
+  // A DELETE stores no row, so no CHECK OPTION applies to it and nothing is bypassed unless a rule takes it (migration 53):
+  // the rule answers with what it returns, so the view it is on and everything that view reads is unenforced, and so is the
+  // predicate of every layer above it. A rule for another statement takes nothing of it.
+  it('walks a DELETE to the rule that takes it, and bypasses nothing where none does', async () => {
+    expect(await walk('s53_ruled_delete', 'delete')).toEqual({
+      unenforced: ['s53_noted', 's53_ruled_delete'],
+      bypass: true,
+    })
+    // a predicate above the rule is not enforced on what the rule returns; a layer without one has nothing to bypass
+    expect(await walk('s53_over_ruled_delete', 'delete')).toEqual({
+      unenforced: ['s53_noted', 's53_over_ruled_delete', 's53_ruled_delete'],
+      bypass: true,
+    })
+    expect(await walk('s53_plain_over_ruled_delete', 'delete')).toEqual({
+      unenforced: ['s53_noted', 's53_ruled_delete'],
+      bypass: true,
+    })
+    expect(await walk('s53_over_over_ruled_delete', 'delete')).toEqual({
+      unenforced: [
+        's53_noted',
+        's53_over_over_ruled_delete',
+        's53_over_ruled_delete',
+        's53_ruled_delete',
+      ],
+      bypass: true,
+    })
+    // the rule is on a table, which reads nothing
+    expect(await walk('s53_over_archive', 'delete')).toEqual({
+      unenforced: ['s53_over_archive'],
+      bypass: true,
+    })
+    // the rule of a view that also has an INSERT trigger and a CHECK OPTION: that option does not matter to a DELETE
+    expect(await walk('s53_checked_trigger_notes', 'delete')).toEqual({
+      unenforced: ['s53_checked_trigger_notes'],
+      bypass: true,
+    })
+    // the controls: no rule, or a rule for another statement, or an INSTEAD OF trigger for the DELETE itself, whose row is
+    // the one the view reads
+    for (const name of [
+      's53_checked_notes',
+      's53_checked_delete_triggered',
+      's53_insert_ruled',
+      's53_over_insert_ruled',
+      's51_checked_over_both_ruled',
+    ])
+      expect(await walk(name, 'delete')).toEqual({ unenforced: [], bypass: false })
+    // and the rule for the DELETE is no rule for the other statements
+    expect(await walk('s53_over_ruled_delete', 'insert', 'update')).toEqual({
+      unenforced: ['s53_noted', 's53_over_ruled_delete'],
+      bypass: true,
+    })
+  })
+
+  // Where the walk cannot see the chain (a layer outside the catalog), the acquired account of the rules below the view
+  // says whether any is a DELETE rule: only then is the DELETE taken somewhere unseen.
+  it('trusts the acquired account of the DELETE rules below a chain it cannot see', async () => {
+    const all = [...acquired.supplementary.relations, ...acquired.supplementary.referencedRelations]
+    const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
+    const view = byKey.get(relationKey('public', 's53_over_ruled_delete'))!
+    byKey.delete(relationKey('public', 's53_ruled_delete'))
+    const targetOf = await createWriteTargets()
+    expect(view.insteadDeleteRulesBelow).toBe(true)
+    const names = (set: ReadonlySet<string>) => [...set].map((key) => key.replace(/^public\./, ''))
+    const seen = await writeEnforcement(view, byKey, targetOf, 'delete')
+    expect({ unenforced: names(seen.unenforced), bypass: seen.bypass }).toEqual({
+      unenforced: ['s53_over_ruled_delete'],
+      bypass: true,
+    })
+    const none = await writeEnforcement(
+      { ...view, insteadDeleteRulesBelow: false },
+      byKey,
+      targetOf,
+      'delete'
+    )
+    // the walk is blind either way, so it bypasses; what it does not claim is a predicate bypassed by a rule it was not told of
+    expect({ unenforced: names(none.unenforced), bypass: none.bypass }).toEqual({
+      unenforced: [],
+      bypass: true,
+    })
   })
 })
