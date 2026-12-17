@@ -5551,6 +5551,8 @@ export default class GoTrueClient {
    * ```
    */
   async stopAutoRefresh() {
+    this.autoRefreshStoppedByFailureCap = false
+    this._resetAutoRefreshFailureState(false)
     this._removeVisibilityChangedCallback()
     await this._stopAutoRefresh()
   }
@@ -5586,6 +5588,8 @@ export default class GoTrueClient {
    * ```
    */
   async dispose(): Promise<void> {
+    this.autoRefreshStoppedByFailureCap = false
+    this._resetAutoRefreshFailureState(false)
     this._removeVisibilityChangedCallback()
     await this._stopAutoRefresh()
     this.broadcastChannel?.close()

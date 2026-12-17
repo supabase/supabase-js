@@ -609,4 +609,88 @@ describe('autoRefreshMaxFailures', () => {
       await client.dispose()
     }
   })
+
+  const flushAsync = async () => {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  it('stopAutoRefresh() prevents a late _saveSession() from restarting the ticker after the failure cap', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('initial', 100)),
+    })
+    const mockFetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    const client = createClient(storage, mockFetch, {
+      autoRefreshToken: true,
+      autoRefreshMaxFailures: 1,
+    })
+
+    try {
+      await client.initialize()
+      await client.startAutoRefresh()
+
+      // First failed refresh cycle reaches the cap of 1: the ticker stops
+      // and the cap-resume flag is set.
+      await jest.advanceTimersByTimeAsync(AUTO_REFRESH_TICK_DURATION_MS)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshStoppedByFailureCap).toBe(true)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+
+      // Explicit stop must clear the cap-resume flag and the failure budget.
+      await client.stopAutoRefresh()
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshStoppedByFailureCap).toBe(false)
+
+      // A late _saveSession() (e.g. from a refresh that was pending when the
+      // cap stopped the ticker) must not restart the ticker.
+      // @ts-expect-error private method access
+      await client._saveSession(makeSession('late', 3600))
+      await flushAsync()
+
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+    } finally {
+      await client.dispose()
+    }
+  })
+
+  it('dispose() prevents a late _saveSession() from restarting the ticker after the failure cap', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('initial', 100)),
+    })
+    const mockFetch = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    const client = createClient(storage, mockFetch, {
+      autoRefreshToken: true,
+      autoRefreshMaxFailures: 1,
+    })
+
+    try {
+      await client.initialize()
+      await client.startAutoRefresh()
+
+      // First failed refresh cycle reaches the cap of 1: the ticker stops
+      // and the cap-resume flag is set.
+      await jest.advanceTimersByTimeAsync(AUTO_REFRESH_TICK_DURATION_MS)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshStoppedByFailureCap).toBe(true)
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+
+      // Explicit dispose must clear the cap-resume flag and the failure budget.
+      await client.dispose()
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshStoppedByFailureCap).toBe(false)
+
+      // A late _saveSession() (e.g. from a refresh that was pending when the
+      // cap stopped the ticker) must not restart the ticker.
+      // @ts-expect-error private method access
+      await client._saveSession(makeSession('late', 3600))
+      await flushAsync()
+
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+    } finally {
+      await client.dispose()
+    }
+  })
 })
