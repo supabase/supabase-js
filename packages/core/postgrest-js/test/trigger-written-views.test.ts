@@ -18,6 +18,8 @@ const PRIVATE_LAYERED = [9611, 9612, 9613, 9614]
 // the rows of migration 43: `s43_things` holds a negative id too, and `s43_notes` a row without a note
 const UPDATABLE_FILTERED = [9701, -9701, 9702]
 const NOTED = [9703, 9704, 9705]
+// the rows of migration 45, in `s43_notes` as well: what the views over `s43_noted` and over `s43_notes` write
+const CHECKED_NOTED = [9801, 9802, 9803, 9804, 9805]
 
 const release = async () => {
   const results = [
@@ -33,7 +35,10 @@ const release = async () => {
     await postgrest.from('s40_things').delete().in('id', FILTERED),
     await postgrest.from('s40_layered').delete().in('id', PRIVATE_LAYERED),
     await postgrest.from('s43_things').delete().in('id', UPDATABLE_FILTERED),
-    await postgrest.from('s43_notes').delete().in('id', NOTED),
+    await postgrest
+      .from('s43_notes')
+      .delete()
+      .in('id', [...NOTED, ...CHECKED_NOTED]),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -746,5 +751,73 @@ describe('the predicate of an unchecked view that PostgreSQL could also update b
     expect(updated.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof updated.data, null>, { note: string | null }[]>>(true)
     expect(updated.data).toEqual([{ note: null }])
+  })
+})
+
+// `s45_local_noted` and `s45_cascaded_noted` select the positive ids of `s43_noted` WITH LOCAL / CASCADED CHECK OPTION.
+// `s43_noted` itself has no check option: a LOCAL one enforces its own predicate alone, so the row a write answers with
+// can have no `note`, which a read of the same view leaves out. `s45_checked_noted` holds the predicate itself, over the
+// table `s43_notes`. A CASCADED option enforces the predicates of the views below it as well, so the types prove the `note`
+// of the row a write through it answers with, and the database refuses a row without one.
+describe('a CHECK OPTION over an unchecked view that PostgreSQL could update by itself', () => {
+  test('LOCAL enforces its own predicate alone: the row has no note, and a read leaves it out', async () => {
+    const inserted = await postgrest
+      .from('s45_local_noted')
+      .insert({ id: 9801, note: null })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string | null }[]>
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9801, note: null }])
+
+    // the update reaches a row the predicate below keeps, and stores what it rejects
+    const seeded = await postgrest.from('s43_notes').insert({ id: 9805, note: 'kept' })
+    expect(seeded.error).toBeNull()
+    const listed = await postgrest
+      .from('s45_local_noted')
+      .update({ note: null })
+      .eq('id', 9805)
+      .select(['id', 'note'] as const)
+    expect(listed.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof listed.data, null>, { id: number; note: string | null }[]>>(
+      true
+    )
+    expect(listed.data).toEqual([{ id: 9805, note: null }])
+
+    const read = await postgrest.from('s45_local_noted').select().eq('id', 9801)
+    expect(read.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; note: string }[]>>(true)
+    expect(read.data).toEqual([])
+  })
+
+  test('CASCADED refuses the row the view below rejects, and the types prove the note of the row it answers with', async () => {
+    const refused = await postgrest
+      .from('s45_cascaded_noted')
+      .insert({ id: 9802, note: null } as never)
+    expect(refused.error).not.toBeNull()
+
+    const inserted = await postgrest
+      .from('s45_cascaded_noted')
+      .insert({ id: 9802, note: 'kept' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9802, note: 'kept' }])
+  })
+
+  test('holding the predicate itself keeps it for the row a write answers with', async () => {
+    const refused = await postgrest
+      .from('s45_checked_noted')
+      .insert({ id: 9803, note: null } as never)
+    expect(refused.error).not.toBeNull()
+
+    const inserted = await postgrest
+      .from('s45_checked_noted')
+      .insert({ id: 9804, note: 'kept' })
+      .select()
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, { id: number; note: string }[]>>(true)
+    expect(inserted.data).toEqual([{ id: 9804, note: 'kept' }])
   })
 })

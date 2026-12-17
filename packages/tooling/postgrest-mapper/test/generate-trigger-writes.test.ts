@@ -466,3 +466,40 @@ export type NotedUpdated = Expect<Equal<Data<typeof notedUpdated>, { note: strin
     expect(await rejected(APP, acquired, declared)).toEqual([])
   }, 180_000)
 })
+
+// A LOCAL CHECK OPTION enforces its own view's predicate only: the predicate of the unchecked view below it (`s43_noted`
+// keeps the rows with a `note`) is bypassed by a write, so the row a write answers with can have none. Every surface a
+// write answers through says the same: a bare select, a column list, and a select string. A CASCADED one does enforce
+// the predicates below it, so the row a write through it answers with has a `note`, and every surface proves it.
+describe('a CHECK OPTION over an unchecked view PostgreSQL updates by itself', () => {
+  const APP = `
+const localBare = supabase.from('s45_local_noted').insert({ id: 1, note: null }).select()
+export type LocalBare = Expect<Equal<Data<typeof localBare>, { id: number; note: string | null }[]>>
+const localColumns = supabase.from('s45_local_noted').insert({ id: 1, note: null }).select(['id', 'note'] as const)
+export type LocalColumns = Expect<Equal<Data<typeof localColumns>, { id: number; note: string | null }[]>>
+const localString = supabase.from('s45_local_noted').insert({ id: 1, note: null }).select('id, note')
+export type LocalString = Expect<Equal<Data<typeof localString>, { id: number; note: string | null }[]>>
+const localUpdated = supabase.from('s45_local_noted').update({ note: null }).eq('id', 1).select()
+export type LocalUpdated = Expect<Equal<Data<typeof localUpdated>, { id: number; note: string | null }[]>>
+// a read applies both predicates
+const localRead = supabase.from('s45_local_noted').select()
+export type LocalRead = Expect<Equal<Data<typeof localRead>, { id: number; note: string }[]>>
+// CASCADED: the predicate of the view below is enforced too, and the same surfaces agree with each other
+const cascadedBare = supabase.from('s45_cascaded_noted').insert({ id: 1, note: 'a' }).select()
+export type CascadedBare = Expect<Equal<Data<typeof cascadedBare>, { id: number; note: string }[]>>
+const cascadedColumns = supabase.from('s45_cascaded_noted').insert({ id: 1, note: 'a' }).select(['id', 'note'] as const)
+export type CascadedColumns = Expect<Equal<Data<typeof cascadedColumns>, { id: number; note: string }[]>>
+const cascadedString = supabase.from('s45_cascaded_noted').insert({ id: 1, note: 'a' }).select('id, note')
+export type CascadedString = Expect<Equal<Data<typeof cascadedString>, { id: number; note: string }[]>>
+// the control: the predicate is on the table below, and the CHECK OPTION enforces it
+const checkedBare = supabase.from('s45_checked_noted').insert({ id: 1, note: 'a' }).select()
+export type CheckedBare = Expect<Equal<Data<typeof checkedBare>, { id: number; note: string }[]>>
+const checkedColumns = supabase.from('s45_checked_noted').insert({ id: 1, note: 'a' }).select(['id', 'note'] as const)
+export type CheckedColumns = Expect<Equal<Data<typeof checkedColumns>, { id: number; note: string }[]>>
+const checkedString = supabase.from('s45_checked_noted').insert({ id: 1, note: 'a' }).select('id, note')
+export type CheckedString = Expect<Equal<Data<typeof checkedString>, { id: number; note: string }[]>>
+`
+  it('answers with the NULL the view below bypasses on every surface, and keeps the proofs of its own predicate', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})

@@ -123,7 +123,9 @@ rel as (
                     from (select pg_relation_is_updatable(c.oid, false) as ev) u),
       -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
       -- not for the rows a write produces)
-      'checkOption', exists (select 1 from unnest(c.reloptions) o where o like 'check_option=%'),
+      -- 'local' or 'cascaded' (the option a WITH CHECK OPTION without a kind stores), null for a view without one
+      'checkOption', (select substring(o from length('check_option=') + 1)
+                      from unnest(c.reloptions) o where o like 'check_option=%'),
       -- only a trigger that fires in a normal session counts: 'O' (origin) and 'A' (always), not 'D' (disabled) or 'R'
       -- (replica only)
       'insteadTriggers', jsonb_build_object(

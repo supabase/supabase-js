@@ -15,7 +15,14 @@ import {
   routineOverload,
 } from '../schema'
 import type { AcquiredSchema, SchemaLogger } from '../schema'
-import type { ProofResult, TraceInput, TracedColumn, TracedFunction, Tracer } from '../tracer'
+import type {
+  ProofResult,
+  TraceCatalog,
+  TraceInput,
+  TracedColumn,
+  TracedFunction,
+  Tracer,
+} from '../tracer'
 
 export interface PlanDatabaseOptions {
   acquired: AcquiredSchema
@@ -222,14 +229,23 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   // view is traced again with each of their triggers' views opaque. What the view enforces itself (a CHECK OPTION: the
   // returned row is checked against it) stays. A view with a trigger of its own has none: its own columns are the
   // trigger's, each NULL
-  const response = buildTraceCatalog(supplementary, { response: true })
-  const opaque = {
-    ...response,
-    relations: response.relations.map((c) =>
+  // a CASCADED CHECK OPTION enforces the predicates of the views below it: a view with one is traced over a catalog that
+  // keeps them (`BuildTraceCatalogOptions.cascaded`)
+  const withTriggersOpaque = (catalog: TraceCatalog): TraceCatalog => ({
+    ...catalog,
+    relations: catalog.relations.map((c) =>
       c.kind === 'view' && triggered.has(relationKey(c.schema, c.name))
         ? { ...c, kind: 'other' as const }
         : c
     ),
+  })
+  const written = {
+    local: buildTraceCatalog(supplementary, { response: true }),
+    cascaded: buildTraceCatalog(supplementary, { response: true, cascaded: true }),
+  }
+  const opaque = {
+    local: withTriggersOpaque(written.local),
+    cascaded: withTriggersOpaque(written.cascaded),
   }
   const columnsOf = async (input: TraceInput): Promise<Map<string, TracedColumn>> => {
     const traced = await tracer.trace(input)
@@ -239,10 +255,11 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     const key = relationKey(r.schema, r.name)
     if (r.kind !== 'v' || !r.viewDefinition || !plans.has(key)) continue
     const view = { ...r, viewDefinition: r.viewDefinition }
-    traces.set(writeTraceKey(key), await columnsOf(buildViewTraceInput(view, response, true)))
+    const kind = r.checkOption === 'cascaded' ? 'cascaded' : 'local'
+    traces.set(writeTraceKey(key), await columnsOf(buildViewTraceInput(view, written[kind], true)))
     if (r.insteadTriggers.insert || r.insteadTriggers.update) continue
     if (!r.insteadTriggersBelow.insert && !r.insteadTriggersBelow.update) continue
-    traces.set(triggerTraceKey(key), await columnsOf(buildViewTraceInput(view, opaque, true)))
+    traces.set(triggerTraceKey(key), await columnsOf(buildViewTraceInput(view, opaque[kind], true)))
   }
 
   // ---- function rows (design v5 §4.3): the body of a single-query SQL function, traced like a view

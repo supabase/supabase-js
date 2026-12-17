@@ -33,8 +33,8 @@ export function writesIgnorePredicates(r: SupplementaryRelation): boolean {
     (r.insteadTriggers.insert ||
       r.insteadTriggers.update ||
       r.insteadRules ||
-      (r.checkOption && r.insteadRulesBelow) ||
-      (!r.checkOption && (r.updatable.insert || r.updatable.update)))
+      (r.checkOption !== null && r.insteadRulesBelow) ||
+      (r.checkOption === null && (r.updatable.insert || r.updatable.update)))
   )
 }
 
@@ -48,12 +48,30 @@ function responseIgnoresPredicates(r: SupplementaryRelation): boolean {
   return (
     writesIgnorePredicates(r) ||
     (r.kind === 'v' &&
-      !r.checkOption &&
+      r.checkOption === null &&
       (r.insteadTriggersBelow.insert || r.insteadTriggersBelow.update))
   )
 }
 
-function toCatalogRelation(r: SupplementaryRelation, response: boolean): CatalogRelation {
+/**
+ * Whether the row a write answers with can be one the predicates of the view reject, when a view above it has a
+ * CASCADED CHECK OPTION: the option makes PostgreSQL check the row against the predicates of every view the write is
+ * rewritten through, whatever options those have (`rewriteHandler.c`). What it does not reach is a view that takes the
+ * write itself, by an INSTEAD OF trigger or an INSTEAD rule, and the views above an INSTEAD rule, which makes PostgreSQL
+ * ignore every check option of the rewritten query.
+ */
+function cascadeIgnoresPredicates(r: SupplementaryRelation): boolean {
+  return (
+    r.kind === 'v' &&
+    (r.insteadTriggers.insert || r.insteadTriggers.update || r.insteadRules || r.insteadRulesBelow)
+  )
+}
+
+function toCatalogRelation(
+  r: SupplementaryRelation,
+  response: boolean,
+  cascaded: boolean
+): CatalogRelation {
   // A materialized view's stored rows can predate a NOT NULL or CHECK its base tables gained since the last refresh,
   // so its definition proves nothing about them: like a foreign table, it is opaque (all columns nullable).
   const kind = r.kind === 'r' || r.kind === 'p' ? 'table' : r.kind === 'v' ? 'view' : 'other'
@@ -64,7 +82,8 @@ function toCatalogRelation(r: SupplementaryRelation, response: boolean): Catalog
     columns: r.columns.map((c) => ({ name: c.name, notNull: c.notNull, type: c.type })),
   }
   if (kind === 'view' && r.viewDefinition) relation.definition = r.viewDefinition
-  if (response && responseIgnoresPredicates(r)) relation.predicatesUnenforced = true
+  if (response && (cascaded ? cascadeIgnoresPredicates(r) : responseIgnoresPredicates(r)))
+    relation.predicatesUnenforced = true
   if (r.rowSecurity) relation.rowSecurity = true
   if (r.enforcedKeys.length > 0) relation.enforcedKeys = r.enforcedKeys
   return relation
@@ -108,6 +127,12 @@ export interface BuildTraceCatalogOptions {
    * the catalog of a read.
    */
   response?: boolean
+  /**
+   * With `response`, the catalog of a write through a view with a CASCADED CHECK OPTION, which enforces the predicates
+   * of the views below it: only a view that takes the write itself, or has an INSTEAD rule below, does not
+   * (`cascadeIgnoresPredicates`).
+   */
+  cascaded?: boolean
 }
 
 /**
@@ -179,7 +204,7 @@ export function buildTraceCatalog(
   options: BuildTraceCatalogOptions = {}
 ): TraceCatalog {
   const relations = [...supplementary.relations, ...supplementary.referencedRelations].map((r) =>
-    toCatalogRelation(r, options.response === true)
+    toCatalogRelation(r, options.response === true, options.cascaded === true)
   )
   const searchPath = options.searchPath ?? ['public']
   const covered = new Set([

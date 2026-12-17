@@ -38,16 +38,31 @@ export interface PrintedRelation {
 /**
  * The key the traces of a view take under for a write PostgreSQL carries out: the view's own query traced without the
  * predicates a write does not enforce (`predicatesUnenforced`). The way a select entry of such a statement is keyed
- * (`w|`).
+ * (`w|`). The trace keys of a write and of a trigger start with a NUL, which no PostgreSQL identifier holds: no
+ * `relationKey` can be one, whatever the schema is called (`"w|public"`).
  */
-export const writeTraceKey = (relation: string): string => `w|${relation}`
+export const writeTraceKey = (relation: string): string => `\0w|${relation}`
 
 /**
  * The key the traces of a view take under when its statement is written through an INSTEAD OF trigger of a relation
- * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns. The way a select entry of
- * such a statement is keyed (`t|`).
+ * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns.
  */
-export const triggerTraceKey = (relation: string): string => `t|${relation}`
+export const triggerTraceKey = (relation: string): string => `\0t|${relation}`
+
+/**
+ * Whether the row a write to the view answers with can have a column NULL that a read of it proves non-null: a
+ * predicate the write bypasses, the view's own or one of a view below it that no CHECK OPTION of the view reaches. The
+ * traces say so (`writeTraceKey`): the one source of what a write can bypass, whichever layer it is in.
+ */
+export function writeAnswersWiderThanRead(
+  traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>,
+  relation: string
+): boolean {
+  const read = traces.get(relation)
+  const write = traces.get(writeTraceKey(relation))
+  if (!read || !write) return false
+  return [...write].some(([name, traced]) => read.get(name)?.nullable !== traced.nullable)
+}
 
 /** The relations that are printed: exposed, and in the schema cache (they have a plan), by `relationKey`. */
 export function printedRelations(

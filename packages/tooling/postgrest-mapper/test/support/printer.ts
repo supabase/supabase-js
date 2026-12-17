@@ -49,7 +49,7 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   columns,
   viewDefinition: null,
   updatable: { insert: true, update: true, delete: true },
-  checkOption: false,
+  checkOption: null,
   insteadTriggers: { insert: false, update: false },
   insteadTriggersBelow: { insert: false, update: false },
   insteadRules: false,

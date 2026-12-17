@@ -1,5 +1,5 @@
 {
-  "format": 8,
+  "format": 9,
   "postgrest": {
     "release": "16.8"
   },
@@ -298,7 +298,7 @@
     "referencedTypes": [],
     "relations": [
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -375,7 +375,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -473,7 +473,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -570,7 +570,7 @@
         "viewDefinition": " SELECT p.id,\n    p.title,\n    p.slug,\n    p.status,\n    p.views,\n    a.name AS author_name,\n    e.name AS editor_name\n   FROM ((public.posts p\n     JOIN public.authors a ON ((a.id = p.author_id)))\n     LEFT JOIN public.authors e ON ((e.id = p.editor_id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,

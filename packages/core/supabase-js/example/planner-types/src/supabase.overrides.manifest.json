@@ -1,6 +1,6 @@
 {
   "generator": 38,
-  "schemaInputFingerprint": "f4c866c5cfaf042c11f26171c3b7f3824d21224e9939d560576b686e004f67b6",
+  "schemaInputFingerprint": "6276730cd02b4b4566746202d558e0d016e912d134fd587f4da01b7ea7f3d820",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "3d563b04e480cfbb91ca01d71f0240faa7f88c779035348382ab01b099de0a67"
