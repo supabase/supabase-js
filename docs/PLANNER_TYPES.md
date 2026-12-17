@@ -491,13 +491,7 @@ The tracer proves a column non-null only where the database promises it, so some
   view that takes no write, and for a function body, the proof stays, as far as the option reaches: a `LOCAL` option
   enforces its own view's predicates only, a `CASCADED` option those of every view below it that the write is rewritten
   through, but nothing at or below an `INSTEAD OF` trigger layer; an `INSTEAD` rule drops the options above it as well.
-- **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL
-  in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), casts,
-  operators and `EXISTS` prove nothing there. The NULL goes through builtin operators and NULL-preserving casts as the
-  union of those sets, and `COALESCE` and `CASE` take the intersection over their arguments or branches (the implicit
-  `ELSE` included). Function calls and user cast functions are not traced. A cast of a grouping item is the same
-  expression only when the operand's exact type, type modifier included, equals the target (`price::numeric` over
-  `numeric(10,2)` is another item). `count` still proves its value.
+- **Grouping sets.** Under `GROUPING SETS`, `ROLLUP` and `CUBE` an expression that is itself a grouping expression is NULL in the rows of a set that leaves it out, so constants (`select 2026 as year ... group by rollup (1, 2)`), casts, operators and `EXISTS` prove nothing there. The NULL goes through builtin operators and NULL-preserving casts as the union of those sets, and `COALESCE` and `CASE` take the intersection over their arguments or branches (the implicit `ELSE` included); a NULL that depends on a condition (a `CASE` with no `ELSE`) adds no set to an enclosing `COALESCE` or `CASE`. Function calls and user cast functions are not traced. A cast of a grouping item is the same expression only when the operand's exact type, type modifier included, equals the target (`price::numeric` over `numeric(10,2)` is another item). Where the tracer cannot read the target or the operand's type, the cast may be that identity: the item is neither the same nor another one, and the expression is nullable with no query-made NULL. `count` still proves its value.
 - **Shadowed names in function bodies.** A function body is resolved along the function's search path, where an operator
   such as `public.=(varchar, varchar)` or an aggregate such as `public.array_agg(int)` wins over the builtin one and may
   return NULL. A schema of the path that holds an operator or aggregate named like one the tracer proves (the name decides,
