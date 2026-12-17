@@ -132,6 +132,11 @@
         },
         {
             "method": "f",
+            "source": "public.user_status",
+            "target": "boolean"
+        },
+        {
+            "method": "f",
             "source": "text",
             "target": "extensions.geometry"
         }
@@ -1442,6 +1447,118 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s48_computed_status",
+            "schema": "public",
+            "element": "public.s48_computed_status"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_cascaded_named_users",
+            "schema": "public",
+            "element": "public.s49_cascaded_named_users"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_cascaded_over_online_columns",
+            "schema": "public",
+            "element": "public.s49_cascaded_over_online_columns"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_cascaded_over_ruled_join",
+            "schema": "public",
+            "element": "public.s49_cascaded_over_ruled_join"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_cascaded_over_ruled_subquery",
+            "schema": "public",
+            "element": "public.s49_cascaded_over_ruled_subquery"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_cascaded_over_triggered_subquery",
+            "schema": "public",
+            "element": "public.s49_cascaded_over_triggered_subquery"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_checked_online_users",
+            "schema": "public",
+            "element": "public.s49_checked_online_users"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_local_over_online_columns",
+            "schema": "public",
+            "element": "public.s49_local_over_online_columns"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_online_columns",
+            "schema": "public",
+            "element": "public.s49_online_columns"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_ruled_cte",
+            "schema": "public",
+            "element": "public.s49_ruled_cte"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_ruled_join",
+            "schema": "public",
+            "element": "public.s49_ruled_join"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_ruled_nested",
+            "schema": "public",
+            "element": "public.s49_ruled_nested"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_ruled_subquery",
+            "schema": "public",
+            "element": "public.s49_ruled_subquery"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_ruled_union",
+            "schema": "public",
+            "element": "public.s49_ruled_union"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_triggered_subquery",
+            "schema": "public",
+            "element": "public.s49_triggered_subquery"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s49_user_columns",
+            "schema": "public",
+            "element": "public.s49_user_columns"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2640,6 +2757,118 @@
             "base": null,
             "kind": "c",
             "name": "s47_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s48_computed_status",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_cascaded_named_users",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_cascaded_over_online_columns",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_cascaded_over_ruled_join",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_cascaded_over_ruled_subquery",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_cascaded_over_triggered_subquery",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_checked_online_users",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_local_over_online_columns",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_online_columns",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_ruled_cte",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_ruled_join",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_ruled_nested",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_ruled_subquery",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_ruled_union",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_triggered_subquery",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s49_user_columns",
             "schema": "public",
             "element": null
         },
@@ -7514,6 +7743,453 @@
             "volatility": "s"
         },
         {
+            "name": "s48_bare_target_builtin_first",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_bare_target_implicit_builtin",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_bare_target_keyword",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_bare_target_qualified",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_bare_target_shadowed",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_case_every_branch",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_case_one_branch",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_coalesce_disjoint_sets",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_coalesce_grand_total",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_computed_enum_explicit",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "status",
+                    "type": "public.user_status"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_cte_typmod_kept",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "numeric"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_cte_typmod_repeated",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "numeric"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_enum_text_of_item",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_matview_enum_explicit",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "status",
+                    "type": "public.user_status"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_matview_enum_star",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "status",
+                    "type": "public.user_status"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_status_is_online",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": false
+            },
+            "argTypes": [
+                "public.user_status"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s48_typmod_dropped",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "price",
+                    "type": "numeric"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_typmod_repeated",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "price",
+                    "type": "numeric"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s48_user_cast_of_item",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "online",
+                    "type": "boolean"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s49_store_note",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -10200,6 +10876,246 @@
                 },
                 {
                     "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s48_computed_status",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_cascaded_named_users",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_cascaded_over_online_columns",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_cascaded_over_ruled_join",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_cascaded_over_ruled_subquery",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_cascaded_over_triggered_subquery",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_checked_online_users",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_local_over_online_columns",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_online_columns",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_ruled_cte",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_ruled_join",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_ruled_nested",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_ruled_subquery",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_ruled_union",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_triggered_subquery",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s49_user_columns",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "username",
+                    "attnum": 1
+                },
+                {
+                    "name": "status",
                     "attnum": 2
                 }
             ]
