@@ -626,11 +626,12 @@ interface TargetType {
 
 /**
  * The type a cast target names. A name with a schema is that type. A bare name is the first schema of the function's
- * search path that defines it, where the catalog lists that (`UserDefinitions.types`: the schemas before `pg_catalog`,
- * which a path that names it explicitly searches in its place), else the `pg_catalog` type of that name. A catalog
- * without a function's path (a view's definition qualifies every name) has none before `pg_catalog`. A schema the
- * catalog does not list entirely may define the name, and a name nothing lists that is no built-in one may be a type
- * of any schema: `undefined`. An array is one type whatever rank is written: `int8[][]` is `int8[]`.
+ * search path that defines it, where the catalog lists that: the schemas before `pg_catalog` (`UserDefinitions.types`;
+ * a path that does not name it searches it first, so none), then, for a name that is no built-in one, those after it
+ * (`typesAfter`). Else it is the `pg_catalog` type of that name. A catalog without a function's path (a view's
+ * definition qualifies every name) has no schema to search. A schema the catalog does not list entirely may define the
+ * name, and a name nothing lists that is no built-in one may be a type of any schema: `undefined`. An array is one type
+ * whatever rank is written: `int8[][]` is `int8[]`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -640,13 +641,16 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const dims = Math.min(1, typeName.arrayBounds?.length ?? 0)
   if (names.length === 2) return { schema: names[0] as string, name: names[1] as string, dims }
   const name = names[0] as string
-  const path = ctx.userDefinitions === undefined ? [] : ctx.userDefinitions.types
-  if (path === null) return undefined
+  const defined = ctx.userDefinitions
+  if (defined?.types === null) return undefined
+  // `pg_catalog` has the built-in names, so the search for one ends there
+  const builtin = BUILTIN_TYPES.has(name)
+  const path = [...(defined?.types ?? []), ...(builtin ? [] : (defined?.typesAfter ?? []))]
   for (const searched of path) {
     if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
     if (!searched.complete) return undefined
   }
-  return BUILTIN_TYPES.has(name) ? { schema: 'pg_catalog', name, dims } : undefined
+  return builtin ? { schema: 'pg_catalog', name, dims } : undefined
 }
 
 /** The type of a cast target when it is a `pg_catalog` type, as the planner spells it: `int4`, `int4[]`. */

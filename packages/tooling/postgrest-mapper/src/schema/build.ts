@@ -141,18 +141,21 @@ function userDefinitionsOf(
   const named = (list: SupplementaryName[]): string[] => [
     ...new Set(list.filter((d) => reached.has(d.schema)).map((d) => d.name)),
   ]
-  // `pg_catalog` is searched first unless the path lists it: only a schema before its place can hide a builtin type
-  const before = path.includes('pg_catalog') ? path.slice(0, path.indexOf('pg_catalog')) : []
+  // `pg_catalog` is searched first unless the path lists it: only a schema before its place can hide a builtin type, one
+  // after it (all of the path where it is not listed) gives the types that no builtin has the name of
+  const at = path.indexOf('pg_catalog')
   const listed = listedTypesOf(supplementary)
+  const typesOf = (schema: string) => ({
+    schema,
+    names: [...new Set(listed.filter((t) => t.schema === schema).map((t) => t.name))],
+    complete: covered.has(schema),
+  })
   return {
     unknownSchema: false,
     operators: named(supplementary.userOperators),
     functions: named(supplementary.userFunctions),
-    types: before.map((schema) => ({
-      schema,
-      names: [...new Set(listed.filter((t) => t.schema === schema).map((t) => t.name))],
-      complete: covered.has(schema),
-    })),
+    types: (at < 0 ? [] : path.slice(0, at)).map(typesOf),
+    typesAfter: (at < 0 ? path : path.slice(at + 1)).map(typesOf),
   }
 }
 
