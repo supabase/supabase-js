@@ -494,6 +494,56 @@ describe('NULLs the query makes (queryNull)', () => {
     })
   })
 
+  it('keeps a strict operator over a NULL the query makes, and clears it with COALESCE', async () => {
+    const from = 'from accounts a left join owners o on o.id = a.owner_id'
+    await checkQueryNull(
+      `select o.name || '!' as a, o.id + 1 as b, o.name || a.note as c, a.label || o.name as d,
+              a.note || '!' as e, a.label || '!' as f, coalesce(o.name, 'x') || '!' as g ${from}`,
+      { a: 'query', b: 'query', c: 'query', d: 'query', e: 'data', f: 'nn', g: 'nn' }
+    )
+    // an operator the tracer does not prove strict (`||` on arrays is not) says no more than nullable
+    await checkQueryNull(`select array[o.id] || o.id as a ${from}`, { a: 'data' })
+  })
+
+  it('keeps the proof of a column every grouping set keeps, and marks one a set leaves out', async () => {
+    await checkQueryNull(
+      `select label as a, note as b, count(*) as c from accounts group by label, rollup (note)`,
+      { a: 'nn', b: 'query', c: 'nn' }
+    )
+    await checkQueryNull(
+      `select label as a, note as b from accounts group by grouping sets ((label, note), (label))`,
+      { a: 'nn', b: 'query' }
+    )
+    // an ordinal names the column of the target list, a cube leaves each of its columns out of some set
+    await checkQueryNull(`select label as a, note as b from accounts group by 1, cube (2)`, {
+      a: 'nn',
+      b: 'query',
+    })
+    await checkQueryNull(
+      `select label as a, note as b from accounts group by grouping sets ((label), (note))`,
+      { a: 'query', b: 'query' }
+    )
+    // a grouping expression of every set keeps what it proves, a cast or a COALESCE of it too
+    await checkQueryNull(
+      `select coalesce(note, 'x') as a, qty + 1 as b, label as c from accounts
+        group by coalesce(note, 'x'), qty + 1, rollup (label)`,
+      { a: 'nn', b: 'nn', c: 'query' }
+    )
+  })
+
+  it('says no more than nullable where it cannot tell which set leaves a column out', async () => {
+    // by its alias, a column of `*`, an expression of grouping columns that no grouping expression is
+    await checkQueryNull(`select label as a from accounts group by rollup (a)`, { a: 'data' })
+    await checkQueryNull(`select * from owners group by rollup (id, name)`, {
+      id: 'data',
+      name: 'data',
+    })
+    await checkQueryNull(
+      `select case when label = 'a' then 'x' else 'y' end as a from accounts group by rollup (label)`,
+      { a: 'data' }
+    )
+  })
+
   it('is kept through a view that reads it, a precomputed trace of one too, and cleared where the outer query proves it', async () => {
     const view = (definition: string, columns: [string, string][]): CatalogRelation => ({
       schema: 'pg_temp',
