@@ -4704,7 +4704,7 @@ declare global {
         s31_bio_matched_rows: {
           Args: Record<string, never>
           Returns: {
-            id: number | null
+            id: number
             bio: string
           }[]
           SetofOptions: {
@@ -4745,7 +4745,7 @@ declare global {
         s31_only_parent: {
           Args: Record<string, never>
           Returns: {
-            repo_name: string
+            repo_name: string | null
           }[]
           SetofOptions: {
             from: '*'
@@ -4757,7 +4757,7 @@ declare global {
         s31_partition_child: {
           Args: Record<string, never>
           Returns: {
-            repo_name: string
+            repo_name: string | null
           }[]
           SetofOptions: {
             from: '*'
@@ -4781,7 +4781,7 @@ declare global {
         s31_star_kept: {
           Args: Record<string, never>
           Returns: {
-            id: number | null
+            id: number
             bio: string | null
             n: number
           }[]
@@ -4795,10 +4795,10 @@ declare global {
         s31_star_ordinal: {
           Args: Record<string, never>
           Returns: {
-            id: number | null
+            id: number
             bio: string | null
-            marker: number
-            n: number | null
+            marker: number | null
+            n: number
           }[]
           SetofOptions: {
             from: '*'
@@ -4824,7 +4824,7 @@ declare global {
         s31_two_rows_one_column: {
           Args: Record<string, never>
           Returns: {
-            repo_name: string
+            repo_name: string | null
           }[]
           SetofOptions: {
             from: '*'
@@ -4835,13 +4835,13 @@ declare global {
         }
         s33_domain_ip: {
           Args: {
-            p: unknown
+            p: NonNullable<unknown>
           }
           Returns: string | null
         }
         s33_domain_json: {
           Args: {
-            j: JsonIn
+            j: NonNullable<JsonIn>
           }
           Returns: string | null
         }
@@ -4859,15 +4859,15 @@ declare global {
         }
         s33_strict_ip: {
           Args: {
-            p: unknown | null
+            p: NonNullable<unknown>
           }
-          Returns: string | null
+          Returns: string
         }
         s33_strict_json: {
           Args: {
-            j: JsonIn
+            j: NonNullable<JsonIn>
           }
-          Returns: string | null
+          Returns: string
         }
         set_users_offline: {
           Args: {
@@ -5793,6 +5793,61 @@ declare global {
           method: 'POST'
           form: 'single-scalar'
           row: number | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s33_domain_ip|*': {
+      calls: [
+        {
+          allowed: 'p'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s33_domain_json|*': {
+      calls: [
+        {
+          allowed: 'j'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string | null
+          source: never
+        },
+      ]
+    }
+    'f|public|s33_plain_json|*': {
+      calls: [
+        {
+          allowed: 'j'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string
+          source: never
+        },
+      ]
+    }
+    'f|public|s33_strict_ip|*': {
+      calls: [
+        {
+          allowed: 'p'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string
+          source: never
+        },
+      ]
+    }
+    'f|public|s33_strict_json|*': {
+      calls: [
+        {
+          allowed: 'j'
+          method: 'POST'
+          form: 'single-scalar'
+          row: string
           source: never
         },
       ]

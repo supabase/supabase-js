@@ -7151,26 +7151,6 @@
             ],
             "referencedSchema": "s31_parts",
             "referencedTable": "s31_repos"
-          },
-          {
-            "columns": [
-              "repository_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ],
-            "referencedSchema": "s31_parts",
-            "referencedTable": "s31_repos_low"
-          },
-          {
-            "columns": [
-              "repository_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ],
-            "referencedSchema": "s31_parts",
-            "referencedTable": "s31_repos_high"
           }
         ],
         "insteadRules": false,
