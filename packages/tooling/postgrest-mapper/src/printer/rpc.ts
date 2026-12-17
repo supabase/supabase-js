@@ -442,9 +442,14 @@ function operandOutcome(
   order: boolean
 ): OperandType {
   if ('error' in outcome) return { error: outcome.error }
-  const typed = operandTypeOf(context, outcome.plan, operand, order ? 'order column' : 'filter')
-  // an order column is accepted or not: the planner validated it as an order, the filter on it resolved the column
-  return order && !('error' in typed) ? { ok: true } : typed
+  const { value: typed, applied } = context.overrides.capture(() =>
+    operandTypeOf(context, outcome.plan, operand, order ? 'order column' : 'filter')
+  )
+  // an order column is accepted or not: the planner validated it as an order, the filter on it resolved the column.
+  // The type it resolved is not printed, so what a declaration did to it did not reach the output
+  if (order && !('error' in typed)) return { ok: true }
+  context.overrides.record(applied)
+  return typed
 }
 
 const operandMembers = (t: OperandType): string[] =>
