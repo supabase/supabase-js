@@ -778,6 +778,39 @@ describe('caching and identity', () => {
         await generate.close()
       }
     }, 120_000)
+
+    it('does not serve a module that imports the path an unchanged overrides file has moved from', async () => {
+      const { p, generate, params } = await opened(VALUE, true)
+      try {
+        const valid = await generate(params)
+        expect(references(valid.text)).toBe(true)
+        expect(valid.text).toContain('supabase.overrides.js')
+
+        // the same contents at another path, named by the option, while another source has a syntax error
+        rmSync(join(p.dir, 'src/supabase.overrides.ts'))
+        p.write('src/moved.overrides.ts', VALUE)
+        p.write('src/broken.ts', BROKEN)
+        const moved = {
+          ...params,
+          options: optionsOf(p, { overrides: 'src/moved.overrides.ts' }) as never,
+        }
+        const incomplete = await generate(moved)
+        expect(incomplete.diagnostics.map((d) => d.messageText.split(':')[0])).toEqual([
+          'src/broken.ts has syntax errors',
+        ])
+        expect(incomplete.text).not.toContain('supabase.overrides.js')
+
+        // and the module of the new path is the last good one once the file is fixed and then breaks again
+        rmSync(join(p.dir, 'src/broken.ts'))
+        const fixed = await generate(moved)
+        expect(fixed.diagnostics).toEqual([])
+        expect(fixed.text).toContain('moved.overrides.js')
+        p.write('src/broken.ts', BROKEN)
+        expect((await generate(moved)).text).toBe(fixed.text)
+      } finally {
+        await generate.close()
+      }
+    }, 120_000)
   })
 
   it('does not let a superseded open that finishes late replace the declarations an incomplete scan keeps', async () => {

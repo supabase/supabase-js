@@ -522,7 +522,7 @@ export class FileScanner {
 
   /**
    * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
-   * changed in place) but absent from the type it returns: a dotted filter key on an embed, or an embedded
+   * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an embedded
    * `limit` / `range` / `order` with `referencedTable`. A discarded root-column filter is not reported: it narrows
    * rows, not the shape the planner types.
    */
@@ -549,8 +549,9 @@ export class FileScanner {
         reason = `\`${name}\` with referencedTable changes the request, not the builder's type`
       }
     }
-    if (reason === undefined && name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      const columns = resolveStrings(args[0], scope)
+    const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
+    if (reason === undefined && (columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
+      const columns = columnMethod ? resolveStrings(args[0], scope) : objectKeys(args[0], scope)
       if (columns?.some((c) => c.includes('.') && !c.includes('->'))) {
         reason = `a filter on an embed (\`${columns.find((c) => c.includes('.'))}\`) changes the request, not the builder's type`
       }
@@ -681,6 +682,12 @@ export class FileScanner {
     mergeLocations(existing.locations, location)
   }
 
+  /** Each of a call's targets is planned in every schema the chain names: one more factor once there are several */
+  private schemaFactor(chain: Chain): readonly (readonly [string, number])[] {
+    const schemas = this.scopeOf(chain.schemas)
+    return Array.isArray(schemas) && schemas.length > 1 ? [['schemas', schemas.length]] : []
+  }
+
   /**
    * Whether a call that plans every combination of `parts` (alternatives of each kind) stays within
    * `MAX_CALL_REQUESTS`. When it does not, nothing is planned for it: it is reported at `at` instead.
@@ -712,6 +719,7 @@ export class FileScanner {
       const targets = this.targets(recv)
       const parts = [
         ['relations or functions', targets.length],
+        ...this.schemaFactor(recv),
         ['selects', values.length],
       ] as const
       if (!this.withinBudget('unresolved-select', at, parts)) return
@@ -813,6 +821,7 @@ export class FileScanner {
     const reads = recv.root?.type === 'relation' && recv.root.method === 'GET'
     const parts = [
       ['relations or functions', targets.length],
+      ...this.schemaFactor(recv),
       ['selects', recv.select.length],
       ['columns', candidates.length],
     ] as const

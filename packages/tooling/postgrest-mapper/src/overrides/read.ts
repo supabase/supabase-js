@@ -327,8 +327,12 @@ export function readOverrides(
           invalid(`'${name}' is not a field of ${what} (via, target, requires)`, entry.start)
         }
       }
-      // a member that is there and malformed was reported where it was read: it is not also missing
-      if (!(out.via || seen.has('via')) || !(out.target || seen.has('target'))) {
+      // a member that is there and malformed was reported where it was read: it is not also missing, and an element
+      // that is not an object was reported whole by `membersOf`
+      if (
+        element.type === 'TSTypeLiteral' &&
+        (!(out.via || seen.has('via')) || !(out.target || seen.has('target')))
+      ) {
         invalid(`${what} needs a 'via' and a 'target'`, element.start)
       }
       return out
@@ -382,11 +386,13 @@ export function readOverrides(
         )
       }
     }
-    // a member that is there and malformed was reported where it was read: it is not also missing
+    // a member that is there and malformed was reported where it was read: it is not also missing, and a declaration
+    // that is not an object was reported whole by `membersOf`
     if (
-      !(out.origin || seen.has('origin')) ||
-      !(out.via || seen.has('via')) ||
-      !(out.target || seen.has('target'))
+      element.type === 'TSTypeLiteral' &&
+      (!(out.origin || seen.has('origin')) ||
+        !(out.via || seen.has('via')) ||
+        !(out.target || seen.has('target')))
     ) {
       invalid("an embed declaration needs an 'origin', a 'via' and a 'target'", element.start)
     }

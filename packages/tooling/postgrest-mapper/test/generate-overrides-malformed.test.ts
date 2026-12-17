@@ -184,6 +184,34 @@ const CASES: [name: string, overrides: string, codes: number[], warnings: RegExp
     [],
   ],
   [
+    'a requires entry that is not an object, which is rejected whole and not also missing its members',
+    embeds(
+      `{ origin: 'public.messages', via: 'messages_channel_id_fkey', target: 'public.channels', nullable: false, requires: [string], reason: 'r' }`
+    ),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'an embed declaration that is not an object',
+    embeds(`string`),
+    [DiagnosticCode.OverridesInvalid],
+    [],
+  ],
+  [
+    'a variant that names no argument, beside an empty one: the empty one alone is not every combination',
+    functions(
+      `    'public.fc_settings(text)': { args: { variants: [[], ['misspelled']] }, reason: 'r' },`
+    ),
+    [DiagnosticCode.OverridesInvalidVariant],
+    [],
+  ],
+  [
+    'a variant listed twice, whose remaining sets are not assessed for redundancy',
+    functions(`    'public.fc_settings(text)': { args: { variants: [[], []] }, reason: 'r' },`),
+    [DiagnosticCode.OverridesInvalidVariant],
+    [],
+  ],
+  [
     'a function reason that is not a literal',
     functions(`    'public.get_status(text)': { returns: { nullable: false }, reason: string },`),
     [DiagnosticCode.OverridesInvalid],

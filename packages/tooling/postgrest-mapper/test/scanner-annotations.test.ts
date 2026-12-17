@@ -86,6 +86,16 @@ describe('a parameter annotated with string literal types', () => {
     expect(kinds(r)).toEqual(['unresolved-relation', 'unresolved-relation', 'unresolved-relation'])
   })
 
+  it('reads the parameter of an enclosing function from a nested one that does not shadow it', () => {
+    const r = scan(`
+      function f(t: 'a' | 'b') {
+        return () => supabase.from(t).select('nested')
+      }
+    `)
+    expect(selects(r)).toEqual(['r|*|a|nested', 'r|*|b|nested'])
+    expect(kinds(r)).toEqual([])
+  })
+
   it('reports a literal type of more than the resolvable number of alternatives, a const one too', () => {
     const wide = union(MAX_RESOLVED_VALUES + 1, 't')
     const r = scan(`
@@ -256,6 +266,57 @@ describe('the requests one call plans', () => {
     expect(r.selects).toEqual([])
     expect(r.operands).toEqual([])
     expect(kinds(r)).toEqual(['unresolved-select', 'unresolved-operand'])
+  })
+})
+
+describe('the requests one call plans across schemas', () => {
+  it('count each schema of a select, before anything is expanded', () => {
+    const r = scan(`
+      function f(db: ${union(MAX_RESOLVED_VALUES, 'db')}, t: ${union(32, 't')}, s: ${union(32, 's')}) {
+        supabase.schema(db).from(t).select(s)
+      }
+    `)
+    expect(r.selects).toEqual([])
+    expect(r.coverage).toEqual([
+      {
+        kind: 'unresolved-select',
+        location: expect.objectContaining({ line: 3, column: 44 }),
+        reason: expect.stringContaining(
+          `multiply to ${256 * 32 * 32} requests (32 relations or functions x 256 schemas x 32 selects)`
+        ),
+      },
+    ])
+  })
+
+  it('count each schema of an operand', () => {
+    const r = scan(`
+      function f(db: ${union(40, 'db')}, c: ${union(30, 'c')}) {
+        supabase.schema(db).from('t').select('id').eq(c, 1)
+      }
+    `)
+    expect(r.selects).toHaveLength(1)
+    expect(r.operands).toEqual([])
+    expect(r.coverage).toEqual([
+      {
+        kind: 'unresolved-operand',
+        location: expect.objectContaining({ line: 3, column: 55 }),
+        reason: expect.stringContaining(
+          'multiply to 1200 requests (1 relations or functions x 40 schemas x 1 selects x 30 columns)'
+        ),
+      },
+    ])
+  })
+
+  it('plan a call whose schemas keep it within the limit', () => {
+    const r = scan(`
+      function f(db: ${union(2, 'db')}, t: ${union(32, 't')}, s: ${union(16, 's')}, c: ${union(1, 'c')}) {
+        supabase.schema(db).from(t).select(s).eq(c, 1)
+      }
+    `)
+    expect(r.selects).toHaveLength(32 * 16)
+    expect(r.selects.every((x) => x.target.schemas.length === 2)).toBe(true)
+    expect(r.operands).toHaveLength(32 * 16)
+    expect(kinds(r)).toEqual([])
   })
 })
 

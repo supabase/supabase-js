@@ -179,8 +179,9 @@ export interface GenerateOutput extends GenerateProjectResult {
    */
   overrides?: OverridesOutput
   /**
-   * The fingerprint of the overrides file the run read, valid or not. Absent when there was none to read: a module
-   * printed with one is not the module of a run without it
+   * The fingerprint of the overrides file the run read (its path and its text), valid or not. Absent when there was
+   * none to read: a module printed with one is not the module of a run without it, and one that imports a path is not
+   * the module of a run that reads the same text from another
    */
   overridesFingerprint?: string
   /**
@@ -1148,7 +1149,13 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       scannedSources,
       coverage: judged.failures,
       ...(overrides ? { overrides } : {}),
-      ...(overridesSource ? { overridesFingerprint: overridesSource.fingerprint } : {}),
+      ...(overridesSource
+        ? {
+            overridesFingerprint: fingerprintOf(
+              `${overridesSource.file}\n${overridesSource.fingerprint}`
+            ),
+          }
+        : {}),
       obsoleteSidecars,
       warnings: [
         ...planned.warnings,

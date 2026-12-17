@@ -522,6 +522,7 @@ function validateArgs(
         .flatMap((s) => s.keys.map((k) => k.value))
         .filter((k) => allowedKeys.includes(k) && !bodyKey(k))
     )
+    let allPassed = true
     for (const set of listed) {
       const keys = set.keys.map((k) => k.value)
       let valid = true
@@ -562,21 +563,26 @@ function validateArgs(
         )
         valid = false
       }
-      if (!valid) continue
       const id = JSON.stringify([...keys].sort())
-      if (sets.has(id)) {
+      if (valid && sets.has(id)) {
         refuse(
           DiagnosticCode.OverridesInvalidVariant,
           `the key set ${tuple(keys)} is listed twice`,
           set.at
         )
+        valid = false
+      }
+      if (!valid) {
+        allPassed = false
         continue
       }
       sets.add(id)
       variants.push(allowedKeys.filter((k) => keys.includes(k)))
     }
-    // every combination of the optional arguments the variants are about is listed: they restrict nothing, so none is kept
+    // every combination of the optional arguments the variants are about is listed: they restrict nothing, so none is
+    // kept. Only the sets that were all read and passed are assessed: a refused one is not part of the combinations
     if (
+      allPassed &&
       listed.length === declared.variants.sets.length &&
       variants.length === 2 ** affected.filter((k) => !requiredKeys.includes(k)).length
     ) {
