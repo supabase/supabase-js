@@ -192,9 +192,11 @@ describe('views in a schema whose name looks like the trace of a write', () => {
 
   it('keeps the read of each view and the traces of its writes apart', async () => {
     const text = await generate()
+    // the text of one schema of `Database`, up to the closing brace at its own indentation: the views of the next one are not its
     const rowOf = (schema: string): string => {
-      const start = text.indexOf(`\n    ${schema}: {`)
-      return /Views: \{\s+v: \{\s+Row: \{([^}]*)\}/.exec(text.slice(start))?.[1] ?? ''
+      const start = text.indexOf(`\n    ${schema}: {`) + 1
+      const section = text.slice(start, start + 1 + text.slice(start + 1).search(/\n {4}\S/))
+      return /\n {8}v: \{\s+Row: \{([^}]*)\}/.exec(section)?.[1] ?? ''
     }
     expect(rowOf('public')).toMatch(/id: number\n/)
     expect(rowOf("'w|public'")).toMatch(/id: number \| null/)
