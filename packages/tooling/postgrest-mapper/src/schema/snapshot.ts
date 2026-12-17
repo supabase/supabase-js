@@ -21,8 +21,11 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * policy can hide a row of, which a join's proof relies on, so it is refused, not read.
  * Format 7 added `nullDefaults` of every function: a snapshot of format 6 would read as a catalog in which no default is
  * NULL, and a STRICT function declared never NULL would let a call leave out an argument that sends one.
+ * Format 8 narrowed `insteadTriggersBelow` to the trigger views a write to the view is rewritten to (one that only a
+ * predicate mentions is no trigger below): a snapshot of format 7 can hold the wider classification, which is read as
+ * saved, and would give a view the nullable inputs of a trigger no write reaches.
  */
-export const SNAPSHOT_FORMAT = 7
+export const SNAPSHOT_FORMAT = 8
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
