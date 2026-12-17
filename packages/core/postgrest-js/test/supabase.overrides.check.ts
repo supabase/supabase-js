@@ -52,12 +52,12 @@ type OverrideResult<Claim extends string, V, B, IsJson extends boolean, Read ext
       : [V] extends [B]
         ? true
         : `${Claim}: the declared value is not assignable to the type the database gives the column`
-    : `${Claim}: the declared value is not a JSON document (${OverrideProblem<V, Read extends true ? 'read' : 'write'>})`
+    : `${Claim}: the declared value is not a JSON document (${OverrideProblem<V, Read extends true ? 'read' : 'write'> extends infer P extends string ? P : never})`
   : [OverrideProblem<V, 'plain'>] extends [never]
     ? [V] extends [B]
       ? true
       : `${Claim}: the declared value is not assignable to the type the database gives the column`
-    : `${Claim}: the declared value is not a type the check accepts (${OverrideProblem<V, 'plain'>})`
+    : `${Claim}: the declared value is not a type the check accepts (${OverrideProblem<V, 'plain'> extends infer P extends string ? P : never})`
 
 type OverrideAssert<T extends true> = T
 

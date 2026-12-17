@@ -4173,6 +4173,59 @@
             "volatility": "s"
         },
         {
+            "name": "s19_first_message",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "message",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s19_overloaded",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "text"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s19_overloaded",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.messages",
+                "setof": true
+            },
+            "argTypes": [
+                "bigint"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {

@@ -66,7 +66,7 @@ const { data } = await postgrest.from('users').select(columns).cast<{ id: number
 
 To set up generation, and for the v2 to v3 changes, see the [migration guide](./migrations/v3-planner-types.md).
 
-To type a column yourself everywhere it appears (selects, filters, mutation payloads), declare it in `supabase.overrides.ts`, keyed by `schema.table.column`, with a reason; the mapper validates the declaration against the schema and the column's own nullability stays outside. Postgres arrays are typed with non-null, one-dimensional elements (`int4[]` is `number[]`), because Postgres doesn't enforce element nullability or dimensions; a declaration must fit the type the database gives the column, so state the row of a call that reads such an array with `.cast<T>()`:
+To type a column yourself, declare it in `supabase.overrides.ts`, keyed by `schema.table.column`, with a reason. A `read` declaration types what a select returns and what a filter compares it with, an `insert` or `update` one the payload of that mutation, and the three are independent; the mapper validates the declaration against the schema and the column's own nullability stays outside. Postgres arrays are typed with non-null, one-dimensional elements (`int4[]` is `number[]`), because Postgres doesn't enforce element nullability or dimensions; a declaration must fit the type the database gives the column, so state the row of a call that reads such an array with `.cast<T>()`:
 
 ```ts
 // src/supabase.overrides.ts

@@ -96,3 +96,17 @@ test('IS NOT NULL on a ->> path removes its null, on a -> path it does not remov
   type ArrowRow = Exclude<typeof arrow.data, null>[number]
   expectType<TypeEqual<ArrowRow['j'], { [k: string]: unknown } | null>>(true)
 })
+
+test('a filter on a path takes the declared member as its operand, not the column catalog type', async () => {
+  const res = await postgrest
+    .from('users')
+    .select(SELECT)
+    .in('username', NAMES)
+    .eq('data->>en', 'TWO')
+    .order('username')
+  expect(res.error).toBeNull()
+  expect(res.data?.map((r) => r.username)).toEqual([NAMES[0]])
+  // 'NOPE' is a text, but not one the declared member allows
+  // @ts-expect-error is not assignable to the declared literals of the member
+  postgrest.from('users').select(SELECT).eq('data->>en', 'NOPE')
+})

@@ -3190,6 +3190,38 @@ declare global {
             isSetofReturn: true
           }
         }
+        s19_first_message: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            message: string | null
+          }
+        }
+        s19_overloaded: 
+          | {
+            Args: {
+              p: number
+            }
+            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
+          | {
+            Args: {
+              p: string
+            }
+            Returns: { id: number | null; data: Json | null; message: string | null; username: string | null; channel_id: number | null }[]
+            SetofOptions: {
+              from: '*'
+              to: 'messages'
+              isOneToOne: false
+              isSetofReturn: true
+            }
+          }
         set_users_offline: {
           Args: {
             name_param: string

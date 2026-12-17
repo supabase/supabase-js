@@ -96,6 +96,8 @@ mut test/postgrest.generated.d.ts "/'f|public|proof_message_ids|\*'/,/source: ne
 mut test/postgrest.generated.d.ts "/^        proof_strict_count: {\$/,/Returns:/s/Returns: number | null\$/Returns: number/" gen "proof forced on: an unproven STRICT result loses its null"
 # a column the file declares of a table reaches the `Returns` of a function whose body passes it through, as it does the planned rows
 mut test/postgrest.generated.d.ts "/^        function_returning_set_of_rows: {\$/,/}\[\]\$/s#^\( *data: \).*\$#\1Json | null#" gen "the Returns of a function loses the claim of the stored column it passes through"
+# a filter operand on a JSON path of a declared column takes the declared member type, as the select of that path does
+mut test/postgrest.generated.d.ts "s#\(|data->>en': { type: \)import('@supabase/postgrest-js').PgrstJsonText<.*key: 'en' }]>;#\1string | null;#" gen "the operand of a filter on a declared ->> path regains the catalog type"
 mut test/types/common/48-column-overrides.test-d.ts "s/^      t: 'light' | 'dark' | null\$/      t: string | null/" loose "a ->> of a declared string member no longer keeps its literals (expectation flipped)"
 mut test/types/common/48-column-overrides.test-d.ts "s#// @ts-expect-error#// ok#" loose "the rejections of an overridden Insert and Update are no longer expected"
 mut test/types/fixture/overrides.d.ts "/Insert: {/,/}/s/^\( *\)quantity:/\1quantity?:/" loose "an Insert requirement a column override declares is no longer required"

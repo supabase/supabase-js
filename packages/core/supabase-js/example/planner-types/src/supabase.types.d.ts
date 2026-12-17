@@ -185,7 +185,20 @@ declare global {
             Args: {
               term: string
             }
-            Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+            Returns: {
+              id: number | null
+              author_id: number | null
+              editor_id: number | null
+              title: string | null
+              slug: string | null
+              body: string | null
+              status: SupabaseDatabase['public']['Enums']['post_status'] | null
+              views: number | null
+              rating: number | null
+              metadata: { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } } | null
+              published_at: string | null
+              created_at: string | null
+            }[]
             SetofOptions: {
               from: '*'
               to: 'posts'
@@ -197,7 +210,20 @@ declare global {
           Args: {
             criteria: import('./supabase.overrides.js').Overrides['functions']['public.posts_matching(jsonb)']['args']['fields']['criteria']['value']
           }
-          Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+          Returns: {
+            id: number | null
+            author_id: number | null
+            editor_id: number | null
+            title: string | null
+            slug: string | null
+            body: string | null
+            status: SupabaseDatabase['public']['Enums']['post_status'] | null
+            views: number | null
+            rating: number | null
+            metadata: { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } } | null
+            published_at: string | null
+            created_at: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'posts'
@@ -209,7 +235,20 @@ declare global {
           Args: {
             max_rows?: number
           }
-          Returns: { id: number | null; author_id: number | null; editor_id: number | null; title: string | null; slug: string | null; body: string | null; status: SupabaseDatabase['public']['Enums']['post_status'] | null; views: number | null; rating: number | null; metadata: Json | null; published_at: string | null; created_at: string | null }[]
+          Returns: {
+            id: number | null
+            author_id: number | null
+            editor_id: number | null
+            title: string | null
+            slug: string | null
+            body: string | null
+            status: SupabaseDatabase['public']['Enums']['post_status'] | null
+            views: number | null
+            rating: number | null
+            metadata: { tags: string[]; featured?: boolean; theme?: 'light' | 'dark'; seo?: { title: string; description?: string } } | null
+            published_at: string | null
+            created_at: string | null
+          }[]
           SetofOptions: {
             from: '*'
             to: 'posts'
