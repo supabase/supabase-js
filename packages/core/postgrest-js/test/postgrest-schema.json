@@ -5414,6 +5414,81 @@
         "volatility": "s"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s30_cross_join_one_alias",
+        "outColumns": [
+          {
+            "name": "repo_name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s30_cross_join_one_alias()",
+        "source": "\n  SELECT r.name FROM s29_integrations.s29_pair_connections c1\n  CROSS JOIN s29_integrations.s29_pair_connections c2\n  LEFT JOIN s29_integrations.s29_pair_repositories r ON c1.org_id = r.org_id AND c1.repo_id = r.repo_id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s30_self_join_subquery",
+        "outColumns": [
+          {
+            "name": "repo_name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s30_self_join_subquery()",
+        "source": "\n  SELECT r.name FROM (\n    SELECT a.org_id, b.repo_id FROM s29_integrations.s29_pair_connections a\n    JOIN s29_integrations.s29_pair_connections b ON true\n  ) c\n  LEFT JOIN s29_integrations.s29_pair_repositories r ON c.org_id = r.org_id AND c.repo_id = r.repo_id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s30_split_aliases",
+        "outColumns": [
+          {
+            "name": "repo_name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s30_split_aliases()",
+        "source": "\n  SELECT r.name FROM s29_integrations.s29_pair_connections c1\n  CROSS JOIN s29_integrations.s29_pair_connections c2\n  LEFT JOIN s29_integrations.s29_pair_repositories r ON c1.org_id = r.org_id AND c2.repo_id = r.repo_id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -23361,6 +23436,37 @@
       ],
       [
         {
+          "qiName": "s30_cross_join_one_alias",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s30_cross_join_one_alias",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s26_marker_rows",
           "qiSchema": "public"
         },
@@ -26997,6 +27103,37 @@
       ],
       [
         {
+          "qiName": "s30_self_join_subquery",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s30_self_join_subquery",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "graphql",
           "qiSchema": "graphql_public"
         },
@@ -28514,6 +28651,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s30_split_aliases",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s30_split_aliases",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"

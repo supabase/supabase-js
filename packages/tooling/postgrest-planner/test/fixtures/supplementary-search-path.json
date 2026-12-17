@@ -5569,6 +5569,63 @@
             "volatility": "s"
         },
         {
+            "name": "s30_cross_join_one_alias",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s30_self_join_subquery",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s30_split_aliases",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "repo_name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {

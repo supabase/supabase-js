@@ -4517,6 +4517,42 @@ declare global {
             isSetofReturn: true
           }
         }
+        s30_cross_join_one_alias: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s30_self_join_subquery: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s30_split_aliases: {
+          Args: Record<string, never>
+          Returns: {
+            repo_name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
