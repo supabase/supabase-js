@@ -1713,6 +1713,38 @@ declare global {
           FactColumns: 'id' | 'label'
           Relationships: []
         }
+        s43_notes: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s43_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -2959,6 +2991,81 @@ declare global {
           FactColumns: 'id' | 'label' | 'marker'
           Relationships: []
         }
+        s43_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s43_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s43_unchecked_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number
+          }
+          WriteRow: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -3208,6 +3315,10 @@ declare global {
         vw_checked_rule_notes: {
           Row: {
             id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
             note: string | null
           }
           Insert: {
@@ -3223,6 +3334,10 @@ declare global {
         }
         vw_checked_trigger_notes: {
           Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
             id: number
             note: string | null
           }
@@ -3260,6 +3375,10 @@ declare global {
         }
         vw_outer_checked_rule_notes: {
           Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
             id: number
             note: string | null
           }
@@ -5370,6 +5489,104 @@ declare global {
             isSetofReturn: true
           }
         }
+        s42_case_numeric_vs_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            ok: boolean | null
+            plain: boolean | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_count_spelled_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            separated: number
+            hex: number
+            octal: number
+            bin: number
+            negative: number
+            sum_separated: number
+            sum_hex: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_count_spelled_numeric: {
+          Args: Record<string, never>
+          Returns: {
+            separated: number
+            hex: number
+            fraction: number
+            exponent: number
+            sum_fraction: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_identity_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_other_arithmetic: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_same_spelling: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_where_numeric_vs_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            x: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -6898,6 +7115,18 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    'r|public|s43_noted|id, note': {
+      row: PgrstObject<{ id: number; note: string }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s43_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
     'r|public|user_profiles|*,users!left(*)': {
       row: PgrstObject<{ id: number; username: string | null; users: PgrstObject<{ username: string; data: import('./supabase.overrides.js').Overrides['columns']['public.users.data']['read']['value'] | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null }> | null }>
       base: 'inherit'
@@ -7554,13 +7783,13 @@ declare global {
       embeds: {}
     }
     'r|public|vw_checked_rule_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
     'r|public|vw_checked_trigger_notes|id, note': {
-      row: PgrstObject<{ id: number; note: string | null }>
+      row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
       embeds: {}
@@ -7710,6 +7939,12 @@ declare global {
       embeds: {}
     }
     't|public|s40_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    't|public|s43_unchecked_things|id, label, marker': {
       row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
@@ -7961,7 +8196,25 @@ declare global {
       embeds: {}
     }
     'w|public|s40_unchecked_things|id, label, marker': {
-      row: PgrstObject<{ id: number; label: string; marker: number }>
+      row: PgrstObject<{ id: number; label: string; marker: number | null }>
+      base: 'inherit'
+      sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s43_noted|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s43_noted|note': {
+      row: PgrstObject<{ note: string | null }>
+      base: 'inherit'
+      sources: { note: 'note' }
+      embeds: {}
+    }
+    'w|public|s43_unchecked_things|id, label, marker': {
+      row: PgrstObject<{ id: number; label: string; marker: number | null }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}

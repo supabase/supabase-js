@@ -1407,6 +1407,41 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s43_noted",
+            "schema": "public",
+            "element": "public.s43_noted"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s43_notes",
+            "schema": "public",
+            "element": "public.s43_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s43_things",
+            "schema": "public",
+            "element": "public.s43_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s43_trigger_things",
+            "schema": "public",
+            "element": "public.s43_trigger_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s43_unchecked_things",
+            "schema": "public",
+            "element": "public.s43_unchecked_things"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -2486,6 +2521,41 @@
             "base": null,
             "kind": "c",
             "name": "s40_unchecked_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s43_noted",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s43_notes",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s43_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s43_trigger_things",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s43_unchecked_things",
             "schema": "public",
             "element": null
         },
@@ -6811,6 +6881,209 @@
             "volatility": "s"
         },
         {
+            "name": "s42_case_numeric_vs_bigint",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "ok",
+                    "type": "boolean"
+                },
+                {
+                    "name": "plain",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_count_spelled_bigint",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "separated",
+                    "type": "bigint"
+                },
+                {
+                    "name": "hex",
+                    "type": "bigint"
+                },
+                {
+                    "name": "octal",
+                    "type": "bigint"
+                },
+                {
+                    "name": "bin",
+                    "type": "bigint"
+                },
+                {
+                    "name": "negative",
+                    "type": "bigint"
+                },
+                {
+                    "name": "sum_separated",
+                    "type": "bigint"
+                },
+                {
+                    "name": "sum_hex",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_count_spelled_numeric",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "separated",
+                    "type": "bigint"
+                },
+                {
+                    "name": "hex",
+                    "type": "bigint"
+                },
+                {
+                    "name": "fraction",
+                    "type": "bigint"
+                },
+                {
+                    "name": "exponent",
+                    "type": "bigint"
+                },
+                {
+                    "name": "sum_fraction",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_grouped_identity_cast",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "amount",
+                    "type": "numeric"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_grouped_other_arithmetic",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "amount",
+                    "type": "numeric"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_grouped_same_spelling",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "amount",
+                    "type": "numeric"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s42_where_numeric_vs_bigint",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "numeric",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "numeric"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s43_write_thing",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -9222,6 +9495,89 @@
         {
             "kind": "v",
             "name": "s40_unchecked_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s43_noted",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s43_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s43_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s43_trigger_things",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                },
+                {
+                    "name": "marker",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s43_unchecked_things",
             "schema": "public",
             "columns": [
                 {
