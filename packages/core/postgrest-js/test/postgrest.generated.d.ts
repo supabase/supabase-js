@@ -1473,6 +1473,13 @@ declare global {
               isOneToOne: false
               referencedRelation: 's21_account_rollup'
               referencedColumns: ['id']
+            },
+            {
+              foreignKeyName: 's20_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's26_account_labels'
+              referencedColumns: ['id']
             }
           ]
         }
@@ -1490,6 +1497,47 @@ declare global {
             label?: string
           }
           FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s24_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+            visible: boolean
+          }
+          Insert: {
+            id: number
+            name: string
+            secret?: string | null
+            visible?: boolean
+          }
+          Update: {
+            id?: number
+            name?: string
+            secret?: string | null
+            visible?: boolean
+          }
+          FactColumns: 'id' | 'name' | 'secret' | 'visible'
+          Relationships: []
+        }
+        s27_items: {
+          Row: {
+            id: number
+            label: string
+            note: string | null
+          }
+          Insert: {
+            id: number
+            label: string
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            label?: string
+            note?: string | null
+          }
+          FactColumns: 'id' | 'label' | 'note'
           Relationships: []
         }
         shops: {
@@ -2112,6 +2160,62 @@ declare global {
             marker?: number | null
           }
           FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s24_insert_only_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          WriteRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s24_update_only_items: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          WriteRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s26_account_labels: {
+          Row: {
+            id: number
+            label: string | null
+            lacks_first: boolean | null
+            safe_label: string
+          }
+          FactColumns: 'id' | 'label' | 'lacks_first' | 'safe_label'
           Relationships: []
         }
         trigger_writable_view: {
@@ -3738,6 +3842,195 @@ declare global {
               isSetofReturn: true
             }
           }
+        s24_base_arg: {
+          Args: {
+            t: string
+          }
+          Returns: string | null
+        }
+        s24_default_arg: {
+          Args: {
+            a: number
+            b?: number
+          }
+          Returns: number | null
+        }
+        s24_domain_arg: {
+          Args: {
+            d: string
+          }
+          Returns: string | null
+        }
+        s24_domain_chain_arg: {
+          Args: {
+            d: string
+          }
+          Returns: string | null
+        }
+        s24_strict_double: {
+          Args: {
+            n: number
+          }
+          Returns: number | null
+        }
+        s24_strict_rows: {
+          Args: {
+            n: number
+          }
+          Returns: (number | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s24_strict_triple: {
+          Args: {
+            n: number
+          }
+          Returns: number | null
+        }
+        s26_checked_label: {
+          Args: {
+            n: number
+          }
+          Returns: string | null
+        }
+        s26_flag_rows: {
+          Args: Record<string, never>
+          Returns: {
+            flagged: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_identity_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_label_rows: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            label: string | null
+            lacks_first: boolean | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_marker_rows: {
+          Args: Record<string, never>
+          Returns: {
+            marker: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_noted_rows: {
+          Args: Record<string, never>
+          Returns: {
+            body: string
+            shout: string
+            other: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s26_plain_label: {
+          Args: {
+            n: number
+          }
+          Returns: string | null
+        }
+        s27_f: {
+          Args: {
+            '': JsonIn
+          }
+          Returns: {
+            id: number
+            label: string
+            note: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's27_items'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_g: {
+          Args: {
+            '': JsonIn
+          }
+          Returns: {
+            id: number
+            label: string
+            note: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's27_items'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_last_id: {
+          Args: Record<string, never>
+          Returns: {
+            last_id: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_notes: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            note_label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s27_one: {
+          Args: Record<string, never>
+          Returns: { id: number | null; label: string | null; note: string | null }
+        }
         set_users_offline: {
           Args: {
             name_param: string
