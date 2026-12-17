@@ -161,6 +161,7 @@ describe('catalog builders', () => {
     updatable: { insert: false, update: false, delete: false },
     checkOption: false,
     insteadTriggers: { insert: false, update: false },
+    insteadTriggersBelow: { insert: false, update: false },
     insteadRules: false,
     insteadRulesBelow: false,
   })

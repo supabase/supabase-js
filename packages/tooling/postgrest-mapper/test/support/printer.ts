@@ -51,6 +51,7 @@ export const table = (schema: string, name: string, columns: ReturnType<typeof c
   updatable: { insert: true, update: true, delete: true },
   checkOption: false,
   insteadTriggers: { insert: false, update: false },
+  insteadTriggersBelow: { insert: false, update: false },
   insteadRules: false,
   insteadRulesBelow: false,
 })

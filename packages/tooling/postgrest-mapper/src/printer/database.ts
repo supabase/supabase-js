@@ -5,6 +5,7 @@ import {
   derivedColumnType,
   printedRelations,
   readFact,
+  takenByTrigger,
   writableOf,
   writeFacts,
   type Placement,
@@ -218,10 +219,10 @@ export function printDatabase(input: PrintDatabaseInput): string {
       if (written !== row) lines.push(`${inner}WriteRow: ${written}`)
     }
     // a statement an INSTEAD OF trigger takes answers with the row the trigger returns instead: the columns' own types,
-    // each NULL. `InsteadOf` lists the statements that does, the others answer with `WriteRow`
+    // each NULL, but for what the view itself enforces over a trigger below it. `InsteadOf` lists the statements that does, the others answer with `WriteRow`
     if (triggerViews.has(key)) {
-      const taken = (['insert', 'update'] as const).filter(
-        (mode) => p.relation.insteadTriggers[mode]
+      const taken = (['insert', 'update'] as const).filter((mode) =>
+        takenByTrigger(p.relation, mode)
       )
       lines.push(
         `${inner}TriggerRow: ${object(

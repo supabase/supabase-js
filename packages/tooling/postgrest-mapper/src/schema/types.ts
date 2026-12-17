@@ -57,6 +57,12 @@ export interface SupplementaryRelation {
   checkOption: boolean
   /** The relation has an INSTEAD OF trigger for the statement that fires in a normal session (not a disabled or replica-only one): `updatable` does not count triggers */
   insteadTriggers: { insert: boolean; update: boolean }
+  /**
+   * A relation the view selects from, transitively, has such a trigger: the write to the view is rewritten to a write
+   * to that relation, and the trigger takes it. What the view answers with is then the row the trigger returns, which
+   * the queries of the views below say nothing of; the CHECK OPTION of the view itself is still checked against it.
+   */
+  insteadTriggersBelow: { insert: boolean; update: boolean }
   /** The relation has an INSTEAD rule (other than `_RETURN`) for INSERT or UPDATE, conditional or not */
   insteadRules: boolean
   /**

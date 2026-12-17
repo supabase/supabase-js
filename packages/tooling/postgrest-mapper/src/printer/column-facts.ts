@@ -23,7 +23,16 @@ export interface PrintedRelation {
   placement: Placement
   fields: readonly ShapeField[]
   traces: ReadonlyMap<string, TracedColumn> | undefined
+  /** The view traced as the statement an INSTEAD OF trigger below takes writes it (`triggerTraceKey`), when it has one */
+  triggerTraces: ReadonlyMap<string, TracedColumn> | undefined
 }
+
+/**
+ * The key the traces of a view take under when its statement is written through an INSTEAD OF trigger of a relation
+ * below it (`takenByTrigger`): the view's own query, traced over what the trigger returns. The way a select entry of
+ * such a statement is keyed (`t|`).
+ */
+export const triggerTraceKey = (relation: string): string => `t|${relation}`
 
 /** The relations that are printed: exposed, and in the schema cache (they have a plan), by `relationKey`. */
 export function printedRelations(
@@ -39,10 +48,19 @@ export function printedRelations(
       placement: placementOf(relation),
       fields,
       traces: isTraced(relation) ? input.traces.get(k) : undefined,
+      triggerTraces: isTraced(relation) ? input.traces.get(triggerTraceKey(k)) : undefined,
     })
   }
   return printed
 }
+
+/**
+ * Whether an INSTEAD OF trigger takes the statement of the relation: one of its own, or one of a view it selects from,
+ * which takes the write the relation is rewritten to. What the statement answers with is the row the trigger returns
+ * (`TriggerRow`, and the `t|` select entries), and what the trigger receives is what the application wrote.
+ */
+export const takenByTrigger = (r: SupplementaryRelation, mode: 'insert' | 'update'): boolean =>
+  r.insteadTriggers[mode] || r.insteadTriggersBelow[mode]
 
 /**
  * The statements a printed relation accepts: a table all of them, a view the ones `pg_relation_is_updatable` says it
@@ -51,18 +69,24 @@ export function printedRelations(
 export const writableOf = (p: PrintedRelation): { insert: boolean; update: boolean } =>
   p.placement === 'Views'
     ? {
-        insert: p.relation.updatable.insert || p.relation.insteadTriggers.insert,
-        update: p.relation.updatable.update || p.relation.insteadTriggers.update,
+        insert: p.relation.updatable.insert || takenByTrigger(p.relation, 'insert'),
+        update: p.relation.updatable.update || takenByTrigger(p.relation, 'update'),
       }
     : { insert: true, update: true }
 
-/** The column a column goes by: the base column a view column passes through from, else its own. */
+/**
+ * The column a column goes by: the base column a view column passes through from, else its own. With `triggered` it is
+ * the column of the row an INSTEAD OF trigger returns: a view the trigger is below has its own query traced over that
+ * row, any other view's query says nothing of it, so the column is its own, NULL.
+ */
 export function columnOf(
   p: PrintedRelation,
-  column: string
+  column: string,
+  triggered = false
 ): { column: ColumnRef; nullable?: boolean; queryNull?: string } {
   const own = { schema: p.relation.schema, relation: p.relation.name, column }
-  const traced = p.traces?.get(column)
+  if (triggered && !p.triggerTraces) return { column: own, nullable: true }
+  const traced = (triggered ? p.triggerTraces : p.traces)?.get(column)
   return traced
     ? {
         column: traced.source ?? own,
@@ -88,7 +112,7 @@ export interface ReadFact {
 /**
  * The plain columns of `Row`: any other provenance (`select=*` yields plain columns only) carries no source to override.
  * With `triggered` the fact is that of the row an INSTEAD OF trigger returns, which the view's query says nothing of:
- * the column's own type, and NULL whatever the query proves.
+ * the column's own type, and NULL whatever the query proves, but for what a view above the trigger enforces itself.
  */
 export function readFact(
   p: PrintedRelation,
@@ -97,25 +121,24 @@ export function readFact(
 ): ReadFact | undefined {
   if (field.provenance.kind !== 'plain') return undefined
   const own = { schema: p.relation.schema, relation: p.relation.name, column: field.name }
-  if (triggered) return { name: field.name, pgType: field.pgType, own, base: own, nullable: true }
-  const k = columnOf(p, field.name)
+  const k = columnOf(p, field.name, triggered)
   return {
     name: field.name,
     pgType: field.pgType,
     own,
     base: k.column,
-    nullable: k.nullable ?? field.nullable,
+    nullable: k.nullable ?? (triggered || field.nullable),
     ...(k.queryNull ? { queryNull: k.queryNull } : {}),
   }
 }
 
 /**
- * Whether an INSTEAD OF trigger takes the insert or the update of the relation. What a statement it takes answers with
- * is the row the trigger returns (`TriggerRow`, and the `t|` select entries); the statements it does not take keep what
- * the view proves.
+ * Whether an INSTEAD OF trigger takes the insert or the update of the relation (`takenByTrigger`). What a statement it
+ * takes answers with is the row the trigger returns (`TriggerRow`, and the `t|` select entries); the statements it does
+ * not take keep what the view proves.
  */
 export const triggerWritten = (r: SupplementaryRelation): boolean =>
-  r.insteadTriggers.insert || r.insteadTriggers.update
+  takenByTrigger(r, 'insert') || takenByTrigger(r, 'update')
 
 /** `relationKey(schema, name)` of every view an INSTEAD OF trigger takes a statement of. */
 export const triggerViewsOf = (relations: readonly SupplementaryRelation[]): Set<string> =>
@@ -141,11 +164,11 @@ export interface WriteFact {
 export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): WriteFact[] {
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
-  const trigger = p.placement === 'Views' && p.relation.insteadTriggers[mode]
+  const trigger = p.placement === 'Views' && takenByTrigger(p.relation, mode)
   for (const c of columns) {
     if (c.generated !== null || c.identity === 'always' || !(c.updatable || trigger)) continue
     const own = { schema: p.relation.schema, relation: p.relation.name, column: c.name }
-    const k = trigger ? { column: own, nullable: true } : columnOf(p, c.name)
+    const k = columnOf(p, c.name, trigger)
     facts.push({
       name: c.name,
       pgType: c.type,

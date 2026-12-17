@@ -14,7 +14,9 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * Format 4 added `notNull` to every type: a snapshot of format 3 would read as a catalog in which no domain refuses NULL,
  * and an rpc argument of such a domain would take a NULL the database rejects.
  * Format 5 added the `signature` of every function and the `rowType` of every relation, both as the server spells them
- * (a snapshot of format 4 would be named by a list of keywords that is the server's of one version).
+ * (a snapshot of format 4 would be named by a list of keywords that is the server's of one version), and
+ * `insteadTriggersBelow` of every relation (a snapshot of format 4 would read as a view that no trigger below takes a
+ * write of, which proves the queries of the views below of a row the trigger returned).
  */
 export const SNAPSHOT_FORMAT = 5
 
@@ -122,6 +124,7 @@ const RELATION_BOOLEANS = ['checkOption', 'insteadRules', 'insteadRulesBelow'] a
 const RELATION_STATEMENTS = {
   updatable: ['insert', 'update', 'delete'],
   insteadTriggers: ['insert', 'update'],
+  insteadTriggersBelow: ['insert', 'update'],
 } as const
 
 function checkWriteFacts(

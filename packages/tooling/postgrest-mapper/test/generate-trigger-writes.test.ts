@@ -146,3 +146,41 @@ supabase.from('s28_trigger_profiles').update({ data: { theme: 'dark' } }).eq('da
     expect(await rejected(APP, withThemeCheck(acquired, 's28_profiles'))).toEqual([])
   }, 180_000)
 })
+
+// A write to a view PostgreSQL updates by itself is rewritten to the view below it, and when an INSTEAD OF trigger takes
+// that one, the response is the row the trigger returns: nothing the query of the view below proves holds of it. What
+// the outer view enforces itself (a CHECK OPTION, which the returned row is checked against) still does, and a statement
+// the trigger below does not take is written by PostgreSQL and keeps its proofs. `s28_outer_things` selects from the
+// `s22_trigger_things` of migration 22, `s28_checked_things` is the same with `WHERE marker IS NOT NULL WITH CHECK
+// OPTION`.
+describe('a statement written through a view over a view an INSTEAD OF trigger takes', () => {
+  const APP = `
+// the trigger returns NEW, in which a column the application did not write is NULL
+const inserted = supabase.from('s28_outer_things').insert({ id: 9204, label: 'outer' }).select('id, label, marker')
+export type Inserted = Expect<Equal<Data<typeof inserted>, { id: number | null; label: string | null; marker: number | null }[]>>
+const updated = supabase.from('s28_outer_things').update({ label: 'b' }).eq('id', 1).select('id, marker')
+export type Updated = Expect<Equal<Data<typeof updated>, { id: number | null; marker: number | null }[]>>
+// two rewrites away
+const deeper = supabase.from('s28_outer_outer_things').insert({ id: 9205, label: 'deeper' }).select('id, label, marker')
+export type Deeper = Expect<Equal<Data<typeof deeper>, { id: number | null; label: string | null; marker: number | null }[]>>
+// the trigger receives what the application writes, NULL included
+supabase.from('s28_outer_things').insert({ id: null, label: null, marker: null })
+// the outer view still reads what the query proves
+const read = supabase.from('s28_outer_things').select('id, label, marker')
+export type Read = Expect<Equal<Data<typeof read>, { id: number; label: string; marker: number }[]>>
+// what the outer view enforces itself survives: the returned row is checked against its CHECK OPTION
+const checked = supabase.from('s28_checked_things').insert({ id: 9206, label: 'checked', marker: 1 }).select('id, label, marker')
+export type Checked = Expect<Equal<Data<typeof checked>, { id: number | null; label: string | null; marker: number }[]>>
+// the statement the trigger below does not take keeps the proofs of the query, and the one it takes does not
+const insertedOnInsert = supabase.from('s28_outer_insert_only_items').insert({ id: 1, name: 'a' }).select('id, name')
+export type InsertOnInsertTrigger = Expect<Equal<Data<typeof insertedOnInsert>, { id: number | null; name: string | null }[]>>
+const updatedOnInsert = supabase.from('s28_outer_insert_only_items').update({ name: 'b' }).eq('id', 1).select('id, name')
+export type UpdateOnInsertTrigger = Expect<Equal<Data<typeof updatedOnInsert>, { id: number; name: string }[]>>
+// no trigger below: PostgreSQL writes it and answers with the row of the query
+const control = supabase.from('s28_outer_plain_things').insert({ label: 'a' }).select('id, label, marker')
+export type Control = Expect<Equal<Data<typeof control>, { id: number; label: string; marker: number }[]>>
+`
+  it('answers with the wire type for the statement the trigger below takes, and keeps what the outer view proves', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})

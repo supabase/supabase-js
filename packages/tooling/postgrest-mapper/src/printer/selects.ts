@@ -8,6 +8,7 @@ import type {
   ShapeField,
 } from '@supabase/postgrest-planner'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
+import { triggerTraceKey } from './column-facts'
 import { jsonExpr, jsonValueType } from './json-path'
 import { memberName, quote, quoteDouble } from './literal'
 import {
@@ -206,12 +207,20 @@ export interface PrintedShape {
 
 export const tuple = (items: readonly string[]): string => `[${items.map(quote).join(', ')}]`
 
-/** The base column a (view) column passes through from, and its traced nullability */
+/**
+ * The base column a (view) column passes through from, and its traced nullability. With `triggered` it is the column of
+ * the row an INSTEAD OF trigger returns: the view traced over that row when a trigger below it takes the statement
+ * (`triggerTraceKey`), else the column itself, NULL.
+ */
 export function columnKeyOf(
   context: SelectsContext,
-  source: ColumnRef
+  source: ColumnRef,
+  triggered = false
 ): { column: ColumnRef; nullable?: boolean } {
-  const traced = context.traces.get(relationKey(source.schema, source.relation))?.get(source.column)
+  const key = relationKey(source.schema, source.relation)
+  const traces = context.traces.get(triggered ? triggerTraceKey(key) : key)
+  if (triggered && !traces) return { column: source, nullable: true }
+  const traced = traces?.get(source.column)
   if (!traced) return { column: source }
   return { column: traced.source ?? source, nullable: traced.nullable }
 }
@@ -798,13 +807,13 @@ class ShapePrinter {
 
   /**
    * The column a plain field of the root is typed by. The row an INSTEAD OF trigger returns is not the view's query: it is
-   * the column's own type, NULL.
+   * the column's own type, NULL, but for what a view above the trigger enforces itself (`columnKeyOf`).
    */
   private rowColumn(
     source: ColumnRef,
     triggered: boolean
   ): { column: ColumnRef; nullable?: boolean } {
-    return triggered ? { column: source, nullable: true } : this.columnOf(source)
+    return triggered ? columnKeyOf(this.context, source, true) : this.columnOf(source)
   }
 
   private derived(column: ColumnRef, pgType: string | null, bypassSchema = false): string {
@@ -943,11 +952,13 @@ function printPlanned(context: SelectsContext, entry: PlannedEntry): string | En
     const { schema, name } = entry.shape.relation
     // the row a write to a view answers with: one its own query need not accept, so what is declared of what it reads is not
     // claimed of it (an embed of the same view in the response is read through its query, and is left unclaimed too)
-    const written =
-      /^[wt]\|/.test(entry.key) && context.unenforcedViews.has(relationKey(schema, name))
     // and the row of a statement an INSTEAD OF trigger takes (`t|`) is the trigger's, of which the query proves nothing
-    // at all: the statements it does not take are `w|` and keep what the query proves
-    const triggered = written && entry.key.startsWith('t|')
+    // at all, whether the trigger is the view's own or one of a view below it: the statements it does not take are `w|`
+    // and keep what the query proves
+    const triggered = entry.key.startsWith('t|')
+    const written =
+      triggered ||
+      (entry.key.startsWith('w|') && context.unenforcedViews.has(relationKey(schema, name)))
     const print = () =>
       printResultShape(
         context,
