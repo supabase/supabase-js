@@ -1713,6 +1713,38 @@ declare global {
           FactColumns: 'id' | 'label'
           Relationships: []
         }
+        s43_notes: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s43_things: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -2939,6 +2971,72 @@ declare global {
             id: number
             label: string
             marker: number
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s43_noted: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s43_trigger_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
+          }
+          TriggerRow: {
+            id: number | null
+            label: string | null
+            marker: number | null
+          }
+          InsteadOf: 'insert' | 'update'
+          Insert: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          Update: {
+            id?: number | null
+            label?: string | null
+            marker?: number | null
+          }
+          FactColumns: 'id' | 'label' | 'marker'
+          Relationships: []
+        }
+        s43_unchecked_things: {
+          Row: {
+            id: number
+            label: string
+            marker: number | null
           }
           TriggerRow: {
             id: number | null
@@ -5362,6 +5460,104 @@ declare global {
           Returns: {
             id: number
             bio: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_case_numeric_vs_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            ok: boolean | null
+            plain: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_count_spelled_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            separated: number | null
+            hex: number | null
+            octal: number | null
+            bin: number | null
+            negative: number | null
+            sum_separated: number | null
+            sum_hex: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_count_spelled_numeric: {
+          Args: Record<string, never>
+          Returns: {
+            separated: number
+            hex: number
+            fraction: number
+            exponent: number
+            sum_fraction: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_identity_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_other_arithmetic: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_grouped_same_spelling: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s42_where_numeric_vs_bigint: {
+          Args: Record<string, never>
+          Returns: {
+            x: number
           }[]
           SetofOptions: {
             from: '*'
