@@ -25,6 +25,12 @@ export interface PrintedRelation {
   traces: ReadonlyMap<string, TracedColumn> | undefined
   /** The view traced as the statement an INSTEAD OF trigger below takes writes it (`triggerTraceKey`), when it has one */
   triggerTraces: ReadonlyMap<string, TracedColumn> | undefined
+  /**
+   * The columns an INSTEAD OF trigger takes for the statement, by name: the view's own when it has the trigger, else the
+   * ones that pass through every view down to a view with one. A column some layer computes (an expression of a column
+   * below) is no column the trigger receives.
+   */
+  triggerColumns: { insert: ReadonlySet<string>; update: ReadonlySet<string> }
 }
 
 /**
@@ -49,9 +55,37 @@ export function printedRelations(
       fields,
       traces: isTraced(relation) ? input.traces.get(k) : undefined,
       triggerTraces: isTraced(relation) ? input.traces.get(triggerTraceKey(k)) : undefined,
+      triggerColumns: { insert: new Set(), update: new Set() },
     })
   }
+  for (const p of printed.values()) {
+    for (const mode of ['insert', 'update'] as const) {
+      if (p.placement !== 'Views' || !takenByTrigger(p.relation, mode)) continue
+      const columns = p.triggerColumns[mode] as Set<string>
+      for (const c of p.relation.columns)
+        if (reachesTrigger(printed, p, c.name, mode)) columns.add(c.name)
+    }
+  }
   return printed
+}
+
+/**
+ * Whether the column of a view is the very column of the view below it, through every layer down to the view with the
+ * INSTEAD OF trigger for the statement. A layer PostgreSQL rewrites a write through hands on the columns it passes
+ * through; one it computes (`upper(label)`) is not a column of the layer below, and the trigger does not receive it. A
+ * layer that is not printed (a view of a private schema) has no trace: its columns are taken to pass through.
+ */
+function reachesTrigger(
+  printed: ReadonlyMap<string, PrintedRelation>,
+  p: PrintedRelation,
+  column: string,
+  mode: 'insert' | 'update'
+): boolean {
+  if (p.relation.insteadTriggers[mode]) return true
+  const via = p.traces?.get(column)?.via
+  if (via === undefined) return false
+  const next = printed.get(relationKey(via.schema, via.relation))
+  return next === undefined || reachesTrigger(printed, next, via.column, mode)
 }
 
 /**
@@ -165,12 +199,9 @@ export function writeFacts(p: PrintedRelation, mode: 'insert' | 'update'): Write
   const facts: WriteFact[] = []
   const columns = [...p.relation.columns].sort((a, b) => a.attnum - b.attnum)
   const trigger = p.placement === 'Views' && takenByTrigger(p.relation, mode)
-  const ownTrigger = p.relation.insteadTriggers[mode]
   for (const c of columns) {
-    // a view over the view the trigger is on takes the columns it passes through, not an expression of them
-    const traced = p.traces?.get(c.name)
-    const through =
-      trigger && (ownTrigger || traced?.source !== undefined || traced?.via !== undefined)
+    // a view over the view the trigger is on takes the columns that pass through every layer, not an expression of them
+    const through = trigger && p.triggerColumns[mode].has(c.name)
     if (c.generated !== null || c.identity === 'always' || !(c.updatable || through)) continue
     const own = { schema: p.relation.schema, relation: p.relation.name, column: c.name }
     const k = columnOf(p, c.name, trigger)

@@ -1,3 +1,5 @@
+import { PgParser } from '@supabase/pg-parser'
+import { relationKey } from '../keys'
 import { OPERATOR_NAMES, TRUSTED_AGGREGATES } from '../tracer/trace'
 import { SchemaAcquisitionError } from './errors'
 import { withReadOnlyTransaction } from './db'
@@ -131,7 +133,9 @@ rel as (
                           and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       -- the same for the triggers of the views and tables the view selects from, transitively: a write to the view is
       -- rewritten to a write to one of them, which an INSTEAD OF trigger there takes. Only a view PostgreSQL can
-      -- rewrite the write of (pg_relation_is_updatable, triggers counted: an aggregate or a join is not) has one
+      -- rewrite the write of (pg_relation_is_updatable, triggers counted: an aggregate or a join is not) has one.
+      -- reach also holds what a predicate reads: querySupplementary narrows this to the views a write is rewritten
+      -- through, from the one relation each selects from
       'insteadTriggersBelow', jsonb_build_object(
         'insert', (pg_relation_is_updatable(c.oid, true) & 8) <> 0
                   and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
@@ -451,7 +455,85 @@ export async function querySupplementary(
       'the supplementary catalog query returned no document'
     )
   }
-  return doc as Supplementary
+  const supplementary = doc as Supplementary
+  await restrictTriggersBelow(supplementary)
+  return supplementary
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any
+
+/**
+ * The relation a view selects from when it is nothing but `SELECT ... FROM one_relation [WHERE ...]`: the one
+ * PostgreSQL rewrites a write to the view to. A join, a set operation or a subquery in FROM has none. A relation only
+ * the WHERE or a target-list sublink mentions is read, never written. `null`: no single relation (a join, a set
+ * operation, a subquery in FROM); `undefined`: the definition could not be parsed.
+ */
+async function writeTargetOf(
+  parser: PgParser<17>,
+  viewDefinition: string
+): Promise<string | null | undefined> {
+  const parsed = await parser.parse(viewDefinition)
+  if (parsed.error) return undefined
+  const stmts = parsed.tree.stmts as Node[] | undefined
+  const select: Node = stmts?.length === 1 ? stmts[0]?.stmt?.SelectStmt : undefined
+  const from: Node[] | undefined = select?.fromClause
+  if (!select || select.larg || select.rarg || from?.length !== 1) return null
+  const range: Node = from[0]?.RangeVar
+  return range?.schemaname && range.relname ? relationKey(range.schemaname, range.relname) : null
+}
+
+/**
+ * The SQL says a relation below the view has a trigger (`reach`, which also holds what a WHERE or a sublink reads) and
+ * that PostgreSQL can rewrite the view's write. It does not say the write is rewritten to the trigger's view: a view
+ * whose only tie to one is a predicate updates another relation. Walk the views from the view down through the one
+ * relation each selects from, and keep the statement only when that chain reaches a view with a trigger for it. A
+ * relation the chain leaves the catalog at, or a definition the parser cannot read, keeps what the SQL said.
+ */
+async function restrictTriggersBelow(doc: Supplementary): Promise<void> {
+  const all = [...doc.relations, ...doc.referencedRelations]
+  const candidates = all.filter(
+    (r) =>
+      r.kind === 'v' &&
+      r.viewDefinition !== null &&
+      (r.insteadTriggersBelow?.insert || r.insteadTriggersBelow?.update)
+  )
+  if (candidates.length === 0) return
+  const parser = new PgParser<17>({ version: 17 })
+  await parser.ready
+  const byKey = new Map(all.map((r) => [relationKey(r.schema, r.name), r]))
+  const targets = new Map<string, string | null | undefined>()
+  const targetOf = async (r: (typeof all)[number]): Promise<string | null | undefined> => {
+    const key = relationKey(r.schema, r.name)
+    if (!targets.has(key)) targets.set(key, await writeTargetOf(parser, r.viewDefinition ?? ''))
+    return targets.get(key)
+  }
+  for (const root of candidates) {
+    for (const mode of ['insert', 'update'] as const) {
+      if (!root.insteadTriggersBelow[mode]) continue
+      let current = root
+      const seen = new Set<string>()
+      for (;;) {
+        const key = relationKey(current.schema, current.name)
+        if (seen.has(key)) break
+        seen.add(key)
+        const target = await targetOf(current)
+        if (target === undefined) break
+        if (target === null) {
+          root.insteadTriggersBelow[mode] = false
+          break
+        }
+        const next = byKey.get(target)
+        if (!next) break
+        if (next.insteadTriggers[mode]) break
+        if (next.kind !== 'v' || next.viewDefinition === null) {
+          root.insteadTriggersBelow[mode] = false
+          break
+        }
+        current = next
+      }
+    }
+  }
 }
 
 /** `server_version_num` of the connected server. */

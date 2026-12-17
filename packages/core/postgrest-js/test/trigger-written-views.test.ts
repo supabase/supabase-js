@@ -11,16 +11,23 @@ const THINGS = [9201, 9202, 9203]
 const ITEMS = [9301, 9302, 9303]
 const CHAINED = [9204, 9205, 9206]
 const BELOW = [9401, 9402, 9403, 9404, 9405, 9406]
+const LAYERED = [9501, 9502, 9503, 9504, 9505, 9506]
 
 const release = async () => {
-  await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS)
-  await postgrest
-    .from('s22_things')
-    .delete()
-    .in('id', [...THINGS, ...CHAINED, ...BELOW])
-  await postgrest.from('s24_items').delete().in('id', ITEMS)
-  await postgrest.from('s32_things').delete().in('id', BELOW)
-  await postgrest.from('s32_checked_rows').delete().in('id', BELOW)
+  const results = [
+    await postgrest.from('s20_accounts').delete().in('id', ACCOUNTS),
+    await postgrest
+      .from('s22_things')
+      .delete()
+      .in('id', [...THINGS, ...CHAINED, ...BELOW, ...LAYERED]),
+    await postgrest.from('s24_items').delete().in('id', ITEMS),
+    await postgrest.from('s32_things').delete().in('id', BELOW),
+    await postgrest.from('s32_checked_rows').delete().in('id', BELOW),
+    await postgrest.from('s38_things').delete().in('id', LAYERED),
+  ]
+  // a row that stays would make the next test fail for a reason that is not its own
+  for (const { error } of results)
+    if (error) throw new Error(`could not release rows: ${error.message}`)
 }
 beforeEach(release)
 afterEach(release)
@@ -150,7 +157,7 @@ describe('the statements of a view that no INSTEAD OF trigger takes', () => {
   type Proven = { id: number; name: string }[]
   type Wire = { id: number | null; name: string | null }[]
 
-  test('are the view\'s own when the trigger takes the insert, which answers with the wire type', async () => {
+  test("are the view's own when the trigger takes the insert, which answers with the wire type", async () => {
     const inserted = await postgrest
       .from('s24_insert_only_items')
       .insert({ id: 9301, name: 'first' })
@@ -178,7 +185,7 @@ describe('the statements of a view that no INSTEAD OF trigger takes', () => {
     expect(deleted.data).toEqual([{ id: 9301, name: 'second' }])
   })
 
-  test('are the view\'s own when the trigger takes the update, which answers with the wire type', async () => {
+  test("are the view's own when the trigger takes the update, which answers with the wire type", async () => {
     const inserted = await postgrest
       .from('s24_update_only_items')
       .insert({ id: 9302, name: 'third' })
@@ -407,5 +414,138 @@ describe('a union of a trigger view and a view PostgreSQL updates', () => {
     expect(deleted.error).toBeNull()
     expectType<TypeEqual<Exclude<typeof deleted.data, null>[number]['id'], number>>(true)
     expect(deleted.data).toEqual([{ id: 9405 }])
+  })
+})
+
+// Of the row an INSTEAD OF trigger returns, only a CHECK OPTION proves a column: a predicate without one is not looked at.
+// `s38_trigger_things` is a DISTINCT view (PostgreSQL rewrites no write past it) whose triggers return `NEW`;
+// `s38_unchecked_things` and `s38_checked_things` select the rows with a `marker`, the second WITH CHECK OPTION.
+describe('an outer predicate over a trigger view that PostgreSQL cannot update by itself', () => {
+  test('proves nothing of the response without a CHECK OPTION', async () => {
+    // `marker` is left out: the trigger returns NEW, in which it is NULL, and the predicate does not reject the row
+    const inserted = await postgrest
+      .from('s38_unchecked_things')
+      .insert({ id: 9501, label: 'unchecked' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9501, label: 'unchecked', marker: null }])
+
+    const updated = await postgrest
+      .from('s38_unchecked_things')
+      .update({ label: 'again', marker: null })
+      .eq('id', 9501)
+      .select('id, marker')
+    expect(updated.error).toBeNull()
+    expectType<
+      TypeEqual<Exclude<typeof updated.data, null>, { id: number | null; marker: number | null }[]>
+    >(true)
+    expect(updated.data).toEqual([{ id: 9501, marker: null }])
+
+    // the control: a read goes through the queries, and the constant holds
+    const read = await postgrest.from('s38_unchecked_things').select('id, marker').eq('id', 9501)
+    expectType<TypeEqual<Exclude<typeof read.data, null>, { id: number; marker: number }[]>>(true)
+    expect(read.data).toEqual([{ id: 9501, marker: 1 }])
+  })
+
+  test('is proven by the CHECK OPTION, which the returned row is checked against', async () => {
+    const inserted = await postgrest
+      .from('s38_checked_things')
+      .insert({ id: 9502, label: 'checked', marker: 2 })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9502, label: 'checked', marker: 2 }])
+
+    // the row the trigger returns holds no `marker`, which the CHECK OPTION refuses
+    const rejected = await postgrest.from('s38_checked_things').insert({ id: 9503, label: 'none' })
+    expect(rejected.error?.code).toBe('44000')
+    expect(rejected.error?.message).toMatch(/violates check option for view "s38_checked_things"/)
+  })
+})
+
+// A view takes what a trigger view below takes only when PostgreSQL rewrites a write to it through every layer on the way,
+// and of each layer the columns that pass through. `s38_display_wrapper` selects every column of `s32_display_things`,
+// whose `display` is `upper(label)` of the trigger view of migration 22; `s38_guarded_plain_things` updates the plain
+// view of migration 22 and mentions the trigger view of that migration in its WHERE only.
+describe('a view over a view over a trigger view', () => {
+  test('takes the columns that pass through every layer, and no expression of the layer in the middle', async () => {
+    const inserted = await postgrest
+      .from('s38_display_wrapper')
+      .insert({ id: 9504, label: 'wrapped' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number | null; label: string | null; marker: number | null }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9504, label: 'wrapped', marker: null }])
+
+    const insertedExpression = await postgrest
+      .from('s38_display_wrapper')
+      // @ts-expect-error `display` is an expression of the view below: no layer on the way passes it to the trigger
+      .insert({ id: 9504, label: 'wrapped', display: 'WRAPPED' })
+    expect(insertedExpression.error?.code).toBe('0A000')
+    expect(insertedExpression.error?.message).toMatch(
+      /cannot insert into column "display" of view "s32_display_things"/
+    )
+
+    const updatedExpression = await postgrest
+      .from('s38_display_wrapper')
+      // @ts-expect-error `display` is an expression of the view below
+      .update({ display: 'WRAPPED' })
+      .eq('id', 9504)
+    expect(updatedExpression.error?.code).toBe('0A000')
+    expect(updatedExpression.error?.message).toMatch(
+      /cannot update column "display" of view "s32_display_things"/
+    )
+  })
+})
+
+describe('a view whose only tie to a trigger view is a predicate', () => {
+  test('is written by PostgreSQL through the plain view below it, with the proofs of its query', async () => {
+    // the trigger view of the predicate takes no write of this view: the response is the row of the plain view
+    const inserted = await postgrest
+      .from('s38_guarded_plain_things')
+      .insert({ id: 9505, label: 'guarded' })
+      .select('id, label, marker')
+    expect(inserted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof inserted.data, null>,
+        { id: number; label: string; marker: number }[]
+      >
+    >(true)
+    expect(inserted.data).toEqual([{ id: 9505, label: 'guarded', marker: 1 }])
+
+    // `marker` is the constant of the plain view, which takes no write of it
+    const constant = await postgrest
+      .from('s38_guarded_plain_things')
+      // @ts-expect-error no trigger takes this write: the plain view below has no column to receive `marker`
+      .insert({ id: 9506, label: 'guarded', marker: 2 })
+    expect(constant.error?.code).toBe('0A000')
+    expect(constant.error?.message).toMatch(
+      /cannot insert into column "marker" of view "s22_plain_things"/
+    )
+
+    // no trigger takes the update either: the stored column is NOT NULL
+    const nulled = await postgrest
+      .from('s38_guarded_plain_things')
+      // @ts-expect-error label is NOT NULL in the table the views update
+      .update({ label: null })
+      .eq('id', 9505)
+    expect(nulled.error?.code).toBe('23502')
   })
 })
