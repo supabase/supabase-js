@@ -67,6 +67,20 @@ declare global {
               foreignKeyName: 'user_notes_author_fkey'
               columns: ['author']
               isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_notes_author_fkey'
+              columns: ['author']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -284,6 +298,20 @@ declare global {
               foreignKeyName: 'best_friends_first_user_fkey'
               columns: ['first_user']
               isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_first_user_fkey'
+              columns: ['first_user']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -326,6 +354,20 @@ declare global {
               foreignKeyName: 'best_friends_second_user_fkey'
               columns: ['second_user']
               isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_second_user_fkey'
+              columns: ['second_user']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -362,6 +404,20 @@ declare global {
               columns: ['third_wheel']
               isOneToOne: false
               referencedRelation: 'non_updatable_view'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'best_friends_third_wheel_fkey'
+              columns: ['third_wheel']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
               referencedColumns: ['username']
             },
             {
@@ -1020,6 +1076,20 @@ declare global {
               columns: ['username']
               isOneToOne: false
               referencedRelation: 'non_updatable_view'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
               referencedColumns: ['username']
             },
             {
@@ -1797,6 +1867,20 @@ declare global {
               foreignKeyName: 'user_profiles_username_fkey'
               columns: ['username']
               isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'user_profiles_username_fkey'
+              columns: ['username']
+              isOneToOne: false
               referencedRelation: 'trigger_writable_view'
               referencedColumns: ['username']
             },
@@ -2101,6 +2185,20 @@ declare global {
               columns: ['username']
               isOneToOne: false
               referencedRelation: 'non_updatable_view'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users'
+              referencedColumns: ['username']
+            },
+            {
+              foreignKeyName: 'messages_username_fkey'
+              columns: ['username']
+              isOneToOne: false
+              referencedRelation: 's47_named_active_users_cascaded'
               referencedColumns: ['username']
             },
             {
@@ -3124,6 +3222,162 @@ declare global {
           Update: {
             id?: number
             note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_cascaded_over_local: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_cascaded_over_plain: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_local_over_cascaded: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_local_over_local: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_named_active_users: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s47_named_active_users_cascaded: {
+          Row: {
+            username: string
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            username?: string
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'status' | 'username'
+          Relationships: []
+        }
+        s47_over_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_plain_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s47_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -5719,6 +5973,141 @@ declare global {
             isSetofReturn: true
           }
         }
+        s46_cast_selected_other_item: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_cast_selected_over_item: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_enum_explicit_identity: {
+          Args: Record<string, never>
+          Returns: {
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_enum_text_of_item: {
+          Args: Record<string, never>
+          Returns: {
+            status: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_explicit_scale_change: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            price: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_grouped_inner_identity_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_grouped_inner_meaningful_cast: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            amount: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_identity_selected_over_item: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_star_enum_identity: {
+          Args: Record<string, never>
+          Returns: {
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s46_star_scale_change: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+            description: string | null
+            price: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -6780,6 +7169,39 @@ declare global {
           form: 'single-scalar'
           row: number
           source: never
+        },
+      ]
+    }
+    'f|public|s46_cast_selected_over_item|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s46_explicit_scale_change|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number; price: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number; price: number | null; n: number }>; sources: { id: 'id'; price: 'price'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s46_star_enum_identity|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>
+          source: { row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>; sources: { status: 'status'; n: 'n' } }
         },
       ]
     }
