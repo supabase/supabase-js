@@ -1,5 +1,5 @@
 {
-  "format": 8,
+  "format": 9,
   "postgrest": {
     "release": "16.8"
   },
@@ -8145,7 +8145,7 @@
     ],
     "referencedRelations": [
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8202,7 +8202,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8259,7 +8259,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8306,7 +8306,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8374,7 +8374,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8421,7 +8421,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8479,7 +8479,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8526,7 +8526,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8584,7 +8584,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8654,7 +8654,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8711,7 +8711,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8768,7 +8768,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8815,7 +8815,7 @@
         "viewDefinition": " SELECT id,\n    name\n   FROM s29_integrations.s29_repositories;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8862,7 +8862,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8920,7 +8920,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -8967,7 +8967,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9014,7 +9014,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9061,7 +9061,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9118,7 +9118,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s32_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9185,7 +9185,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker,\n    upper(label) AS display\n   FROM public.s40_layer_trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9242,7 +9242,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_layer_trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9289,7 +9289,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9336,7 +9336,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9406,7 +9406,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9476,7 +9476,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9564,7 +9564,7 @@
     ],
     "relations": [
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9652,7 +9652,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9719,7 +9719,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9796,7 +9796,7 @@
         "viewDefinition": " SELECT username,\n    data,\n    age_range,\n    status,\n    catchphrase\n   FROM public.users\n  WHERE (status = 'ONLINE'::public.user_status);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -9973,7 +9973,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10020,7 +10020,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10057,7 +10057,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10155,7 +10155,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10213,7 +10213,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10260,7 +10260,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10377,7 +10377,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10434,7 +10434,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10492,7 +10492,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10549,7 +10549,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10617,7 +10617,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10664,7 +10664,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10701,7 +10701,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10758,7 +10758,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10795,7 +10795,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10842,7 +10842,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10899,7 +10899,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10946,7 +10946,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -10993,7 +10993,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11060,7 +11060,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11127,7 +11127,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11194,7 +11194,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11231,7 +11231,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11288,7 +11288,7 @@
         "viewDefinition": " SELECT id,\n    org_id,\n    price_intervals\n   FROM function_claims_private.subscriptions;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11335,7 +11335,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11403,7 +11403,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11450,7 +11450,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11597,7 +11597,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11644,7 +11644,7 @@
         "viewDefinition": " SELECT id,\n    org_id\n   FROM public.inh_projects;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11701,7 +11701,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11748,7 +11748,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11816,7 +11816,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11884,7 +11884,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11931,7 +11931,7 @@
         "viewDefinition": " SELECT id,\n    org_id\n   FROM inh_private.projects;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -11988,7 +11988,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12046,7 +12046,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12144,7 +12144,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12242,7 +12242,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12279,7 +12279,7 @@
         "viewDefinition": " SELECT username\n   FROM public.users\n LIMIT 1;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12336,7 +12336,7 @@
         "viewDefinition": " SELECT id,\n    line_items,\n    metadata\n   FROM public.orb_invoices_raw;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12393,7 +12393,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12440,7 +12440,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12487,7 +12487,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12555,7 +12555,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12622,7 +12622,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12669,7 +12669,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12746,7 +12746,7 @@
         "viewDefinition": " SELECT id,\n    data,\n    message,\n    username,\n    channel_id\n   FROM public.messages\n  ORDER BY id DESC\n LIMIT 100;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12793,7 +12793,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12840,7 +12840,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12877,7 +12877,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12934,7 +12934,7 @@
         "viewDefinition": " SELECT id,\n    org_id,\n    price_intervals\n   FROM function_claims_private.s14_subscriptions;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -12991,7 +12991,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13048,7 +13048,7 @@
         "viewDefinition": " SELECT id,\n    parent_id,\n    (meta ->> 'tier'::text) AS tier\n   FROM public.s14_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13095,7 +13095,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13142,7 +13142,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13189,7 +13189,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13257,7 +13257,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13304,7 +13304,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13362,7 +13362,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13430,7 +13430,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13508,7 +13508,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13575,7 +13575,7 @@
         "viewDefinition": " SELECT id,\n    org_id,\n    (metadata ->> 'tier'::text) AS tier,\n    note\n   FROM public.s18_plans;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13652,7 +13652,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13699,7 +13699,7 @@
         "viewDefinition": " SELECT a.id,\n    n.body\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13796,7 +13796,7 @@
         "viewDefinition": " SELECT id,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS else_null,\n        CASE\n            WHEN visible THEN name\n            ELSE NULL::text\n        END AS no_else,\n    NULL::text AS constant_null,\n    secret AS stored_null,\n    (metadata ->> 'tier'::text) AS tier,\n        CASE\n            WHEN visible THEN secret\n            ELSE 'hidden'::text\n        END AS non_null_else\n   FROM public.s20_accounts t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13864,7 +13864,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13921,7 +13921,7 @@
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -13978,7 +13978,7 @@
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14035,7 +14035,7 @@
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s20_accounts t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14102,7 +14102,7 @@
         "viewDefinition": " SELECT a.id,\n    (n.body || '!'::text) AS label,\n    (a.secret || '!'::text) AS secret_label,\n    (COALESCE(n.body, 'none'::text) || '!'::text) AS safe_label\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14169,7 +14169,7 @@
         "viewDefinition": " SELECT id,\n    secret,\n    name,\n    count(*) AS n\n   FROM public.s20_accounts\n  GROUP BY id, secret, ROLLUP(name);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14226,7 +14226,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14273,7 +14273,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14330,7 +14330,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s22_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14387,7 +14387,7 @@
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s24_items t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14454,7 +14454,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14511,7 +14511,7 @@
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s24_items t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14578,7 +14578,7 @@
         "viewDefinition": " SELECT a.id,\n    ((n.body || '!'::text) || '?'::text) AS label,\n    (NOT (n.body = 'first'::text)) AS lacks_first,\n    ((COALESCE(n.body, 'none'::text) || '!'::text) || '?'::text) AS safe_label\n   FROM (public.s20_accounts a\n     LEFT JOIN public.s20_notes n ON ((n.account_id = a.id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14635,7 +14635,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14682,7 +14682,7 @@
         "viewDefinition": " SELECT b.id,\n    a.bio\n   FROM (public.s28_books b\n     LEFT JOIN public.s28_authors a ON ((a.id = b.author_id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14729,7 +14729,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14787,7 +14787,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": true,
+        "checkOption": "cascaded",
         "columns": [
           {
             "attnum": 1,
@@ -14844,7 +14844,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_trigger_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14891,7 +14891,7 @@
         "viewDefinition": " SELECT b.id,\n    a.bio\n   FROM (public.s28_books b\n     LEFT JOIN public.s28_authors a ON ((a.id = b.author_id)))\n  WHERE (a.id IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -14948,7 +14948,7 @@
         "viewDefinition": " SELECT id,\n    name,\n    secret\n   FROM public.s24_insert_only_items;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15005,7 +15005,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s28_outer_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15062,7 +15062,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_plain_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15119,7 +15119,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15156,7 +15156,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15203,7 +15203,7 @@
         "viewDefinition": " SELECT id,\n    data\n   FROM public.s28_profiles p;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15250,7 +15250,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15297,7 +15297,7 @@
         "viewDefinition": " SELECT id,\n    data\n   FROM public.s28_profiles p;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15334,7 +15334,7 @@
         "viewDefinition": " SELECT c.id\n   FROM ((((((((s29_integrations.s29_connections c\n     JOIN s29_integrations.s29_nullable_connections n ON ((n.id = c.id)))\n     JOIN s29_integrations.s29_unvalidated_connections u ON ((u.id = c.id)))\n     JOIN s29_integrations.s29_deferrable_connections d ON ((d.id = c.id)))\n     JOIN s29_integrations.s29_guarded_connections g ON ((g.id = c.id)))\n     JOIN s29_integrations.s29_guarded_repositories gr ON ((gr.id = g.repository_id)))\n     JOIN s29_integrations.s29_pair_connections p ON ((p.id = c.id)))\n     JOIN s29_integrations.s29_pair_repositories pr ON (((pr.org_id = p.org_id) AND (pr.repo_id = p.repo_id))))\n     JOIN s29_integrations.s29_repository_view v ON ((v.id = c.repository_id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15371,7 +15371,7 @@
         "viewDefinition": " SELECT c.id\n   FROM (((s31_parts.s31_conns c\n     JOIN s31_parts.s31_repos r ON ((r.id = c.repository_id)))\n     JOIN s31_parts.s31_repos_low l ON ((l.id = c.id)))\n     JOIN s31_parts.s31_repos_high h ON ((h.id = c.id)));"
       },
       {
-        "checkOption": true,
+        "checkOption": "cascaded",
         "columns": [
           {
             "attnum": 1,
@@ -15428,7 +15428,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s32_normalized_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15475,7 +15475,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15542,7 +15542,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker,\n    upper(label) AS display\n   FROM public.s22_trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15599,7 +15599,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s32_checked_rows t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15656,7 +15656,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM s32_private.trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15693,7 +15693,7 @@
         "viewDefinition": " SELECT count(*) AS n\n   FROM public.s22_trigger_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15740,7 +15740,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": true,
+        "checkOption": "cascaded",
         "columns": [
           {
             "attnum": 1,
@@ -15797,7 +15797,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s38_trigger_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15864,7 +15864,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker,\n    display\n   FROM public.s32_display_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15921,7 +15921,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s22_plain_things p\n  WHERE (EXISTS ( SELECT 1\n           FROM public.s22_trigger_things));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -15968,7 +15968,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16025,7 +16025,7 @@
         "viewDefinition": " SELECT DISTINCT id,\n    label,\n    1 AS marker\n   FROM public.s38_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16082,7 +16082,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s38_trigger_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16139,7 +16139,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    1 AS marker\n   FROM public.s40_layered t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16186,7 +16186,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16243,7 +16243,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_unchecked_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16310,7 +16310,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker,\n    display\n   FROM s40_private.display_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16367,7 +16367,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM s40_private.passthrough_things;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16414,7 +16414,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16471,7 +16471,7 @@
         "viewDefinition": " SELECT DISTINCT id,\n    label,\n        CASE\n            WHEN (id > 0) THEN 1\n            ELSE NULL::integer\n        END AS marker\n   FROM public.s40_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16528,7 +16528,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s40_trigger_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16575,7 +16575,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16622,7 +16622,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16669,7 +16669,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16726,7 +16726,7 @@
         "viewDefinition": " SELECT id,\n    label,\n        CASE\n            WHEN (id > 0) THEN 1\n            ELSE NULL::integer\n        END AS marker\n   FROM public.s43_things t;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16783,7 +16783,7 @@
         "viewDefinition": " SELECT id,\n    label,\n    marker\n   FROM public.s43_trigger_things\n  WHERE (marker IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "cascaded",
         "columns": [
           {
             "attnum": 1,
@@ -16830,7 +16830,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted\n  WHERE (id > 0);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -16877,7 +16877,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -16924,7 +16924,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.s43_noted\n  WHERE (id > 0);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -16981,7 +16981,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17028,7 +17028,7 @@
         "viewDefinition": " SELECT DISTINCT username,\n    status\n   FROM public.users;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17075,7 +17075,7 @@
         "viewDefinition": " SELECT username,\n    1 AS non_updatable_column\n   FROM public.users;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17122,7 +17122,7 @@
         "viewDefinition": " SELECT DISTINCT username,\n    status\n   FROM public.users;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17180,7 +17180,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17227,7 +17227,7 @@
         "viewDefinition": " SELECT status,\n    (count(*))::integer AS total\n   FROM public.users\n  GROUP BY status;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17304,7 +17304,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17361,7 +17361,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17429,7 +17429,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17476,7 +17476,7 @@
         "viewDefinition": " SELECT id,\n    org_id\n   FROM view_origin_private.checked_projects;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17523,7 +17523,7 @@
         "viewDefinition": " SELECT m.id,\n    p.org_id\n   FROM (view_origin_private.members m\n     LEFT JOIN view_origin_private.projects p ON ((p.id = m.project_id)));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17570,7 +17570,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17617,7 +17617,7 @@
         "viewDefinition": " SELECT id,\n    slug\n   FROM public.vo_orgs;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17674,7 +17674,7 @@
         "viewDefinition": " SELECT id,\n    a,\n    b\n   FROM view_origin_private.pair_projects;"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17721,7 +17721,7 @@
         "viewDefinition": " SELECT l.a,\n    r.b\n   FROM (view_origin_private.pair_refs l\n     JOIN view_origin_private.pair_refs r ON ((r.id = (l.id + 1))));"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17778,7 +17778,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17835,7 +17835,7 @@
         "viewDefinition": " SELECT id,\n    org_id,\n    name\n   FROM view_origin_private.projects\n  WHERE (name <> ''::text);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -17882,7 +17882,7 @@
         "viewDefinition": " SELECT id,\n    org_id\n   FROM view_origin_private.projects;"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -17929,7 +17929,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -17976,7 +17976,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -18023,7 +18023,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": false,
+        "checkOption": null,
         "columns": [
           {
             "attnum": 1,
@@ -18070,7 +18070,7 @@
         "viewDefinition": null
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -18117,7 +18117,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_checked_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,
@@ -18164,7 +18164,7 @@
         "viewDefinition": " SELECT id,\n    note\n   FROM public.vw_checked_rule_notes\n  WHERE (note IS NOT NULL);"
       },
       {
-        "checkOption": true,
+        "checkOption": "local",
         "columns": [
           {
             "attnum": 1,

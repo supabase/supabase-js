@@ -2870,6 +2870,11 @@ declare global {
             label: string
             marker: number
           }
+          WriteRow: {
+            id: number
+            label: string
+            marker: number | null
+          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -2972,6 +2977,11 @@ declare global {
             label: string
             marker: number
           }
+          WriteRow: {
+            id: number
+            label: string
+            marker: number | null
+          }
           TriggerRow: {
             id: number | null
             label: string | null
@@ -3073,11 +3083,11 @@ declare global {
           }
           Insert: {
             id?: number
-            note?: string | null
+            note?: string
           }
           Update: {
             id?: number
-            note?: string | null
+            note?: string
           }
           FactColumns: 'id' | 'note'
           Relationships: []
@@ -3102,6 +3112,10 @@ declare global {
           Row: {
             id: number
             note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
           }
           Insert: {
             id?: number
