@@ -132,9 +132,7 @@ describe('routine signatures against the catalog', () => {
     try {
       await db.query("select set_config('search_path', '', false)")
       const served = (
-        await db.query(
-          "select p.oid::regprocedure::text as signature from pg_proc p"
-        )
+        await db.query('select p.oid::regprocedure::text as signature from pg_proc p')
       ).map((r) => r['signature'] as string)
       const functions = acquired.supplementary.functions
       expect(functions.length).toBeGreaterThan(10)
@@ -147,9 +145,10 @@ describe('routine signatures against the catalog', () => {
           )
         )[0]!['signature']
       )
-      const relationship = readRelationships(acquired.dump, computedVias(acquired.supplementary)).find(
-        (r) => r.kind === 'computed' && r.target.name === 's28_peers'
-      )
+      const relationship = readRelationships(
+        acquired.dump,
+        computedVias(acquired.supplementary)
+      ).find((r) => r.kind === 'computed' && r.target.name === 's28_peers')
       expect(relationship?.via).toBe(peer.signature)
       expect(routineOverloads(acquired.supplementary).map((o) => o.signature)).toContain(
         peer.signature

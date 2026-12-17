@@ -389,9 +389,11 @@ supabase.rpc('s28_all_bio_rows')
     const r = await run(OVERRIDES_28('s28_matched_bios', 's28_matched_bio_rows'), SOURCE_28)
     expect(conflicts(r)).toEqual([])
     expect(r.diagnostics).toEqual([])
-    expect(/row: PgrstObject<\{ (.*?) \}>/.exec(entryOf(r.text, 'r|public|s28_matched_bios|id, bio'))?.[1]).toBe(
-      'id: number; bio: string'
-    )
+    expect(
+      /row: PgrstObject<\{ (.*?) \}>/.exec(
+        entryOf(r.text, 'r|public|s28_matched_bios|id, bio')
+      )?.[1]
+    ).toBe('id: number; bio: string')
     expect(functionEntry(r.text, 's28_matched_bio_rows')).toContain('bio: string\n')
   }, 180_000)
 

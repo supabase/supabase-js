@@ -569,7 +569,11 @@ export class PrintedOverrides {
       this.add({ kind: 'embed', claim, embedPath, outcome: 'proven' })
       return false
     }
-    if (embed.spread || !CLAIMABLE.has(embed.reason) || !covered(embed, claim.requires, this.computedVia)) {
+    if (
+      embed.spread ||
+      !CLAIMABLE.has(embed.reason) ||
+      !covered(embed, claim.requires, this.computedVia)
+    ) {
       this.add({ kind: 'embed', claim, embedPath, outcome: 'kept' })
       return true
     }
