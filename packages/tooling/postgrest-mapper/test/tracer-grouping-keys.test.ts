@@ -1089,6 +1089,55 @@ describe('a bare type name that the definitions of the search path give (c19a: F
     expect(await columns(query, ['id', 'n'], unread)).toEqual(['id:null', 'n:nn'])
     expect(await columns(query, ['id', 'n'])).toEqual(['id:null', 'n:nn'])
   })
+
+  describe('where pg_catalog is searched first, or before the schema that has the name', () => {
+    // the schemas the path searches after `pg_catalog`: all of it where the path does not name it
+    const after = (
+      ...path: { schema: string; names: string[]; complete: boolean }[]
+    ): TraceCatalog => ({
+      ...catalog,
+      userDefinitions: {
+        unknownSchema: false,
+        operators: [],
+        functions: [],
+        types: [],
+        typesAfter: path,
+      },
+    })
+
+    it('is the first schema after it that defines a name no builtin type has', async () => {
+      expect(await columns(query, ['id', 'n'], after(amount))).toEqual(['id:null!', 'n:nn'])
+      expect(
+        await columns(
+          query,
+          ['id', 'n'],
+          after({ schema: 'shadow', names: [], complete: true }, amount)
+        )
+      ).toEqual(['id:null!', 'n:nn'])
+    })
+
+    it('is unknown where an earlier schema may define it', async () => {
+      expect(
+        await columns(
+          query,
+          ['id', 'n'],
+          after({ schema: 'shadow', names: [], complete: false }, amount)
+        )
+      ).toEqual(['id:null', 'n:nn'])
+    })
+
+    it('is the builtin type for a builtin name, whichever schema after pg_catalog has the name', async () => {
+      // `shadow.int8` is never reached: the item is `id` and is in every set
+      const builtin = 'select id, count(*) as n from items group by id::int8, rollup (id)'
+      expect(
+        await columns(
+          builtin,
+          ['id', 'n'],
+          after({ schema: 'shadow', names: ['int8'], complete: true })
+        )
+      ).toEqual(['id:nn', 'n:nn'])
+    })
+  })
 })
 
 describe('an uncertainty both expressions share hides no difference between them (c19a: F8)', () => {
@@ -1220,6 +1269,65 @@ describe('what is NULL for every row, and what only conditionally (c19a: F10, F5
     expect(await k(`coalesce(${present}, null)`)).toEqual(['k:null!', 'n:nn'])
     expect(await k(`coalesce(${present}, ${present})`)).toEqual(['k:null!', 'n:nn'])
     expect(await k('coalesce(null::text, null::text)')).toEqual(['k:null!', 'n:nn'])
+  })
+})
+
+describe('the NULLs of outer joins are no condition NULLs, so a COALESCE of them is NULL (c19a: F5)', () => {
+  // `a` and `b` each miss a row of `t` independently: where neither matches, both are NULL
+  const joins = `from items t left join notes a on a.id = t.id + 1 left join notes b on b.id = t.id + 2`
+  const k = (selected: string, from = joins) => columns(`select ${selected} as k ${from}`, ['k'])
+
+  it('refuses a COALESCE of columns of two outer joins, whatever they hold', async () => {
+    expect(await k('coalesce(a.body, b.body)')).toEqual(['k:null!'])
+    expect(await k('coalesce(a.id, b.id)')).toEqual(['k:null!'])
+    // the same through an operator, a cast and a constant
+    expect(await k('coalesce(a.id + 1, b.id + 1)')).toEqual(['k:null!'])
+    expect(await k('coalesce(a.id::text, b.id::text)')).toEqual(['k:null!'])
+    expect(await k('coalesce(null, a.id)')).toEqual(['k:null!'])
+  })
+
+  it('refuses a COALESCE where an outer join decides one result of each CASE', async () => {
+    // a CASE with a join's NULL as a result has a NULL that is not only the condition's
+    expect(
+      await k('coalesce(case when t.id > 0 then a.id end, case when t.id <= 0 then b.id end)')
+    ).toEqual(['k:null!'])
+    // an operator over a CASE and a join: the join's NULL is in both
+    expect(
+      await k(
+        'coalesce(case when t.id > 1 then t.id end + a.id, case when t.id <= 1 then t.id end + a.id)'
+      )
+    ).toEqual(['k:null!'])
+    // a CASE column of a CTE that is the nullable side of the join is NULL where the join missed
+    expect(
+      await columns(
+        `with s as (select id, case when id > 1 then id end as c from notes)
+         select coalesce(a.c, b.c) as k from items t left join s a on a.id = t.id + 1 left join s b on b.id = t.id + 2`,
+        ['k']
+      )
+    ).toEqual(['k:null!'])
+  })
+
+  it('accepts what a condition can complete, as before: the NULL is no more than possible', async () => {
+    // the control of F5: two CASE without an ELSE, one NULL where the other has a value
+    expect(
+      await k('coalesce(case when id > 1 then id end, case when id <= 1 then id end)', 'from notes')
+    ).toEqual(['k:null'])
+    expect(
+      await k(
+        'coalesce(case when id > 1 then id end + 1, case when id <= 1 then id end + 1)',
+        'from notes'
+      )
+    ).toEqual(['k:null'])
+    // through a CTE, which keeps the condition's NULL as the CASE's
+    expect(
+      await columns(
+        `with s as (select case when id > 1 then id end as c1, case when id <= 1 then id end as c2 from notes)
+         select coalesce(c1, c2) as k from s`,
+        ['k']
+      )
+    ).toEqual(['k:null'])
+    // a join's NULL with a CASE: the CASE can have a value where the join missed
+    expect(await k('coalesce(a.id, case when a.id is null then t.id end)')).toEqual(['k:null'])
   })
 })
 

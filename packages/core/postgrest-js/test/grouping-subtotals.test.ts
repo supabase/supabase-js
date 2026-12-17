@@ -342,6 +342,29 @@ describe('the common type of VALUES and COALESCE, aggregate results, array ranks
     expect(nulls(builtin, 'id')).toHaveLength(0)
   })
 
+  test('a path that omits pg_catalog searches it first, then the schemas in order', async () => {
+    // `public` is the whole path, or follows pg_catalog: the bare name is its domain either way
+    expectType<
+      TypeEqual<Fns['s52_bare_domain_target_implicit']['Returns'][number]['id'], number | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_bare_domain_target_implicit')), 'id')).toHaveLength(
+      3
+    )
+    expectType<
+      TypeEqual<Fns['s52_bare_domain_target_catalog_first']['Returns'][number]['id'], number | null>
+    >(true)
+    expect(
+      nulls(read(await postgrest.rpc('s52_bare_domain_target_catalog_first')), 'id')
+    ).toHaveLength(3)
+    // the control: `int8` is a pg_catalog type, which ends the search before `public`
+    expectType<TypeEqual<Fns['s52_bare_builtin_target_implicit']['Returns'][number]['id'], number>>(
+      true
+    )
+    const builtin = read(await postgrest.rpc('s52_bare_builtin_target_implicit'))
+    expect(builtin.length).toBeGreaterThan(0)
+    expect(nulls(builtin, 'id')).toHaveLength(0)
+  })
+
   test('a typed literal in one subtree hides no difference in another', async () => {
     expectType<
       TypeEqual<Fns['s52_typed_literal_other_item']['Returns'][number]['k'], number | null>
@@ -376,6 +399,20 @@ describe('the common type of VALUES and COALESCE, aggregate results, array ranks
     >(true)
     // the NULL status and the grand total row
     expect(nulls(read(await postgrest.rpc('s52_coalesce_null_and_case')), 'label')).toHaveLength(2)
+  })
+
+  test('a COALESCE of the NULLs of two outer joins is NULL where neither matched', async () => {
+    expectType<TypeEqual<Fns['s52_coalesce_two_joins']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_coalesce_two_joins')), 'label')).toHaveLength(1)
+    // the control: the CASE has a value exactly where the join missed
+    expectType<
+      TypeEqual<Fns['s52_coalesce_join_and_case']['Returns'][number]['label'], string | null>
+    >(true)
+    const joined = read(await postgrest.rpc('s52_coalesce_join_and_case'))
+    expect(joined.length).toBeGreaterThan(0)
+    expect(nulls(joined, 'label')).toHaveLength(0)
   })
 
   test('a domain no list of the catalog has keeps the cast function of its base type', async () => {

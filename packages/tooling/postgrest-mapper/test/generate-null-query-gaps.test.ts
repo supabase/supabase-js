@@ -104,6 +104,11 @@ const FUNCTIONS = [
   's52_coalesce_two_cases',
   's52_coalesce_null_and_case',
   's52_body_domain_cast',
+  's52_bare_domain_target_implicit',
+  's52_bare_domain_target_catalog_first',
+  's52_bare_builtin_target_implicit',
+  's52_coalesce_two_joins',
+  's52_coalesce_join_and_case',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -693,6 +698,10 @@ describe('the exact common type of what a grouping item is compared with, an unc
   it('F7 and F8: a bare type name along the search path, and an uncertainty that a difference elsewhere outweighs', () => {
     expect(rowOf('s52_bare_domain_target')).toBe('id: number | null; n: number')
     expect(rowOf('s52_bare_builtin_target')).toBe('id: number; n: number')
+    // where the path does not name pg_catalog it is searched first, and no type of it has the name of the domain
+    expect(rowOf('s52_bare_domain_target_implicit')).toBe('id: number | null; n: number')
+    expect(rowOf('s52_bare_domain_target_catalog_first')).toBe('id: number | null; n: number')
+    expect(rowOf('s52_bare_builtin_target_implicit')).toBe('id: number; n: number')
     expect(rowOf('s52_typed_literal_other_item')).toBe('k: number | null; n: number')
     expect(rowOf('s52_typed_literal_same_item')).toBe('k: number; n: number')
   })
@@ -705,14 +714,19 @@ describe('the exact common type of what a grouping item is compared with, an unc
     expect(rowOf('s52_body_domain_cast')).toBe('online: boolean | null; n: number')
   })
 
+  it('F5: the NULLs of two outer joins are no condition NULLs, the CASE of a join is', () => {
+    expect(rowOf('s52_coalesce_two_joins')).toBe('label: string | null')
+    expect(rowOf('s52_coalesce_join_and_case')).toBe('label: string | null')
+  })
+
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_null_column_fallback', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}  }
+${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_null_column_fallback', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}${declare('s52_bare_domain_target_implicit', { id: '' })}${declare('s52_bare_domain_target_catalog_first', { id: '' })}${declare('s52_coalesce_two_joins', { label: '' })}  }
 }
 `)
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(10)
+    expect(messages).toHaveLength(13)
     for (const fn of [
       's52_values_domain_literal',
       's52_values_text_rollup',
@@ -724,22 +738,27 @@ ${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_te
       's52_typed_literal_other_item',
       's52_null_column_fallback',
       's52_coalesce_null_and_case',
+      's52_bare_domain_target_implicit',
+      's52_bare_domain_target_catalog_first',
+      's52_coalesce_two_joins',
     ])
-      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
-    // the control of F10 (a value in every row), F5 (the second CASE has a value where the first has none) and F6 (the
-    // domain is no listed type: the cast function of the enum may be called for the NULL of the grand total row)
+    // the control of F10 (a value in every row), F5 (the second CASE has a value where the first has none, and the CASE
+    // of a join has one where the join missed) and F6 (the domain is no listed type: the cast function of the enum may be
+    // called for the NULL of the grand total row)
     const kept = await run(`export type Overrides = {
   functions: {
-${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_cases', { label: '' })}${declare('s52_body_domain_cast', { online: '' })}  }
+${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_cases', { label: '' })}${declare('s52_body_domain_cast', { online: '' })}${declare('s52_coalesce_join_and_case', { label: '' })}  }
 }
 `)
     expectNarrowed(plain, kept, {
       s52_value_column_fallback: ['k'],
       s52_coalesce_two_cases: ['label'],
       s52_body_domain_cast: ['online'],
+      s52_coalesce_join_and_case: ['label'],
     })
   }, 360_000)
 })

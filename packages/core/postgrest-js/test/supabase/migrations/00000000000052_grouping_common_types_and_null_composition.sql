@@ -1,8 +1,9 @@
 -- The exact type of what a grouping item is compared with, and what is NULL for every row and what only for some: the
 -- common type of VALUES rows and COALESCE arguments (a domain meeting a literal is its base type, two numeric types the
 -- wider one), the result type of an aggregate over all its arguments, the array type without a written rank, a bare type
--- name along the search path, an uncertainty one subtree has, a NULL a CTE column carries, a COALESCE of conditional
--- NULLs, and a domain no list of the catalog has. The enum, the cast function and the tables are those of migrations 0
+-- name along the search path (`pg_catalog` first where the path does not name it), an uncertainty one subtree has, a
+-- NULL a CTE column carries, a COALESCE of conditional NULLs or of outer joins' NULLs, and a domain no list of the
+-- catalog has. The enum, the cast function and the tables are those of migrations 0
 -- and 48.
 -- The rows of this migration are the ids 9800-9849: 9800-9802 (s52_notes) and 9810-9812 (s52_statuses).
 
@@ -185,6 +186,42 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   FROM public.s52_statuses u GROUP BY ROLLUP (u.status::s52_private.body_status)
 $$;
 
+-- ---- `pg_catalog` is searched first where the path does not name it
+-- `public` is the only schema of the path, so the bare `s52_amount` is its domain (no `pg_catalog` type has the name)
+CREATE FUNCTION public.s52_bare_domain_target_implicit() RETURNS TABLE (id bigint, n bigint)
+LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::s52_amount, ROLLUP (t.id)
+$$;
+
+-- `pg_catalog` named first: the same domain
+CREATE FUNCTION public.s52_bare_domain_target_catalog_first() RETURNS TABLE (id bigint, n bigint)
+LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $$
+  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::s52_amount, ROLLUP (t.id)
+$$;
+
+-- the control: `int8` is a `pg_catalog` type, so the cast is the identity and `id` is in every set
+CREATE FUNCTION public.s52_bare_builtin_target_implicit() RETURNS TABLE (id bigint, n bigint)
+LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT t.id, count(*) AS n FROM s52_notes t GROUP BY t.id::int8, ROLLUP (t.id)
+$$;
+
+-- ---- the NULLs of two outer joins are not a condition's
+-- no join matches the row 9802, which is the one with a NULL label
+CREATE FUNCTION public.s52_coalesce_two_joins() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT coalesce(a.body, b.body) AS label
+  FROM public.s52_notes t
+  LEFT JOIN public.s52_notes a ON a.id = t.id + 1
+  LEFT JOIN public.s52_notes b ON b.id = t.id + 2
+$$;
+
+-- the control: the CASE has a value exactly where the join missed
+CREATE FUNCTION public.s52_coalesce_join_and_case() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT coalesce(a.body, CASE WHEN a.id IS NULL THEN t.body END) AS label
+  FROM public.s52_notes t LEFT JOIN public.s52_notes a ON a.id = t.id + 1
+$$;
+
 GRANT USAGE ON SCHEMA s52_private TO anon, authenticated, service_role;
 GRANT SELECT ON public.s52_notes, public.s52_statuses TO anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION
@@ -198,5 +235,8 @@ GRANT EXECUTE ON FUNCTION
   public.s52_typed_literal_other_item(), public.s52_typed_literal_same_item(),
   public.s52_null_column_fallback(), public.s52_value_column_fallback(),
   public.s52_coalesce_two_cases(), public.s52_coalesce_null_and_case(),
-  public.s52_body_domain_cast()
+  public.s52_body_domain_cast(),
+  public.s52_bare_domain_target_implicit(), public.s52_bare_domain_target_catalog_first(),
+  public.s52_bare_builtin_target_implicit(),
+  public.s52_coalesce_two_joins(), public.s52_coalesce_join_and_case()
 TO anon, authenticated, service_role;
