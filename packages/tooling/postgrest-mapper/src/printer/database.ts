@@ -13,8 +13,16 @@ import {
 import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowFloor } from './function-rows'
 import { memberName as key, quote } from './literal'
-import { attributesOf, classifyType, DEFAULT_SCHEMA, tsTypeOf, type TypeContext } from './pg-types'
+import {
+  attributesOf,
+  classifyType,
+  DEFAULT_SCHEMA,
+  isJsonType,
+  tsTypeOf,
+  type TypeContext,
+} from './pg-types'
 import { resultRowType, type RoutineDescriptor } from './routines'
+import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
 
@@ -227,8 +235,8 @@ export function printDatabase(input: PrintDatabaseInput): string {
    * `Returns` of an overload. What the overrides file declares of the result is applied here, once, as it is for the
    * planned rpc selects: its value (a scalar, an array, an anonymous record, an element of a set), that it is never
    * NULL, and the columns of the rows of a table, a set of composites or OUT parameters. A column the trace of the
-   * body found is a stored column unchanged takes what the file declares of that one, with the same NULL floor a
-   * planned select has, so the two agree.
+   * body found is a stored column unchanged takes the type the JSON Schema CHECK of its table gives it and what the
+   * file declares of that one, with the same NULL floor a planned select has, so the two agree.
    */
   const returnsOf = (r: RoutineDescriptor, indent: string): string => {
     const { result } = r
@@ -237,8 +245,13 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const classified =
       result.kind === 'named-composite' ? classifyType(result.type, ctx) : undefined
     const column = (name: string, type: string): Member & { declared: boolean } => {
-      const ts = tsTypeOf(type, ctx)
       const traced = rows?.traced ? (rows.columns.get(name) ?? { nullable: true }) : undefined
+      // the planned rows' own derivation: a stored JSON column the trace found unchanged has the type its table's
+      // JSON Schema CHECK gives it, any other column the type of its Postgres type
+      const plain = tsTypeOf(type, ctx)
+      const ts = traced?.source
+        ? derivedType(selects, traced.source, type, !isJsonType(type, ctx))
+        : plain
       const exposed: ColumnRef | undefined =
         classified?.kind === 'relation'
           ? { schema: classified.schema ?? DEFAULT_SCHEMA, relation: classified.name, column: name }
@@ -251,7 +264,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
         traced ? rowFloor(overrides, refs, traced, rows) : false,
         { routine, column: name }
       )
-      return { name, type: declared ?? `${ts} | null`, declared: declared !== undefined }
+      // `declared`: not what the catalog says of the type, so the columns print one by one
+      return {
+        name,
+        type: declared ?? `${ts} | null`,
+        declared: declared !== undefined || ts !== plain,
+      }
     }
     let row: string
     let nullable = result.nullable

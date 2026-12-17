@@ -926,8 +926,8 @@ export type Metadata = Expect<Equal<Declared['message'], 'a' | 'b'>>
 export type Others = Expect<Equal<Declared['data'], Called['data']>>
 `
 
-  async function errorsOf(overrides: string, app: string): Promise<string[]> {
-    await setup(overrides, app)
+  async function errorsOf(overrides: string, app: string, schema = acquired): Promise<string[]> {
+    await setup(overrides, app, schema)
     expect(await generate()).toMatchObject({ code: 0, stderr: '' })
     const checked = typecheckConsumer({
       files: { ...consumer(), 'src/helpers.ts': TYPE_HELPERS, 'src/app.ts': app },
@@ -946,5 +946,32 @@ export type Others = Expect<Equal<Declared['data'], Called['data']>>
     const errors = await errorsOf(declare(''), APP)
     expect(errors).toHaveLength(2)
     expect(errors.every((e) => /TS2344/.test(e))).toBe(true)
+  }, 180_000)
+
+  it('types a JSON column the body passes through by the JSON Schema CHECK of its table, as the planned rows do', async () => {
+    const schema: AcquiredSchema = {
+      ...acquired,
+      supplementary: {
+        ...acquired.supplementary,
+        jsonSchemaChecks: [
+          {
+            schema: 'public',
+            table: 'messages',
+            constraint: 'messages_data_is_string',
+            definition: `CHECK (((data IS NULL) OR extensions.jsonb_matches_schema('{"type":"string"}'::json, data)))`,
+            columns: ['data'],
+            validated: true,
+          },
+        ],
+      },
+    }
+    const app = `${PRELUDE}
+const call = supabase.rpc('fc_find_messages', { search_username: 'x' })
+type Called = NonNullable<Awaited<typeof call>['data']>[number]
+type Declared = SupabaseDatabase['public']['Functions']['fc_find_messages']['Returns'][number]
+export type Planned = Expect<Equal<Called['data'], string | null>>
+export type Metadata = Expect<Equal<Declared['data'], string | null>>
+`
+    expect(await errorsOf(declare(''), app, schema)).toEqual([])
   }, 180_000)
 })

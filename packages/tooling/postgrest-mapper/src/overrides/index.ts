@@ -171,7 +171,12 @@ export function emitOverrides(input: EmitOverridesInput): OverridesOutput {
     manifest: { path: manifestPath, text: printManifest(manifest) },
     warnings: [
       ...embedWarnings(source, prepared.embeds, embedApplications),
-      ...functionWarnings(source, prepared.functions, functionApplications),
+      ...functionWarnings(
+        source,
+        prepared.functions,
+        functionApplications,
+        prepared.overrides.keptFieldNulls()
+      ),
     ],
   }
 }
@@ -196,15 +201,20 @@ function embedWarnings(
   })
 }
 
-/** The function declarations that changed nothing in what was printed. */
+/**
+ * The function declarations that changed nothing in what was printed, and the `nullable: false` of a column that
+ * changed nothing in it: the query of the function adds a null to the column (`kept`), which a declaration does not
+ * remove, so the column stays nullable wherever the declaration is read.
+ */
 function functionWarnings(
   source: OverridesSource,
   functions: readonly ValidFunctionClaim[],
-  applications: readonly FunctionApplication[]
+  applications: readonly FunctionApplication[],
+  kept: readonly { key: string; column: string }[]
 ): string[] {
   const locate = locator(source)
-  return functions.flatMap(({ claim, declared, declares, effective }) =>
-    (['args', 'returns'] as const)
+  return functions.flatMap(({ claim, declared, declares, effective }) => [
+    ...(['args', 'returns'] as const)
       // a part that repeats the database was already said, at the declaration
       .filter(
         (dimension) =>
@@ -217,6 +227,14 @@ function functionWarnings(
           declared.at,
           `'${claim.key}' (${dimension}) changes nothing: no generated type or call is affected by it`
         )
-      )
-  )
+      ),
+    ...kept
+      .filter((k) => k.key === claim.key)
+      .map(({ column }) =>
+        locate(
+          declared.returns?.fields.find((f) => f.name === column)?.nullable?.at ?? declared.at,
+          `nullable: false for '${column}' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove`
+        )
+      ),
+  ])
 }

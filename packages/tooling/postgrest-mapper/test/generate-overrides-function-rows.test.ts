@@ -14,6 +14,8 @@ const DECLARED = `export type Overrides = {
     'public.messages.message': { read: { nullable: false, value: 'a' | 'b' }, reason: 'message is always one of two words' },
     'public.users.status': { read: { nullable: false }, reason: 'every user has a status' },
     'public.users.catchphrase': { read: { nullable: false, value: 'z' }, reason: 'every user has a catchphrase' },
+    'public.cast_cases.n': { read: { value: 1 | 2 }, reason: 'n is one or two' },
+    'public.s14_things_view.tier': { read: { value: 'a' | 'b' }, reason: 'tier is one of two letters' },
   }
 }
 `
@@ -130,6 +132,24 @@ describe('a filter on a column of the rows of a function compares against what a
   })
 })
 
+/** The `Returns` of each overload of `name` in `SupabaseDatabase`, by the type of its argument `p` */
+function returnsOfOverloads(name: string): Map<string, string> {
+  const start = generated.text.indexOf(`\n        ${name}: `)
+  expect(start).toBeGreaterThanOrEqual(0)
+  // the entry ends where the next function starts: the members of an overload are indented deeper
+  const end = generated.text.slice(start + 1).search(/\n {8}\S/)
+  const entry = shortened(generated.text.slice(start, end < 0 ? undefined : start + 1 + end))
+  return new Map(
+    entry
+      .split(/\n {10}\| \{/)
+      .slice(1)
+      .map((overload) => [
+        /\bp: (\w+)/.exec(overload)?.[1] ?? '',
+        /Returns: ([\s\S]*?)(?:\n {12}SetofOptions|\n {10}\}|$)/.exec(overload)?.[1] ?? '',
+      ])
+  )
+}
+
 /** The `Returns` of the function `name` in `SupabaseDatabase`, its members on one line each */
 function returnsOf(name: string): string {
   const start = generated.text.indexOf(`\n        ${name}: {`)
@@ -170,5 +190,35 @@ describe('the Returns of a function carries what a select of its rows does', () 
     expect(returns).toContain(
       "catchphrase: OV.Overrides['columns']['public.users.catchphrase']['read']['value'] | null"
     )
+  })
+})
+
+describe('the Returns of a function keeps a claim off a column the body does not pass through unchanged', () => {
+  it('gives no claim to a cast column, which is no longer the stored column', () => {
+    // `n::varchar(10) AS label`, and `n` selected into a bigint: neither is the column `public.cast_cases.n`
+    const returns = returnsOf('output_text_and_bigint_from_varchar_and_integer')
+    expect(returns).toContain('label: string | null')
+    expect(returns).not.toContain('OV.')
+  })
+
+  it('gives no claim to a coalesced column, though the view it reads has one', () => {
+    expect(returnsOf('s14_thing_via_view_coalesced')).toContain('tier: string | null')
+    // the same view column, read as it is
+    expect(returnsOf('s14_thing_via_view')).toContain(
+      "tier: OV.Overrides['columns']['public.s14_things_view.tier']['read']['value'] | null"
+    )
+  })
+
+  it('gives a claim to the overload whose body is traced, and none to the one that has the same argument names', () => {
+    const overloads = returnsOfOverloads('s19_overloaded')
+    expect([...overloads.keys()].sort()).toEqual(['number', 'string'])
+    expect(overloads.get('string')).toContain(`message: ${CLAIMED}`)
+    expect(overloads.get('number')).toContain('message: string | null')
+    expect(overloads.get('number')).not.toContain('OV.')
+  })
+
+  it('keeps the null of a row of OUT arguments, which a call that finds no row answers with', () => {
+    const returns = returnsOf('s19_first_message')
+    expect(returns).toContain(`message: ${CLAIMED} | null`)
   })
 })

@@ -177,13 +177,36 @@ const traced = supabase.from('users').select('username, get_messages(id, message
 export type Traced = Expect<Equal<Data<typeof traced>[number]['get_messages'][number]['message'], string>>
 const untraced = supabase.from('users').select('username, claim_untraced_messages(id, message)')
 export type Untraced = Expect<Equal<Data<typeof untraced>[number]['claim_untraced_messages'][number]['message'], string>>
+type Returned = SupabaseDatabase['public']['Functions']['claim_joined_messages']['Returns'][number]
+export type JoinedReturns = Expect<Equal<Returned['message'], string | null>>
 `
   it('keeps the null of an outer join and removes the one nothing proves', async () => {
-    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so
+    // the claim about the outer join's column changes nothing anywhere, `Returns` included, and the file is told so,
+    // and why
     const warned = [
       "src/supabase.overrides.ts:3:5 'public.claim_joined_messages(public.users)' (returns) changes nothing: no generated type or call is affected by it",
+      "src/supabase.overrides.ts:3:85 nullable: false for 'message' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove",
     ]
     expect(await rejected(OVERRIDES_TEXT, APP, warned)).toEqual([])
+  }, 180_000)
+
+  it('tells the file the null it asked for is kept, though another part of the declaration applies', async () => {
+    // `value` changes the column, so the declaration does something and is not reported as doing nothing: the null of
+    // the outer join that stays would otherwise go unsaid
+    const overrides = `export type Overrides = {
+  functions: {
+    'public.claim_joined_messages(public.users)': { returns: { fields: { message: { value: 'a' | 'b', nullable: false } } }, reason: 'r' },
+  }
+}
+`
+    const app = `
+const joined = supabase.from('users').select('username, claim_joined_messages(id, message)')
+export type Joined = Expect<Equal<Data<typeof joined>[number]['claim_joined_messages'][number]['message'], 'a' | 'b' | null>>
+`
+    const warned = [
+      "src/supabase.overrides.ts:3:103 nullable: false for 'message' is not kept: the query of the function adds a null to it (an outer join), which a declaration does not remove",
+    ]
+    expect(await rejected(overrides, app, warned)).toEqual([])
   }, 180_000)
 })
 

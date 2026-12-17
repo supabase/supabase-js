@@ -118,6 +118,13 @@ type Change =
   | { kind: 'column'; claim: ColumnClaim }
   | { kind: 'function'; claim: FunctionClaim; dimension: FunctionDimension }
   | {
+      /** `nullable: false` of a column of the rows of a function, where the column can be null: removed, or kept by the query */
+      kind: 'fieldNull'
+      claim: FunctionClaim
+      column: string
+      outcome: 'removed' | 'kept'
+    }
+  | {
       kind: 'embed'
       claim: EmbedClaim
       /** The relations the embed is reached through (`embed.path`) */
@@ -216,6 +223,10 @@ export class PrintedOverrides {
     string,
     { claim: FunctionClaim; dimension: FunctionDimension; sites: Set<string> }
   >()
+  private readonly fieldNulls = new Map<
+    string,
+    { claim: FunctionClaim; column: string; removed: number; kept: number }
+  >()
   private pending: Pending | undefined
   private nextId = 0
   /** `relationKey` of the relation whose read claims are withheld while a member or entry prints (`withoutReadClaims`) */
@@ -264,6 +275,16 @@ export class PrintedOverrides {
           this.embedsApplied.set(id, entry)
           if (app.outcome === 'changed') entry.sites.add(where(app.embedPath))
           else entry[app.outcome] += 1
+        } else if (app.kind === 'fieldNull') {
+          const id = JSON.stringify([app.claim.key, app.column])
+          const entry = this.fieldNulls.get(id) ?? {
+            claim: app.claim,
+            column: app.column,
+            removed: 0,
+            kept: 0,
+          }
+          this.fieldNulls.set(id, entry)
+          entry[app.outcome] += 1
         } else {
           const id = functionId(app.claim.key, app.dimension)
           const entry = this.functionsApplied.get(id) ?? {
@@ -408,6 +429,15 @@ export class PrintedOverrides {
     if (!column && !declared) return undefined
     const byColumn = column?.nullable === false && nullable && !floor
     const byFunction = declared?.nonNull === true && nullable && !floor
+    // a declaration never removes a null the query adds: the file is told when that is all it said of the column
+    if (declared?.nonNull === true && nullable) {
+      this.add({
+        kind: 'fieldNull',
+        claim: fn!,
+        column: routine!.column,
+        outcome: byFunction ? 'removed' : 'kept',
+      })
+    }
     if (declared?.value || byFunction)
       this.add({ kind: 'function', claim: fn!, dimension: 'returns' })
     if (column && ((column.value && !declared?.value) || (byColumn && !byFunction))) {
@@ -560,6 +590,17 @@ export class PrintedOverrides {
         sites: [...sites].sort(),
       }))
       .sort((a, b) => compare(a.key, b.key) || compare(a.dimension, b.dimension))
+  }
+
+  /**
+   * The columns of the rows of a function whose `nullable: false` the file declares and no output removed a null by:
+   * every one it reached has a null the query adds (an outer join), which a declaration does not remove. Sorted.
+   */
+  keptFieldNulls(): { key: string; column: string }[] {
+    return [...this.fieldNulls.values()]
+      .filter((e) => e.kept > 0 && e.removed === 0)
+      .map((e) => ({ key: e.claim.key, column: e.column }))
+      .sort((a, b) => compare(a.key, b.key) || compare(a.column, b.column))
   }
 
   /** The to-one embeds proven present, sorted. */
