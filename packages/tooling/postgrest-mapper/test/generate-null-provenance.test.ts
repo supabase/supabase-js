@@ -1,6 +1,7 @@
 import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
 import { DiagnosticCode } from '../src/content-mapper/options'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { createTempProject } from './support/project'
 
 // A NULL the query makes itself (a NULL constant, a CASE with no ELSE, the nullable side of an outer join, a grouping
@@ -181,4 +182,184 @@ describe('Functions Returns and the planned rows of the same function agree (F10
     expect(functionEntry(r.text, 's21_account_rows')).toContain('id: number\n')
     expect(functionEntry(r.text, 's21_account_rows')).toContain('secret: string | null\n')
   }, 180_000)
+})
+
+// ---- NULLs the query makes, kept through every step (migration 26, `s26_*`) --------------------------------------------
+//
+// A declaration that removes a NULL is accepted only where the query cannot return it. Each object here has such a NULL
+// that a step of the trace used to lose: a grouping by an output alias, the second of two operators, a STRICT function
+// whose body returns NULL for a non-null argument. `s26_noted_rows` is the converse: a WHERE has matched the join, so the
+// NULL is no longer the query's. The generated declarations are read the way an application reads them.
+
+const CONSUMER_HELPERS = `${TYPE_HELPERS}
+type Ok<P> = Awaited<P> extends infer R ? (R extends { error: null } ? R : never) : never
+export type Data<P> = Ok<P> extends { data: infer D } ? D : never
+`
+const PRELUDE = `import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Data, Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient
+`
+
+/** What the database makes of the objects of migration 26, with or without a declaration over them */
+const HONEST = `
+const labels = supabase.from('s26_account_labels').select('id, label, lacks_first, safe_label')
+export type Labels = Expect<Equal<Data<typeof labels>, { id: number; label: string | null; lacks_first: boolean | null; safe_label: string }[]>>
+const labelRows = supabase.rpc('s26_label_rows').select('id, label, lacks_first')
+export type LabelRows = Expect<Equal<Data<typeof labelRows>, { id: number; label: string | null; lacks_first: boolean | null }[]>>
+const marker = supabase.rpc('s26_marker_rows').select('marker, n')
+export type Marker = Expect<Equal<Data<typeof marker>, { marker: number | null; n: number }[]>>
+const flagged = supabase.rpc('s26_flag_rows').select('flagged, n')
+export type Flagged = Expect<Equal<Data<typeof flagged>, { flagged: boolean | null; n: number }[]>>
+const identity = supabase.rpc('s26_identity_rows').select('id, n')
+export type Identity = Expect<Equal<Data<typeof identity>, { id: number; n: number }[]>>
+const noted = supabase.rpc('s26_noted_rows').select('body, shout, other')
+export type Noted = Expect<Equal<Data<typeof noted>, { body: string; shout: string; other: string | null }[]>>
+const checked = supabase.rpc('s26_checked_label', { n: -1 })
+export type Checked = Expect<Equal<Data<typeof checked>, string | null>>
+`
+const PLAIN = `
+const plain = supabase.rpc('s26_plain_label', { n: 1 })
+export type Plain = Expect<Equal<Data<typeof plain>, string>>
+`
+
+async function runConsumer(
+  overrides: string,
+  app: string
+): Promise<{ result: GenerateDeclarationsResult; rejected: string[] }> {
+  const source = `${PRELUDE}${app}`
+  const p = await createTempProject(acquired, { 'src/app.ts': source, [OVERRIDES]: overrides })
+  let result: GenerateDeclarationsResult
+  try {
+    result = await generateDeclarations({
+      configFileName: p.configFileName,
+      options: { ...p.options, defaultSchema: 'public', unplanned: 'error', overrides: OVERRIDES },
+      deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+    })
+  } finally {
+    p.remove()
+  }
+  const text = result.text.replaceAll(
+    /import\('[^']*supabase\.overrides\.js'\)/g,
+    "import('./supabase.overrides.js')"
+  )
+  const checked = typecheckConsumer({
+    files: {
+      'db.d.ts': text,
+      'supabase.overrides.ts': overrides,
+      'helpers.ts': CONSUMER_HELPERS,
+      'app.ts': source,
+    },
+  })
+  const lines = source.split('\n')
+  const rejected = [...checked.byFile.entries()].flatMap(([file, errors]) =>
+    errors.map((error) => {
+      const line = file === 'app.ts' ? Number(/^app\.ts:(\d+) /.exec(error)?.[1]) : NaN
+      return /^export type (\w+)/.exec(lines[line - 1] ?? '')?.[1] ?? error
+    })
+  )
+  return { result, rejected }
+}
+
+/**
+ * Each contradicts the query. They run one by one: a refused declaration holds back the rest of its file, so a consumer
+ * could not tell a refusal from a declaration that was accepted and changed no type
+ */
+const REFUSED_26: [declaration: string, names: string, overrides: string][] = [
+  [
+    's26_account_labels.label',
+    'label',
+    `columns: { 'public.s26_account_labels.label': { read: { nullable: false }, reason: 'r' } }`,
+  ],
+  [
+    's26_account_labels.lacks_first',
+    'lacks_first',
+    `columns: { 'public.s26_account_labels.lacks_first': { read: { nullable: false }, reason: 'r' } }`,
+  ],
+  [
+    's26_label_rows().label',
+    'label',
+    `functions: { 'public.s26_label_rows()': { returns: { fields: { label: { nullable: false } } }, reason: 'r' } }`,
+  ],
+  [
+    's26_label_rows().lacks_first',
+    'lacks_first',
+    `functions: { 'public.s26_label_rows()': { returns: { fields: { lacks_first: { nullable: false } } }, reason: 'r' } }`,
+  ],
+  [
+    's26_marker_rows().marker',
+    'marker',
+    `functions: { 'public.s26_marker_rows()': { returns: { fields: { marker: { nullable: false } } }, reason: 'r' } }`,
+  ],
+  [
+    's26_flag_rows().flagged',
+    'flagged',
+    `functions: { 'public.s26_flag_rows()': { returns: { fields: { flagged: { nullable: false } } }, reason: 'r' } }`,
+  ],
+  [
+    's26_noted_rows().other',
+    'other',
+    `functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } }`,
+  ],
+  [
+    's26_checked_label(integer)',
+    'its result',
+    `functions: { 'public.s26_checked_label(integer)': { returns: { nullable: false }, reason: 'n is never negative' } }`,
+  ],
+].map(([declaration, names, body]) => [
+  declaration!,
+  names!,
+  `export type Overrides = { ${body} }\n`,
+])
+
+/** The NULL of a STRICT function that only a NULL argument makes, and what the query no longer makes: declarable */
+const KEPT_26 = `export type Overrides = {
+  functions: {
+    'public.s26_plain_label(integer)': { returns: { nullable: false }, reason: 'the argument is never null' },
+    'public.s26_noted_rows()': { returns: { fields: { body: { nullable: false }, shout: { nullable: false } } }, reason: 'r' },
+    'public.s26_identity_rows()': { returns: { fields: { id: { nullable: false } } }, reason: 'r' },
+  }
+}
+`
+
+describe('a NULL the query makes is kept through every step of the trace (c10a)', () => {
+  it.each(REFUSED_26)(
+    'F1, F2, F5: refuses nullable: false over %s, and the types an application reads stay the honest ones',
+    async (_declaration, names, overrides) => {
+      const { result, rejected } = await runConsumer(overrides, HONEST)
+      const messages = conflicts(result)
+      expect(messages).toHaveLength(1)
+      expect(messages[0]).toMatch(/query/)
+      expect(messages[0]).toContain(`'${names}'`.replace("'its result'", 'its result'))
+      expect(result.diagnostics.filter((d) => d.code !== DiagnosticCode.OverridesConflict)).toEqual(
+        []
+      )
+      expect(rejected).toEqual([])
+    },
+    180_000
+  )
+
+  describe('what the declarations may remove', () => {
+    let kept: Awaited<ReturnType<typeof runConsumer>>
+    beforeAll(async () => {
+      kept = await runConsumer(KEPT_26, `${HONEST}${PLAIN}`)
+    }, 180_000)
+
+    it('F1, F10: a grouping name that is an input column, and a join the WHERE matched, are no contradiction', () => {
+      expect(conflicts(kept.result)).toEqual([])
+      expect(kept.result.diagnostics).toEqual([])
+      const planned = entryOf(kept.result.text, 'f|public|s26_noted_rows|*')
+      expect(/row: PgrstObject<\{ (.*?) \}>/.exec(planned)?.[1]).toBe(
+        'body: string; shout: string; other: string | null'
+      )
+      expect(functionEntry(kept.result.text, 's26_identity_rows')).toContain('id: number\n')
+    })
+
+    it('F5: a STRICT function whose body makes no NULL of its own still takes the declaration', () => {
+      expect(kept.rejected).toEqual([])
+      expect(functionEntry(kept.result.text, 's26_plain_label')).toContain('Returns: string\n')
+      expect(functionEntry(kept.result.text, 's26_checked_label')).toContain(
+        'Returns: string | null'
+      )
+    })
+  })
 })

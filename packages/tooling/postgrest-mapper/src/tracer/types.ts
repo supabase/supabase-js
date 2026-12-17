@@ -230,7 +230,8 @@ export interface Tracer {
    * - a function returning one value needs a body that returns a row for any data: no FROM and no WHERE, an ungrouped
    *   aggregate query (no GROUP BY, HAVING, LIMIT or OFFSET), or VALUES. Otherwise a missing row makes the result NULL;
    * - a `STRICT` function with an input argument stays unproven: PostgREST passes a JSON `null` as SQL NULL, and a strict
-   *   function then returns NULL without running its body;
+   *   function then returns NULL without running its body. Its body is still traced, for the NULL it makes (`queryNull`)
+   *   when no argument is NULL;
    * - the column is proven by the tracer's rules for a view column (`CASE`, boolean expressions, `count`, `EXISTS`,
    *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.outputTypes`).
    */
