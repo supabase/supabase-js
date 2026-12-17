@@ -215,10 +215,10 @@ describe('the Returns of a function keeps a claim off a column the body does not
 
   it('gives a claim to the overload whose body is traced, and none to the one that has the same argument names', () => {
     const overloads = returnsOfOverloads('s19_overloaded')
-    expect([...overloads.keys()].sort()).toEqual(['number', 'string'])
-    expect(overloads.get('string')).toContain(`message: ${CLAIMED}`)
-    expect(overloads.get('number')).toContain('message: string | null')
-    expect(overloads.get('number')).not.toContain('OV.')
+    expect([...overloads.keys()].sort()).toEqual(['number | null', 'string | null'])
+    expect(overloads.get('string | null')).toContain(`message: ${CLAIMED}`)
+    expect(overloads.get('number | null')).toContain('message: string | null')
+    expect(overloads.get('number | null')).not.toContain('OV.')
   })
 
   it('gives a claim to the overload of the traced row type, and none to the one of a table of the same name', () => {

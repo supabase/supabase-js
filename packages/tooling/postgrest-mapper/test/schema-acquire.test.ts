@@ -326,7 +326,7 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 1 \(this version reads format 3\); re-acquire the snapshot/
+        /unsupported snapshot format 1 \(this version reads format 4\); re-acquire the snapshot/
       )
       await expect(acquireSchema({ source: 'snapshot', path })).rejects.toMatchObject({
         code: 'snapshot-invalid',
@@ -352,7 +352,40 @@ describe('schema acquisition from the supabase-local stack', () => {
       }
       require('node:fs').writeFileSync(path, JSON.stringify(stale))
       await expect(readSnapshot(path)).rejects.toThrow(
-        /unsupported snapshot format 2 \(this version reads format 3\); re-acquire the snapshot/
+        /unsupported snapshot format 2 \(this version reads format 4\); re-acquire the snapshot/
+      )
+    })
+
+    test('a snapshot of format 3, without whether a domain is NOT NULL, is refused, and a type without the fact is rejected', async () => {
+      const path = join(dir, 'format-3.json')
+      const good = JSON.parse(serializeSnapshot(snapshotFromSchema(schema)))
+      const types: Record<string, unknown>[] = good.supplementary.types
+      // the acquisition reads what the catalog says of a domain: the control, then the same type without the fact
+      const required = types.find((t) => t.name === 's24_required_text')
+      expect(required).toMatchObject({ kind: 'd', notNull: true })
+      // a domain over one is not NOT NULL itself: what it excludes is read down the chain
+      expect(types.find((t) => t.name === 's24_required_slug')).toMatchObject({
+        kind: 'd',
+        notNull: false,
+      })
+      require('node:fs').writeFileSync(path, JSON.stringify({ ...good, format: 3 }))
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 3/)
+      const write = (edit: (type: Record<string, unknown>) => Record<string, unknown>) =>
+        require('node:fs').writeFileSync(
+          path,
+          JSON.stringify({
+            ...good,
+            supplementary: {
+              ...good.supplementary,
+              types: types.map((t) => (t === required ? edit(t) : t)),
+            },
+          })
+        )
+      write((t) => t)
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 4 })
+      write(({ notNull: _dropped, ...t }) => t)
+      await expect(readSnapshot(path)).rejects.toThrow(
+        /supplementary\.types\[\d+\]\.notNull: expected a boolean/
       )
     })
 
@@ -375,7 +408,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         )
       // the control: the snapshot as it was acquired reads
       write((r) => r)
-      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 3 })
+      await expect(readSnapshot(path)).resolves.toMatchObject({ format: 4 })
       // the boolean of format 2
       write((r) => ({ ...r, insteadTriggers: true }))
       await expect(readSnapshot(path)).rejects.toThrow(
@@ -404,8 +437,8 @@ describe('schema acquisition from the supabase-local stack', () => {
         writeSnapshot(path, schema).then(() =>
           require('node:fs').writeFileSync(path, JSON.stringify(value))
         )
-      await write({ ...good, format: 4 })
-      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 4/)
+      await write({ ...good, format: 5 })
+      await expect(readSnapshot(path)).rejects.toThrow(/unsupported snapshot format 5/)
       await write({ ...good, pgVersionNum: 'x', dump: [] })
       await expect(readSnapshot(path)).rejects.toThrow(
         /pgVersionNum: expected an integer[\s\S]*dump: expected/

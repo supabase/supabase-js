@@ -477,6 +477,17 @@ export class PrintedOverrides {
     }
   }
 
+  /**
+   * Whether the file declares the result of a function never NULL. For a STRICT function that holds only of a call that
+   * sends no NULL, so the arguments of such a call take none.
+   */
+  declaresNeverNull(key: string): boolean {
+    const fn = this.functions.get(key)
+    if (!fn?.returns?.nonNull) return false
+    this.add({ kind: 'function', claim: fn, dimension: 'returns' })
+    return true
+  }
+
   /** Whether the file declares a column of the rows of a function: its rows are printed column by column then. */
   hasFields(key: string): boolean {
     return (this.functions.get(key)?.returns?.fields.size ?? 0) > 0

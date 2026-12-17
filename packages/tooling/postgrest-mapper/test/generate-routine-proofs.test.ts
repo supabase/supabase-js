@@ -154,10 +154,10 @@ describe('a scalar result the tracer proves never NULL', () => {
 
     // the printed declarations: the same verdicts, and no call is an error
     expect(text).toMatch(
-      /proof_count_messages: \{\n\s+Args: \{\n\s+search_username: string\n\s+\}\n\s+Returns: number\n/
+      /proof_count_messages: \{\n\s+Args: \{\n\s+search_username: string \| null\n\s+\}\n\s+Returns: number\n/
     )
     expect(text).toMatch(
-      /proof_strict_count: \{\n\s+Args: \{\n\s+n: number\n\s+\}\n\s+Returns: number \| null\n/
+      /proof_strict_count: \{\n\s+Args: \{\n\s+n: number \| null\n\s+\}\n\s+Returns: number \| null\n/
     )
     expect(text).not.toMatch(/error: "/)
     expect(text).not.toMatch(/^\s+required:/m)

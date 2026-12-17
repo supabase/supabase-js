@@ -7,6 +7,7 @@ import {
   sameType,
   catalogTypeFacts,
   classifyType,
+  excludesNull,
   normalizeType,
   tsTypeOf,
   type TypeContext,
@@ -33,6 +34,10 @@ export interface RoutineDescriptor {
   computed: boolean
   /** The input arguments in order: `Args` keys the call may carry, by name (`''` for an unnamed one) */
   args: readonly RoutineArg[]
+  /** The names of the arguments whose type excludes NULL (a domain declared NOT NULL): a call that sends NULL for one fails */
+  nonNullArgs: readonly string[]
+  /** `proisstrict`: a NULL argument returns NULL (a set: no row) without running the body */
+  strict: boolean
   /** The names a call must pass, each once, in argument order */
   requiredKeys: readonly string[]
   /** Every name a call may pass, each once, in argument order: the required ones and those with a default value or variadic */
@@ -140,7 +145,7 @@ export function buildRoutineDescriptors(
   supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes' | 'relations'>,
   proofs: ReadonlyMap<string, ProofResult> = new Map()
 ): RoutineDescriptors {
-  const { domains, arrays } = catalogTypeFacts([
+  const { domains, notNullDomains, arrays } = catalogTypeFacts([
     ...supplementary.types,
     ...supplementary.referencedTypes,
   ])
@@ -149,6 +154,7 @@ export function buildRoutineDescriptors(
     composites: new Set(),
     relations: new Map(),
     domains,
+    notNullDomains,
     arrays,
   }
   const rowTypes = new Set(supplementary.relations.map((r) => relationKey(r.schema, r.name)))
@@ -232,6 +238,8 @@ export function buildRoutineDescriptors(
       exposed: !trigger(type) && isCallable(fn.argNames, fn.argTypes),
       computed: isComputed(fn, rowTypes),
       args,
+      nonNullArgs: args.filter((a) => excludesNull(a.type, dimsContext)).map((a) => a.name),
+      strict: overload.strict,
       requiredKeys: required,
       allowedKeys: allowed,
       transport: { body },
@@ -285,9 +293,7 @@ export function routineOfCall(
     (r) => r.args.length === params.length && r.args.every((a, i) => a.name === params[i]!.name)
   )
   if (named.length === 1) return named[0]
-  const typed = named.filter((r) =>
-    r.args.every((a, i) => sameType(a.type, params[i]!.type))
-  )
+  const typed = named.filter((r) => r.args.every((a, i) => sameType(a.type, params[i]!.type)))
   return typed.length === 1 ? typed[0] : undefined
 }
 

@@ -27,6 +27,8 @@ import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
 
 const EMPTY_OBJECT = '{ [_ in never]: never }'
+/** A printed argument type that takes NULL already: a union with `null`, and `JsonIn`, which holds it */
+const NULLABLE_TYPE = /(^| \| )(null|JsonIn)( \| |$)/
 
 interface Member {
   name: string
@@ -322,17 +324,34 @@ export function printDatabase(input: PrintDatabaseInput): string {
     if (r.args.length === 0) return 'Record<string, never>'
     const seen = new Set<string>()
     const members: Member[] = []
+    // An argument a call sends takes NULL (omitting it selects the default, an explicit NULL is a value), unless its
+    // type excludes it (a NOT NULL domain), it is the body of the request, or the file declares the result of a STRICT
+    // function never NULL, which holds only of a call that sends none.
+    const strictNeverNull =
+      r.strict &&
+      r.result.nullable &&
+      !r.result.setof &&
+      overrides.declaresNeverNull(r.signature.id)
     for (const arg of r.args) {
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
       const listed = variant?.includes(arg.name) ?? false
       const absent = variant !== undefined && !listed && affected.has(arg.name)
+      const takesNull =
+        !strictNeverNull && r.transport.body === null && !r.nonNullArgs.includes(arg.name)
+      let type = 'never'
+      if (!absent) {
+        const base = tsTypeOf(arg.type, argCtx)
+        const declared = overrides.argType(r.signature.id, arg.name, base)
+        type =
+          takesNull && (declared !== base || !NULLABLE_TYPE.test(base))
+            ? `${declared} | null`
+            : declared
+      }
       members.push({
         name: arg.name,
         optional: absent || (!listed && !r.requiredKeys.includes(arg.name)),
-        type: absent
-          ? 'never'
-          : overrides.argType(r.signature.id, arg.name, tsTypeOf(arg.type, argCtx)),
+        type,
       })
     }
     return object(members, indent)

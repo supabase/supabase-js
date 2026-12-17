@@ -158,6 +158,8 @@ export interface TypeContext {
   relations: ReadonlyMap<string, readonly CompositeAttribute[]>
   /** Domain to the type it is defined over (`relationKey('public', 'positive_int')` to `int4`) */
   domains: ReadonlyMap<string, string>
+  /** The domains declared NOT NULL (mapper-only): no value of such a type, or of a domain over one, is NULL. Default: none */
+  notNullDomains?: ReadonlySet<string>
   /**
    * Array type of a user type to the element type (`relationKey('public', '_user_status')` to `public.user_status`):
    * the planner reports such an array by its own identifier. Default: none
@@ -235,19 +237,38 @@ export function rememberDomain(
  */
 export function catalogTypeFacts(types: readonly SupplementaryType[]): {
   domains: Map<string, string>
+  notNullDomains: Set<string>
   arrays: Map<string, NormalizedType>
 } {
   const domains = new Map<string, string>()
+  const notNullDomains = new Set<string>()
   const arrays = new Map<string, NormalizedType>()
   for (const t of types) {
     const key = relationKey(t.schema, t.name)
     if (t.kind === 'd' && typeof t.base === 'string') domains.set(key, t.base)
+    if (t.kind === 'd' && t.notNull === true) notNullDomains.add(key)
     if (typeof t.element === 'string') {
       const element = normalizeType(t.element)
       arrays.set(key, { ...element, schema: element.schema ?? t.schema })
     }
   }
-  return { domains, arrays }
+  return { domains, notNullDomains, arrays }
+}
+
+/**
+ * Whether no value of a type is NULL: it is a domain declared NOT NULL, or one over such a domain. An array of a domain
+ * is a value of its own, which can be NULL whatever its elements are.
+ */
+export function excludesNull(type: string, ctx: TypeContext): boolean {
+  let current = normalizeType(type)
+  for (let i = 0; i < 8 && current.dims === 0; i++) {
+    const key = relationKey(current.schema ?? DEFAULT_SCHEMA, current.name)
+    if (ctx.notNullDomains?.has(key)) return true
+    const next = ctx.domains.get(key)
+    if (next === undefined) return false
+    current = normalizeType(next)
+  }
+  return false
 }
 
 /** Follows a domain to the type it is defined over (and the array dimensions it adds). Guards against a cycle. */

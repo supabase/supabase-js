@@ -183,7 +183,7 @@ supabase.from('users').select('username, get_messages(id, message)')
 
   it('narrows an argument to the declared type', () => {
     expect(functionEntry(generated.text, 'fc_settings')).toContain(
-      `owner_name: ${claimOf('public.fc_settings(text)', 'args', 'fields', 'owner_name', 'value')}\n`
+      `owner_name: ${claimOf('public.fc_settings(text)', 'args', 'fields', 'owner_name', 'value')} | null\n`
     )
   })
 
@@ -191,10 +191,10 @@ supabase.from('users').select('username, get_messages(id, message)')
     const entry = functionEntry(generated.text, 'fc_find_messages')
     expect(entry.match(/\bArgs: \{/g)).toHaveLength(2)
     expect(entry).toContain(
-      'Args: {\n              search_username: string\n              search: string\n              in_channel: number\n            }'
+      'Args: {\n              search_username: string | null\n              search: string | null\n              in_channel: number | null\n            }'
     )
     expect(entry).toContain(
-      'Args: {\n              search_username: string\n              search?: never\n              in_channel?: never\n            }'
+      'Args: {\n              search_username: string | null\n              search?: never\n              in_channel?: never\n            }'
     )
   })
 
@@ -580,9 +580,9 @@ describe('function overrides: variants over some of the arguments', () => {
     expect(r.diagnostics).toEqual([])
     // `search` is always sent, the name stays required and `in_channel` stays optional
     const entry = functionEntry(r.text, 'fc_find_messages')
-    expect(entry).toContain('search_username: string\n')
-    expect(entry).toContain('search: string\n')
-    expect(entry).toContain('in_channel?: number\n')
+    expect(entry).toContain('search_username: string | null\n')
+    expect(entry).toContain('search: string | null\n')
+    expect(entry).toContain('in_channel?: number | null\n')
     expect(entry).not.toContain('never')
   }, 180_000)
 

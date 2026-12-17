@@ -140,11 +140,11 @@ import type { Equal, Expect, Json } from './helpers'
 import type { JsonIn } from './db'
 type F = SupabaseDatabase['public']['Functions']
 export type GetStatus = Expect<Equal<F['get_status'], {
-  Args: { name_param: string }
+  Args: { name_param: string | null }
   Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
 }>>
 export type EchoAddress = Expect<Equal<F['echo_address'], {
-  Args: { address: SupabaseDatabase['public']['CompositeTypes']['address'] }
+  Args: { address: SupabaseDatabase['public']['CompositeTypes']['address'] | null }
   Returns: SupabaseDatabase['public']['CompositeTypes']['address']
 }>>
 // a single OUT column of a named row type answers that row, expanded: PostgREST has no \`u\` key for it
@@ -185,11 +185,11 @@ export type ArrayOptions = Expect<Equal<F['int_array_upto']['SetofOptions'], {
 }>>
 // a function that returns one value says nothing of the kind
 export type NoOptions = Expect<Equal<'SetofOptions' extends keyof F['get_status'] | keyof F['void_func'] ? true : false, false>>
-// a function of a table row takes the composite value
+// a function of a table row takes the composite value, or NULL
 type UserRow = SupabaseDatabase['public']['Tables']['users']['Row']
-export type RowArg = Expect<Equal<F['get_user_messages']['Args'], { user_row: { [K in keyof UserRow]: (K extends 'data' ? JsonIn : UserRow[K]) | null } }>>
-// an argument with a default is optional
-export type Optional = Expect<Equal<F['function_with_optional_param']['Args'], { param?: string }>>
+export type RowArg = Expect<Equal<F['get_user_messages']['Args'], { user_row: { [K in keyof UserRow]: (K extends 'data' ? JsonIn : UserRow[K]) | null } | null }>>
+// an argument with a default is optional, and takes NULL as every argument does
+export type Optional = Expect<Equal<F['function_with_optional_param']['Args'], { param?: string | null }>>
 `,
     'brand.ts': `
 import type { Equal, Expect } from './helpers'

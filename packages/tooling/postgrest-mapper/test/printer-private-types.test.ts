@@ -85,8 +85,8 @@ export type Dictionary = Expect<Equal<SupabasePrivateTypes['private']['action'],
 export type Kind = Expect<Equal<P['Tables']['audit']['Row']['kind'], Action>>
 export type Kinds = Expect<Equal<P['Tables']['audit']['Row']['kinds'], Action[]>>
 export type Domain = Expect<Equal<P['Tables']['audit']['Row']['event'], Action>>
-export type ArrayArg = Expect<Equal<P['Functions']['record_all']['Args'], { v: Action[] }>>
-export type DomainArg = Expect<Equal<P['Functions']['record_many']['Args'], { v: Action[] }>>
+export type ArrayArg = Expect<Equal<P['Functions']['record_all']['Args'], { v: Action[] | null }>>
+export type DomainArg = Expect<Equal<P['Functions']['record_many']['Args'], { v: Action[] | null }>>
 export type Returned = Expect<Equal<P['Functions']['record_all']['Returns'], Action | null>>
 // @ts-expect-error the schema is no member of the database
 export type NoSchema = SupabaseDatabase['private']
