@@ -5,7 +5,8 @@ import { createTempProject } from './support/project'
 
 // A NULL the query makes itself is no declaration's to remove, through a `*` under grouping sets, a CASE with no ELSE
 // under a strict operator or NOT; a stored nullable column of a LEFT JOIN's table that a WHERE rejects NULL for proves
-// the join matched. The functions are those of migration 31 (`s31_*`), over the tables of migrations 20 and 28.
+// the join matched. The functions are those of migration 31 (`s31_*`), over the tables of migrations 20 and 28; the
+// exact types a grouping key is compared by and the NULLs a grouping set makes are those of migration 48 (`s48_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -48,6 +49,24 @@ const FUNCTIONS = [
   's46_enum_text_of_item',
   's46_star_scale_change',
   's46_explicit_scale_change',
+  's48_cte_typmod_kept',
+  's48_cte_typmod_repeated',
+  's48_bare_target_shadowed',
+  's48_bare_target_qualified',
+  's48_bare_target_keyword',
+  's48_bare_target_builtin_first',
+  's48_bare_target_implicit_builtin',
+  's48_typmod_repeated',
+  's48_typmod_dropped',
+  's48_matview_enum_explicit',
+  's48_matview_enum_star',
+  's48_computed_enum_explicit',
+  's48_case_one_branch',
+  's48_coalesce_disjoint_sets',
+  's48_coalesce_grand_total',
+  's48_case_every_branch',
+  's48_user_cast_of_item',
+  's48_enum_text_of_item',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -82,6 +101,36 @@ const declare = (fn: string, fields: Record<string, string>): string =>
   `    'public.${fn}()': { returns: { fields: { ${Object.keys(fields)
     .map((f) => `${f}: { nullable: false }`)
     .join(', ')} } }, reason: 'r' },\n`
+
+/** The `name: type` pairs of a printed planned row */
+function fieldsOf(row: string): Record<string, string> {
+  return Object.fromEntries(
+    row.split('; ').map((field) => {
+      const colon = field.indexOf(': ')
+      return [field.slice(0, colon), field.slice(colon + 2)]
+    })
+  )
+}
+
+/**
+ * Generation succeeded, and each declared field is no longer nullable in the printed planned row of its function: a
+ * declaration that is accepted but not applied, or refused under another diagnostic, is not this.
+ */
+function expectNarrowed(
+  plain: GenerateDeclarationsResult,
+  kept: GenerateDeclarationsResult,
+  narrowed: Record<string, string[]>
+): void {
+  expect(kept.diagnostics).toEqual([])
+  for (const [fn, fields] of Object.entries(narrowed)) {
+    const before = fieldsOf(plannedRow(plain.text, `f|public|${fn}|*`))
+    const after = fieldsOf(plannedRow(kept.text, `f|public|${fn}|*`))
+    for (const field of fields) {
+      expect(before[field]).toMatch(/ \| null$/)
+      expect(after[field]).toBe(before[field]!.replace(/ \| null$/, ''))
+    }
+  }
+}
 
 describe('the rows of a function whose query makes a NULL the tracer used to lose', () => {
   let plain: GenerateDeclarationsResult
@@ -332,7 +381,10 @@ ${declare('s44_grouped_integer_spelling', { ok: '' })}${declare('s42_grouped_ide
 ${declare('s44_grouped_other_integer', { ok: '' })}${declare('s44_grouped_meaningful_cast', { amount: '' })}${declare('s44_star_rollup_meaningful_cast', { name: '' })}  }
 }
 `)
-    expect(conflicts(kept)).toEqual([])
+    expectNarrowed(plain, kept, {
+      s44_grouped_meaningful_cast: ['amount'],
+      s44_star_rollup_meaningful_cast: ['name'],
+    })
   }, 360_000)
 })
 
@@ -398,6 +450,101 @@ ${declare('s46_cast_selected_over_item', { label: '' })}${declare('s46_identity_
 ${declare('s46_cast_selected_other_item', { label: '' })}${declare('s46_grouped_inner_meaningful_cast', { amount: '' })}${declare('s46_star_scale_change', { price: '' })}${declare('s46_explicit_scale_change', { price: '' })}  }
 }
 `)
-    expect(conflicts(kept)).toEqual([])
+    expectNarrowed(plain, kept, {
+      s46_cast_selected_other_item: ['label'],
+      s46_grouped_inner_meaningful_cast: ['amount'],
+      s46_star_scale_change: ['price'],
+      s46_explicit_scale_change: ['price'],
+    })
+  }, 360_000)
+})
+
+describe('exact types for the grouping keys, and the NULLs a grouping set makes per set (c17a: F2-F7)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+  const status = "SupabaseDatabase['public']['Enums']['user_status']"
+
+  it('F2: a CTE column keeps its type modifier, so a bare cast of it is another grouping item', () => {
+    expect(rowOf('s48_cte_typmod_kept')).toBe('x: number | null; n: number')
+    // the control: the cast repeats the modifier, and the column is in every set
+    expect(rowOf('s48_cte_typmod_repeated')).toBe('x: number; n: number')
+  })
+
+  it('F3: a bare type name that a schema before pg_catalog defines is no identity cast', () => {
+    expect(rowOf('s48_bare_target_shadowed')).toBe('id: number | null; n: number')
+    // the controls: a qualified name, a keyword type, and a path that lists pg_catalog first or not at all
+    for (const fn of [
+      's48_bare_target_qualified',
+      's48_bare_target_keyword',
+      's48_bare_target_builtin_first',
+      's48_bare_target_implicit_builtin',
+    ])
+      expect(rowOf(fn)).toBe('id: number; n: number')
+  })
+
+  it('F4: a cast that repeats the modifier of the column is an identity, another one is not', () => {
+    expect(rowOf('s48_typmod_repeated')).toBe('price: number | null; n: number')
+    expect(rowOf('s48_typmod_dropped')).toBe('id: number; price: number | null; n: number')
+  })
+
+  it('F5: the declared type of a column the tracer does not follow is still the catalog type', () => {
+    for (const fn of [
+      's48_matview_enum_explicit',
+      's48_matview_enum_star',
+      's48_computed_enum_explicit',
+    ])
+      expect(rowOf(fn)).toBe(`status: ${status} | null; n: number`)
+  })
+
+  it('F6 and F7: a conditional expression or a cast function is NULL only where the data says', () => {
+    for (const fn of [
+      's48_case_one_branch',
+      's48_coalesce_disjoint_sets',
+      's48_coalesce_grand_total',
+      's48_case_every_branch',
+    ])
+      expect(rowOf(fn)).toBe('k: number | null; n: number')
+    expect(rowOf('s48_user_cast_of_item')).toBe('online: boolean | null; n: number')
+    expect(rowOf('s48_enum_text_of_item')).toBe('label: string | null; n: number')
+  })
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed', { id: '' })}${declare('s48_typmod_repeated', { price: '' })}${declare('s48_matview_enum_explicit', { status: '' })}${declare('s48_matview_enum_star', { status: '' })}${declare('s48_computed_enum_explicit', { status: '' })}${declare('s48_coalesce_grand_total', { k: '' })}${declare('s48_case_every_branch', { k: '' })}${declare('s48_enum_text_of_item', { label: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(9)
+    for (const message of messages) expect(message).toMatch(/grouping column under GROUPING SETS/)
+    for (const fn of [
+      's48_cte_typmod_kept',
+      's48_bare_target_shadowed',
+      's48_typmod_repeated',
+      's48_matview_enum_explicit',
+      's48_matview_enum_star',
+      's48_computed_enum_explicit',
+      's48_coalesce_grand_total',
+      's48_case_every_branch',
+      's48_enum_text_of_item',
+    ])
+      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s48_typmod_dropped', { price: '' })}${declare('s48_case_one_branch', { k: '' })}${declare('s48_coalesce_disjoint_sets', { k: '' })}${declare('s48_user_cast_of_item', { online: '' })}  }
+}
+`)
+    expectNarrowed(plain, kept, {
+      s48_typmod_dropped: ['price'],
+      s48_case_one_branch: ['k'],
+      s48_coalesce_disjoint_sets: ['k'],
+      s48_user_cast_of_item: ['online'],
+    })
   }, 360_000)
 })
