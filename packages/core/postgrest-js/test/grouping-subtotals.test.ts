@@ -3,7 +3,8 @@ import { expectType, TypeEqual } from './types'
 
 // The rows of the grouping sets of migrations 00000000000046_grouping_set_typed_keys.sql,
 // 00000000000048_grouping_typed_keys_and_null_sets.sql and
-// 00000000000050_grouping_unknown_identities_and_carried_facts.sql agree with the types the planner prints: a NULL the query makes
+// 00000000000050_grouping_unknown_identities_and_carried_facts.sql and
+// 00000000000052_grouping_common_types_and_null_composition.sql agree with the types the planner prints: a NULL the query makes
 // in the subtotal rows is in the type, and a NULL it does not make is no more than possible. Each function answers in
 // one statement, so the rows are read against each other, not against fixed data. Runs against the test stack.
 const postgrest = new PostgrestClient('http://localhost:54321/rest/v1')
@@ -253,5 +254,173 @@ describe('what the tracer cannot tell, and the facts it carries (migration 50)',
     // the control: the cast of a domain over a builtin type keeps the NULL of the grand total row
     const text = read(await postgrest.rpc('s50_private_domain_text'))
     expect(nulls(text, 'label')).toHaveLength(1)
+  })
+})
+
+describe('the common type of VALUES and COALESCE, aggregate results, array ranks and carried NULLs (migration 52)', () => {
+  const nulls = <T>(rows: T[], field: keyof T) => rows.filter((row) => row[field] === null)
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+
+  test('a domain that meets a literal is its base type: the cast to the domain is another expression', async () => {
+    expectType<
+      TypeEqual<Fns['s52_values_domain_literal']['Returns'][number]['present'], boolean | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_values_domain_literal')), 'present')).toHaveLength(1)
+    // the control: every row is the domain, the cast is the identity
+    expectType<TypeEqual<Fns['s52_values_domain_all']['Returns'][number]['present'], boolean>>(true)
+    const all = read(await postgrest.rpc('s52_values_domain_all'))
+    expect(all.length).toBeGreaterThan(0)
+    expect(nulls(all, 'present')).toHaveLength(0)
+  })
+
+  test('rows of no type are text, two numeric types the wider one: the cast to it is the identity', async () => {
+    expectType<TypeEqual<Fns['s52_values_text_rollup']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    expectType<TypeEqual<Fns['s52_values_numeric_rollup']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_values_text_rollup')), 'label')).toHaveLength(1)
+    expect(nulls(read(await postgrest.rpc('s52_values_numeric_rollup')), 'k')).toHaveLength(1)
+    // the controls: the item makes the column part of every set
+    expectType<TypeEqual<Fns['s52_values_text_kept']['Returns'][number]['label'], string>>(true)
+    expectType<TypeEqual<Fns['s52_values_numeric_kept']['Returns'][number]['k'], number>>(true)
+    expect(nulls(read(await postgrest.rpc('s52_values_text_kept')), 'label')).toHaveLength(0)
+    expect(nulls(read(await postgrest.rpc('s52_values_numeric_kept')), 'k')).toHaveLength(0)
+  })
+
+  test('a COALESCE of a domain and a literal is text, not the domain', async () => {
+    expectType<
+      TypeEqual<Fns['s52_coalesce_domain_literal']['Returns'][number]['label'], string | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_coalesce_domain_literal')), 'label')).toHaveLength(1)
+    // the control: the cast to text is the identity
+    expectType<TypeEqual<Fns['s52_coalesce_text_kept']['Returns'][number]['label'], string>>(true)
+    const kept = read(await postgrest.rpc('s52_coalesce_text_kept'))
+    expect(kept.length).toBeGreaterThan(0)
+    expect(nulls(kept, 'label')).toHaveLength(0)
+  })
+
+  test('string_agg(unknown, bytea) is the bytea one: the cast to text is another expression', async () => {
+    expectType<TypeEqual<Fns['s52_string_agg_bytea']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    // one subtotal row per group of the aggregate
+    expect(nulls(read(await postgrest.rpc('s52_string_agg_bytea')), 'label')).toHaveLength(2)
+    // the control: the text one, whose cast to text is the identity
+    expectType<TypeEqual<Fns['s52_string_agg_text']['Returns'][number]['label'], string>>(true)
+    const text = read(await postgrest.rpc('s52_string_agg_text'))
+    expect(text.length).toBeGreaterThan(0)
+    expect(nulls(text, 'label')).toHaveLength(0)
+  })
+
+  test('a written array rank is no other type', async () => {
+    expectType<
+      TypeEqual<Fns['s52_array_rank_rollup']['Returns'][number]['missing'], boolean | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_array_rank_rollup')), 'missing')).toHaveLength(1)
+    // the control: the item is the selected one in every set
+    expectType<TypeEqual<Fns['s52_array_rank_item']['Returns'][number]['missing'], boolean>>(true)
+    const item = read(await postgrest.rpc('s52_array_rank_item'))
+    expect(item.length).toBeGreaterThan(0)
+    expect(nulls(item, 'missing')).toHaveLength(0)
+  })
+
+  test('a bare type name is the first definition along the search path', async () => {
+    expectType<TypeEqual<Fns['s52_bare_domain_target']['Returns'][number]['id'], number | null>>(
+      true
+    )
+    // the cast to the domain of `public` is not the column: the sets that omit the column have a NULL id
+    expect(nulls(read(await postgrest.rpc('s52_bare_domain_target')), 'id')).toHaveLength(3)
+    // the control: `public` has no `int8`, the cast is the builtin identity
+    expectType<TypeEqual<Fns['s52_bare_builtin_target']['Returns'][number]['id'], number>>(true)
+    const builtin = read(await postgrest.rpc('s52_bare_builtin_target'))
+    expect(builtin.length).toBeGreaterThan(0)
+    expect(nulls(builtin, 'id')).toHaveLength(0)
+  })
+
+  test('a path that omits pg_catalog searches it first, then the schemas in order', async () => {
+    // `public` is the whole path, or follows pg_catalog: the bare name is its domain either way
+    expectType<
+      TypeEqual<Fns['s52_bare_domain_target_implicit']['Returns'][number]['id'], number | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_bare_domain_target_implicit')), 'id')).toHaveLength(
+      3
+    )
+    expectType<
+      TypeEqual<Fns['s52_bare_domain_target_catalog_first']['Returns'][number]['id'], number | null>
+    >(true)
+    expect(
+      nulls(read(await postgrest.rpc('s52_bare_domain_target_catalog_first')), 'id')
+    ).toHaveLength(3)
+    // the control: `int8` is a pg_catalog type, which ends the search before `public`
+    expectType<TypeEqual<Fns['s52_bare_builtin_target_implicit']['Returns'][number]['id'], number>>(
+      true
+    )
+    const builtin = read(await postgrest.rpc('s52_bare_builtin_target_implicit'))
+    expect(builtin.length).toBeGreaterThan(0)
+    expect(nulls(builtin, 'id')).toHaveLength(0)
+  })
+
+  test('a typed literal in one subtree hides no difference in another', async () => {
+    expectType<
+      TypeEqual<Fns['s52_typed_literal_other_item']['Returns'][number]['k'], number | null>
+    >(true)
+    expect(nulls(read(await postgrest.rpc('s52_typed_literal_other_item')), 'k')).toHaveLength(3)
+    // the control: the conversion to its own type is the identity
+    expectType<TypeEqual<Fns['s52_typed_literal_same_item']['Returns'][number]['k'], number>>(true)
+    const same = read(await postgrest.rpc('s52_typed_literal_same_item'))
+    expect(same.length).toBeGreaterThan(0)
+    expect(nulls(same, 'k')).toHaveLength(0)
+  })
+
+  test('a NULL there for every row is carried through the CTE, a value is not', async () => {
+    expectType<TypeEqual<Fns['s52_null_column_fallback']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_null_column_fallback')), 'k')).toHaveLength(1)
+    // the control: the column has a value in every row, which the set that omits `id` has
+    expectType<TypeEqual<Fns['s52_value_column_fallback']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_value_column_fallback')), 'k')).toHaveLength(0)
+  })
+
+  test('a COALESCE of two conditional NULLs is NULL in no row, one with a NULL constant is', async () => {
+    expectType<TypeEqual<Fns['s52_coalesce_two_cases']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_coalesce_two_cases')), 'label')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s52_coalesce_null_and_case']['Returns'][number]['label'], string | null>
+    >(true)
+    // the NULL status and the grand total row
+    expect(nulls(read(await postgrest.rpc('s52_coalesce_null_and_case')), 'label')).toHaveLength(2)
+  })
+
+  test('a COALESCE of the NULLs of two outer joins is NULL where neither matched', async () => {
+    expectType<TypeEqual<Fns['s52_coalesce_two_joins']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    expect(nulls(read(await postgrest.rpc('s52_coalesce_two_joins')), 'label')).toHaveLength(1)
+    // the control: the CASE has a value exactly where the join missed
+    expectType<
+      TypeEqual<Fns['s52_coalesce_join_and_case']['Returns'][number]['label'], string | null>
+    >(true)
+    const joined = read(await postgrest.rpc('s52_coalesce_join_and_case'))
+    expect(joined.length).toBeGreaterThan(0)
+    expect(nulls(joined, 'label')).toHaveLength(0)
+  })
+
+  test('a domain no list of the catalog has keeps the cast function of its base type', async () => {
+    expectType<TypeEqual<Fns['s52_body_domain_cast']['Returns'][number]['online'], boolean | null>>(
+      true
+    )
+    const rows = read(await postgrest.rpc('s52_body_domain_cast'))
+    expect(rows.length).toBeGreaterThan(0)
+    expect(nulls(rows, 'online')).toHaveLength(0)
   })
 })

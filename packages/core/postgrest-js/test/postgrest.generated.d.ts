@@ -2095,6 +2095,92 @@ declare global {
           FactColumns: 'id' | 'label' | 'status'
           Relationships: []
         }
+        s52_notes: {
+          Row: {
+            id: number
+            account_id: number
+            body: string
+            tag: string | null
+          }
+          Insert: {
+            id: number
+            account_id: number
+            body: string
+            tag?: string | null
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            body?: string
+            tag?: string | null
+          }
+          FactColumns: 'account_id' | 'body' | 'id' | 'tag'
+          Relationships: []
+        }
+        s52_statuses: {
+          Row: {
+            id: number
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            id: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            id?: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'id' | 'status'
+          Relationships: []
+        }
+        s53_archive: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id: number
+            note: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_keyless: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_notes: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -4309,6 +4395,277 @@ declare global {
           Relationships: []
         }
         s51_update_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_checked_delete_triggered: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_checked_notes: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_checked_over_keyless: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_checked_trigger_notes: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_insert_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_keyless_ruled: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_keyless_update_intercepted: {
+          Row: {
+            id: number
+            note: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number | null
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_noted: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_over_archive: {
+          Row: {
+            id: number
+            note: string
+          }
+          Insert: {
+            id?: number
+            note?: string
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_over_insert_ruled: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_over_over_ruled_delete: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_over_ruled_delete: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_plain_over_ruled_delete: {
+          Row: {
+            id: number
+            note: string
+          }
+          WriteRow: {
+            id: number
+            note: string | null
+          }
+          Insert: {
+            id?: number
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string | null
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s53_ruled_delete: {
           Row: {
             id: number
             note: string
@@ -7460,6 +7817,342 @@ declare global {
             isSetofReturn: true
           }
         }
+        s52_array_rank_item: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_array_rank_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_bare_builtin_target: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_bare_builtin_target_implicit: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_bare_domain_target: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_bare_domain_target_catalog_first: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_bare_domain_target_implicit: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_body_domain_cast: {
+          Args: Record<string, never>
+          Returns: {
+            online: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_domain_literal: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_join_and_case: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_null_and_case: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_text_kept: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_two_cases: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_coalesce_two_joins: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_null_column_fallback: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_string_agg_bytea: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_string_agg_text: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_typed_literal_other_item: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_typed_literal_same_item: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_value_column_fallback: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_domain_all: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_domain_literal: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_numeric_kept: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_numeric_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_text_kept: {
+          Args: Record<string, never>
+          Returns: {
+            label: string
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s52_values_text_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -8884,6 +9577,292 @@ declare global {
           form: 'rows'
           row: PgrstObject<{ x: number | null; n: number }>
           source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_array_rank_item|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_array_rank_rollup|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_bare_builtin_target_implicit|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number; n: number }>
+          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_bare_builtin_target|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number; n: number }>
+          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_bare_domain_target_catalog_first|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_bare_domain_target_implicit|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_bare_domain_target|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_body_domain_cast|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ online: boolean | null; n: number }>
+          source: { row: PgrstObject<{ online: boolean | null; n: number }>; sources: { online: 'online'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_domain_literal|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_join_and_case|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_null_and_case|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_text_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string; n: number }>
+          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_two_cases|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_coalesce_two_joins|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s52_null_column_fallback|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_string_agg_bytea|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_string_agg_text|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string; n: number }>
+          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_typed_literal_other_item|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_typed_literal_same_item|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number; n: number }>
+          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_value_column_fallback|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_domain_all|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ present: boolean; n: number }>
+          source: { row: PgrstObject<{ present: boolean; n: number }>; sources: { present: 'present'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_domain_literal|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ present: boolean | null; n: number }>
+          source: { row: PgrstObject<{ present: boolean | null; n: number }>; sources: { present: 'present'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_numeric_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number; n: number }>
+          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_numeric_rollup|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_text_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string; n: number }>
+          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s52_values_text_rollup|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
         },
       ]
     }
