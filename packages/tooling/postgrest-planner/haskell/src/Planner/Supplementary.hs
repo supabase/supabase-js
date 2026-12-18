@@ -184,7 +184,7 @@ instance FromJSON Composite where
 data TypeItem = TypeItem Text Text (Maybe Text) (Maybe Text) (Maybe Text)
 
 instance FromJSON TypeItem where
-  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "kind" <*> (mfilter (not . T.null) <$> o .:? "base") <*> o .:? "element"
+  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "kind" <*> (mfilter (not . T.null) . fmap T.strip <$> o .:? "base") <*> o .:? "element"
 
 data CastItem = CastItem Text Text Text
 
