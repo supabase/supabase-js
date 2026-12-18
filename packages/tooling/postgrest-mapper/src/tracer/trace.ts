@@ -243,7 +243,7 @@ function commonExact(
   }
   const head = bases[0]!
   const of = (names: readonly string[]): boolean =>
-    bases.every((b) => b.schema === 'pg_catalog' && b.dims === 0 && names.includes(b.name))
+    bases.every((b) => b.schema === 'pg_catalog' && b.dims === head.dims && names.includes(b.name))
   const common = bases.every((b) => typeKey(b) === typeKey(head))
     ? head
     : of(WIDENING)
@@ -1276,6 +1276,10 @@ class Run {
         name: rt.name || figureColname(rt.val),
         ...verdict,
         ...(verdict.type === undefined ? {} : { type: arm ? verdict.type : settle(verdict.type) }),
+        // what nothing decided becomes `text` here, the exact type of a `text` value too
+        ...(!arm && verdict.type === UNKNOWN && verdict.exact === undefined
+          ? exactOfType('text')
+          : {}),
         ...(typeof named === 'object' ? joinRecovery(named) : {}),
       })
     }

@@ -8,8 +8,9 @@ import { createTempProject } from './support/project'
 // NULL of a set operation arm, of a VALUES row and of the unmatched side of a LEFT JOIN; a stored nullable column of a
 // LEFT JOIN's table that a WHERE rejects NULL for proves the join matched. The functions are those of the migrations
 // `s31_*` to `s61_*` that grouping sets do not touch, and those of migration 68 (`s68_*`): GROUPING SETS, ROLLUP and CUBE
-// are an opaque boundary, a USING column of two types is the value of a conversion, a parameter has its declared type, and
-// a value of a type the tracer does not read is still converted to the output type.
+// are an opaque boundary, a USING column of two types is the value of a conversion, a parameter has its declared type,
+// a value of a type the tracer does not read is still converted to the output type, and a settled literal and a numeric
+// array have the type they have in a UNION.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -58,6 +59,8 @@ const FUNCTIONS = [
   's68_case_param_to_status',
   's68_call_case_to_status',
   's68_call_case_to_marker',
+  's68_union_settled_literal',
+  's68_union_array_widening',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -306,10 +309,13 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
       ['s59_intersect_text_null', { k: '' }],
       ['s61_except_converting_marker', { k: '' }],
       ['s61_intersect_untyped_null', { k: '' }],
-      // c26a: I. A NULL row of the type of the parameters, and a value of an unread type converted to the type it has
+      // c26a: I, J. A NULL row of the type of the parameters, a value of an unread type converted to the type it has, a
+      // literal a CTE settled to text and arrays of two integer types
       ['s68_values_null_and_int_param', { k: '' }, 'integer'],
       ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
       ['s68_call_case_to_marker', { k: '' }],
+      ['s68_union_settled_literal', { k: '' }],
+      ['s68_union_array_widening', { k: '' }],
     ]
   const kept: typeof refused = [
     ['s52_coalesce_join_and_case', { label: '' }],
