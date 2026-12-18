@@ -62,6 +62,8 @@ describe('Common Errors', () => {
       const error = new StorageApiError('API error', 500, 'InternalError')
       const json = error.toJSON()
       expect(json).toEqual({
+        __isStorageError: true,
+        namespace: 'storage',
         name: 'StorageApiError',
         message: 'API error',
         status: 500,
@@ -73,6 +75,8 @@ describe('Common Errors', () => {
       const error = new StorageApiError('API error', 500, 'InternalError', 'vectors')
       const json = error.toJSON()
       expect(json).toEqual({
+        __isStorageError: true,
+        namespace: 'vectors',
         name: 'StorageVectorsApiError',
         message: 'API error',
         status: 500,
@@ -94,6 +98,8 @@ describe('Common Errors', () => {
     it('should include code in JSON when present', () => {
       const error = new StorageApiError('Access denied', 403, '403', 'storage', 'AccessDenied')
       expect(error.toJSON()).toEqual({
+        __isStorageError: true,
+        namespace: 'storage',
         name: 'StorageApiError',
         message: 'Access denied',
         status: 403,
@@ -229,6 +235,15 @@ describe('Common Errors', () => {
   })
 
   describe('JSON serialization', () => {
+    it('keeps the type guards working after a JSON round trip', () => {
+      const roundTrip = (error: unknown) => JSON.parse(JSON.stringify(error))
+
+      expect(isStorageError(roundTrip(new StorageApiError('Not found', 404, '404')))).toBe(true)
+      expect(isStorageError(roundTrip(new StorageUnknownError('Oops', new Error())))).toBe(true)
+      expect(isStorageVectorsError(roundTrip(new StorageVectorsError('Oops')))).toBe(true)
+      expect(isStorageVectorsError(roundTrip(new StorageError('Oops')))).toBe(false)
+    })
+
     it('should serialize StorageError with JSON.stringify', () => {
       const error = new StorageError('Upload failed', 'storage', 500, 'InternalError')
       const serialized = JSON.parse(JSON.stringify(error))

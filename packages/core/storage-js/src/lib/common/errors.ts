@@ -27,13 +27,19 @@ export class StorageError extends Error {
     this.statusCode = statusCode
   }
 
+  // Keep the marker and namespace so isStorageError() and isStorageVectorsError() still
+  // match after a JSON round trip, e.g. an error returned from a Next.js server action.
   toJSON(): {
+    __isStorageError: true
+    namespace: ErrorNamespace
     name: string
     message: string
     status: number | undefined
     statusCode: string | undefined
   } {
     return {
+      __isStorageError: true,
+      namespace: this.namespace,
       name: this.name,
       message: this.message,
       status: this.status,
@@ -80,13 +86,7 @@ export class StorageApiError extends StorageError {
     this.code = code
   }
 
-  toJSON(): {
-    name: string
-    message: string
-    status: number | undefined
-    statusCode: string | undefined
-    code: string | undefined
-  } {
+  toJSON(): ReturnType<StorageError['toJSON']> & { code: string | undefined } {
     return {
       ...super.toJSON(),
       code: this.code,
