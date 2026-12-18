@@ -12,6 +12,14 @@ import { decodeJWT } from '../../src/lib/helpers'
 
 describe('Docker: ECDSA P-384 JWT key', () => {
   test('getClaims fetches JWKS to verify asymmetric jwt', async () => {
+    const fetchedUrls: string[] = []
+
+    ecdsaP384JWTKeyClient['fetch'] = async (url: RequestInfo | URL, options = {}) => {
+      fetchedUrls.push(url.toString())
+      const response = await globalThis.fetch(url, options)
+      return response
+    }
+
     const { email, password } = mockUserCredentials()
     const {
       data: { user, session },
@@ -30,5 +38,10 @@ describe('Docker: ECDSA P-384 JWT key', () => {
     const { data, error } = await ecdsaP384JWTKeyClient.getClaims()
     expect(error).toBeNull()
     expect(data?.claims.email).toEqual(user?.email)
+
+    expect(fetchedUrls).toEqual([
+      DOCKER_URLS.ECDSA_P384_JWT_KEY + '/signup',
+      DOCKER_URLS.ECDSA_P384_JWT_KEY + '/.well-known/jwks.json',
+    ])
   })
 })

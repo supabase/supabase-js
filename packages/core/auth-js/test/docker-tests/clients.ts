@@ -7,7 +7,7 @@ export const DOCKER_URLS = {
   SIGNUP_ENABLED_AUTO_CONFIRM_ON: 'http://localhost:9998',
   SIGNUP_DISABLED_AUTO_CONFIRM_OFF: 'http://localhost:9997',
   SIGNUP_ENABLED_ASYMMETRIC_AUTO_CONFIRM_ON: 'http://localhost:9996',
-  SIGNUP_ECDSA_P384_JWT_KEY: 'http://localhost:9995',
+  ECDSA_P384_JWT_KEY: 'http://localhost:9995',
 } as const
 
 // Docker JWT secret
@@ -78,7 +78,7 @@ export const serviceRoleApiClient = new GoTrueAdminApi({
 })
 
 export const ecdsaP384JWTKeyClient = new GoTrueClient({
-  url: 'http://localhost:9995',
+  url: DOCKER_URLS.ECDSA_P384_JWT_KEY,
   autoRefreshToken: false,
   persistSession: true,
   storage: new MemoryStorage(),
