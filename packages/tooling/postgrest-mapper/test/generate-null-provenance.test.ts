@@ -86,7 +86,6 @@ const REFUSED = `export type Overrides = {
       returns: { fields: { constant_null: { nullable: false }, joined_body: { nullable: false } } },
       reason: 'r',
     },
-    'public.int_array_upto(integer)': { returns: { nullable: false }, reason: 'n is never negative' },
   }
 }
 `
@@ -103,6 +102,9 @@ const KEPT = `export type Overrides = {
       reason: 'every account has a secret',
     },
     'public.s21_first_account_name()': { returns: { nullable: false }, reason: 'there is always an account' },
+    // the NULL of its CASE is the query's, but the other branch is a value of a type the tracer does not read, converted
+    // to the declared one: a conversion it cannot see may be a cast function called for NULL, so the refusal is a miss
+    'public.int_array_upto(integer)': { returns: { nullable: false }, reason: 'n is never negative' },
   }
 }
 `
@@ -117,13 +119,8 @@ beforeAll(async () => {
 describe('a declaration over a NULL the query makes is refused, over one the data makes it is kept', () => {
   it('refuses each declaration that contradicts the query, and names the NULL the query makes (F1, F2, F3)', () => {
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(4)
-    for (const needle of [
-      /constant_null/,
-      /joined_body/,
-      /int_array_upto/,
-      /s21_account_labels\.label/,
-    ]) {
+    expect(messages).toHaveLength(3)
+    for (const needle of [/constant_null/, /joined_body/, /s21_account_labels\.label/]) {
       expect(messages.filter((m) => needle.test(m))).toHaveLength(1)
     }
     expect(messages.every((m) => /query/.test(m))).toBe(true)
@@ -154,6 +151,11 @@ describe('a declaration over a NULL the query makes is refused, over one the dat
     expect(functionEntry(refused.text, 'int_array_upto')).toContain('Returns: number[] | null')
   })
 
+  it('a NULL the query makes in a value of a type the tracer does not read is a miss: its declaration is accepted (c27: N)', () => {
+    expect(conflicts(kept).filter((m) => /int_array_upto/.test(m))).toEqual([])
+    expect(functionEntry(kept.text, 'int_array_upto')).toContain('Returns: number[]\n')
+  })
+
   it('F3: a strict operator over the NULL-extended side of an outer join keeps the NULL, the data’s is declarable', () => {
     expect(rowMember(kept.text, 's21_account_labels', 'label')).toBe('label: string | null')
     expect(rowMember(kept.text, 's21_account_labels', 'secret_label')).toBe('secret_label: string')
@@ -165,7 +167,7 @@ describe('a declaration over a NULL the query makes is refused, over one the dat
     expect(rowMember(kept.text, 's21_account_rollup', 'id')).toBe('id: number | null')
     expect(rowMember(kept.text, 's21_account_rollup', 'secret')).toBe('secret: string')
     expect(rowMember(kept.text, 's21_account_rollup', 'name')).toBe('name: string | null')
-    expect(conflicts(refused).filter((m) => /s21_account_rollup/.test(m))).toEqual([])
+    expect(conflicts(kept).filter((m) => /s21_account_rollup/.test(m))).toEqual([])
   })
 })
 

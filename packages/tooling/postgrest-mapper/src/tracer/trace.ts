@@ -918,7 +918,10 @@ export interface CatalogIndex {
    * the catalog does not tell of. `undefined`: the catalog does not say, and every type is taken to be listed.
    */
   listed: ReadonlySet<string> | undefined
-  /** The casts that are a function with a user type on a side, by `castKey`, and with either side or both left open */
+  /**
+   * The casts that are a function with a user type on a side, by `castKey`. A side the tracer cannot read is open
+   * (`undefined`): the cast is taken to be from, or to, any type
+   */
   functionCasts: ReadonlySet<string>
   /** The array type of each user type the catalog links to its element, by `typeKey` of the array type: the element's array */
   arrays: ReadonlyMap<string, ExactType>
@@ -948,17 +951,7 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
           catalog.listedTypes.map((t) => typeKey({ schema: t.schema, name: t.name, dims: 0 }))
         ),
       functionCasts: new Set(
-        (catalog.functionCasts ?? []).flatMap((c): string[] => {
-          const [source, target] = [exactOf(c.source), exactOf(c.target)]
-          return source === undefined || target === undefined
-            ? []
-            : [
-                castKey(source, target),
-                castKey(source, undefined),
-                castKey(undefined, target),
-                castKey(undefined, undefined),
-              ]
-        })
+        (catalog.functionCasts ?? []).map((c) => castKey(exactOf(c.source), exactOf(c.target)))
       ),
       arrays: new Map(
         (catalog.arrayTypes ?? []).flatMap((a): [string, ExactType][] => {
@@ -1003,34 +996,82 @@ function withoutNulls<T extends Verdict>(v: T): T {
   return rest as T
 }
 
+/** A bare NULL or string literal: it has no type until the conversion it is read through gives it one */
+const undecided = (v: Pick<Verdict, 'type' | 'exact'>): boolean =>
+  v.type === UNKNOWN && v.exact === undefined
+
 /**
- * Whether the cast of `operand` (the expression `arg`) to the exact type `target` returns NULL for a NULL operand, so
- * that a NULL the query makes of the operand is the result's. A bare NULL is a NULL of the target type. Between two
- * `pg_catalog` types every cast function is strict, and a user type is reached by a binary coercion, an I/O conversion
- * (both keep NULL) or a cast function, which may be called for NULL: one that `CatalogIndex.functionCasts` lists, for
- * these two types as a whole, is not followed. An array converts its elements (a NULL array stays NULL) unless such a
- * function is the cast of the arrays. The cast of a domain is that of its base type, which a type the tracer cannot
- * follow down to one that is none (`baseType`) keeps nothing of. A side the tracer knows nothing of is any type: the cast
- * keeps NULL where no function of the catalog is a cast to (from) the other side, or to (from) any type when neither is
- * known.
+ * Whether a conversion from the exact type `from` to `to` returns NULL for a NULL operand. Between two `pg_catalog` types
+ * every cast function is strict, and a user type is reached by a binary coercion, an I/O conversion (both keep NULL) or a
+ * cast function, which may be called for NULL: one that `CatalogIndex.functionCasts` lists, for these two types as a
+ * whole, is not followed (an entry that names a type the tracer cannot read stands for any type on that side). An array
+ * converts its elements (a NULL array stays NULL) unless such a function is the cast of the arrays. The cast of a domain is
+ * that of its base type. Nothing is known of a type the tracer cannot read, or follow down to one that is none
+ * (`baseType`): it keeps nothing.
  */
 function preservesNull(
   index: CatalogIndex,
-  operand: Pick<Verdict, 'exact' | 'type'>,
-  target: ExactType | undefined,
-  arg?: Node
+  from: ExactType | undefined,
+  to: ExactType | undefined
 ): boolean {
-  if (arg?.A_Const?.isnull) return true
-  const source =
-    operand.exact ??
-    (operand.type === undefined ? undefined : exactOfType(settle(operand.type)).exact)
-  // PostgreSQL removes a cast to the type the value has
-  if (sameExact(source, target)) return true
-  const from = source && baseType(index, source)
-  const to = target && baseType(index, target)
-  if ((source && !from) || (target && !to)) return false
-  if (from?.schema === 'pg_catalog' && to?.schema === 'pg_catalog') return true
-  return !index.functionCasts.has(castKey(from, to))
+  const [source, target] = [from && baseType(index, from), to && baseType(index, to)]
+  if (source === undefined || target === undefined) return false
+  if (source.schema === 'pg_catalog' && target.schema === 'pg_catalog') return true
+  return ![source, undefined].some((a) =>
+    [target, undefined].some((b) => index.functionCasts.has(castKey(a, b)))
+  )
+}
+
+/**
+ * What a value keeps when PostgreSQL converts it to the exact type `to` (a set operation, a VALUES column, a COALESCE or a
+ * CASE reads its inputs through the conversion to its common type, and a routine its output through the one to the type it
+ * declares). One rule for every conversion, from what the tracer knows of the value (its `exact` type, else the built-in
+ * `type` that says no modifier):
+ *
+ * - `identity`: the value is the one it was, so what says which one it is holds (`source`, `via`, the outer joins whose
+ *   match recovers it): both types are known and the same one, a target with no modifier changing nothing;
+ * - `nulls`: a NULL it is stays one (`queryNull`, `alwaysNull`): identity, or every conversion the catalog shows between
+ *   the two known types keeps NULL (`preservesNull`). A bare NULL or literal has no type until it is converted, and its NULL
+ *   is the result's.
+ *
+ * A type that either side does not know is neither: the value is read as converted, and the NULLs it makes are no longer
+ * told of (a refusal missed, never a value proven that PostgreSQL can make NULL).
+ */
+function crossing(
+  index: CatalogIndex,
+  v: Pick<Verdict, 'type' | 'exact'>,
+  to: ExactType | undefined
+): { identity: boolean; nulls: boolean } {
+  const from = v.exact ?? exactOfType(v.type).exact
+  const identity =
+    from !== undefined &&
+    to !== undefined &&
+    typeKey(from) === typeKey(to) &&
+    (to.modifier === '' || to.modifier === from.modifier)
+  return { identity, nulls: identity || undecided(v) || preservesNull(index, from, to) }
+}
+
+/**
+ * `v` as the conversion to the exact type `to` leaves it (`crossing`): itself for an identity; else without what says
+ * which value it is, and without the NULLs the query makes of it unless the conversion keeps NULL, a value that a
+ * conversion may map NULL to being no NULL of the result.
+ */
+function cross<T extends Verdict & Pick<Partial<Col>, 'guarded' | 'joinNull' | 'own'>>(
+  index: CatalogIndex,
+  v: T,
+  to: ExactType | undefined
+): T {
+  const { identity, nulls } = crossing(index, v, to)
+  if (identity) return v
+  const {
+    source: _source,
+    via: _via,
+    guarded: _guarded,
+    joinNull: _joinNull,
+    own: _own,
+    ...converted
+  } = v
+  return nulls ? (converted as T) : withoutNulls(converted as T)
 }
 
 class Run {
@@ -1093,48 +1134,8 @@ class Run {
   }
 
   /**
-   * Whether a NULL of the arm `arm` of a set operation is a NULL of the type the arms are coerced to, with `other` the
-   * arm it meets. The common type is one of theirs, so the NULL is kept where the arm has it as it is (an untyped NULL
-   * or literal takes the type of the other), or where its conversion to the type of the other keeps NULL
-   * (`preservesNull`).
-   */
-  private reachesCommon(
-    arm: Pick<Verdict, 'type' | 'exact'>,
-    other: Pick<Verdict, 'type' | 'exact'>
-  ): boolean {
-    const untyped = (c: Pick<Verdict, 'type' | 'exact'>): boolean =>
-      c.type === UNKNOWN && c.exact === undefined
-    if (untyped(arm) || untyped(other)) return true
-    const typeOfArm = (c: Pick<Verdict, 'type' | 'exact'>): ExactType | undefined =>
-      c.exact ?? exactOfType(c.type).exact
-    const [from, to] = [typeOfArm(arm), typeOfArm(other)]
-    if (from !== undefined && to !== undefined && typeKey(from) === typeKey(to)) return true
-    return preservesNull(this.catalog, arm, to)
-  }
-
-  /**
-   * `arm`, an arm of a set operation, as the column of the operation has it: with what it says of its NULLs where it
-   * reaches the common type (`reachesCommon`), without it where a conversion may map its NULL to a value, which is no
-   * NULL of the column and nor is the NULL of the join that a proof of a match recovers. The column's own id is the range
-   * table entry's.
-   */
-  private reached(arm: Col, other: Col): Col {
-    const { id: _id, ...col } = arm
-    if (this.reachesCommon(arm, other)) return col
-    const {
-      guarded: _guarded,
-      joinNull: _joinNull,
-      own: _own,
-      source: _source,
-      via: _via,
-      ...converted
-    } = withoutNulls(col)
-    return converted
-  }
-
-  /**
-   * The columns of a set operation, one way for every operation: an arm says what it does of its NULLs as it reaches the
-   * common type (`reached`). UNION: every arm must prove it. INTERSECT: any arm may. EXCEPT: the left arm decides, and
+   * The columns of a set operation, one way for every operation: an arm says what it does as it reaches the common type
+   * (`cross`). UNION: every arm must prove it. INTERSECT: any arm may. EXCEPT: the left arm decides, and
    * the rows are some of its.
    */
   private setOperation(op: string, left: Col[], right: Col[]): Col[] {
@@ -1147,7 +1148,9 @@ class Run {
       // other, and is `text` where neither has one)
       const { type, ...common } = commonTyped(this.catalog, [arm, other])
       const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...common }
-      const [l, r] = [this.reached(arm, other), this.reached(other, arm)]
+      // the column's own id is the range table entry's
+      const read = ({ id: _id, ...col }: Col) => cross(this.catalog, col, common.exact)
+      const [l, r] = [read(arm), read(other)]
       const source = sameSource(l.source, r.source)
       const via = sameSource(l.via, r.via)
       switch (op) {
@@ -1221,7 +1224,7 @@ class Run {
       for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
       // the rows are coerced to one type and modifier (`commonExact`), and each row is read through that conversion
       const column = commonTyped(this.catalog, verdicts)
-      const read = verdicts.map((v) => this.throughCommon(v, column))
+      const read = verdicts.map((v) => cross(this.catalog, v, column.exact))
       const bad = read.find((v) => v.nullable)
       const own = read.find((v) => v.queryNull)?.queryNull
       const { type, ...common } = column
@@ -1614,8 +1617,9 @@ class Run {
 
     // USING / NATURAL merge each shared column into one: the left value, the right one for a RIGHT JOIN, and
     // COALESCE of both (never provably non-null here) for a FULL JOIN. A column PostgreSQL converts is another value than
-    // the one it came from: it has an id of its own, so that a predicate on it proves it and nothing else, and it
-    // recovers no outer join that the column of a side says matched
+    // the one it came from: it is nullable where its side is, with no NULL the query made of it, no stored column it
+    // is and no outer join that matched to recover it, and an id of its own so that a predicate on it proves it and
+    // nothing else
     const merged: Col[] = using.map((name) => {
       const l = left.visible.find((c) => c.name === name)
       const r = right.visible.find((c) => c.name === name)
@@ -1630,14 +1634,15 @@ class Run {
       }
       // both sides are coerced to one type and modifier, which is theirs only where they agree
       if (sameExact(l?.exact, r?.exact)) return kept
-      const {
-        exact: _exact,
-        guarded: _guarded,
-        joinNull: _joinNull,
-        own: _own,
-        ...converted
-      } = kept
-      return { ...converted, id: ++this.columnIds }
+      const { type: common, ...exact } = l && r ? commonTyped(this.catalog, [l, r]) : {}
+      return {
+        name,
+        nullable: kept.nullable,
+        ...(kept.reason === undefined ? {} : { reason: kept.reason }),
+        ...(common === undefined ? {} : { type: settle(common) }),
+        ...exact,
+        id: ++this.columnIds,
+      }
     })
     const usingSet = new Set(using)
     let result: Scope = {
@@ -1778,7 +1783,7 @@ class Run {
         if (inner.nullable) {
           return {
             ...nullable(inner.reason ?? 'cast of a nullable expression'),
-            ...(preservesNull(this.catalog, inner, exact, n.arg) ? nulls(inner) : {}),
+            ...(crossing(this.catalog, inner, exact).nulls ? nulls(inner) : {}),
             ...typed,
           }
         }
@@ -1805,7 +1810,7 @@ class Run {
         for (const arg of n.args ?? []) verdicts.push(await this.expr(arg, scope, ctx, grouping))
         // each argument as the result reads it, through the conversion to the type of the result
         const typed = commonTyped(this.catalog, verdicts)
-        const read = verdicts.map((v) => this.throughCommon(v, typed))
+        const read = verdicts.map((v) => cross(this.catalog, v, typed.exact))
         for (const v of read) {
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
@@ -1916,7 +1921,7 @@ class Run {
           !n.defresult
         )
         // each result as the CASE reads it, through the conversion to the type of the result
-        const results = written.map((v) => this.throughCommon(v, typed))
+        const results = written.map((v) => cross(this.catalog, v, typed.exact))
         for (const v of results) {
           if (v.nullable) {
             bad ??= v
@@ -2014,17 +2019,6 @@ class Run {
     return type === undefined
       ? nullable(`operator ${op} over operands that are not known to be of one built-in type`)
       : { nullable: false, ...typed }
-  }
-
-  /**
-   * `v`, an input of a COALESCE, a CASE or a VALUES column, as the result reads it: converted to `common`, the type of
-   * the result (`commonTyped`, resolved once for all the inputs). The NULL it makes (`queryNull`, `alwaysNull`) is a NULL
-   * of the result only where that conversion keeps NULL (`reachesCommon`). A conversion that does not (a cast function
-   * that is called for NULL) gives the NULL a value, so the input has no NULL the query made.
-   */
-  private throughCommon(v: Verdict, common: Pick<Verdict, 'type' | 'exact'>): Verdict {
-    if (!v.queryNull && !v.alwaysNull) return v
-    return this.reachesCommon(v, common) ? v : withoutNulls(v)
   }
 
   /** The verdicts of the arguments of `call` */
@@ -2347,38 +2341,27 @@ export async function proveRoutineResult(
   }
 }
 
-/** Whether two spellings of a type name the same type (modifiers and `format_type` spellings aside). */
-function sameType(a: string, b: string): boolean {
-  const x = normalizeType(a)
-  const y = normalizeType(b)
-  return x.schema === y.schema && x.name === y.name && x.dims === y.dims
-}
-
 /**
  * The column as the caller reads it, once PostgreSQL has coerced the selected value to the output's declared type
- * (an assignment coercion). A value of that very type arrives unchanged. Any other value is no longer the one the
- * tracer followed: it loses its `source` and `via`, and it stays non-null only where `castKeepsNonNull` proves the
- * coercion never yields NULL. A domain is another type than its base type, so a domain output over the selected type is
- * such a coercion too. A NULL the query made stays one where the coercion keeps NULL (`preservesNull`).
+ * (an assignment coercion): the conversion `cross` follows, so a value of that very type arrives unchanged and any other
+ * is no longer the one the tracer followed. It stays non-null only where `castKeepsNonNull` proves the coercion never
+ * yields NULL. A domain is another type than its base type, so a domain output over the selected type is such a
+ * coercion too.
  */
 function coerceToOutput(col: Col, declared: string | undefined, catalog: CatalogIndex): Col {
   if (declared === undefined) return col
+  const to = exactOf(declared)
+  if (crossing(catalog, col, to).identity) return col
+  const converted = cross(catalog, col, to)
   const from = valueType(col, catalog)
-  if (from !== undefined && sameType(from, declared)) return col
-  const { source: _source, via: _via, ...rest } = col
-  const target = builtinType(declared)
-  const origin = builtinType(from)
-  if (target !== undefined && origin !== undefined && castKeepsNonNull(origin, target)) return rest
-  if (col.nullable) {
-    // a conversion that is called for NULL (a cast function) gives it a value: the NULL the query made is no longer one,
-    // whatever the type the value is when the tracer does not know it
-    const to = exactOf(declared)
-    return to !== undefined && !preservesNull(catalog, { exact: col.exact ?? exactOf(from) }, to)
-      ? withoutNulls(rest)
-      : rest
-  }
+  const [origin, target] = [builtinType(from), builtinType(declared)]
+  if (
+    col.nullable ||
+    (target !== undefined && origin !== undefined && castKeepsNonNull(origin, target))
+  )
+    return converted
   return {
-    ...rest,
+    ...converted,
     nullable: true,
     reason:
       from === undefined

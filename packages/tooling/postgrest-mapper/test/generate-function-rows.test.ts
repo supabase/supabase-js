@@ -1,5 +1,6 @@
+import { Client } from 'pg'
 import { createPlannerHost, type AcquiredSchema, type PlannerHost } from '../src'
-import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { typecheckConsumer } from './support/consumer'
 import { generateText, withThemeCheck } from './support/declarations'
 
@@ -127,6 +128,53 @@ describe('the to-one embeds of the rows of a function', () => {
     // the columns it passes through are still the table's
     expect(row).toContain("id: number;")
   }, 180_000)
+})
+
+describe('the to-one embeds of the rows of a function that meets another type in a set operation (c27: F1)', () => {
+  const SELECT = 'id, s69_accounts(id)'
+  const FUNCTIONS = ['s69_except_unread_arm', 's69_except_real_param', 's69_except_same_type']
+  const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}').select('${SELECT}')`).join('\n')
+  const embedOf = (text: string, fn: string): string =>
+    /s69_accounts: (PgrstObject<\{[^}]*\}>(?: \| null)?)(?:;| \}>)/.exec(
+      rowOf(text, `f|public|${fn}|${SELECT}`)
+    )![1]!
+
+  let text: string
+  beforeAll(async () => {
+    text = await declarationsOf(SOURCE)
+  }, 180_000)
+
+  // the second column is `bigint` in one arm and `real` in the other, and the key of a row that crosses `real` is rounded:
+  // the account the stored key names is not the account of the rows
+  it('stay nullable when the other arm is a call the tracer does not read', () => {
+    expect(embedOf(text, 's69_except_unread_arm')).toBe('PgrstObject<{ id: number }> | null')
+  })
+
+  it('stay nullable when the other arm is a parameter of the other type', () => {
+    expect(embedOf(text, 's69_except_real_param')).toBe('PgrstObject<{ id: number }> | null')
+  })
+
+  it('are restored when both arms are bigint, the key is the stored one and its foreign key proves the account', () => {
+    expect(embedOf(text, 's69_except_same_type')).toBe('PgrstObject<{ id: number }>')
+  })
+
+  it('the rows: a rounded key has no account, an unconverted one has', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const accounts = async (fn: string): Promise<(string | null)[]> => {
+        const { rows } = await client.query<{ account: string | null }>(
+          `select a.id as account from public.${fn}() n left join public.s69_accounts a on a.id = n.account_id order by n.id`
+        )
+        return rows.map((row) => row.account)
+      }
+      expect(await accounts('s69_except_unread_arm')).toEqual(['10190', null])
+      expect(await accounts('s69_except_real_param')).toEqual(['10190', null])
+      expect(await accounts('s69_except_same_type')).toEqual(['10190', '33554433'])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
 })
 
 describe('a JSON path or an aggregate over a column of the rows of a function', () => {

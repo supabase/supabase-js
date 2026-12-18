@@ -48,6 +48,7 @@ const SPELLINGS: Readonly<Record<string, string>> = {
   boolean: 'bool',
   'character varying': 'varchar',
   character: 'bpchar',
+  'bit varying': 'varbit',
   'timestamp without time zone': 'timestamp',
   'timestamp with time zone': 'timestamptz',
   'time without time zone': 'time',
