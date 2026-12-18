@@ -13,6 +13,7 @@ import type {
   SupplementaryFunction,
   SupplementaryName,
   SupplementaryRelation,
+  SupplementaryType,
 } from './types'
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -105,7 +106,7 @@ function aggregateOverloadsOf(
   covered: ReadonlySet<string>
 ): AggregateOverloads {
   const domains = [...supplementary.types, ...supplementary.referencedTypes]
-    .filter((t) => t.base != null && t.element == null)
+    .filter((t) => hasBase(t) && t.element == null)
     .map((t) => ({ schema: t.schema, name: t.name, base: t.base! }))
   const implicitCasts = supplementary.implicitCasts.map((c) => ({
     source: c.source,
@@ -239,13 +240,20 @@ function listedTypesOf(supplementary: Supplementary): SupplementaryName[] {
 }
 
 /**
- * The listed types the catalog describes: a domain without its base is not one (the acquisition always gives it), so it
- * is a type the catalog does not tell of, which the tracer reads as unresolved rather than as a type with no base.
+ * Whether the catalog says what a domain is over: a spelling, neither absent nor empty (the planner's `TypeItem`). The
+ * one condition of a domain a chain can follow and of a type the catalog describes (`describedTypesOf`).
+ */
+const hasBase = (t: SupplementaryType): boolean => t.base != null && t.base.trim() !== ''
+
+/**
+ * The listed types the catalog describes: a domain without a usable base (`hasBase`) is not one (the acquisition always
+ * gives it), so it is a type the catalog does not tell of, which the tracer reads as unresolved rather than as a type
+ * with no base.
  */
 function describedTypesOf(supplementary: Supplementary): SupplementaryName[] {
   return [
     ...[...supplementary.types, ...supplementary.referencedTypes].filter(
-      (t) => !(t.kind === 'd' && t.base == null)
+      (t) => !(t.kind === 'd' && !hasBase(t))
     ),
     ...supplementary.referencedEnums,
   ]

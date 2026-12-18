@@ -55,6 +55,14 @@ const SPELLINGS: Readonly<Record<string, string>> = {
   'time with time zone': 'timetz',
 }
 
+/**
+ * The fields `format_type` adds to an interval type (`interval day to second`, `interval year`): the type is `interval`
+ * whatever they are, as the planner reads it (`builtin` of its `Planner/PgType.hs`). The precision of the seconds is a
+ * modifier, which is dropped like any other.
+ */
+const INTERVAL_FIELDS =
+  /^interval (?:year|month|day|hour|minute|second)(?: to (?:month|hour|minute|second))?$/
+
 export interface NormalizedType {
   /** The schema the spelling qualifies the name with (`public` of `public.user_status`); absent for a bare name */
   schema?: string
@@ -89,12 +97,12 @@ export function normalizeType(type: string): NormalizedType {
   if (parts.length > 1)
     return { schema: parts[parts.length - 2]!, name: parts[parts.length - 1]!, dims, ...flag }
   const bare = parts[0] ?? ''
-  return {
-    name:
-      quoted && bare !== 'char' ? bare : Object.hasOwn(SPELLINGS, bare) ? SPELLINGS[bare]! : bare,
-    dims,
-    ...flag,
-  }
+  const internal = Object.hasOwn(SPELLINGS, bare)
+    ? SPELLINGS[bare]!
+    : INTERVAL_FIELDS.test(bare)
+      ? 'interval'
+      : bare
+  return { name: quoted && bare !== 'char' ? bare : internal, dims, ...flag }
 }
 
 /** A type modifier as `format_type` prints it: `(255)`, `(10,2)`, and since PostgreSQL 15 a negative scale, `(10,-2)`. */
