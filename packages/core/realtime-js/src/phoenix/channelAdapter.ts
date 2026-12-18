@@ -1,5 +1,10 @@
 import { Channel } from '@supabase/phoenix'
-import { CHANNEL_STATES, MAX_PUSH_BUFFER_SIZE } from '../lib/constants'
+import {
+  CHANNEL_STATES,
+  MAX_PUSH_BUFFER_SIZE,
+  RATE_LIMIT_JOIN_ERRORS,
+  RATE_LIMIT_REJOIN_DELAY,
+} from '../lib/constants'
 import type { RealtimeChannelOptions } from '../RealtimeChannel'
 import SocketAdapter from './socketAdapter'
 import type {
@@ -21,6 +26,7 @@ export default class ChannelAdapter {
     const phoenixParams = phoenixChannelParams(params)
     this.channel = socket.getSocket().channel(topic, phoenixParams)
     this.socket = socket
+    this.slowDownRejoinAfterRateLimit()
   }
 
   get state(): ChannelState {
@@ -133,6 +139,33 @@ export default class ChannelAdapter {
   getChannel() {
     return this.channel
   }
+
+  /**
+   * A join that the server rejects with a rate limit error is followed by a longer wait than
+   * the usual rejoin steps, so that a rate limited client does not add to the load.
+   *
+   * The delay is computed when a rejoin is scheduled, while the join push still holds the reply
+   * that caused it. A rejoin clears that reply, and so do a join timeout and a channel error
+   * during a join, so those keep the usual steps.
+   */
+  private slowDownRejoinAfterRateLimit() {
+    const { rejoinTimer, joinPush } = this.channel
+    const rejoinAfterMs = rejoinTimer.timerCalc
+
+    rejoinTimer.timerCalc = (tries) =>
+      isRateLimitJoinError(joinPush.receivedResp) ? RATE_LIMIT_REJOIN_DELAY : rejoinAfterMs(tries)
+  }
+}
+
+function isRateLimitJoinError(reply: unknown): boolean {
+  const { status, response } = (reply ?? {}) as { status?: unknown; response?: unknown }
+  const reason = (response as { reason?: unknown } | null | undefined)?.reason
+
+  return (
+    status === 'error' &&
+    typeof reason === 'string' &&
+    RATE_LIMIT_JOIN_ERRORS.includes(reason.split(':', 1)[0])
+  )
 }
 
 function phoenixChannelParams(options: RealtimeChannelOptions): Params {
