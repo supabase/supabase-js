@@ -18,7 +18,9 @@ import { createTempProject } from './support/project'
 // aggregate over a domain those of migration 57 (`s57_*`); a NULL made after the grouping, a nested COALESCE and a CASE over
 // the columns of the sets, the type of a COALESCE and a CASE, the array type of a domain spelled `_name`, an INTERSECT of
 // an arm a cast function maps NULL to a value for, and a named column projection of a matched join those of migration 59
-// (`s59_*`).
+// (`s59_*`); what an EXCEPT, a UNION and an INTERSECT say of their columns' NULLs, a cast of an array to its own type, an
+// array type the catalog does not tell of, an untyped NULL of an INTERSECT, and two casts that reach a type by other
+// paths those of migration 61 (`s61_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -197,6 +199,18 @@ const FUNCTIONS = [
   's59_view_projection_matched',
   's59_named_projection_lone',
   's59_named_projection_unmatched',
+  's61_except_converting_marker',
+  's61_except_matching_marker',
+  's61_except_grand_total',
+  's61_except_grand_total_case',
+  's61_except_grand_total_remains',
+  's61_array_identity_cast',
+  's61_array_identity_cast_covered',
+  's61_unlisted_array_name',
+  's61_intersect_untyped_null',
+  's61_intersect_untyped_value',
+  's61_function_cast_path_differs',
+  's61_function_cast_path_supplied',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -1170,6 +1184,96 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
         ['s59_nested_coalesce_covered', 'label'],
         ['s59_array_agg_domain_array_name', 'missing'],
       ] as const)
+        expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
+})
+
+describe('the columns of a set operation, the identity of an array type and an untyped NULL of an INTERSECT (c23a: F1, F4, F8-F11)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1: an EXCEPT keeps the proof of a matched join only where its arm reaches the common type as it is', () => {
+    // the cast function gives the marker of an unmatched row a value, so the filter proves no match
+    expect(rowOf('s61_except_converting_marker')).toBe('k: number | null')
+    // the control: the arms are of one type
+    expect(rowOf('s61_except_matching_marker')).toBe('k: number')
+  })
+
+  // the functions whose rows have a NULL in the field, and those whose rows have none
+  const refused = [
+    // the cast function makes the marker, and the join leaves the id NULL for the item without a status
+    ['s61_except_converting_marker', { k: '' }],
+    // the right arm has no row of NULLs: the grand total stays, and the CASE gives it a NULL
+    ['s61_except_grand_total_remains', { k: '' }],
+    // the grand total of the ROLLUP, through the cast of the array to its own type
+    ['s61_array_identity_cast', { k: '' }],
+    // the NULL of both arms is the one row
+    ['s61_intersect_untyped_null', { k: '' }],
+    // the grouped expression is another one than the selected
+    ['s61_function_cast_path_differs', { k: '' }],
+  ] as const
+  // every row has a value, where the verdict is no more than a NULL that may not be made (so the field is declared)
+  const kept = [
+    // F4: the right arm removes the only row of NULLs, which the sets of the grouping no longer tell of
+    ['s61_except_grand_total', { k: '' }],
+    ['s61_except_grand_total_case', { k: '' }],
+    // F10: the array type of the domain is no type the catalog tells of: it may be the one the cast is the identity for
+    ['s61_unlisted_array_name', { missing: '' }],
+    // the controls of F8, F9 and F11: the same expression through the conversion the function supplies, an array that no
+    // grouping makes NULL, and a value that the other arm has next to its NULL
+    ['s61_function_cast_path_supplied', { k: '' }],
+    ['s61_array_identity_cast_covered', { k: '' }],
+    ['s61_intersect_untyped_value', { k: '' }],
+  ] as const
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    const messages = conflicts(result)
+    expect(messages).toHaveLength(refused.length)
+    for (const [fn] of refused)
+      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    expectNarrowed(
+      plain,
+      result,
+      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+    )
+  }, 360_000)
+
+  it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const hasNull = async (fn: string, field: string): Promise<boolean> => {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${fn}()`)
+        expect(rows.length).toBeGreaterThan(0)
+        return rows.some((row) => row[field] === null)
+      }
+      for (const [fn, fields] of refused)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
+      for (const [fn, fields] of kept)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+      // the functions whose rows the planner proves have a value
+      for (const [fn, field] of [['s61_except_matching_marker', 'k']] as const)
         expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
     } finally {
       await client.end()
