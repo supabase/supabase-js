@@ -730,6 +730,27 @@
         ],
         "name": "s71_person",
         "schema": "public"
+      },
+      {
+        "attributes": [
+          {
+            "attnum": 1,
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "attnum": 2,
+            "name": "s72_name",
+            "type": "text"
+          },
+          {
+            "attnum": 3,
+            "name": "s72_near",
+            "type": "text"
+          }
+        ],
+        "name": "s72_pair",
+        "schema": "public"
       }
     ],
     "enums": [
@@ -16899,6 +16920,435 @@
         "searchPath": "s71_ops, pg_catalog",
         "signature": "public.s71_using_right_null()",
         "source": "\n  SELECT k::pg_catalog.int4, 'x'::pg_catalog.text\n  FROM (VALUES (1)) a(k)\n  JOIN (VALUES (NULL::pg_catalog.int8)) b(k) USING (k)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_coalesce_complementary",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_coalesce_complementary()",
+        "source": "\n  SELECT coalesce(a, b)\n  FROM (VALUES\n    ('(1,Ada)'::public.s71_person, NULL::public.s71_person),\n    (NULL::public.s71_person, '(2,Lin)'::public.s71_person)\n  ) v(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_coalesce_complementary_arms",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_coalesce_complementary_arms()",
+        "source": "\n  SELECT coalesce(a, b)\n  FROM (\n    SELECT '(1,Ada)'::public.s71_person AS a, NULL::public.s71_person AS b\n    UNION ALL\n    SELECT NULL::public.s71_person, '(2,Lin)'::public.s71_person\n  ) v\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_coalesce_same_arm",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_coalesce_same_arm()",
+        "source": "\n  SELECT coalesce(a, b)\n  FROM (\n    SELECT '(1,Ada)'::public.s71_person AS a, NULL::public.s71_person AS b\n    UNION ALL\n    SELECT NULL::public.s71_person, NULL::public.s71_person\n  ) v\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_coalesce_same_row",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_coalesce_same_row()",
+        "source": "\n  SELECT coalesce(a, b)\n  FROM (VALUES\n    ('(1,Ada)'::public.s71_person, NULL::public.s71_person),\n    (NULL::public.s71_person, NULL::public.s71_person)\n  ) v(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_except_then_join_all",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_except_then_join_all()",
+        "source": "\n  WITH j AS (\n    SELECT r.id, a.n\n    FROM (VALUES (1), (2)) a(n)\n    LEFT JOIN (VALUES (1)) r(id) ON r.id = a.n\n    EXCEPT\n    SELECT NULL::pg_catalog.int8, 2\n  )\n  SELECT j.id\n  FROM (VALUES (1), (2)) b(n)\n  LEFT JOIN j ON j.n = b.n\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_except_then_join_filtered",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_except_then_join_filtered()",
+        "source": "\n  WITH j AS (\n    SELECT r.id, a.n\n    FROM (VALUES (1), (2)) a(n)\n    LEFT JOIN (VALUES (1)) r(id) ON r.id = a.n\n    EXCEPT\n    SELECT NULL::pg_catalog.int8, 2\n  )\n  SELECT j.id\n  FROM (VALUES (1), (2)) b(n)\n  LEFT JOIN j ON j.n = b.n\n  WHERE j.n IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_exists_sorted_by_builtin",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_exists_sorted_by_builtin()",
+        "source": "\n  SELECT 1, (SELECT EXISTS (SELECT 1) ORDER BY 1 + 0)::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_exists_sorted_by_operator",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_exists_sorted_by_operator()",
+        "source": "\n  SELECT 1, (SELECT EXISTS (SELECT 1) ORDER BY 1 OPERATOR(s72_ops.##) 0)::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_lateral_whole_row",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_lateral_whole_row()",
+        "source": "\n  SELECT s.p\n  FROM (VALUES (1), (2)) l(n)\n  LEFT JOIN (VALUES (1, '(1,Ada)'::public.s71_person)) r(id, p) ON r.id = l.n\n  CROSS JOIN LATERAL (SELECT r.p) s\n  WHERE r.id IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_name",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "boxed",
+            "type": "public.s72_d9"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s72_d9"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_name()",
+        "source": "\n  SELECT '(1,,)'::public.s72_d9\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_near",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "boxed",
+            "type": "public.s72_d8"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s72_d8"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_near()",
+        "source": "\n  SELECT '(1,,)'::public.s72_d8\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_null_users",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_null_users()",
+        "source": "\n  SELECT NULL::public.out_domain_users\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_plain_whole_row_all",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_plain_whole_row_all()",
+        "source": "\n  SELECT r.p\n  FROM (VALUES (1), (2)) l(n)\n  LEFT JOIN (VALUES (1, '(1,Ada)'::public.s71_person)) r(id, p) ON r.id = l.n\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_plain_whole_row_matched",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_plain_whole_row_matched()",
+        "source": "\n  SELECT r.p\n  FROM (VALUES (1), (2)) l(n)\n  LEFT JOIN (VALUES (1, '(1,Ada)'::public.s71_person)) r(id, p) ON r.id = l.n\n  WHERE r.id IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_status_for_builtin",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_status_for_builtin(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst ORDER BY 1 OPERATOR(pg_catalog.+) $1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_status_for_operator",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_status_for_operator(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst ORDER BY 1 OPERATOR(s72_ops.##) $1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s72_value_users",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          },
+          {
+            "name": "name",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s72_value_users()",
+        "source": "\n  SELECT '(1,Ada)'::public.out_domain_users\n",
         "strict": false,
         "volatility": "s"
       },
@@ -39762,6 +40212,86 @@
       },
       {
         "base": null,
+        "element": "public.s72_d1",
+        "kind": "b",
+        "name": "_s72_d1",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d2",
+        "kind": "b",
+        "name": "_s72_d2",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d3",
+        "kind": "b",
+        "name": "_s72_d3",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d4",
+        "kind": "b",
+        "name": "_s72_d4",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d5",
+        "kind": "b",
+        "name": "_s72_d5",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d6",
+        "kind": "b",
+        "name": "_s72_d6",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d7",
+        "kind": "b",
+        "name": "_s72_d7",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d8",
+        "kind": "b",
+        "name": "_s72_d8",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_d9",
+        "kind": "b",
+        "name": "_s72_d9",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s72_pair",
+        "kind": "b",
+        "name": "_s72_pair",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -42257,6 +42787,86 @@
         "schema": "public"
       },
       {
+        "base": "public.s72_pair",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d1",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d1",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d2",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d2",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d3",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d3",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d4",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d4",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d5",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d5",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d6",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d6",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d7",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d7",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d8",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": "public.s72_d8",
+        "element": null,
+        "kind": "d",
+        "name": "s72_d9",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s72_pair",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
         "base": null,
         "element": null,
         "kind": "c",
@@ -42476,7 +43086,55 @@
     "userFunctions": [],
     "userOperators": [
       {
+        "name": "&&",
+        "schema": "extensions"
+      },
+      {
+        "name": "&&&",
+        "schema": "extensions"
+      },
+      {
+        "name": "&/&",
+        "schema": "extensions"
+      },
+      {
+        "name": "&<",
+        "schema": "extensions"
+      },
+      {
+        "name": "&<|",
+        "schema": "extensions"
+      },
+      {
+        "name": "&>",
+        "schema": "extensions"
+      },
+      {
         "name": "<",
+        "schema": "extensions"
+      },
+      {
+        "name": "<#>",
+        "schema": "extensions"
+      },
+      {
+        "name": "<->",
+        "schema": "extensions"
+      },
+      {
+        "name": "<<",
+        "schema": "extensions"
+      },
+      {
+        "name": "<<->>",
+        "schema": "extensions"
+      },
+      {
+        "name": "<<@",
+        "schema": "extensions"
+      },
+      {
+        "name": "<<|",
         "schema": "extensions"
       },
       {
@@ -42496,12 +43154,64 @@
         "schema": "extensions"
       },
       {
+        "name": ">>",
+        "schema": "extensions"
+      },
+      {
+        "name": "@",
+        "schema": "extensions"
+      },
+      {
+        "name": "@>>",
+        "schema": "extensions"
+      },
+      {
+        "name": "@@",
+        "schema": "extensions"
+      },
+      {
+        "name": "|&>",
+        "schema": "extensions"
+      },
+      {
+        "name": "|=|",
+        "schema": "extensions"
+      },
+      {
+        "name": "|>>",
+        "schema": "extensions"
+      },
+      {
+        "name": "~",
+        "schema": "extensions"
+      },
+      {
+        "name": "~=",
+        "schema": "extensions"
+      },
+      {
+        "name": "~==",
+        "schema": "extensions"
+      },
+      {
+        "name": "~~",
+        "schema": "extensions"
+      },
+      {
+        "name": "~~=",
+        "schema": "extensions"
+      },
+      {
         "name": "=",
         "schema": "public"
       },
       {
         "name": "=",
         "schema": "s71_ops"
+      },
+      {
+        "name": "##",
+        "schema": "s72_ops"
       }
     ]
   },
@@ -52233,6 +52943,37 @@
       ],
       [
         {
+          "qiName": "s72_coalesce_same_arm",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_coalesce_same_arm",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s59_coalesce_same_result",
           "qiSchema": "public"
         },
@@ -55159,6 +55900,37 @@
       ],
       [
         {
+          "qiName": "s72_except_then_join_filtered",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_except_then_join_filtered",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s61_function_cast_path_supplied",
           "qiSchema": "public"
         },
@@ -56251,6 +57023,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_exists_sorted_by_builtin",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_exists_sorted_by_builtin",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -57371,6 +58174,37 @@
                 "contents": [
                   {
                     "qiName": "user_status",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_coalesce_complementary",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_coalesce_complementary",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
                     "qiSchema": "public"
                   },
                   false
@@ -60206,6 +61040,37 @@
       ],
       [
         {
+          "qiName": "s72_value_users",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_value_users",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s64_case_null_converted",
           "qiSchema": "public"
         },
@@ -60406,6 +61271,37 @@
                   {
                     "qiName": "text",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_coalesce_same_row",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_coalesce_same_row",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -60686,6 +61582,42 @@
       ],
       [
         {
+          "qiName": "s72_status_for_operator",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_status_for_operator",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s62_case_key_stored",
           "qiSchema": "public"
         },
@@ -60702,6 +61634,37 @@
                 "contents": [
                   {
                     "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_except_then_join_all",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_except_then_join_all",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -61133,6 +62096,37 @@
       ],
       [
         {
+          "qiName": "s72_lateral_whole_row",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_lateral_whole_row",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_owned_name_after_schema",
           "qiSchema": "public"
         },
@@ -61504,6 +62498,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_exists_sorted_by_operator",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_exists_sorted_by_operator",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -62054,6 +63079,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s52_values_text_kept",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_null_users",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_null_users",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -62648,6 +63704,42 @@
       ],
       [
         {
+          "qiName": "s72_status_for_builtin",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_status_for_builtin",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_limited_count",
           "qiSchema": "public"
         },
@@ -62786,6 +63878,37 @@
                   {
                     "qiName": "record",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_plain_whole_row_all",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_plain_whole_row_all",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -64626,6 +65749,37 @@
                     "qiSchema": "pg_catalog"
                   },
                   false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_name",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_name",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s72_pair",
+                    "qiSchema": "public"
+                  },
+                  true
                 ],
                 "tag": "Composite"
               },
@@ -67630,6 +68784,37 @@
       ],
       [
         {
+          "qiName": "s72_plain_whole_row_matched",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_plain_whole_row_matched",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s71_using_right_null",
           "qiSchema": "public"
         },
@@ -68482,6 +69667,37 @@
       ],
       [
         {
+          "qiName": "s72_near",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_near",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s72_pair",
+                    "qiSchema": "public"
+                  },
+                  true
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s52_null_column_fallback",
           "qiSchema": "public"
         },
@@ -68676,6 +69892,37 @@
                   {
                     "qiName": "record",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s72_coalesce_complementary_arms",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s72_coalesce_complementary_arms",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
                   },
                   false
                 ],

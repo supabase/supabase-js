@@ -1,6 +1,6 @@
 {
   "generator": 53,
-  "schemaInputFingerprint": "da745b61cf15ff8f8b19ea9af667b0b0ebf0fe83be82be20a399d71e1b4a6bff",
+  "schemaInputFingerprint": "63d2c87887f690a911f605359702c8fee729bc37c2c593e2d438c18cbbd828c6",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1562,6 +1562,10 @@
       {
         "routine": "public.s71_coalesce_same(public.s70_dst)",
         "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s72_status_for_builtin(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -1921,7 +1925,7 @@
   ],
   "coverage": {
     "relations": 283,
-    "proofs": 383,
+    "proofs": 384,
     "claims": 22,
     "redundant": 0,
     "applications": 81,
