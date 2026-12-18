@@ -66,6 +66,13 @@ interface Col {
    */
   joinNull?: number[]
   /**
+   * The NULL of the column's own that `queryNull` held before an outer join made it the nullable side (a CASE's, a
+   * grouping set's, a set operation arm's), on a column that has `joinNull`. The join's NULL is on top of it: `queryNull`
+   * is the whole column's now, unconditional and with no sets to read, and a row where every one of the joins matched has
+   * this alone (`Facts.joins`), as the column was read before the join.
+   */
+  own?: { queryNull: string; conditional?: true; omitted?: Omitted }
+  /**
    * The outer joins a non-null value of this column says matched, for a column that no match recovers: a column of `*`
    * that a grouping set leaves out was NULL-ed by the query, not by the join (`starColumn`). Numbered like `guarded`.
    */
@@ -94,7 +101,8 @@ interface Col {
    * ROLLUP or CUBE: what `queryNull` of the column says as a whole (NULL in the rows of a set that omits it) is this per
    * set, and a COALESCE of columns of one SELECT reads it so (`coalesceNull`). Carried by what keeps the NULL of the
    * column set by set (a pass-through, a cast that keeps NULL, a strict operator, a COALESCE); dropped by the rest (a
-   * CASE, a join's nullable side, a set operation), where the columns of the sets stay no more than a conditional NULL.
+   * CASE, a set operation), where the columns of the sets stay no more than a conditional NULL. The nullable side of an
+   * outer join keeps it in `own` while the join's NULL is on top, and a proof that the join matched gives it back.
    */
   omitted?: Omitted
 }
@@ -820,18 +828,25 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
 /** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
 function nullify(scope: Scope, reason: string, join: number): Scope {
   // the join's NULL is no CASE's: a column that had only a CASE's has another now, and where no row matches every column
-  // of the entry is NULL, whatever set of a grouping it was in
-  // The NULL of a column that is a set's (`omitted`) is not told apart from the join's by what is left of it: it is the
-  // join's, so a proof that the join matched takes it, and leaves the column no NULL the query makes
-  const mark = ({ conditional: _conditional, omitted, ...c }: Col): Col =>
+  // of the entry is NULL, whatever set of a grouping it was in. The column's own NULL stays apart from the join's (`own`),
+  // for a proof that the join matched takes the join's alone and leaves the column what it was
+  const mark = ({ conditional, omitted, ...c }: Col): Col =>
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
-        ? c.queryNull === undefined || (omitted && !c.joinNull)
+        ? c.queryNull === undefined
           ? { ...c, queryNull: reason, joinNull: [join] }
           : c.joinNull
             ? { ...c, joinNull: [...c.joinNull, join] }
-            : c
+            : {
+                ...c,
+                joinNull: [join],
+                own: {
+                  queryNull: c.queryNull,
+                  ...(conditional ? { conditional } : {}),
+                  ...(omitted ? { omitted } : {}),
+                },
+              }
         : { ...c, nullable: true, reason, queryNull: reason, guarded: [join] }
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(mark) })),
@@ -855,13 +870,14 @@ function assume(scope: Scope, facts: Facts): Scope {
     if (!known) {
       // the data's own NULLs stay, the outer joins' do not
       if (c.joinNull === undefined || !c.joinNull.every((j) => facts.joins.has(j))) return c
-      const { joinNull: _joinNull, queryNull: _queryNull, ...rest } = c
-      return rest
+      const { joinNull: _joinNull, queryNull: _queryNull, own, ...rest } = c
+      return own ? { ...rest, ...own } : rest
     }
     const {
       reason: _reason,
       guarded: _guarded,
       joinNull: _joinNull,
+      own: _own,
       queryNull: _queryNull,
       conditional: _conditional,
       alwaysNull: _alwaysNull,
@@ -1372,6 +1388,7 @@ class Run {
         ...c,
         id: ++this.columnIds,
         ...(c.omitted ? { omitted: reselect(c.omitted) } : {}),
+        ...(c.own?.omitted ? { own: { ...c.own, omitted: reselect(c.own.omitted) } } : {}),
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
         ...(c.impliesMatch ? { impliesMatch: c.impliesMatch.map(renumber) } : {}),
@@ -2436,7 +2453,7 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>, select: number)
   if (match?.kept) return c
   // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
   // still says the join matched
-  const { guarded, joinNull, conditional, omitted: inner, ...rest } = c
+  const { guarded, joinNull, own: _own, conditional, omitted: inner, ...rest } = c
   const matched = [...(guarded ?? []), ...(joinNull ?? []), ...(c.impliesMatch ?? [])]
   const omitted = match?.nullIn
     ? omission(select, sets.count, match.nullIn, c.queryNull, conditional)
