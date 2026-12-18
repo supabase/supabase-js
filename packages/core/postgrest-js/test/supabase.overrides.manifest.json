@@ -1,6 +1,6 @@
 {
   "generator": 47,
-  "schemaInputFingerprint": "1b352f1219a7d44637898324ca4c1f478d03f571799a705107ae9479bf97ed56",
+  "schemaInputFingerprint": "cbd8a3675e6284f6b7c770393fa3e933cd6c012e2928cb94c519b9992ca558a1",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1120,6 +1120,14 @@
         "basis": "view trace: passes through public.s63_items.name"
       },
       {
+        "column": "public.s65_outer_update_refused.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s65_outer_update_refused.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1852,8 +1860,8 @@
     }
   ],
   "coverage": {
-    "relations": 267,
-    "proofs": 366,
+    "relations": 268,
+    "proofs": 368,
     "claims": 22,
     "redundant": 0,
     "applications": 81,

@@ -759,15 +759,16 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
     const grouped = (by: string) =>
       `select g.id as id, g.name as name from
          (select o.* from accounts a left join owners o on o.id = a.owner_id group by ${by}) g`
-    // `name` is in every set and a WHERE on it says the join matched; `id` is NULL in the subtotal rows all the same
+    // `name` is in every set and a WHERE on it says the join matched; `id` is NULL in the subtotal rows all the same, and a
+    // predicate over the grouping makes it a NULL no refusal says (c24a accepted limit)
     await checkQueryNull(`${grouped('o.name, rollup (o.id)')} where g.name is not null`, {
-      id: 'query',
+      id: 'data',
       name: 'nn',
     })
     // the other way round
     await checkQueryNull(`${grouped('o.id, rollup (o.name)')} where g.id is not null`, {
       id: 'nn',
-      name: 'query',
+      name: 'data',
     })
     // the control: with no grouping set the match still proves the column of the join
     await checkQueryNull(`${grouped('o.id, o.name')} where g.name is not null`, {
