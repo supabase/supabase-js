@@ -7,7 +7,7 @@ import type {
   TraceInput,
   UserDefinitions,
 } from '../tracer/types'
-import { routineOutput, routineTypesOf, type RoutineOutput } from './routines'
+import { routineOutput, routineTypesOf, wireFieldsOf, type RoutineOutput } from './routines'
 import type {
   Supplementary,
   SupplementaryFunction,
@@ -314,10 +314,11 @@ export function buildFunctionTraceInputs(
   for (const fn of supplementary.functions) {
     if (fn.language !== 'sql' || !fn.source) continue
     const output = routineOutput(fn, types)
-    // a result whose columns are not known has none to follow
+    // a result whose columns are not known has none to follow, and one the planner cannot expand has none to bind a verdict to
     if (output.body.mode === 'unknown') continue
-    const columns =
-      output.wire.form === 'value' ? [''] : (output.wire.fields ?? []).map((f) => f.name)
+    const fields = wireFieldsOf(output)
+    if (output.wire.form !== 'value' && fields === undefined) continue
+    const columns = fields === undefined ? [''] : fields.map((f) => f.name)
     // the schemas the body resolves a function name in, whole: any of them may hold an overload of `count`
     let functionPath = [fn.schema, ...base]
     if (fn.searchPath != null) {

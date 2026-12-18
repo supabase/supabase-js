@@ -10,6 +10,8 @@ export {
   routineOverloads,
   routineTypesOf,
   UNDESCRIBED_TYPES,
+  presentedFields,
+  wireFieldsOf,
 } from './routines'
 export type {
   RoutineArg,

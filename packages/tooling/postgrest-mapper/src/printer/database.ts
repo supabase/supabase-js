@@ -1,4 +1,5 @@
 import type { Supplementary } from '../schema'
+import { presentedFields, wireFieldsOf, type WireField } from '../schema/routines'
 import { readRelationships } from '../schema/relationships'
 import { relationKey, type ColumnRef } from '../keys'
 import {
@@ -16,12 +17,7 @@ import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
 import { classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
-import {
-  requiresNullDefaults,
-  resultColumns,
-  resultRowType,
-  type RoutineDescriptor,
-} from './routines'
+import { requiresNullDefaults, resultRowType, type RoutineDescriptor } from './routines'
 import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
@@ -266,7 +262,7 @@ export function printDatabase(input: PrintDatabaseInput): string {
     const rows = routineRowsOf(selects, r)
     const classified =
       result.kind === 'named-composite' ? classifyType(result.type, ctx) : undefined
-    const column = (name: string, type: string): Member & { declared: boolean } => {
+    const column = ({ name, type }: WireField): Member & { declared: boolean } => {
       const traced = rows?.traced ? (rows.columns.get(name) ?? { nullable: true }) : undefined
       // the planned rows' own derivation: a stored JSON column the trace found unchanged has the type its table's
       // JSON Schema CHECK gives it, any other column the type of its Postgres type
@@ -290,8 +286,10 @@ export function printDatabase(input: PrintDatabaseInput): string {
     }
     let row: string
     let nullable = result.nullable
-    // the columns of the descriptor, whatever its form: OUT columns, or the attributes of a row type the catalog describes
-    const columns = resultColumns(r)?.map((c) => column(c.name, c.type))
+    // the columns of the descriptor, whatever its form: OUT columns, or the attributes of a row type the planner expands. A
+    // name two columns share is one member, as the response has it, and no proof or declaration reaches it
+    const wire = wireFieldsOf(r.output)
+    const columns = wire && presentedFields(wire).map(column)
     const attributes = result.kind === 'named-composite' ? columns : undefined
     if (result.kind === 'table') {
       row = object(columns ?? [], indent)

@@ -1,24 +1,16 @@
 import { DiagnosticCode } from '../content-mapper/options'
-import { relationKey } from '../keys'
 import { derivedColumnType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
-import {
-  sameType,
-  classifyType,
-  isJsonType,
-  tsTypeOf,
-  type CompositeAttribute,
-  type TypeContext,
-} from '../printer/pg-types'
+import { classifyType, isJsonType, tsTypeOf, type TypeContext } from '../printer/pg-types'
+import { verdictOf } from '../printer/function-rows'
 import {
   requiresNullDefaults,
-  resultColumns,
   resultRowType,
   type RoutineDescriptor,
   type RoutineDescriptors,
 } from '../printer/routines'
-import { signatureName } from '../schema/routines'
-import type { TracedColumn, TracedFunction } from '../tracer'
+import { signatureName, wireFieldsOf, type WireField } from '../schema/routines'
+import type { TracedFunction } from '../tracer'
 import {
   restates,
   type DeclaredArgs,
@@ -34,8 +26,8 @@ export interface FunctionFacts {
   types: TypeContext
   /** The JSON Schema type of a stored column by `columnKey`, which the printer gives it wherever the column is read unchanged */
   jsonSchemas: ReadonlyMap<string, string>
-  /** What the tracer proved of the rows of each `LANGUAGE sql` function, by `relationKey(schema, name)` */
-  traced: ReadonlyMap<string, readonly TracedFunction[]>
+  /** What the tracer proved of the rows of each `LANGUAGE sql` function, by overload signature (`RoutineOverload.signature`) */
+  traced: ReadonlyMap<string, TracedFunction>
 }
 
 /** A declared `value`, asserted in the check file against what the database gives that place. */
@@ -226,7 +218,7 @@ function validateReturns(
         )
       }
     }
-    const columns: readonly CompositeAttribute[] | undefined = resultColumns(routine)
+    const columns = wireFieldsOf(routine.output)
     if (declared.fieldsAt !== undefined && columns === undefined) {
       refuse(
         DiagnosticCode.OverridesResultForm,
@@ -245,6 +237,20 @@ function validateReturns(
         refuse(
           DiagnosticCode.OverridesUnknownMember,
           `'${routine.signature.id}' has no output column '${member.name}' (${(columns ?? []).map((c) => `'${c.name}'`).join(', ')})`,
+          member.at
+        )
+        continue
+      }
+      if (column.ambiguous) {
+        // a declaration names a column, and the name does not tell which of these it is
+        refuse(
+          DiagnosticCode.OverridesUnknownMember,
+          `'${routine.signature.id}' has more than one output column '${member.name}' (columns ${(
+            columns ?? []
+          )
+            .filter((c) => c.name === member.name)
+            .map((c) => c.ordinal)
+            .join(' and ')}): a column is declared by its name, so neither can be`,
           member.at
         )
         continue
@@ -331,35 +337,20 @@ function validateReturns(
  * column the trace of the body found it is unchanged, else the type of its Postgres type.
  */
 function fieldBase(
-  column: CompositeAttribute,
+  column: WireField,
   routine: RoutineDescriptor,
   { types, jsonSchemas, traced }: FunctionFacts
 ): string {
-  const origin = tracedOf(routine, traced)?.get(column.name)?.source
+  const origin = verdictOf(traced.get(routine.signature.id), column)?.source
   return origin !== undefined && isJsonType(column.type, types)
     ? derivedColumnType(origin, column.type, types, jsonSchemas)
     : tsTypeOf(column.type, types)
 }
 
-/** The verdicts of the trace of the overload's body per output column, found as the printer finds them: by argument names, then types. */
-function tracedOf(
-  routine: RoutineDescriptor,
-  traced: FunctionFacts['traced']
-): ReadonlyMap<string, TracedColumn> | undefined {
-  const { schema, name } = routine.signature
-  const found = (traced.get(relationKey(schema, name)) ?? []).filter(
-    (f) =>
-      f.argNames.length === routine.args.length &&
-      f.argNames.every((n, i) => n === routine.args[i]!.name) &&
-      f.argTypes.every((t, i) => sameType(t, routine.args[i]!.type))
-  )
-  return found.length === 1 ? new Map(found[0]!.columns) : undefined
-}
-
 /** One column of the rows: its value, and that it is never NULL, which holds only for a set of rows. */
 function validateField(
   member: DeclaredMember,
-  column: CompositeAttribute,
+  column: WireField,
   routine: RoutineDescriptor,
   facts: FunctionFacts,
   { warn, refuse, checks, declares, effective }: Sink
@@ -392,7 +383,7 @@ function validateField(
     })
   }
   if (member.nullable) {
-    const traced = tracedOf(routine, facts.traced)?.get(member.name)
+    const traced = verdictOf(facts.traced.get(routine.signature.id), column)
     // what the rows of a set prove of the field: a single composite can be a null one, whatever the trace says
     const proven = routine.result.setof && traced?.nullable === false
     if (member.nullable.value === true) {

@@ -55,15 +55,23 @@ export interface TracedColumn {
  * overload next to the traces of the views. Only a function whose body was traced is kept.
  */
 export interface TracedFunction {
-  /** The input argument names, `''` for an unnamed one: with `argTypes`, what tells the overloads of a name apart */
-  argNames: string[]
-  argTypes: string[]
+  /** The overload, by `RoutineOverload.signature`: the one identity every reader of it finds the verdicts by */
+  signature: string
   /** `SETOF` / `RETURNS TABLE`. A function that returns one row can return a null composite, expanded to a row of nulls */
   setof: boolean
   /** `STABLE` or `IMMUTABLE`: the function runs on the snapshot of the calling statement */
   snapshot: boolean
-  /** The verdict per output column, by the column's name */
-  columns: [name: string, column: TracedColumn][]
+  /** The verdict per output column, in the order of the columns of the rows */
+  columns: TracedFunctionColumn[]
+}
+
+/** The verdict on one column of the rows of a function, with the column it is the verdict on (`WireField`) */
+interface TracedFunctionColumn {
+  /** The position among the columns of the rows, from 1: what a verdict is bound to, never the name */
+  ordinal: number
+  /** The name the column had when traced, which a reader checks the column it binds the verdict to still has */
+  name: string
+  column: TracedColumn
 }
 
 export interface TraceResult {

@@ -14,8 +14,8 @@ export interface SelectsContextInput {
   plans: ReadonlyMap<string, readonly ShapeField[]>
   /** Tracer verdicts per `relationKey(schema, view)`, then per column name */
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
-  /** The traced single-query SQL functions per `relationKey(schema, name)`, one per overload. Default: none */
-  functions?: ReadonlyMap<string, readonly TracedFunction[]>
+  /** The traced single-query SQL functions by overload signature (`RoutineOverload.signature`). Default: none */
+  functions?: ReadonlyMap<string, TracedFunction>
   /** The routine descriptors of `supplementary` (`buildRoutineDescriptors`), when the caller has them already. Default: built here */
   routines?: RoutineDescriptors
   /** `schema.table.column` to the TypeScript type of its `pg_jsonschema` CHECK constraints */
@@ -38,7 +38,7 @@ export interface SelectsContext {
   domains: Map<string, string>
   plans: ReadonlyMap<string, readonly ShapeField[]>
   traces: ReadonlyMap<string, ReadonlyMap<string, TracedColumn>>
-  functions: ReadonlyMap<string, readonly TracedFunction[]>
+  functions: ReadonlyMap<string, TracedFunction>
   /** What every overload of every function is: its `Functions` entry and its planned calls print from it */
   routines: RoutineDescriptors
   /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */

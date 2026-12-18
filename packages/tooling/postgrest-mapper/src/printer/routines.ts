@@ -7,7 +7,6 @@ import {
   type RoutineArg,
   type RoutineOutput,
   type Supplementary,
-  type WireField,
 } from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
@@ -274,17 +273,6 @@ export function buildRoutineDescriptors(
   return out
 }
 
-/**
- * The columns a call of the routine answers, in order: the OUT columns, or the attributes of the row type it returns.
- * `undefined` for a value, and for a row type the catalog does not describe (opaque: no column is known).
- */
-export function resultColumns(
-  routine: Pick<RoutineDescriptor, 'output'>
-): readonly WireField[] | undefined {
-  const { wire } = routine.output
-  return wire.form === 'value' ? undefined : wire.fields
-}
-
 /** Every overload of the function `schema.name`, in the catalog's order. */
 export function routinesOf(
   routines: RoutineDescriptors,
@@ -305,7 +293,8 @@ export function exposedRoutines(
 
 /**
  * The overload a plan called, found among the exposed overloads of its function by the parameters the planner reports
- * (`routine.params`): by names, then by types as `SupabaseDatabase` matches them. `undefined` when the planner did not
+ * (`routine.params`): the one whose argument names and types are all those, as `SupabaseDatabase` matches them. Every
+ * reader of a call finds its overload here, so none of them takes another for it. `undefined` when the planner did not
  * say or the overload cannot be told.
  */
 export function routineOfCall(
@@ -318,12 +307,12 @@ export function routineOfCall(
   const { rpc, routine } = call
   if (!rpc || !routine) return undefined
   const { params } = routine
-  const named = exposedRoutines(routines, rpc.function.schema, rpc.function.name).filter(
-    (r) => r.args.length === params.length && r.args.every((a, i) => a.name === params[i]!.name)
+  const found = exposedRoutines(routines, rpc.function.schema, rpc.function.name).filter(
+    (r) =>
+      r.args.length === params.length &&
+      r.args.every((a, i) => a.name === params[i]!.name && sameType(a.type, params[i]!.type))
   )
-  if (named.length === 1) return named[0]
-  const typed = named.filter((r) => r.args.every((a, i) => sameType(a.type, params[i]!.type)))
-  return typed.length === 1 ? typed[0] : undefined
+  return found.length === 1 ? found[0] : undefined
 }
 
 /**

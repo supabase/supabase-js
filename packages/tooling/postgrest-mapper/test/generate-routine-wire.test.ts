@@ -1,0 +1,207 @@
+import { Client } from 'pg'
+import {
+  buildRoutineDescriptors,
+  generateDeclarations,
+  type AcquiredSchema,
+  type GenerateDeclarationsResult,
+} from '../src'
+import { DiagnosticCode } from '../src/content-mapper/options'
+import { routineOfCall } from '../src/printer/routines'
+import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
+import { createTempProject } from './support/project'
+
+// A column of a routine result is told by its place on the wire, never by its name, and a result the planner cannot expand
+// is as opaque to every reader as one it knows nothing of (migration 78, `s78_*`). Each case has the rows PostgreSQL
+// returns, what the generator publishes for the call and for `Returns`, and the declarations it takes or refuses.
+
+let acquired: AcquiredSchema
+beforeAll(async () => {
+  acquired = await acquireFromStack()
+}, 120_000)
+
+const OVERRIDES = 'src/supabase.overrides.ts'
+const CALLS = [
+  's78_collide',
+  's78_collide_single',
+  's78_named',
+  's78_unnamed_second',
+  's78_private_rows',
+  's78_exposed_rows',
+]
+const SOURCE =
+  CALLS.map((f) => `supabase.rpc('${f}')`).join('\n') +
+  "\nsupabase.from('vo_orgs').select('id, s78_org_private_projects(id)')\n"
+
+async function run(overrides: string): Promise<GenerateDeclarationsResult> {
+  const p = await createTempProject(acquired, { 'src/app.ts': SOURCE, [OVERRIDES]: overrides })
+  try {
+    return await generateDeclarations({
+      configFileName: p.configFileName,
+      options: { ...p.options, defaultSchema: 'public', unplanned: 'error', overrides: OVERRIDES },
+      deps: { wasmPath: plannerWasmPath(), cacheDirectory: false },
+    })
+  } finally {
+    p.remove()
+  }
+}
+
+/** The row the planned call of `name` returns, as printed: `column1: string | null` */
+function rowOf(text: string, name: string): string {
+  const start = text.indexOf(`'f|public|${name}|*': {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const entry = text.slice(start, text.indexOf('\n    }', start))
+  const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entry)
+  expect(row).not.toBeNull()
+  return (row![1] ?? row![2])!.trim()
+}
+
+/** What `Returns` of the function `name` says, on one line: `{ a: number | null; b: string }[]` */
+function returnsOf(text: string, name: string): string {
+  const start = text.indexOf(`        ${name}: {\n          Args:`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const from = text.indexOf('Returns: ', start) + 'Returns: '.length
+  const ends = ['\n          SetofOptions', '\n        }']
+    .map((m) => text.indexOf(m, from))
+    .filter((i) => i >= 0)
+  const lines = text
+    .slice(from, Math.min(...ends))
+    .split('\n')
+    .map((l) => l.trim())
+  return lines
+    .map((l, i) =>
+      i > 0 && !l.startsWith('}') && lines[i - 1] !== '{' ? `; ${l}` : i > 0 ? ` ${l}` : l
+    )
+    .join('')
+    .replace('{; ', '{ ')
+    .replace(/\{(\S)/, '{ $1')
+}
+
+const messages = (r: GenerateDeclarationsResult, code: number): string[] =>
+  r.diagnostics
+    .filter((d) => d.code === code)
+    .map((d) => String(d.messageText).replace(/^\S+:\d+:\d+ /, ''))
+    .sort()
+
+const declaring = (fns: Record<string, string[]>): string => `export type Overrides = {
+  functions: {
+${Object.entries(fns)
+  .map(
+    ([signature, fields]) =>
+      `    'public.${signature}': { returns: { fields: { ${fields.map((f) => `${f}: { nullable: false }`).join(', ')} } }, reason: 'r' },\n`
+  )
+  .join('')}  }
+}
+`
+
+let plain: GenerateDeclarationsResult
+let declared: GenerateDeclarationsResult
+beforeAll(async () => {
+  plain = await run('export type Overrides = {}\n')
+  declared = await run(
+    declaring({
+      // two columns called `column1`: neither is told by its name
+      's78_collide()': ['column1'],
+      's78_collide_single()': ['column1'],
+      // the controls: a column that has no other of its name
+      's78_named()': ['b'],
+      's78_unnamed_second()': ['column2'],
+      's78_exposed_rows()': ['id'],
+      // the rows of a relation the planner cannot expand have no column to declare
+      's78_private_rows()': ['id'],
+    })
+  )
+}, 480_000)
+
+let db: Client
+beforeAll(async () => {
+  db = new Client({ connectionString: await stackDbUrl() })
+  await db.connect()
+})
+afterAll(async () => {
+  await db.end()
+})
+
+/** The values of `select * from public.<fn>()`, one array per row, in the order of the columns */
+async function values(fn: string): Promise<unknown[][]> {
+  const { rows } = await db.query({ text: `select * from public.${fn}()`, rowMode: 'array' })
+  return rows as unknown[][]
+}
+
+describe('two columns with one name', () => {
+  it('returns NULL in the first column and a text in the second', async () => {
+    expect(await values('s78_collide')).toEqual([[null, 'ok']])
+    expect(await values('s78_collide_single')).toEqual([[null, 'ok']])
+    // the controls
+    expect(await values('s78_named')).toEqual([[null, 'ok']])
+    expect(await values('s78_unnamed_second')).toEqual([[null, 'ok']])
+  })
+
+  it('claims no proof of either column in a call, `Returns` or the rows of a set', () => {
+    expect(rowOf(plain.text, 's78_collide')).toBe('column1: string | null')
+    expect(rowOf(plain.text, 's78_collide_single')).toBe('column1: string | null')
+    expect(returnsOf(plain.text, 's78_collide')).toBe('{ column1: string | null }[]')
+    expect(returnsOf(plain.text, 's78_collide_single')).toBe('{ column1: string | null }')
+  })
+
+  it('keeps the proof of a column that has no other of its name', () => {
+    expect(rowOf(plain.text, 's78_named')).toBe('a: number | null; b: string')
+    expect(returnsOf(plain.text, 's78_named')).toBe('{ a: number | null; b: string }[]')
+    expect(rowOf(plain.text, 's78_unnamed_second')).toBe('a: number | null; column2: string')
+    expect(returnsOf(plain.text, 's78_unnamed_second')).toBe(
+      '{ a: number | null; column2: string }[]'
+    )
+  })
+
+  it('refuses a declaration of the name both have, and takes the controls', () => {
+    expect(messages(declared, DiagnosticCode.OverridesUnknownMember)).toEqual([
+      "'public.s78_collide()': 'public.s78_collide()' has more than one output column 'column1' (columns 1 and 2): a column is declared by its name, so neither can be",
+      "'public.s78_collide_single()': 'public.s78_collide_single()' has more than one output column 'column1' (columns 1 and 2): a column is declared by its name, so neither can be",
+    ])
+  })
+})
+
+describe('the rows of a relation the planner cannot expand', () => {
+  it('has the rows of a table the API exposes expanded, and the other not', async () => {
+    expect((await values('s78_private_rows')).length).toBeGreaterThan(0)
+    expect(rowOf(plain.text, 's78_exposed_rows')).toBe('id: number; slug: string')
+    expect(returnsOf(plain.text, 's78_exposed_rows')).toBe('{ id: number; slug: string }[]')
+  })
+
+  it('is opaque to `Returns` as the planner finds it, whatever the body reads', () => {
+    expect(returnsOf(plain.text, 's78_private_rows')).toBe('Record<string, unknown>[]')
+    expect(plain.text).toContain(
+      'unresolved select item `*`: the columns of view_origin_private.projects are unknown'
+    )
+  })
+
+  it('refuses a declaration of a column of it, and takes the control', () => {
+    expect(messages(declared, DiagnosticCode.OverridesResultForm)).toEqual([
+      "'public.s78_private_rows()': the columns of 'view_origin_private.projects' are not known, so none can be declared",
+    ])
+  })
+
+  it('is no computed relationship: the planner finds none to a relation it does not expose', () => {
+    expect(plain.text).toContain(
+      "PGRST200: Could not find a relationship between 'vo_orgs' and 's78_org_private_projects'"
+    )
+  })
+
+  it('has no diagnostic but the refusals above', () => {
+    expect(declared.diagnostics).toHaveLength(3)
+  })
+})
+
+describe('the overload a call chose', () => {
+  it('is found by the name and the type of every argument, never by a name alone', () => {
+    const routines = buildRoutineDescriptors(acquired.supplementary)
+    const call = (type: string) => ({
+      rpc: { function: { schema: 'public', name: 's74_owner_items' } },
+      routine: { params: [{ name: 'o', type }] },
+    })
+    expect(routineOfCall(routines, call('public.s74_owner'))?.signature.name).toBe(
+      's74_owner_items'
+    )
+    // the sole argument has the name, and another type: the planner called some other function
+    expect(routineOfCall(routines, call('pg_catalog.text'))).toBeUndefined()
+  })
+})
