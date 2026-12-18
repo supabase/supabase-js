@@ -1317,11 +1317,24 @@ class Run {
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
     // A NULL a grouping made (`Col.groupNull`) is a refusal only where nothing can remove its row: a SELECT that has a
-    // filter, a join, a grouping, a HAVING, a LIMIT or a DISTINCT takes the marks of the columns it reads from below
+    // filter, a join, a grouping, a HAVING, a LIMIT, a DISTINCT or a function call that may return a set takes the
+    // marks of the columns it reads from below
     const from: Node[] = stmt.fromClause ?? []
     const thins =
       stmt.havingClause || stmt.limitCount || stmt.limitOffset || stmt.distinctClause?.length
-    if (thins || stmt.whereClause || groupClause.length || from.length > 1 || from[0]?.JoinExpr)
+    // a function call in the target list that is no builtin aggregate may return a set (the tracer does not look the
+    // function up), and a set that is empty for a row removes it
+    const calls = { aggregates: 0, other: false }
+    for (const target of stmt.targetList ?? [])
+      await this.scanForAggregates(target.ResTarget?.val, scope, ctx, calls)
+    if (
+      thins ||
+      calls.other ||
+      stmt.whereClause ||
+      groupClause.length ||
+      from.length > 1 ||
+      from[0]?.JoinExpr
+    )
       scope = mapColumns(scope, unmark)
     const sets = groupClause.some((n: Node) => n.GroupingSet)
       ? this.groupingSets(stmt, scope, ctx)

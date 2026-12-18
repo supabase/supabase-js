@@ -4,10 +4,10 @@ import { DiagnosticCode } from '../src/content-mapper/options'
 import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { createTempProject } from './support/project'
 
-// The conservative rules of the grouping model, one function of migration 66 (`s66_*`) per case, each one run: two grouping
+// The conservative rules of the grouping model, one function of migration 66 (`s66_*`, and `s67_*` of migration 67) per case, each one run: two grouping
 // items are one only when their trees are equal (no cast is dropped, so an item that differs in a cast is of unknown identity,
 // and neither a proof nor a refusal follows from it); a grouping NULL refuses a declaration only on a path no filter, join,
-// HAVING, LIMIT, DISTINCT, set operation or aggregate is on (anything else withholds the refusal: an accepted limit); and a
+// HAVING, LIMIT, DISTINCT, set operation, aggregate or set-returning function is on (anything else withholds the refusal: an accepted limit); and a
 // conversion keeps a NULL where PostgreSQL does. A declaration is refused where the rows of the function have a NULL in the
 // field and accepted where they have none; a miss is an accepted limit, named where the rows have a NULL.
 
@@ -37,6 +37,7 @@ const FUNCTIONS = [
   's66_coalesce_array_elements',
   's66_values_converted_null',
   's66_output_converted_null',
+  's67_srf_projection_over_sets',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -119,6 +120,8 @@ ${fns.map(declare).join('')}  }
     // B25 F11: the cast function of migration 59 is called for NULL, in the VALUES rows and in the output coercion
     's66_values_converted_null',
     's66_output_converted_null',
+    // a set-returning function in the target list can return no row for the grand total, like a filter (migration 67)
+    's67_srf_projection_over_sets',
   ]
   // the rows have a NULL in the field, and the declaration is accepted: an accepted limit (B25 F7: a filter above the
   // grouping withholds the refusal, whether or not it reads the grouping)
