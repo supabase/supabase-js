@@ -6,6 +6,28 @@ import { z } from 'zod'
 const REST_URL = 'http://localhost:54321/rest/v1'
 const postgrest = new PostgrestClient<Database>(REST_URL)
 
+test('select aggregates when no rows match a filter on a non-nullable column', async () => {
+  const { data, error } = await postgrest
+    .from('messages')
+    .select('id.sum(), id.avg(), id.min(), id.max(), count(), total:id.sum()::text')
+    .lt('id', 0)
+
+  expect(error).toBeNull()
+  expect(data).toEqual([{ sum: null, avg: null, min: null, max: null, count: 0, total: null }])
+})
+
+test('select aggregates when all matching values are null', async () => {
+  const { data, error } = await postgrest
+    .from('lab')
+    .select('main.sum(), main.avg(), main.min(), main.max(), count(), non_null_count:main.count()')
+    .eq('id', 1)
+
+  expect(error).toBeNull()
+  expect(data).toEqual([
+    { sum: null, avg: null, min: null, max: null, count: 1, non_null_count: 0 },
+  ])
+})
+
 test('select with aggregate count function', async () => {
   const res = await postgrest.from('users').select('username, messages(count)').limit(1).single()
   expect(res).toMatchInlineSnapshot(`
@@ -249,7 +271,7 @@ test('select with aggregate sum function', async () => {
     username: z.string(),
     messages: z.array(
       z.object({
-        sum: z.number(),
+        sum: z.number().nullable(),
       })
     ),
   })
@@ -286,7 +308,7 @@ test('select with aggregate aliased sum function', async () => {
     username: z.string(),
     messages: z.array(
       z.object({
-        sum_id: z.number(),
+        sum_id: z.number().nullable(),
       })
     ),
   })
@@ -341,7 +363,7 @@ test('select with aggregate sum function on nested relation', async () => {
     messages: z.array(
       z.object({
         channels: z.object({
-          sum: z.number(),
+          sum: z.number().nullable(),
         }),
       })
     ),

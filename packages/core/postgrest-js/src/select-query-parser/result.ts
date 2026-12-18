@@ -67,14 +67,17 @@ export type GetResult<
           : ParsedQuery
         : never
 
+// Except for count, aggregates can return null even over a non-nullable column.
+type AggregateFieldValue<Field extends Ast.FieldNode> =
+  | (Field['castType'] extends PostgreSQLTypes ? TypeScriptTypes<Field['castType']> : number)
+  | (Field['aggregateFunction'] extends 'count' ? never : null)
+
 type ProcessSimpleFieldWithoutSchema<Field extends Ast.FieldNode> =
   Field['aggregateFunction'] extends AggregateFunctions
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateFieldValue<Field>
       }
     : {
         // Aliases override the property name in the result
@@ -102,9 +105,11 @@ type ProcessNodeWithoutSchema<Node extends Ast.Node> = Node extends Ast.StarNode
       ? any
       : Node['target']['children'] extends Ast.FieldNode[]
         ? {
-            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['castType'] extends PostgreSQLTypes
-              ? TypeScriptTypes<P['castType']>
-              : any
+            [P in Node['target']['children'][number] as GetFieldNodeResultName<P>]: P['aggregateFunction'] extends AggregateFunctions
+              ? AggregateFieldValue<P>
+              : P['castType'] extends PostgreSQLTypes
+                ? TypeScriptTypes<P['castType']>
+                : any
           }
         : any
     : Node extends Ast.FieldNode
@@ -340,9 +345,7 @@ type ProcessSimpleField<
     ? {
         // An aggregate function will always override the column name id.sum() will become sum
         // except if it has been aliased
-        [K in GetFieldNodeResultName<Field>]: Field['castType'] extends PostgreSQLTypes
-          ? TypeScriptTypes<Field['castType']>
-          : number
+        [K in GetFieldNodeResultName<Field>]: AggregateFieldValue<Field>
       }
     : {
         // Aliases override the property name in the result
