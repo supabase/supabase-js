@@ -32,9 +32,9 @@ import { SET_FEATURES, type PredSpec } from './sets'
  *     SELECT o1 AS k FROM j WHERE o0 IS NOT NULL
  *
  * The two markers differ in type, so the set operation converts the join's marker (a NULL one included) to the common
- * type, and a conversion can turn NULL into a value: a user cast that is not STRICT, from a type the mapper cannot read
- * (`varbit[]`, which PostgreSQL prints as `bit varying[]`, alone or as a domain) to an array of an enum, or a function call whose
- * result type the mapper does not infer (`abs(x::float4)`, `lower(x)`). The predicate then does not prove the join
+ * type, and a conversion can turn NULL into a value: a user cast that is not STRICT, from `varbit[]` (alone or as a
+ * domain) to an array of an enum (the mapper reads the type, but does not trace what the cast function does with a
+ * NULL), or a function call whose result type the mapper does not infer (`abs(x::float4)`, `lower(x)`). The predicate then does not prove the join
  * matched, and a sibling column that is NULL for an unmatched row must stay nullable.
  */
 

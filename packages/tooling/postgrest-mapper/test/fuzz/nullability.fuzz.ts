@@ -1,13 +1,27 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import fc = require('fast-check')
-import { Client } from 'pg'
+import type { Client } from 'pg'
 import { acquireSchema, createGenerator } from '../../src'
 import { DiagnosticCode } from '../../src/content-mapper/options'
 import { generateFrom } from '../../src/generate/generate'
 import { plannerWasmPath } from '../support/acquired'
 import { createTempProject } from '../support/project'
+import {
+  detokenize,
+  harnessErrors,
+  isHarnessError,
+  readEntries,
+  summarizeReplay,
+  tokenize,
+  verdictOf,
+  FORMAT,
+  type Entry,
+  type NullabilityReplay,
+  type Verdict,
+} from './findings'
 import { groupingFamily } from './grouping'
+import { SCHEMA_NAME, connectFuzz, dropRunSchemas, schemaPrefix, targetFromEnv } from './guard'
 import { execIn, say } from './harness'
 import { exoticFamily } from './exotic'
 import { joinsFamily } from './joins'
@@ -37,8 +51,8 @@ const SEED = Number(process.env['FUZZ_SEED'] ?? 1)
 const CASES = Number(process.env['FUZZ_CASES'] ?? 100)
 const FAMILY = process.env['FUZZ_FAMILY'] ?? 'grouping'
 const REPLAY = process.env['FUZZ_REPLAY']
-const DB_URL = process.env['FUZZ_DB_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54399/postgres'
-const REST = process.env['FUZZ_REST_CONTAINER'] ?? 'pg-fuzz-rest'
+const TARGET = targetFromEnv()
+const DB_URL = TARGET.url
 const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
 /** Evaluations a shrink may spend before it stops with what it has */
 const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
@@ -53,7 +67,7 @@ const FAMILIES: Family<never>[] = [
   exoticFamily,
 ] as Family<never>[]
 
-const exec = execIn(REST)
+const exec = execIn(TARGET.rest)
 
 type Oracle = 'hard' | 'wrong-refusal-grouping' | 'grouping-proof' | 'suspect-refusal'
 const ORACLES: Oracle[] = ['hard', 'wrong-refusal-grouping', 'grouping-proof', 'suspect-refusal']
@@ -70,6 +84,8 @@ interface Failure {
   declared: string
   rows: unknown[][]
   call: string
+  /** The fill the rows and the call were observed in */
+  fill: number
   refusal?: string
 }
 interface CaseResult {
@@ -77,13 +93,17 @@ interface CaseResult {
   error?: string
   failures: Failure[]
   plan?: Plan
-  /** Only with `details`: the SQL repro, the row type the mapper prints and the diagnostics */
-  detail?: { repro: string; rowType: string; verdict: string[] }
+  /** Only with `details`: the row type the mapper prints, the diagnostics and, per failure, its repro and replay */
+  detail?: {
+    rowType: string
+    verdict: string[]
+    make(f: Failure): { repro: string; replay: NullabilityReplay }
+  }
 }
 
 const normalize = (s: string): string =>
   s
-    .replace(/fz\d*_\d+/g, 'S')
+    .replace(SCHEMA_NAME, 'S')
     .replace(/'[^']*'/g, 'L')
     .replace(/\d+/g, 'N')
     .replace(/\s+/g, ' ')
@@ -110,13 +130,14 @@ type Stats = ReturnType<typeof newStats>
 
 let counter = 0
 const shrunk = new Map<string, number>()
-const prefix = REPLAY ? 'fz' : `fz${SEED}`
+const prefix = schemaPrefix('', SEED)
+const nextSchema = (): string => `${prefix}_${++counter}`
 
 interface Deps {
   client: Client
   generator: ReturnType<typeof createGenerator>
   stats: Stats
-  /** A schema name to use instead of a numbered one (replay) */
+  /** The schema the plan was rendered for (replay), instead of a new numbered one */
   fixedSchema?: string
 }
 
@@ -209,7 +230,7 @@ async function runCase(
   plan0?: Plan
 ): Promise<CaseResult> {
   const { client, generator, stats } = deps
-  const schema = deps.fixedSchema ?? `${prefix}_${++counter}`
+  const schema = deps.fixedSchema ?? nextSchema()
   const plan = plan0 ?? family.render(spec as never, schema)
   const generatorError = (stage: string, e: unknown): CaseResult => {
     const message = `${stage}: ${(e as Error).message}`
@@ -226,41 +247,47 @@ async function runCase(
         return generatorError(`ddl (${s.slice(0, 60)})`, e)
       }
     }
-    let columns: { name: string; typid: number; type: string }[]
-    try {
-      await client.query(`SET search_path = ${plan.path}`)
-      try {
-        await client.query(`CREATE VIEW ${schema}.pv AS ${plan.body('view')}`)
-      } finally {
-        await client.query(`RESET search_path`)
-      }
-      columns = (
-        await client.query(
-          `select a.attname as name, a.atttypid::int as typid, pg_catalog.format_type(a.atttypid, a.atttypmod) as type
-             from pg_attribute a where a.attrelid = '${schema}.pv'::regclass and a.attnum > 0 and not a.attisdropped
-            order by a.attnum`
-        )
-      ).rows
-      await client.query(`DROP VIEW ${schema}.pv`)
-    } catch (e) {
-      return generatorError('query', e)
-    }
+    let columns: { name: string; typid: number; type: string }[] = []
     // the type each column is declared with in RETURNS TABLE: the query's own or one it is assigned to
     const declared: string[] = []
-    try {
-      for (let j = 0; j < columns.length; j++) {
-        const pick = (plan.declare[j] ?? 0) % 7
-        if (pick === 0) {
-          declared.push(columns[j]!.type)
-          continue
+    if (plan.exact) {
+      // replay: the function is created as it was saved
+      columns = plan.exact.columns.map((c) => ({ ...c, typid: 0 }))
+      declared.push(...plan.exact.declared)
+    } else {
+      try {
+        await client.query(`SET search_path = ${plan.path}`)
+        try {
+          await client.query(`CREATE VIEW ${schema}.pv AS ${plan.body('view')}`)
+        } finally {
+          await client.query(`RESET search_path`)
         }
-        const cands = await candidates(client, columns[j]!.typid, schema)
-        declared.push(
-          cands.length > 1 ? cands[1 + ((pick - 1) % (cands.length - 1))]! : columns[j]!.type
-        )
+        columns = (
+          await client.query(
+            `select a.attname as name, a.atttypid::int as typid, pg_catalog.format_type(a.atttypid, a.atttypmod) as type
+             from pg_attribute a where a.attrelid = '${schema}.pv'::regclass and a.attnum > 0 and not a.attisdropped
+            order by a.attnum`
+          )
+        ).rows
+        await client.query(`DROP VIEW ${schema}.pv`)
+      } catch (e) {
+        return generatorError('query', e)
       }
-    } catch (e) {
-      return generatorError('declared types', e)
+      try {
+        for (let j = 0; j < columns.length; j++) {
+          const pick = (plan.declare[j] ?? 0) % 7
+          if (pick === 0) {
+            declared.push(columns[j]!.type)
+            continue
+          }
+          const cands = await candidates(client, columns[j]!.typid, schema)
+          declared.push(
+            cands.length > 1 ? cands[1 + ((pick - 1) % (cands.length - 1))]! : columns[j]!.type
+          )
+        }
+      } catch (e) {
+        return generatorError('declared types', e)
+      }
     }
     const typesDiffer = declared.some((d, j) => d !== columns[j]!.type)
     const paramList = plan.params.map((p) => `${p.name} ${p.type}`).join(', ')
@@ -285,7 +312,8 @@ async function runCase(
 
     // ---- what PostgreSQL returns: the function, per fill and per argument list
     const names = columns.map((c) => c.name)
-    const observed: { rows: unknown[][]; call: string; fill: number }[] = []
+    type Observed = { rows: unknown[][]; call: string; fill: number }
+    const observed: Observed[] = []
     for (let i = 0; i < plan.fills.length; i++) {
       try {
         for (const s of plan.fills[i]!) await client.query(s)
@@ -388,13 +416,7 @@ async function runCase(
       plan.shape
         ? `${name.replace(/\d+/g, 'N')}|${normalize(plan.shape(name))}`
         : normalize(plan.body('view'))
-    const base = (
-      oracle: Oracle,
-      name: string,
-      reason: string,
-      rows: unknown[][],
-      call: string
-    ): Failure => ({
+    const base = (oracle: Oracle, name: string, reason: string, o: Observed): Failure => ({
       oracle,
       column: name,
       reason,
@@ -402,26 +424,21 @@ async function runCase(
       key: `${oracle}|${normalize(reason)}|${shape(name)}`,
       type: columns[at(name)]!.type,
       declared: declared[at(name)]!,
-      rows,
-      call,
+      rows: o.rows,
+      call: o.call,
+      fill: o.fill,
     })
     for (const name of proven) {
       const j = at(name)
       const hit = observed.find((o) => o.rows.some((r) => r[j] === null))
       if (hit) {
         failures.push({
-          ...base('hard', name, 'proven non-null', hit.rows, hit.call),
+          ...base('hard', name, 'proven non-null', hit),
           target: 'hard',
         })
       } else if (plan.grouping) {
         failures.push({
-          ...base(
-            'grouping-proof',
-            name,
-            'proven non-null on the opaque boundary',
-            observed[0]!.rows,
-            observed[0]!.call
-          ),
+          ...base('grouping-proof', name, 'proven non-null on the opaque boundary', observed[0]!),
           target: 'grouping-proof',
         })
       }
@@ -431,32 +448,48 @@ async function runCase(
       const everNull = observed.some((o) => o.rows.some((r) => r[j] === null))
       if (plan.grouping) {
         failures.push({
-          ...base('wrong-refusal-grouping', name, reason, observed[0]!.rows, observed[0]!.call),
+          ...base('wrong-refusal-grouping', name, reason, observed[0]!),
           refusal: reason,
           target: 'wrong-refusal-grouping',
         })
       } else if (!everNull) {
         failures.push({
-          ...base('suspect-refusal', name, reason, observed[0]!.rows, observed[0]!.call),
+          ...base('suspect-refusal', name, reason, observed[0]!),
           refusal: reason,
         })
       }
     }
     const out: CaseResult = { status: 'ok', failures, plan }
     if (details) {
-      const fill = observed.find((o) => failures[0] && o.call === failures[0].call)?.fill ?? 0
-      const repro = [
-        ...prune(
-          [...plan.ddl.filter((s) => !s.startsWith('GRANT')), ...(plan.fills[fill] ?? [])],
-          create
-        ),
-        create,
-        ...plan.args.map((a) => `SELECT * FROM ${schema}.f(${a.join(', ')})`),
-      ]
-        .map((s) => (s.endsWith(';') || s.startsWith('--') ? s : `${s};`))
-        .join('\n')
-        .replace(new RegExp(schema, 'g'), 'fz')
-      out.detail = { repro, rowType, verdict }
+      const make = (f: Failure): { repro: string; replay: NullabilityReplay } => {
+        const fill = plan.fills[f.fill] ?? []
+        const repro = [
+          ...prune([...plan.ddl.filter((s) => !s.startsWith('GRANT')), ...fill], create),
+          create,
+          ...plan.args.map((a) => `SELECT * FROM ${schema}.f(${a.join(', ')})`),
+        ]
+          .map((s) => (s.endsWith(';') || s.startsWith('--') ? s : `${s};`))
+          .join('\n')
+          .replace(new RegExp(schema, 'g'), 'fz')
+        const tok = (t: string): string => tokenize(t, schema)
+        return {
+          repro,
+          replay: {
+            ddl: plan.ddl.map(tok),
+            path: tok(plan.path),
+            fill: fill.map(tok),
+            params: plan.params.map((p) => ({ name: p.name, type: tok(p.type) })),
+            strict: plan.strict,
+            bodyFn: tok(plan.body('fn')),
+            bodyView: tok(plan.body('view')),
+            columns: columns.map((c) => ({ name: c.name, type: tok(c.type) })),
+            declared: declared.map(tok),
+            args: plan.args.map((a) => a.map(tok)),
+            grouping: plan.grouping,
+          },
+        }
+      }
+      out.detail = { rowType, verdict, make }
     }
     return out
   } finally {
@@ -478,12 +511,16 @@ function record(
   known.add(failure.key)
   stats.unique[failure.oracle]++
   const d = r.detail!
+  const made = d.make(failure)
   const entry = {
+    format: FORMAT,
+    family: 'nullability' as const,
+    subfamily: family,
     oracle: failure.oracle,
-    family,
     column: failure.column,
     key: failure.key,
     seed,
+    control: false,
     refusal: failure.refusal ?? null,
     queryType: failure.type,
     declaredType: failure.declared,
@@ -491,9 +528,9 @@ function record(
     mapperDiagnostics: d.verdict,
     observedCall: failure.call,
     observedRows: failure.rows.slice(0, 12),
-    repro: d.repro,
+    repro: made.repro,
+    replay: made.replay,
   }
-  mkdirSync(OUT, { recursive: true })
   appendFileSync(join(OUT, `${family}.jsonl`), `${JSON.stringify(entry)}\n`)
   appendFileSync(
     join(OUT, `${family}.md`),
@@ -507,7 +544,7 @@ function record(
       `- observed (\`${failure.call}\`, first rows): \`${JSON.stringify(entry.observedRows)}\``,
       '',
       '```sql',
-      d.repro,
+      made.repro,
       '```',
       '',
       '',
@@ -515,7 +552,11 @@ function record(
   )
 }
 
-async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Promise<void> {
+async function runFamily(
+  family: Family<never>,
+  deps: Omit<Deps, 'stats'>,
+  harness: ReturnType<typeof harnessErrors>
+): Promise<void> {
   const stats = newStats(family.features)
   const d: Deps = { ...deps, stats }
   const known = new Set<string>()
@@ -549,7 +590,6 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
           stats.generatorErrors++
           const key = normalize(r.error ?? '').slice(0, 160)
           stats.generatorErrorSamples.set(key, (stats.generatorErrorSamples.get(key) ?? 0) + 1)
-          mkdirSync(OUT, { recursive: true })
           appendFileSync(
             join(OUT, `${family.name}-generator-errors.jsonl`),
             `${JSON.stringify({ seed: caseSeed, error: r.error, query: r.plan?.body('fn'), ddl: r.plan?.ddl })}\n`
@@ -592,7 +632,11 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
       return !r.failures.some((f) => f.target === target)
     })
     const result = await fc.check(property, { seed: caseSeed, numRuns: 1, verbose: 0 })
-    if (result.failed && result.counterexample && !skipShrink) {
+    // an exception of the harness (a failure with no oracle behind it) is reported, not dropped
+    if (isHarnessError(result, target !== null)) {
+      harness.record(family.name, caseSeed, result)
+      say(`  harness error in ${family.name}, seed ${caseSeed}: ${String(result.errorInstance)}`)
+    } else if (result.failed && result.counterexample && !skipShrink) {
       const spec = result.counterexample[0]
       const r = await runCase(spec, family, d, true)
       for (const f of r.failures.filter((x) => x.target === target)) {
@@ -639,87 +683,89 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
 }
 
 /**
- * Replays SQL repros of earlier findings (a jsonl file of `{ seed, oracle, repro }`) against the mapper as it is now:
- * the statements up to the first call are the schema and the data of the failing fill, the function is read back.
+ * Replays saved counterexamples (a jsonl file of format 1) against the mapper as it is now: the schema, the failing fill,
+ * the function as it was created (declared types, parameters, STRICT) and the calls are run again in a schema of this
+ * run, and the verdict is the same oracle on the same column (SAME), nothing (GONE) or something else (CHANGED).
  */
 async function replay(
   file: string,
   seeds: Set<number> | null,
   deps: Omit<Deps, 'stats'>
 ): Promise<void> {
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line) continue
-    const e = JSON.parse(line) as { seed: number; oracle: string; repro: string }
+  const verdicts: Verdict[] = []
+  for (const e of readEntries(file, 'nullability')) {
     if (seeds && !seeds.has(e.seed)) continue
-    const lines = e.repro.split('\n')
-    const fn = lines.findIndex((l) => l.startsWith('CREATE FUNCTION fz.f('))
-    const text = lines[fn]!
-    const path = /SET search_path = (.*?) AS \$fz\$/.exec(text)![1]!
-    const body = /\$fz\$ (.*) \$fz\$/s.exec(text)![1]!
-    const plan: Plan = {
-      ddl: [
-        ...lines.slice(0, fn).map((l) => l.replace(/;$/, '')),
-        'GRANT USAGE ON SCHEMA fz TO anon',
-        'GRANT SELECT ON ALL TABLES IN SCHEMA fz TO anon',
-      ],
-      path,
-      fills: [[]],
-      params: [],
-      strict: false,
-      body: () => body,
-      declare: [],
-      args: [[]],
-      features: new Set(),
-      grouping: /GROUPING SETS|ROLLUP|CUBE/.test(body),
-    }
-    const stats = newStats([])
-    const client = deps.client
-    await client.query(`DROP SCHEMA IF EXISTS fz CASCADE`)
-    const r = await runCase(
-      undefined,
-      groupingFamily as Family<never>,
-      { ...deps, stats, fixedSchema: 'fz' },
-      false,
-      plan
-    )
-    const now = r.failures.map((f) => `${f.oracle}(${f.column})`).join(', ')
-    say(
-      `replay seed ${e.seed} (was ${e.oracle}): ${r.status === 'ok' ? (r.failures.length === 0 ? 'GONE' : `STILL: ${now}`) : `${r.status}: ${r.error}`}`
-    )
-    say(
-      `   proven ${stats.columns.proven}, refused ${stats.columns.refused}, open ${stats.columns.open}; ${body.slice(0, 160)}`
-    )
+    verdicts.push(await replayEntry(e, deps))
   }
+  summarizeReplay('nullability', verdicts)
+}
+
+async function replayEntry(e: Entry<'nullability'>, deps: Omit<Deps, 'stats'>): Promise<Verdict> {
+  const schema = nextSchema()
+  const r = e.replay
+  const d = (t: string): string => detokenize(t, schema)
+  const plan: Plan = {
+    ddl: r.ddl.map(d),
+    path: d(r.path),
+    fills: [r.fill.map(d)],
+    params: r.params.map((p) => ({ name: p.name, type: d(p.type) })),
+    strict: r.strict,
+    body: (mode) => d(mode === 'fn' ? r.bodyFn : r.bodyView),
+    declare: [],
+    args: r.args.map((a) => a.map(d)),
+    features: new Set(),
+    grouping: r.grouping,
+    exact: {
+      columns: r.columns.map((c) => ({ name: c.name, type: d(c.type) })),
+      declared: r.declared.map(d),
+    },
+  }
+  const stats = newStats([])
+  const res = await runCase(
+    undefined,
+    // the family is not used: the plan is given
+    groupingFamily as Family<never>,
+    { ...deps, stats, fixedSchema: schema },
+    false,
+    plan
+  )
+  const verdict: Verdict = res.status === 'ok' ? verdictOf(e, res.failures) : 'ERROR'
+  const now = res.failures.map((f) => `${f.oracle}(${f.column})`).join(', ')
+  say(
+    `replay seed ${e.seed} (${e.oracle} on ${e.column}): ${verdict}${res.status === 'ok' ? (now ? ` [${now}]` : '') : ` [${res.status}: ${res.error}]`}`
+  )
+  return verdict
 }
 
 describe('nullability fuzz', () => {
   it(
     REPLAY ? `replay ${REPLAY}` : `${FAMILY}: seed ${SEED}, ${CASES} cases`,
     async () => {
-      const client = new Client({ connectionString: DB_URL })
-      await client.connect()
+      if (REPLAY && readEntries(REPLAY, 'nullability').length === 0) return
+      mkdirSync(OUT, { recursive: true })
+      const client = await connectFuzz(TARGET)
       const generator = createGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
-      const clean = async (): Promise<void> => {
-        const { rows } = await client.query(`select nspname from pg_namespace where nspname ~ $1`, [
-          `^${prefix}(_\\d+)?$`,
-        ])
-        for (const r of rows) await client.query(`DROP SCHEMA "${r.nspname}" CASCADE`)
-      }
-      await clean()
+      const harness = harnessErrors(OUT)
       const deps = { client, generator }
       try {
+        await dropRunSchemas(client, prefix)
         if (REPLAY) {
           const seeds = process.env['FUZZ_REPLAY_SEEDS']
           await replay(REPLAY, seeds ? new Set(seeds.split(',').map(Number)) : null, deps)
         } else {
           const picked = FAMILY === 'all' ? FAMILIES : FAMILIES.filter((f) => f.name === FAMILY)
           if (picked.length === 0) throw new Error(`unknown family ${FAMILY}`)
-          for (const f of picked) await runFamily(f, deps)
+          for (const f of picked) await runFamily(f, deps, harness)
         }
       } finally {
-        await clean()
+        await dropRunSchemas(client, prefix)
         await client.end()
         await generator.close?.()
+      }
+      if (harness.count() > 0) {
+        throw new Error(
+          `${harness.count()} harness errors (see ${OUT}/*-harness-errors.jsonl): the run is not trustworthy`
+        )
       }
     },
     86_400_000
