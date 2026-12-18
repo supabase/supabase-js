@@ -30,7 +30,8 @@
   "scripts": {
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json",
     "test": "jest",
-    "fuzz:grouping": "node test/fuzz/run.cjs"
+    "fuzz": "node test/fuzz/run.cjs",
+    "fuzz:grouping": "node test/fuzz/run.cjs --family grouping"
   },
   "repository": {
     "type": "git",

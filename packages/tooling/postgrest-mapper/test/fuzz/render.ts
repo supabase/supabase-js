@@ -35,6 +35,8 @@ interface Col {
   ty: Ty
   /** The column index of the source, when the expression is the bare column */
   col?: number
+  /** The expression is a boolean `AND` (7) or `OR` (8): nested into the same operator, PostgreSQL flattens it */
+  bop?: number
 }
 interface Table {
   name: string
@@ -555,11 +557,27 @@ const coerce = (r: Col, want: Ty): Col =>
   sameKind(r.ty, want) ? r : { sql: literal(want, 1), ty: want }
 const asText = (r: Col): string => (r.ty.cls === 'text' ? r.sql : `(${r.sql})::pg_catalog.text`)
 const asBool = (r: Col): string => (r.ty.cls === 'bool' ? r.sql : `(${r.sql} IS NOT NULL)`)
+/** An operand of the operator `op`: PostgreSQL flattens `(a AND b) AND c`, so a grouped `a AND b` would not be found */
+const asBoolIn = (r: Col, op: number): string =>
+  r.bop === op ? `(${r.sql} IS NOT DISTINCT FROM true)` : asBool(r)
+/** The enum a domain over an enum reads as: the polymorphic enum operators and aggregates do not take the domain */
+const enumBase = (t: Ty): string | null =>
+  t.cls === 'enum' && !/(^|\.)e\d+$/.test(t.name)
+    ? `${t.name.slice(0, t.name.lastIndexOf('.'))}.e${t.en}`
+    : null
+const enumTy = (t: Ty): Ty => {
+  const b = enumBase(t)
+  return b === null ? t : { cls: 'enum', en: t.en!, name: b }
+}
+const asBase = (r: Col): string => {
+  const b = enumBase(r.ty)
+  return b === null ? r.sql : `((${r.sql})::${b})`
+}
 
 function condition(c: Col, op: number): string {
   if (c.ty.cls === 'bool') return op % 2 === 0 ? `(${c.sql})` : `(NOT ${c.sql})`
   const sym = ['>', '<=', '=', '<>', '>=', '<'][op % 6]!
-  return `(${c.sql} ${sym} ${literal(c.ty, 1)})`
+  return `(${asBase(c)} ${sym} ${literal(c.ty, 1)})`
 }
 
 function expr(e: E, ctx: Ctx, top: boolean, env: Env): Col {
@@ -579,12 +597,13 @@ function expr(e: E, ctx: Ctx, top: boolean, env: Env): Col {
         case 1:
           return { sql: `'t${e.v}'::pg_catalog.text`, ty: TEXT }
         case 2:
-          return { sql: e.v % 2 ? 'true' : 'false', ty: BOOL }
+          // a bare constant in GROUP BY is an ordinal
+          return { sql: `(${e.v % 2 ? 'true' : 'false'}::pg_catalog.bool)`, ty: BOOL }
         case 3:
           feat('null_constant')
           return { sql: 'NULL::pg_catalog.int4', ty: PROMOTED.int! }
         case 4:
-          return { sql: `${e.v}.50`, ty: PROMOTED.num! }
+          return { sql: `(${e.v}.50::pg_catalog.numeric)`, ty: PROMOTED.num! }
         default:
           return { sql: `(${e.v}::pg_catalog.int8)`, ty: PROMOTED.big! }
       }
@@ -643,10 +662,14 @@ function expr(e: E, ctx: Ctx, top: boolean, env: Env): Col {
       }
       if (e.op >= 4 && e.op <= 6) {
         const bb = coerce(b, a.ty)
-        return { sql: `(${a.sql} ${['=', '<>', '<'][e.op - 4]} ${bb.sql})`, ty: BOOL }
+        return { sql: `(${asBase(a)} ${['=', '<>', '<'][e.op - 4]} ${asBase(bb)})`, ty: BOOL }
       }
       if (e.op === 7 || e.op === 8) {
-        return { sql: `(${asBool(a)} ${e.op === 7 ? 'AND' : 'OR'} ${asBool(b)})`, ty: BOOL }
+        return {
+          sql: `(${asBoolIn(a, e.op)} ${e.op === 7 ? 'AND' : 'OR'} ${asBoolIn(b, e.op)})`,
+          ty: BOOL,
+          bop: e.op,
+        }
       }
       return { sql: `(${asText(a)} || ${asText(b)})`, ty: TEXT }
     }
@@ -673,13 +696,13 @@ function expr(e: E, ctx: Ctx, top: boolean, env: Env): Col {
           feat('agg_max')
           return a.ty.cls === 'bool'
             ? { sql: `bool_or(${a.sql})`, ty: BOOL }
-            : { sql: `max(${a.sql})`, ty: a.ty }
+            : { sql: `max(${asBase(a)})`, ty: enumTy(a.ty) }
         default:
           if (!isNum(a.ty)) {
             feat('agg_max')
             return a.ty.cls === 'bool'
               ? { sql: `bool_or(${a.sql})`, ty: BOOL }
-              : { sql: `max(${a.sql})`, ty: a.ty }
+              : { sql: `max(${asBase(a)})`, ty: enumTy(a.ty) }
           }
           feat('agg_sum')
           return { sql: `sum(${a.sql})`, ty: a.ty.cls === 'int' ? PROMOTED.big! : PROMOTED.num! }
