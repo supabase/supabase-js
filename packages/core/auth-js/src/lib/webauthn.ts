@@ -542,6 +542,103 @@ export function mergeCredentialRequestOptions(
   return deepMerge(DEFAULT_REQUEST_OPTIONS, baseOptions, overrides || {})
 }
 
+// Unicode Cc (control), Cf (format: bidi overrides/isolates, zero-width, BOM, tags),
+// Zl/Zp (line/paragraph separators), and U+FFFD (replacement character).
+// Uses explicit code-point ranges rather than `\p{...}` to stay compatible with ES2017 targets.
+const NON_PRINTABLE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x0000, 0x001f],
+  [0x007f, 0x009f],
+  [0x00ad, 0x00ad],
+  [0x0600, 0x0605],
+  [0x061c, 0x061c],
+  [0x06dd, 0x06dd],
+  [0x070f, 0x070f],
+  [0x0890, 0x0891],
+  [0x08e2, 0x08e2],
+  [0x180e, 0x180e],
+  [0x200b, 0x200f],
+  [0x2028, 0x202e],
+  [0x2060, 0x2064],
+  [0x2066, 0x206f],
+  [0xfeff, 0xfeff],
+  [0xfff9, 0xfffb],
+  [0xfffd, 0xfffd],
+  [0x110bd, 0x110bd],
+  [0x110cd, 0x110cd],
+  [0x13430, 0x1343f],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0001, 0xe0001],
+  [0xe0020, 0xe007f],
+]
+
+function hasNonPrintableChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.codePointAt(i)!
+    if (code > 0xffff) {
+      i++
+    }
+    for (let r = 0; r < NON_PRINTABLE_RANGES.length; r++) {
+      const [start, end] = NON_PRINTABLE_RANGES[r]
+      if (code < start) {
+        break
+      }
+      if (code <= end) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function toUint8Array(id: BufferSource): Uint8Array | null {
+  if (ArrayBuffer.isView(id)) {
+    return new Uint8Array(id.buffer, id.byteOffset, id.byteLength)
+  }
+  const tag = Object.prototype.toString.call(id)
+  if (
+    id instanceof ArrayBuffer ||
+    tag === '[object ArrayBuffer]' ||
+    tag === '[object SharedArrayBuffer]'
+  ) {
+    return new Uint8Array(id)
+  }
+  return null
+}
+
+/**
+ * Convert a deserialized WebAuthn `PublicKeyCredentialUserEntity.id` (`BufferSource`)
+ * to a string suitable for the fallback `user.name`.
+ *
+ * Supabase Auth encodes the user's UUID as UTF-8 bytes (`[]byte(user.ID.String())`),
+ * so valid printable UTF-8 bytes decode back to the readable user ID. Opaque binary
+ * handles (non-UTF-8, BOM-prefixed, or containing control/format/separator characters)
+ * fall back to base64url.
+ */
+function formatWebAuthnUserId(id: BufferSource | string | undefined): string {
+  if (!id) {
+    return ''
+  }
+  if (typeof id === 'string') {
+    return id
+  }
+  const bytes = toUint8Array(id)
+  if (!bytes || bytes.byteLength === 0) {
+    return ''
+  }
+  if (typeof TextDecoder !== 'undefined') {
+    try {
+      const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+      if (decoded.trim().length > 0 && !hasNonPrintableChar(decoded)) {
+        return decoded
+      }
+    } catch {
+      // Opaque non-UTF-8 binary handle - fall back to base64url below
+    }
+  }
+  return bytesToBase64URL(bytes)
+}
+
 /**
  * WebAuthn API wrapper for Supabase Auth.
  * Provides methods for enrolling, challenging, verifying, authenticating, and registering WebAuthn credentials.
@@ -641,17 +738,17 @@ export class WebAuthnApi {
         if (!user.name) {
           // Preserve original format: use friendlyName if provided, otherwise fetch fallback
           // This maintains backward compatibility with the ${user.id}:${name} format
-          const nameToUse = friendlyName
-          if (!nameToUse) {
+          let nameToUse: string
+          if (!friendlyName) {
             // Only fetch user data if friendlyName is not provided (bug fix for null friendlyName)
             const currentUser = await this.client.getUser()
             const userData = currentUser.data.user
-            const fallbackName =
-              userData?.user_metadata?.name || userData?.email || userData?.id || 'User'
-            user.name = `${user.id}:${fallbackName}`
+            nameToUse = userData?.user_metadata?.name || userData?.email || userData?.id || 'User'
           } else {
-            user.name = `${user.id}:${nameToUse}`
+            nameToUse = friendlyName
           }
+          const userId = formatWebAuthnUserId(user.id)
+          user.name = userId ? `${userId}:${nameToUse}` : nameToUse
         }
         if (!user.displayName) {
           user.displayName = user.name
