@@ -227,6 +227,8 @@ export class FunctionsClient {
       // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
       const hasContentTypeHeader =
         !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
+      const isReadableStream =
+        typeof ReadableStream !== 'undefined' && functionArgs instanceof ReadableStream
       if (functionArgs && !hasContentTypeHeader) {
         if (
           (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
@@ -244,6 +246,10 @@ export class FunctionsClient {
           // don't set content-type headers
           // Request will automatically add the right boundary value
           body = functionArgs
+        } else if (isReadableStream) {
+          // Pass the stream through as-is; JSON.stringify would turn it into '{}'.
+          _headers['Content-Type'] = 'application/octet-stream'
+          body = functionArgs
         } else {
           // default, assume this is JSON
           _headers['Content-Type'] = 'application/json'
@@ -255,7 +261,8 @@ export class FunctionsClient {
           typeof functionArgs !== 'string' &&
           !(typeof Blob !== 'undefined' && functionArgs instanceof Blob) &&
           !(functionArgs instanceof ArrayBuffer) &&
-          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData)
+          !(typeof FormData !== 'undefined' && functionArgs instanceof FormData) &&
+          !isReadableStream
         ) {
           body = JSON.stringify(functionArgs)
         } else {
@@ -290,7 +297,9 @@ export class FunctionsClient {
         headers: { ..._headers, ...this.headers, ...headers },
         body,
         signal: effectiveSignal,
-      }).catch((fetchError) => {
+        // Node's fetch requires duplex: 'half' for a streaming request body.
+        ...(isReadableStream ? { duplex: 'half' } : {}),
+      } as RequestInit).catch((fetchError) => {
         throw new FunctionsFetchError(fetchError)
       })
 
