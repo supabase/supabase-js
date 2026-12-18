@@ -150,14 +150,16 @@ export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[
 
 /**
  * The descriptor of every overload of every function in `supplementary`. `proofs` are the tracer's verdicts on scalar
- * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result.
+ * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result. `planned`
+ * is the relations the planner expands a call into (`readTables`), the ones whose rows have columns on the wire.
  */
 export function buildRoutineDescriptors(
   supplementary: Pick<
     Supplementary,
     'functions' | 'types' | 'referencedTypes' | 'relations' | 'referencedRelations' | 'composites'
   >,
-  proofs: ReadonlyMap<string, ProofResult> = new Map()
+  proofs: ReadonlyMap<string, ProofResult> = new Map(),
+  planned?: ReadonlySet<string>
 ): RoutineDescriptors {
   const { domains, notNullDomains, arrays } = catalogTypeFacts([
     ...supplementary.types,
@@ -171,7 +173,7 @@ export function buildRoutineDescriptors(
     notNullDomains,
     arrays,
   }
-  const types = routineTypesOf(supplementary)
+  const types = routineTypesOf(supplementary, planned)
   const rowTypes = new Set(supplementary.relations.map((r) => relationKey(r.schema, r.name)))
   const out = new Map<string, RoutineDescriptor[]>()
   for (const fn of supplementary.functions) {

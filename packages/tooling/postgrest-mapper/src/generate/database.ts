@@ -20,6 +20,7 @@ import {
   writeEnforcement,
 } from '../schema'
 import type { AcquiredSchema, SchemaLogger, WriteEnforcement } from '../schema'
+import { readTables } from '../schema/relationships'
 import type {
   ProofResult,
   TraceCatalog,
@@ -308,6 +309,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
   for (const f of buildFunctionTraceInputs(supplementary, {
     searchPath: extraSearchPath(acquired.config),
     exposedSchemas: exposedSchemas(acquired.config),
+    plannedTables: readTables(acquired.dump),
   })) {
     const fn = f.function
     // a value has no rows to read: it is proven instead

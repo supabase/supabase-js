@@ -85,6 +85,12 @@ export interface BuildTraceCatalogOptions {
    * exposed schemas. `null` when it cannot be named statically. Defaults to `searchPath`.
    */
   functionPath?: string[] | null
+  /**
+   * The relations the planner expands a call into (`readTables` of the schema cache dump), by `relationKey`: the rows of a
+   * function that returns one are known on the wire only for these. Defaults to every exposed relation (a hand-built
+   * catalog has no dump).
+   */
+  plannedTables?: ReadonlySet<string>
 }
 
 /**
@@ -307,7 +313,7 @@ export function buildFunctionTraceInputs(
     options.exposedSchemas ??
       [...supplementary.relations, ...supplementary.referencedRelations].map((r) => r.schema)
   )
-  const types = routineTypesOf(supplementary)
+  const types = routineTypesOf(supplementary, options.plannedTables)
   // one catalog per search path: the functions of a schema share it
   const catalogs = new Map<string, TraceCatalog>()
   const out: ReturnType<typeof buildFunctionTraceInputs> = []

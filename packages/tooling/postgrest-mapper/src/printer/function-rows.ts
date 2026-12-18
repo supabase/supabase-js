@@ -3,7 +3,7 @@ import type { CallPlan } from './rpc'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
 import { wireFieldsOf, type WireField } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
-import { normalizeType } from './pg-types'
+import { normalizeType, sameType } from './pg-types'
 import { NO_FLOOR, type NullFloor } from './overrides'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
 import type { SelectsContext } from './selects-context'
@@ -27,6 +27,13 @@ export interface FunctionRows {
    * ordinal (`verdictOf`). A column whose name another has (`WireField.ambiguous`) is not here
    */
   columns: ReadonlyMap<string, TracedColumn>
+  /**
+   * The names that more than one column of the overload's wire has (`WireField.ambiguous`), each with the type of the
+   * column the response presents (the later one) when no other column of that name has the type, else `null`. The planner
+   * reaches a column of the rows by its name alone, so a field it reports under such a name is the presented column only
+   * where its type says so (`presents`): nothing is proven of, or declared for, any other
+   */
+  shared: ReadonlyMap<string, string | null>
   /** The overload by its signature (`RoutineDescriptor.signature.id`), where the file's declarations of its columns are found */
   routine?: string
   /** The table the rows are those of (`SETOF table`), where the planner hangs the embeds of the rows from */
@@ -194,6 +201,8 @@ function rowsOf(
   if (!descriptor) return undefined
   const routine = descriptor.signature.id
   const found = context.functions.get(routine)
+  const wire = wireFieldsOf(descriptor.output) ?? []
+  const shared = sharedNames(wire)
   if (!found) {
     return context.overrides.hasFields(routine)
       ? {
@@ -201,13 +210,14 @@ function rowsOf(
           setof: descriptor.result.setof,
           snapshot: false,
           columns: new Map(),
+          shared,
           table: null,
           routine,
         }
       : undefined
   }
   const columns = new Map<string, TracedColumn>()
-  for (const field of wireFieldsOf(descriptor.output) ?? []) {
+  for (const field of wire) {
     const verdict = verdictOf(found, field)
     if (verdict) columns.set(field.name, verdict)
   }
@@ -216,7 +226,44 @@ function rowsOf(
     setof: found.setof,
     snapshot: found.snapshot,
     columns,
+    shared,
     table: table && { schema: table.schema, name: table.name },
     routine,
   }
+}
+
+/** `FunctionRows.shared` of the columns of a wire */
+function sharedNames(wire: readonly WireField[]): Map<string, string | null> {
+  const shared = new Map<string, string | null>()
+  for (const field of wire) {
+    if (!field.ambiguous) continue
+    // the later column of a name is the one the response presents (`presentedFields`)
+    const same = wire.filter((f) => f.name === field.name)
+    const presented = same[same.length - 1]!
+    shared.set(
+      field.name,
+      same.every((f) => f === presented || !sameType(f.type, presented.type))
+        ? presented.type
+        : null
+    )
+  }
+  return shared
+}
+
+/**
+ * Whether the field the planner reports as `column` of the rows, with the type `pgType`, is the column the response
+ * presents under that name. A name only one column has is that column. Of a name several have, the planner reports the
+ * column by the name alone (and not always the one the response presents), so the type is the only thing that tells: it
+ * is the presented column's where no other column of the name has that type.
+ */
+export function presents(
+  rows: Pick<FunctionRows, 'shared'> | undefined,
+  column: string,
+  pgType: string | null
+): boolean {
+  if (!rows?.shared.has(column)) return true
+  const presented = rows.shared.get(column)
+  return (
+    presented !== null && presented !== undefined && pgType !== null && sameType(pgType, presented)
+  )
 }

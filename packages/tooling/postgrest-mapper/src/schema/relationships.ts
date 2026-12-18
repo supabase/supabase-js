@@ -1,3 +1,4 @@
+import { relationKey } from '../keys'
 import type { Supplementary } from './types'
 
 /** A relation by schema and name. */
@@ -66,6 +67,27 @@ function nameOf(v: unknown): RelationName | undefined {
   const schema = str(v['qiSchema'])
   const name = str(v['qiName'])
   return schema === undefined || name === undefined ? undefined : { schema, name }
+}
+
+/**
+ * The relations the schema cache dump holds: the tables, views and foreign tables PostgREST (and so the planner) expands a
+ * call into, as `relationKey`s. A partition of a partitioned table is none of them (PostgREST's table query leaves out
+ * `relispartition`), whatever schema it is in. Read defensively like `readRelationships`.
+ */
+export function readTables(text: string): Set<string> {
+  const tables = new Set<string>()
+  let dump: unknown
+  try {
+    dump = JSON.parse(text)
+  } catch {
+    return tables
+  }
+  const entries = isRecord(dump) && Array.isArray(dump['dbTables']) ? dump['dbTables'] : []
+  for (const entry of entries) {
+    const name = Array.isArray(entry) ? nameOf(entry[0]) : undefined
+    if (name) tables.add(relationKey(name.schema, name.name))
+  }
+  return tables
 }
 
 /** Reads the foreign-key and the computed relationships of the schema cache dump, defensively: anything unexpected is skipped. */

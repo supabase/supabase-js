@@ -11,7 +11,7 @@ import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquire
 import { createTempProject } from './support/project'
 
 // A column of a routine result is told by its place on the wire, never by its name, and a result the planner cannot expand
-// is as opaque to every reader as one it knows nothing of (migration 78, `s78_*`). Each case has the rows PostgreSQL
+// is as opaque to every reader as one it knows nothing of (migrations 78 and 80, `s78_*` and `s80_*`). Each case has the rows PostgreSQL
 // returns, what the generator publishes for the call and for `Returns`, and the declarations it takes or refuses.
 
 let acquired: AcquiredSchema
@@ -28,10 +28,13 @@ const CALLS = [
   's78_unnamed_second',
   's78_private_rows',
   's78_exposed_rows',
+  's80_partition_rows',
+  's80_partitioned_rows',
 ]
 const SOURCE =
   CALLS.map((f) => `supabase.rpc('${f}')`).join('\n') +
-  "\nsupabase.from('vo_orgs').select('id, s78_org_private_projects(id)')\n"
+  "\nsupabase.rpc('s78_collide').select('column1')\n" +
+  "supabase.from('vo_orgs').select('id, s78_org_private_projects(id)')\n"
 
 async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   const p = await createTempProject(acquired, { 'src/app.ts': SOURCE, [OVERRIDES]: overrides })
@@ -46,9 +49,9 @@ async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   }
 }
 
-/** The row the planned call of `name` returns, as printed: `column1: string | null` */
-function rowOf(text: string, name: string): string {
-  const start = text.indexOf(`'f|public|${name}|*': {`)
+/** The row the planned call of `name` returns, as printed: `column1: string | null`. `select` is what the call selects */
+function rowOf(text: string, name: string, select = '*'): string {
+  const start = text.indexOf(`'f|public|${name}|${select}': {`)
   expect(start).toBeGreaterThanOrEqual(0)
   const entry = text.slice(start, text.indexOf('\n    }', start))
   const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entry)
@@ -107,6 +110,7 @@ beforeAll(async () => {
       's78_named()': ['b'],
       's78_unnamed_second()': ['column2'],
       's78_exposed_rows()': ['id'],
+      's80_partitioned_rows()': ['id'],
     })
   )
   refused = await run(
@@ -115,6 +119,7 @@ beforeAll(async () => {
       's78_collide_late_null()': ['column1'],
       // the rows of a relation the planner cannot expand have no column to declare
       's78_private_rows()': ['id'],
+      's80_partition_rows()': ['id'],
     })
   )
 }, 480_000)
@@ -142,6 +147,16 @@ describe('two columns with one name', () => {
     // the controls
     expect(await values('s78_named')).toEqual([[null, 'ok']])
     expect(await values('s78_unnamed_second')).toEqual([[null, 'ok']])
+  })
+
+  it('prints a column the planner reaches by the name alone as nothing but what the planner says of it', () => {
+    // `select('column1')` finds the first column of the name, which is no column the response presents: neither the proof
+    // of the later one nor the declaration meant for it applies, whatever the planner says of the type
+    const projected = /^column1: (?:number \| null|string \| null)$/
+    expect(rowOf(plain.text, 's78_collide', 'column1')).toMatch(projected)
+    expect(rowOf(accepted.text, 's78_collide', 'column1')).toMatch(projected)
+    // the call that selects the columns presents the later one, as it did
+    expect(rowOf(accepted.text, 's78_collide')).toBe('column1: string')
   })
 
   it('claims no proof of either column in a call, `Returns` or the rows of a set', () => {
@@ -197,7 +212,24 @@ describe('the rows of a relation the planner cannot expand', () => {
   it('refuses a declaration of a column of it, and takes the control', () => {
     expect(messages(refused, DiagnosticCode.OverridesResultForm)).toEqual([
       "'public.s78_private_rows()': the columns of 'view_origin_private.projects' are not known, so none can be declared",
+      "'public.s80_partition_rows()': the columns of 'public.inh_part_projects_low' are not known, so none can be declared",
     ])
+  })
+
+  it('has the rows of a partition no more known than the private ones, whose parent the planner expands', async () => {
+    // PostgREST leaves the partitions out of its table query: the function returns rows the planner has no columns for
+    expect(await values('s80_partition_rows')).toEqual([[1, 1, 'n']])
+    expect(await values('s80_partitioned_rows')).toEqual([[1, 1, 'n']])
+    expect(returnsOf(plain.text, 's80_partition_rows')).toBe('Record<string, unknown>[]')
+    expect(plain.text).toContain(
+      'unresolved select item `*`: the columns of public.inh_part_projects_low are unknown'
+    )
+    expect(rowOf(plain.text, 's80_partitioned_rows')).toBe(
+      'id: number; org_id: number; name: string'
+    )
+    expect(rowOf(accepted.text, 's80_partitioned_rows')).toBe(
+      'id: number; org_id: number; name: string'
+    )
   })
 
   it('is no computed relationship: the planner finds none to a relation it does not expose', () => {
@@ -206,8 +238,8 @@ describe('the rows of a relation the planner cannot expand', () => {
     )
   })
 
-  it('has no diagnostic but the two refusals', () => {
-    expect(refused.diagnostics).toHaveLength(2)
+  it('has no diagnostic but the three refusals', () => {
+    expect(refused.diagnostics).toHaveLength(3)
   })
 })
 

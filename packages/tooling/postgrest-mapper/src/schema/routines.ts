@@ -115,13 +115,16 @@ export interface RoutineTypes {
 /**
  * The types of `supplementary` as one routine result reads them, whoever asks: the tracer's inputs, the printer's
  * descriptors and the override validator build it from the same catalog, so they cannot read a result differently.
- * A body reads a relation whether the API exposes it or the body only refers to it, the wire only the exposed ones.
+ * A body reads a relation whether the API exposes it or the body only refers to it, the wire only the ones the planner
+ * has: `planned` is their `relationKey`s (`readTables`: an exposed partition is not among them). A hand-built catalog with
+ * no dump leaves it out, and every exposed relation is one.
  */
 export function routineTypesOf(
   supplementary: Pick<
     Supplementary,
     'types' | 'referencedTypes' | 'relations' | 'referencedRelations' | 'composites'
-  >
+  >,
+  planned?: ReadonlySet<string>
 ): RoutineTypes {
   const { domains, arrays } = catalogTypeFacts([
     ...supplementary.types,
@@ -135,7 +138,11 @@ export function routineTypesOf(
     arrays,
   })
   const body = contextOf([...supplementary.relations, ...supplementary.referencedRelations])
-  const wire = contextOf(supplementary.relations)
+  const wire = contextOf(
+    planned === undefined
+      ? supplementary.relations
+      : supplementary.relations.filter((r) => planned.has(relationKey(r.schema, r.name)))
+  )
   return {
     isDomain: (type) => {
       const { schema, name, dims } = normalizeType(type)

@@ -15,6 +15,7 @@ import {
   computedRoutine,
   computedRowsOf,
   declarableBy,
+  presents,
   rowNulls,
   type FunctionRows,
 } from './function-rows'
@@ -728,8 +729,11 @@ class ShapePrinter {
           : prov.attribute
     // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
     // trace of the body found the column is the stored one unchanged
-    const routine = this.routineColumn(name, rows)
-    const traced = this.traced(name, rows)
+    // a name that several columns of the rows have reaches a proof or a declaration only as the column the response
+    // presents: any other is what the planner says of it
+    const presented = presents(rows, name, pgType)
+    const routine = presented ? this.routineColumn(name, rows) : undefined
+    const traced = presented ? this.traced(name, rows) : undefined
     const origin = traced?.source
     if (prov.kind === 'plain') {
       // a function can return rows its table's constraints would refuse: no JSON Schema type, always nullable,
@@ -882,6 +886,8 @@ class ShapePrinter {
           : base.kind === 'outColumn'
             ? base.column
             : base.attribute
+      // the type of a column is not known here to tell the column the response presents from another of its name
+      if (rows?.shared.has(name)) return undefined
       const source = base.kind === 'plain' ? base.source : this.traced(name, rows)?.source
       let pgType: string | null = null
       if (source) {

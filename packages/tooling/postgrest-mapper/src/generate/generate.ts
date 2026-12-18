@@ -52,7 +52,7 @@ import {
   exposedSchemas,
   schemaInputFingerprint,
 } from '../schema'
-import { computedVias, readRelationships } from '../schema/relationships'
+import { computedVias, readRelationships, readTables } from '../schema/relationships'
 import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
@@ -924,7 +924,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
 
     // ---- print
     const importFrom = options.importFrom
-    const routines = buildRoutineDescriptors(acquired.supplementary, planned.context.routineProofs)
+    const routines = buildRoutineDescriptors(
+      acquired.supplementary,
+      planned.context.routineProofs,
+      readTables(acquired.dump)
+    )
     const contextInput = {
       supplementary: acquired.supplementary,
       plans: planned.context.plans,
