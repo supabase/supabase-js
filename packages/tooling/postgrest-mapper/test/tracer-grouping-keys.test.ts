@@ -1,23 +1,14 @@
 import { createTracer, type CatalogRelation, type TraceCatalog, type Tracer } from '../src'
 
 /**
- * A selected expression and a grouping item are matched as typed expressions: a cast of a value to the type it has,
- * type modifier included, is dropped from both (PostgreSQL removes it), so the match is exact and the NULL is the
- * query's own (`queryNull`). The type of a value is a fact only where the tracer knows it exactly, a catalog column's
- * declared type among them; any other cast keeps the expression another one, and a match made past it only says the NULL
- * is possible. Under GROUPING SETS, ROLLUP and CUBE an output is refused where it reads an item some set omits, directly
- * or through a conversion that keeps NULL and a strict operator, or where it carries the NULL of a join made below the
- * grouping; a COALESCE or a CASE over grouped columns, and what a predicate or an outer join does to them, is a NULL that
- * may be made, which a declaration may remove.
+ * A selected expression and a grouping item are matched by their trees, every cast as written: no cast is dropped as an
+ * identity and no type modifier is normalised, so two items that differ in a cast, a USING column against either side's
+ * column, and anything unresolved are of unknown identity, which proves nothing and refuses nothing. Under GROUPING SETS,
+ * ROLLUP and CUBE a NULL a set makes (an item some set omits, read directly or through a conversion that keeps NULL and a
+ * strict operator, or the NULL of a join made below the grouping) refuses a declaration only where every SELECT between
+ * the grouping and the output is a plain projection, one that cannot remove a row; a COALESCE or a CASE over grouped
+ * columns is a NULL that may be made, which a declaration may remove.
  */
-// the names of the types of `pg_catalog` that the tests below name (the inventory `Supplementary.catalogTypes` is on a server)
-const CATALOG_TYPES = [
-  ...['xid8', 'int8', 'int4', 'int2', 'regtype', 'text', 'numeric', 'float8', 'bytea'].flatMap(
-    (name) => [name, `_${name}`]
-  ),
-  // `pg_node_tree` and `void` have no array type: `_pg_node_tree` and `_void` are names `pg_catalog` does not own
-  'pg_node_tree',
-]
 // `items` has the primary key `id`, so the statements below are the ones PostgreSQL accepts
 const col = (name: string, type: string, notNull = false) => ({ name, notNull, type })
 const items: CatalogRelation = {
@@ -92,118 +83,87 @@ async function columns(
   )
 }
 
-describe('a cast of a value to its own type is no part of the key', () => {
-  it('on the grouping item, with a selected column that is the item', async () => {
-    expect(
-      await columns('select name, count(*) as n from items group by rollup (name::text)', [
-        'name',
-        'n',
-      ])
-    ).toEqual(['name:null!', 'n:nn'])
-  })
+describe('two grouping items are one only when their trees are equal, a cast as written (c25a: B25 F1, F2, F3)', () => {
+  // PostgreSQL drops a cast to the type a value has and converts an operand where an operator needs it, so two items that
+  // differ in a cast may be one. The tracer compares every cast as written, never drops one and never normalises a type
+  // modifier: such a pair is of unknown identity, which proves nothing and refuses nothing (an accepted limit)
+  const proof = (a: string, b: string) =>
+    columns(`select ${a} as k, count(*) as n from items group by ${b}, rollup (${a})`, ['k', 'n'])
+  const refusal = (a: string, b: string) =>
+    columns(`select ${a} as k, count(*) as n from items group by rollup (${b})`, ['k', 'n'])
 
-  it('on the selected side of a bare item, with a converting cast or not', async () => {
-    expect(
-      await columns(
-        'select name::text as a, id::bigint as b, count(*) as n from items group by rollup (name, id)',
-        ['a', 'b', 'n']
-      )
-    ).toEqual(['a:null!', 'b:null!', 'n:nn'])
-    expect(
-      await columns('select name::varchar as a, count(*) as n from items group by rollup (name)', [
-        'a',
-        'n',
-      ])
-    ).toEqual(['a:null!', 'n:nn'])
-  })
-
-  it('inside an expression, on either side', async () => {
-    const sql = (item: string, selected: string) =>
-      `select id, ${selected} as amount from items group by id, rollup (${item})`
-    expect(await columns(sql('id::bigint * 2.5', 'id * 2.5'), ['id', 'amount'])).toEqual([
-      'id:nn',
-      'amount:null!',
+  it('proves and refuses an item that is the very tree of the other, whatever the casts in it', async () => {
+    for (const same of [
+      'id',
+      'id::text',
+      'price::numeric(10,2)',
+      'id * 2.5',
+      'id::numeric + 1.5',
+      'coalesce(id::numeric::numeric(12, 2), 0)',
     ])
-    expect(await columns(sql('id * 2.5', 'id::bigint * 2.5'), ['id', 'amount'])).toEqual([
-      'id:nn',
-      'amount:null!',
-    ])
+      expect([same, await proof(same, same), await refusal(same, same)]).toEqual([
+        same,
+        ['k:nn', 'n:nn'],
+        ['k:null!', 'n:nn'],
+      ])
   })
 
-  it('of a schema-qualified type, behind a subquery and a star', async () => {
-    const from = '(select status from items where status is not null) s'
-    expect(
-      await columns(
-        `select s.*, count(*) as n from ${from} group by rollup (s.status::public.user_status)`,
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
-    expect(
-      await columns(
-        `select s.status, count(*) as n from ${from} group by rollup (s.status::public.user_status)`,
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
+  it('is of unknown identity where the trees differ in a cast, whichever side writes it', async () => {
+    for (const [a, b] of [
+      ['id * 2.5', 'id::bigint * 2.5'],
+      ['id + 1.5', 'id::numeric + 1.5'],
+      ['id + 1.5', 'id::int4 + 1.5'],
+      ['id::numeric::numeric(12, 2)', 'id::numeric(12, 2)'],
+      ['id::numeric(12, 2)', 'id::numeric(12, 3)'],
+    ])
+      for (const [x, y] of [
+        [a, b],
+        [b, a],
+      ] as const)
+        expect([x, y, await proof(x, y), await refusal(x, y)]).toEqual([
+          x,
+          y,
+          ['k:null', 'n:nn'],
+          ['k:null', 'n:nn'],
+        ])
+  })
+
+  it('proves nothing of a selection that reads the item through a cast, and refuses it: its NULL is the grand total of that item', async () => {
+    // the other item is the selection written without its cast (or the one it casts again): PostgreSQL may drop the cast,
+    // so the identity is unknown, but the NULL of the omitted item read through a conversion that keeps NULL is certain
+    for (const [selected, item] of [
+      ['id::bigint', 'id'],
+      ['price::numeric(10,2)', 'price'],
+      ['price::numeric', 'price'],
+      ['price::numeric(10,0)', 'price'],
+      ['(price::numeric(10,2))::numeric(10,2)', 'price::numeric(10,2)'],
+      ['status::public.user_status', 'status'],
+    ])
+      expect([selected, item, await proof(selected, item), await refusal(selected, item)]).toEqual([
+        selected,
+        item,
+        ['k:null', 'n:nn'],
+        ['k:null!', 'n:nn'],
+      ])
+    // the selection without the cast, against the item with it: the column is no item, and the item is of unknown identity
+    for (const [selected, item] of [
+      ['id', 'id::bigint'],
+      ['price', 'price::numeric(10,2)'],
+      ['price', 'price::numeric'],
+      ['price', 'price::numeric(10,0)'],
+      ['price::numeric(10,2)', '(price::numeric(10,2))::numeric(10,2)'],
+      ['status', 'status::public.user_status'],
+    ])
+      expect([selected, item, await proof(selected, item), await refusal(selected, item)]).toEqual([
+        selected,
+        item,
+        ['k:null', 'n:nn'],
+        ['k:null', 'n:nn'],
+      ])
   })
 })
 
-describe('a cast that changes the type, or its modifier, makes another expression', () => {
-  it('is a possible NULL, not the query being sure of it', async () => {
-    // `varchar` is not `text`: the item may be the column, and `id` fixes it in every set
-    expect(
-      await columns(
-        'select id, name, count(*) as n from items group by id, rollup (name::varchar)',
-        ['id', 'name', 'n']
-      )
-    ).toEqual(['id:nn', 'name:null', 'n:nn'])
-    // a type modifier on the item, and none on the column
-    expect(
-      await columns(
-        'select id, price, count(*) as n from items group by id, rollup (price::numeric(10,0))',
-        ['id', 'price', 'n']
-      )
-    ).toEqual(['id:nn', 'price:null', 'n:nn'])
-    expect(
-      await columns(
-        'select items.*, count(*) as n from items group by id, rollup (price::numeric(10,0))',
-        ['id', 'name', 'price', 'status', 'tag', 'n']
-      )
-    ).toEqual(['id:nn', 'name:null', 'price:null', 'status:null', 'tag:null', 'n:nn'])
-  })
-
-  it('is an identity only when the column carries that very modifier', async () => {
-    // a bare `numeric` over `numeric(10,2)` drops the modifier
-    expect(
-      await columns(
-        'select id, price, count(*) as n from items group by id, rollup (price::numeric)',
-        ['id', 'price', 'n']
-      )
-    ).toEqual(['id:nn', 'price:null', 'n:nn'])
-    // the modifier repeated is the column's own: the cast is removed, and the item is the column
-    expect(
-      await columns(
-        'select id, price, count(*) as n from items group by id, rollup (price::numeric(10,2))',
-        ['id', 'price', 'n']
-      )
-    ).toEqual(['id:nn', 'price:null!', 'n:nn'])
-    expect(
-      await columns('select id, tag, count(*) as n from items group by id, rollup (tag::varchar)', [
-        'id',
-        'tag',
-        'n',
-      ])
-    ).toEqual(['id:nn', 'tag:null', 'n:nn'])
-  })
-
-  it('is not an identity when a bare name is no pg_catalog type', async () => {
-    expect(
-      await columns(
-        'select status, count(*) as n from items group by rollup (status::user_status)',
-        ['status', 'n']
-      )
-    ).toEqual(['status:null', 'n:nn'])
-  })
-
+describe('a strict conversion or operator of an omitted item keeps the NULL of the set', () => {
   it('leaves the NULL of the operand to a strict cast', async () => {
     expect(
       await columns('select id::text as label, count(*) as n from items group by rollup (id)', [
@@ -249,145 +209,8 @@ describe('an expression that is no grouping item stays proven', () => {
   })
 })
 
-describe('the exact type of a derived value, modifier included (c17a: F2, F4, F5)', () => {
-  const cte = (item: string) =>
-    `with s as materialized (select price::numeric(10,0) as x from items)
-     select x, count(*) as n from s group by ${item}, rollup (x)`
-
-  it('keeps the modifier of a CTE column, so a cast that removes it makes another item', async () => {
-    expect(await columns(cte('x::numeric'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-    // the controls: the modifier repeated is the column, and another modifier is another expression
-    expect(await columns(cte('x::numeric(10,0)'), ['x', 'n'])).toEqual(['x:nn', 'n:nn'])
-    expect(await columns(cte('x::numeric(12,0)'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-  })
-
-  it('keeps it through a subquery and a star', async () => {
-    const sub = '(select price::numeric(10,0) as x from items) s'
-    expect(
-      await columns(`select s.*, count(*) as n from ${sub} group by x::numeric, rollup (x)`, [
-        'x',
-        'n',
-      ])
-    ).toEqual(['x:null!', 'n:nn'])
-    expect(
-      await columns(`select x, count(*) as n from ${sub} group by rollup (x::numeric(10,0))`, [
-        'x',
-        'n',
-      ])
-    ).toEqual(['x:null!', 'n:nn'])
-  })
-
-  it('removes every cast of a nested identity, and keeps the one that is not', async () => {
-    const nested = (item: string) =>
-      columns(`select id, price, count(*) as n from items group by id, rollup (${item})`, [
-        'id',
-        'price',
-        'n',
-      ])
-    expect(await nested('(price::numeric(10,2))::numeric(10,2)')).toEqual([
-      'id:nn',
-      'price:null!',
-      'n:nn',
-    ])
-    // the inner cast removes the modifier, so the outer one is no identity
-    expect(await nested('(price::numeric)::numeric(10,2)')).toEqual(['id:nn', 'price:null', 'n:nn'])
-    expect(await nested('(price::numeric(10,2))::numeric')).toEqual(['id:nn', 'price:null', 'n:nn'])
-  })
-
-  it('knows the absence of a modifier where the expression cannot carry one', async () => {
-    const sub = '(select price * 2 as x from items) s'
-    // an operator's result has none: the cast to the bare type is an identity, and one with a modifier is not
-    expect(
-      await columns(`select x, count(*) as n from ${sub} group by rollup (x::numeric)`, ['x', 'n'])
-    ).toEqual(['x:null!', 'n:nn'])
-    expect(
-      await columns(`select x, count(*) as n from ${sub} group by rollup (x::numeric(10,2))`, [
-        'x',
-        'n',
-      ])
-    ).toEqual(['x:null', 'n:nn'])
-    // a function call is not known to carry none
-    expect(
-      await columns(
-        'select x, count(*) as n from (select abs(price) as x from items) s group by rollup (x::numeric)',
-        ['x', 'n']
-      )
-    ).toEqual(['x:null', 'n:nn'])
-  })
-
-  it('keeps it through a UNION only where both arms have it', async () => {
-    const union = (right: string) =>
-      `select x, count(*) as n from (select price::numeric(10,0) as x from items union all select ${right} as x from items) s
-       group by rollup (x::numeric(10,0))`
-    expect(await columns(union('price::numeric(10,0)'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-    expect(await columns(union('price::numeric(12,0)'), ['x', 'n'])).toEqual(['x:null', 'n:nn'])
-    expect(await columns(union('abs(price)'), ['x', 'n'])).toEqual(['x:null', 'n:nn'])
-  })
-
-  it('is the declared type of a catalog column, whatever its modifier is written like', async () => {
-    const at = (cast: string) =>
-      columns(`select at, count(*) as n from stamps group by rollup (at::${cast})`, ['at', 'n'])
-    expect(await at('timestamp(3)')).toEqual(['at:null!', 'n:nn'])
-    expect(await at('timestamp(6)')).toEqual(['at:null', 'n:nn'])
-    expect(await at('timestamp')).toEqual(['at:null', 'n:nn'])
-    expect(await at('timestamptz(3)')).toEqual(['at:null', 'n:nn'])
-    const names = (cast: string) =>
-      columns(`select names, count(*) as n from stamps group by rollup (names::${cast})`, [
-        'names',
-        'n',
-      ])
-    expect(await names('text[]')).toEqual(['names:null!', 'n:nn'])
-    expect(await names('varchar[]')).toEqual(['names:null', 'n:nn'])
-    expect(await names('text')).toEqual(['names:null', 'n:nn'])
-    // a modifier the tracer cannot read is no known absence: `scaled` may be the item, and is not proven to be
-    expect(
-      await columns('select scaled, count(*) as n from stamps group by rollup (scaled::numeric)', [
-        'scaled',
-        'n',
-      ])
-    ).toEqual(['scaled:null', 'n:nn'])
-  })
-
-  it('is the declared type of a column whose contents are not followed', async () => {
-    // a materialized view: opaque, and its enum column is still `public.user_status`
-    const from = '(select status from counts where status is not null) s'
-    expect(
-      await columns(
-        `select s.*, count(*) as n from ${from} group by rollup (s.status::public.user_status)`,
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
-    expect(
-      await columns(
-        `select s.status, count(*) as n from ${from} group by rollup (s.status::public.user_status)`,
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
-    expect(
-      await columns(
-        'select status, count(*) as n from counts group by rollup (status::public.user_status)',
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
-    // the control: the bare name is no pg_catalog type
-    expect(
-      await columns(
-        'select status, count(*) as n from counts group by rollup (status::user_status)',
-        ['status', 'n']
-      )
-    ).toEqual(['status:null', 'n:nn'])
-    // a view column computed from an enum value
-    expect(
-      await columns(
-        'select status, count(*) as n from computed group by rollup (status::public.user_status)',
-        ['status', 'n']
-      )
-    ).toEqual(['status:null!', 'n:nn'])
-  })
-})
-
-describe('a bare cast target that the search path of a function body can resolve to another type (c17a: F3)', () => {
-  // `int4` of a schema that comes before `pg_catalog`, as `cast_c.int4` is a text domain in the test database
+describe('a cast to a type that a schema of the search path defines keeps the NULL it converts (c17a: F3)', () => {
+  // `int8` of a schema that comes before `pg_catalog`, as `cast_c.int4` is a text domain in the test database
   const withTypes = (names: string[] | null): TraceCatalog => ({
     ...catalog,
     userDefinitions: {
@@ -398,36 +221,8 @@ describe('a bare cast target that the search path of a function body can resolve
       catalogTypes: [],
     },
   })
-  const sql = (target: string) =>
-    `select id, count(*) as n from items group by ${target}, rollup (id)`
 
-  it('keeps the cast where a schema before pg_catalog defines the name', async () => {
-    expect(await columns(sql('id::int8'), ['id', 'n'], withTypes(['int8']))).toEqual([
-      'id:null!',
-      'n:nn',
-    ])
-    // the path cannot be read: the name may be shadowed, which no proof may rest on either way (c18a: F4)
-    expect(await columns(sql('id::int8'), ['id', 'n'], withTypes(null))).toEqual([
-      'id:null',
-      'n:nn',
-    ])
-  })
-
-  it('drops it where no such schema does, or the spelling cannot be shadowed', async () => {
-    for (const types of [[], ['text'], ['int8']]) {
-      for (const target of ['pg_catalog.int8', 'bigint']) {
-        expect(await columns(sql(`id::${target}`), ['id', 'n'], withTypes(types))).toEqual([
-          'id:nn',
-          'n:nn',
-        ])
-      }
-    }
-    expect(await columns(sql('id::int8'), ['id', 'n'], withTypes([]))).toEqual(['id:nn', 'n:nn'])
-    // a view has no search path of its own: pg_get_viewdef qualifies the names
-    expect(await columns(sql('id::int8'), ['id', 'n'])).toEqual(['id:nn', 'n:nn'])
-  })
-
-  it('applies to the selected side as well', async () => {
+  it('applies to the selected side', async () => {
     expect(
       await columns(
         'select id::int8 as k, count(*) as n from items group by rollup (id)',
@@ -515,7 +310,7 @@ describe('a cast function that does not return NULL for NULL (c17a: F7)', () => 
   })
 })
 
-describe('an identity the tracer cannot read never shows two expressions to differ (c18a: F4)', () => {
+describe('a cast to a name that a schema before pg_catalog may define keeps no certain NULL (c18a: F4)', () => {
   const shadowing = (names: string[], complete: boolean): TraceCatalog => ({
     ...catalog,
     userDefinitions: {
@@ -526,55 +321,8 @@ describe('an identity the tracer cannot read never shows two expressions to diff
       catalogTypes: [],
     },
   })
-  const sql = (target: string) =>
-    `select id, count(*) as n from items group by ${target}, rollup (id)`
 
-  it('is unknown where the schema before pg_catalog is not listed entirely and lacks the name', async () => {
-    // `shadow.int8` may exist, so the item may be `id` itself (PostgreSQL drops the cast to the builtin): no certain NULL
-    expect(await columns(sql('id::int8'), ['id', 'n'], shadowing(['int4'], false))).toEqual([
-      'id:null',
-      'n:nn',
-    ])
-    expect(await columns(sql('id::int8'), ['id', 'n'], shadowing([], false))).toEqual([
-      'id:null',
-      'n:nn',
-    ])
-  })
-
-  it('is a certain difference where the catalog says what the name is', async () => {
-    // the schema lists `int8`: it is a user type, so the item is another expression and the omitted `id` is NULL
-    expect(await columns(sql('id::int8'), ['id', 'n'], shadowing(['int8'], false))).toEqual([
-      'id:null!',
-      'n:nn',
-    ])
-    // the schema is listed entirely and has no such type: the builtin, so the cast is the identity
-    expect(await columns(sql('id::int8'), ['id', 'n'], shadowing(['int4'], true))).toEqual([
-      'id:nn',
-      'n:nn',
-    ])
-    // a spelling that cannot be shadowed
-    expect(
-      await columns(sql('id::pg_catalog.int8'), ['id', 'n'], shadowing(['int4'], false))
-    ).toEqual(['id:nn', 'n:nn'])
-  })
-
-  it('is unknown where the operand has no exact type, a modifier of a kind the tracer does not read', async () => {
-    const scaled = (item: string) =>
-      columns(`select scaled, count(*) as n from stamps group by ${item}, rollup (scaled)`, [
-        'scaled',
-        'n',
-      ])
-    expect(await scaled('scaled::numeric')).toEqual(['scaled:null', 'n:nn'])
-    // the control: a column whose exact type is known is a certain difference
-    expect(
-      await columns(
-        'select price, count(*) as n from items group by price::numeric, rollup (price)',
-        ['price', 'n']
-      )
-    ).toEqual(['price:null!', 'n:nn'])
-  })
-
-  it('leaves the selected side no certain NULL either', async () => {
+  it('leaves the selected side no certain NULL', async () => {
     expect(
       await columns(
         'select id::int8 as k, count(*) as n from items group by rollup (id)',
@@ -598,14 +346,6 @@ describe('a type is its schema and its name, whatever dots the names hold (c18a:
     ],
   }
   const dots: TraceCatalog = { ...catalog, relations: [...catalog.relations, dotted] }
-
-  it('does not take a cast to the other type for an identity', async () => {
-    const sql = (target: string) =>
-      `select x, count(*) as n from dotted group by x::${target}, rollup (x)`
-    expect(await columns(sql('"public.a".b'), ['x', 'n'], dots)).toEqual(['x:null!', 'n:nn'])
-    // the control: the type itself is the identity, and the item is the column in every set
-    expect(await columns(sql('public."a.b"'), ['x', 'n'], dots)).toEqual(['x:nn', 'n:nn'])
-  })
 
   it('looks a cast function up by the two types, not by their joined spelling', async () => {
     const withCast: TraceCatalog = {
@@ -643,55 +383,6 @@ describe('a type is its schema and its name, whatever dots the names hold (c18a:
       `select ${column}::boolean as k, count(*) as n from wrapped group by rollup (${column})`
     expect(await columns(sql('d'), ['k', 'n'], withDomain)).toEqual(['k:null', 'n:nn'])
     expect(await columns(sql('e'), ['k', 'n'], withDomain)).toEqual(['k:null!', 'n:nn'])
-  })
-})
-
-describe('the exact type of what the tracer knows the type of (c18a: F3)', () => {
-  const cte = (body: string, item: string) =>
-    `with s as materialized (${body}) select x, count(*) as n from s group by ${item}`
-
-  it('is the type of count(), so a cast to it is the identity', async () => {
-    const count = 'select count(*) as x from items'
-    expect(await columns(cte(count, 'rollup (x::bigint)'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-    expect(await columns(cte(count, 'x::bigint, rollup (x)'), ['x', 'n'])).toEqual(['x:nn', 'n:nn'])
-    // the control: another type is another expression
-    expect(await columns(cte(count, 'x::int4, rollup (x)'), ['x', 'n'])).toEqual([
-      'x:null!',
-      'n:nn',
-    ])
-    expect(await columns(cte(count, 'rollup (x::numeric)'), ['x', 'n'])).toEqual(['x:null', 'n:nn'])
-  })
-
-  it('is the type of a VALUES column whose rows agree', async () => {
-    const values = 'select * from (values (1::bigint), (2::bigint)) as v(x)'
-    expect(await columns(cte(values, 'rollup (x::bigint)'), ['x', 'n'])).toEqual([
-      'x:null!',
-      'n:nn',
-    ])
-    expect(await columns(cte(values, 'x::bigint, rollup (x)'), ['x', 'n'])).toEqual([
-      'x:nn',
-      'n:nn',
-    ])
-    // rows of two numeric types are of the wider one (c19a: F9, the tracer settled it as unknown before)
-    const mixed = 'select * from (values (1), (2::bigint)) as v(x)'
-    expect(await columns(cte(mixed, 'x::bigint, rollup (x)'), ['x', 'n'])).toEqual(['x:nn', 'n:nn'])
-  })
-
-  it('is the type of a builtin aggregate with an established result type', async () => {
-    const aggregate = 'select bool_and(id > 1) as x from items group by name'
-    expect(await columns(cte(aggregate, 'rollup (x::boolean)'), ['x', 'n'])).toEqual([
-      'x:null!',
-      'n:nn',
-    ])
-    expect(await columns(cte(aggregate, 'x::boolean, rollup (x)'), ['x', 'n'])).toEqual([
-      'x:nn',
-      'n:nn',
-    ])
-    const array = 'select array_agg(id) as x from items group by name'
-    expect(await columns(cte(array, 'x::bigint[], rollup (x)'), ['x', 'n'])).toEqual([
-      'x:nn',
-      'n:nn',
-    ])
   })
 })
 
@@ -842,164 +533,7 @@ const withReq: TraceCatalog = {
   },
 }
 
-describe('the exact type of VALUES, COALESCE and CASE inputs is the common type, not the first one (c19a: F1, F9)', () => {
-  const cte = (body: string, item: string, selected = 'x') =>
-    `with s(x) as materialized (${body}) select ${selected}, count(*) as n from s group by ${item}`
-
-  it('is the base type of a domain that meets an input of no type', async () => {
-    // `x` is `text`, not the domain: a cast to the domain is another expression, and `x is not null` is the rollup item
-    const items = '(x::public.req is not null), rollup (x is not null)'
-    expect(
-      await columns(
-        cte("values ('a'::public.req), ('b')", items, 'x is not null as present'),
-        ['present', 'n'],
-        withReq
-      )
-    ).toEqual(['present:null!', 'n:nn'])
-    // the control: when every row is the domain, it is the type, and the cast to it the identity
-    expect(
-      await columns(
-        cte("values ('a'::public.req), ('b'::public.req)", items, 'x is not null as present'),
-        ['present', 'n'],
-        withReq
-      )
-    ).toEqual(['present:nn', 'n:nn'])
-    // the cast to the base type is the identity of the first, not of the second
-    expect(
-      await columns(cte("values ('a'::public.req), ('b')", 'rollup (x::text)'), ['x', 'n'], withReq)
-    ).toEqual(['x:null!', 'n:nn'])
-    expect(
-      await columns(
-        cte("values ('a'::public.req), ('b'::public.req)", 'rollup (x::text)'),
-        ['x', 'n'],
-        withReq
-      )
-    ).toEqual(['x:null', 'n:nn'])
-  })
-
-  it('is text for inputs that are all of no type', async () => {
-    const strings = "values ('one'), ('two')"
-    expect(await columns(cte(strings, 'rollup (x::text)'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-    expect(await columns(cte(strings, 'x::text, rollup (x)'), ['x', 'n'])).toEqual(['x:nn', 'n:nn'])
-    // the control: another type is another expression
-    expect(await columns(cte(strings, 'rollup (x::varchar)'), ['x', 'n'])).toEqual([
-      'x:null',
-      'n:nn',
-    ])
-  })
-
-  it('is the wider of two numeric types', async () => {
-    const mixed = 'values (1), (2::bigint)'
-    expect(await columns(cte(mixed, 'rollup (x::bigint)'), ['x', 'n'])).toEqual(['x:null!', 'n:nn'])
-    expect(await columns(cte(mixed, 'rollup (x::numeric)'), ['x', 'n'])).toEqual(['x:null', 'n:nn'])
-    // numeric converts to float4 implicitly and float4 to numeric does not: the common type is float4, float8 another
-    expect(
-      await columns(cte('values (1.5), (2::float4)', 'rollup (x::float4)'), ['x', 'n'])
-    ).toEqual(['x:null!', 'n:nn'])
-    expect(
-      await columns(cte('values (1.5), (2::float4)', 'rollup (x::float8)'), ['x', 'n'])
-    ).toEqual(['x:null', 'n:nn'])
-  })
-
-  it('is the type of the first of two text types: the order decides (c20a: F2, F11)', async () => {
-    // select_common_type keeps the first type that is no unknown one, and text, varchar and bpchar convert to each other
-    // implicitly: the cast to the first type is the identity (`x` is the item, NULL in the grand total), the other one
-    // converts
-    for (const [first, second] of [
-      ['varchar', 'text'],
-      ['text', 'varchar'],
-      ['bpchar', 'text'],
-      ['text', 'bpchar'],
-      ['bpchar', 'varchar'],
-    ]) {
-      const rows = `values ('a'::${first}), ('b'::${second})`
-      expect(await columns(cte(rows, `rollup (x::${first})`), ['x', 'n'])).toEqual([
-        'x:null!',
-        'n:nn',
-      ])
-      expect(await columns(cte(rows, `rollup (x::${second})`), ['x', 'n'])).toEqual([
-        'x:null',
-        'n:nn',
-      ])
-    }
-  })
-
-  it('is the type of the first argument of a COALESCE, and of the ELSE of a CASE before its results', async () => {
-    const pair = (first: string, second: string) =>
-      `(values ('a'::${first}, 'b'::${second})) v(a, b)`
-    const settled = async (select: string, target: string) =>
-      columns(
-        `with s(x) as materialized (select ${select}) select x, count(*) as n from s group by rollup (x::${target})`,
-        ['x', 'n']
-      )
-    for (const [first, second] of [
-      ['varchar', 'text'],
-      ['text', 'varchar'],
-    ]) {
-      const from = `from ${pair(first, second)}`
-      expect(await settled(`coalesce(a, b) ${from}`, first)).toEqual(['x:null!', 'n:nn'])
-      expect(await settled(`coalesce(a, b) ${from}`, second)).toEqual(['x:null', 'n:nn'])
-      // the ELSE is read first, then the results in order
-      expect(await settled(`case when a is null then b else a end ${from}`, first)).toEqual([
-        'x:null!',
-        'n:nn',
-      ])
-      expect(await settled(`case when a is null then b else a end ${from}`, second)).toEqual([
-        'x:null',
-        'n:nn',
-      ])
-      expect(await settled(`case when a is null then a else b end ${from}`, second)).toEqual([
-        'x:null!',
-        'n:nn',
-      ])
-      expect(await settled(`case when a is null then a else b end ${from}`, first)).toEqual([
-        'x:null',
-        'n:nn',
-      ])
-      // without an ELSE the results are read in order: the NULL an absent ELSE is has no type
-      expect(
-        await settled(`case when a is null then a when b is null then b end ${from}`, first)
-      ).toEqual(['x:null!', 'n:nn'])
-    }
-  })
-
-  it('is no first-type rule for names beyond the text types: a name and a text keep no type', async () => {
-    // name converts to text and text to name implicitly, but the rule is read for text, varchar and bpchar only
-    const rows = "values ('a'::name), ('b'::text)"
-    for (const target of ['name', 'text']) {
-      expect(await columns(cte(rows, `rollup (x::${target})`), ['x', 'n'])).toEqual([
-        'x:null',
-        'n:nn',
-      ])
-    }
-  })
-
-  it('is the type of a COALESCE and a CASE by the same rule, a modifier only where every input has it', async () => {
-    const wrapped = (selected: string, item: string) =>
-      columns(
-        `with s as materialized (select ${selected} as x from wrapped) select x, count(*) as n from s group by ${item}`,
-        ['x', 'n'],
-        withReq
-      )
-    // a domain and a string literal are text
-    expect(await wrapped("coalesce(d, 'x')", 'rollup (x::text)')).toEqual(['x:null!', 'n:nn'])
-    expect(await wrapped('case when d is not null then d end', 'rollup (x::text)')).toEqual([
-      'x:null!',
-      'n:nn',
-    ])
-    // the control: the domain alone is the domain
-    expect(await wrapped('coalesce(d, d)', 'rollup (x::text)')).toEqual(['x:null', 'n:nn'])
-    expect(await wrapped('coalesce(d, d)', 'rollup (x::public.req)')).toEqual(['x:null!', 'n:nn'])
-    // a literal takes the modifier from the column: there is none left
-    const tagged = (item: string) =>
-      columns(
-        `with s as materialized (select coalesce(tag, 'x') as x from items) select x, count(*) as n from s group by ${item}`,
-        ['x', 'n']
-      )
-    expect(await tagged('rollup (x::varchar)')).toEqual(['x:null!', 'n:nn'])
-    expect(await tagged('rollup (x::varchar(10))')).toEqual(['x:null', 'n:nn'])
-  })
-
+describe('the type of a COALESCE of a domain and a literal is the base type of the domain (c19a: F1, F9)', () => {
   it('is the built-in type of a function body column that a domain and a literal make a COALESCE of', async () => {
     const body = (outputTypes: string[]) =>
       tracer.trace({
@@ -1015,303 +549,6 @@ describe('the exact type of VALUES, COALESCE and CASE inputs is the common type,
       nullable: true,
       reason: expect.stringContaining('coerced from text to the declared output type int4'),
     })
-  })
-})
-
-describe('an aggregate has the result type its arguments, all of them, give it (c19a: F2)', () => {
-  const label = (call: string, grouped: boolean) =>
-    columns(
-      `with s as materialized (select ${call} as x from notes ${grouped ? 'group by account_id' : ''}) select x::text as label, count(*) as n from s group by x, rollup (x::text)`,
-      ['label', 'n']
-    )
-
-  it('is bytea for a bytea delimiter or value, whichever argument has no type', async () => {
-    for (const grouped of [true, false]) {
-      expect(await label("string_agg('x', ','::bytea)", grouped)).toEqual(['label:null!', 'n:nn'])
-      expect(await label("string_agg('x'::bytea, ',')", grouped)).toEqual(['label:null!', 'n:nn'])
-      expect(await label("string_agg('x'::bytea, ','::bytea)", grouped)).toEqual([
-        'label:null!',
-        'n:nn',
-      ])
-    }
-  })
-
-  it('is text for arguments of text types or of no type', async () => {
-    // `x::text` is the identity: `x` is in every set, whether the aggregate is proven non-null or not
-    for (const grouped of [true, false]) {
-      expect((await label("string_agg('x', ',')", grouped))[0]).toBe(
-        grouped ? 'label:nn' : 'label:null'
-      )
-      expect((await label("string_agg(body, ',')", grouped))[0]).toBe(
-        grouped ? 'label:nn' : 'label:null'
-      )
-      expect((await label("string_agg('x', ','::text)", grouped))[0]).toBe(
-        grouped ? 'label:nn' : 'label:null'
-      )
-    }
-  })
-
-  it('is no type for a pair no overload takes', async () => {
-    // the statement is no valid one: the tracer proves nothing about the type
-    for (const grouped of [true, false]) {
-      expect((await label("string_agg('x'::bytea, ','::text)", grouped))[0]).toBe('label:null')
-      expect((await label("string_agg('x'::text, ','::bytea)", grouped))[0]).toBe('label:null')
-    }
-  })
-})
-
-describe('an array type has no written rank (c19a: F11)', () => {
-  const missing = (item: string, selected = 'x::bigint[] is null') =>
-    columns(
-      `with s as materialized (select array_agg(id) as x from notes) select (${selected}) as missing, count(*) as n from s group by ${item}`,
-      ['missing', 'n']
-    )
-
-  it('reads `bigint[][]` as `bigint[]`, so the cast is the identity', async () => {
-    expect(await missing('(x::bigint[][] is null), rollup (x is null)')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    expect(await missing('rollup (x::bigint[][] is null)')).toEqual(['missing:null!', 'n:nn'])
-  })
-
-  it('keeps the cast to another element type another expression, whatever the rank', async () => {
-    // the plain item is another expression, the rollup item the selected one
-    expect(await missing('(x::int4[][] is null), rollup (x is null)')).toEqual([
-      'missing:null!',
-      'n:nn',
-    ])
-    // the control: the same element type at another rank is the item
-    expect(await missing('(x::int4[] is null), rollup (x is null)', 'x::int4[][] is null')).toEqual(
-      ['missing:nn', 'n:nn']
-    )
-  })
-})
-
-describe('a bare type name that the definitions of the search path give (c19a: F7)', () => {
-  const types = (
-    ...path: { schema: string; names: string[]; complete: boolean }[]
-  ): TraceCatalog => ({
-    ...catalog,
-    userDefinitions: {
-      unknownSchema: false,
-      operators: [],
-      functions: [],
-      types: path,
-      catalogTypes: [],
-    },
-  })
-  const query = 'select id, count(*) as n from items group by id::item_amount, rollup (id)'
-  const amount = { schema: 'public', names: ['item_amount'], complete: true }
-
-  it('is the type of the first schema that defines it, a different one from the column', async () => {
-    expect(await columns(query, ['id', 'n'], types(amount))).toEqual(['id:null!', 'n:nn'])
-    expect(
-      await columns(
-        query,
-        ['id', 'n'],
-        types({ schema: 'shadow', names: [], complete: true }, amount)
-      )
-    ).toEqual(['id:null!', 'n:nn'])
-  })
-
-  it('is unknown where an earlier schema may define it, or the path is not read', async () => {
-    expect(
-      await columns(
-        query,
-        ['id', 'n'],
-        types({ schema: 'shadow', names: [], complete: false }, amount)
-      )
-    ).toEqual(['id:null', 'n:nn'])
-    // a schema the catalog lists entirely that lacks the name, and no other: no builtin type has it
-    expect(
-      await columns(query, ['id', 'n'], types({ schema: 'public', names: [], complete: true }))
-    ).toEqual(['id:null', 'n:nn'])
-    const unread: TraceCatalog = {
-      ...catalog,
-      userDefinitions: {
-        unknownSchema: false,
-        operators: [],
-        functions: [],
-        types: null,
-        catalogTypes: [],
-      },
-    }
-    expect(await columns(query, ['id', 'n'], unread)).toEqual(['id:null', 'n:nn'])
-    expect(await columns(query, ['id', 'n'])).toEqual(['id:null', 'n:nn'])
-  })
-
-  describe('where pg_catalog is searched first, or before the schema that has the name', () => {
-    // the schemas the path searches after `pg_catalog`: all of it where the path does not name it
-    const after = (
-      ...path: { schema: string; names: string[]; complete: boolean }[]
-    ): TraceCatalog => ({
-      ...catalog,
-      userDefinitions: {
-        unknownSchema: false,
-        operators: [],
-        functions: [],
-        types: [],
-        typesAfter: path,
-        catalogTypes: CATALOG_TYPES,
-      },
-    })
-
-    it('is the first schema after it that defines a name no builtin type has', async () => {
-      expect(await columns(query, ['id', 'n'], after(amount))).toEqual(['id:null!', 'n:nn'])
-      expect(
-        await columns(
-          query,
-          ['id', 'n'],
-          after({ schema: 'shadow', names: [], complete: true }, amount)
-        )
-      ).toEqual(['id:null!', 'n:nn'])
-    })
-
-    it('is unknown where an earlier schema may define it', async () => {
-      expect(
-        await columns(
-          query,
-          ['id', 'n'],
-          after({ schema: 'shadow', names: [], complete: false }, amount)
-        )
-      ).toEqual(['id:null', 'n:nn'])
-    })
-
-    it('is the builtin type for a builtin name, whichever schema after pg_catalog has the name', async () => {
-      // `shadow.int8` is never reached: the item is `id` and is in every set
-      const builtin = 'select id, count(*) as n from items group by id::int8, rollup (id)'
-      expect(
-        await columns(
-          builtin,
-          ['id', 'n'],
-          after({ schema: 'shadow', names: ['int8'], complete: true })
-        )
-      ).toEqual(['id:nn', 'n:nn'])
-    })
-
-    // (c20a: F1) the names pg_catalog has are its own, the ones the tracer reads as a type or not, arrays included
-    const unread = ['xid8', '_xid8', 'pg_node_tree']
-    const cast = (name: string) =>
-      `select id, count(*) as n from items group by id::${name}, rollup (id)`
-    const defining = (name: string) => ({ schema: 'public', names: [name], complete: true })
-
-    it('is unknown for a name pg_catalog owns whichever schema after it defines the name', async () => {
-      // `id::xid8` is no type of `public`: PostgreSQL finds the type of pg_catalog first, which the tracer does not read
-      for (const name of unread) {
-        expect(await columns(cast(name), ['id', 'n'], after(defining(name)))).toEqual([
-          'id:null',
-          'n:nn',
-        ])
-      }
-    })
-
-    it('is the type of pg_catalog for an owned name that the tracer reads, a type of the schema after it or not', async () => {
-      // `regtype` is a builtin: `id` (bigint) converts to it, whichever schema defines the name
-      expect(await columns(cast('regtype'), ['id', 'n'], after(defining('regtype')))).toEqual([
-        'id:null!',
-        'n:nn',
-      ])
-      expect(await columns(cast('regtype'), ['id', 'n'])).toEqual(['id:null!', 'n:nn'])
-    })
-
-    it('is the array type of a builtin type for the array name pg_catalog lists, whichever schema after it defines the name (c21a: F5)', async () => {
-      // `_regtype` is `regtype[]`: the item is the very cast of the selected expression, a type of `public` or not, and
-      // another cast than that to `int4[]`
-      const item = (selected: string, over?: TraceCatalog) =>
-        columns(
-          `select ARRAY[id::regtype]::${selected} as k, count(*) as n from items group by ARRAY[id::regtype]::_regtype, rollup (ARRAY[id::regtype]::${selected})`,
-          ['k', 'n'],
-          over
-        )
-      const shadow = { schema: 'shadow', names: [], complete: true }
-      for (const over of [after(defining('_regtype')), after(shadow)]) {
-        expect(await item('regtype[]', over)).toEqual(['k:null', 'n:nn'])
-        expect(await item('int4[]', over)).toEqual(['k:null!', 'n:nn'])
-      }
-      // the control: the type of the schema the path lists first is another type than `regtype[]`
-      expect(await item('regtype[]', types(defining('_regtype')))).toEqual(['k:null!', 'n:nn'])
-    })
-
-    it('is the type of the schema that the path lists before pg_catalog', async () => {
-      // the control: the same names are the types of `public` where the path lists it first
-      for (const name of unread) {
-        expect(await columns(cast(name), ['id', 'n'], types(defining(name)))).toEqual([
-          'id:null!',
-          'n:nn',
-        ])
-      }
-    })
-
-    it('is a type of the schema after pg_catalog for a name pg_catalog does not own, close as it is', async () => {
-      // a second underscore, a lookalike prefix, a name that only ends like an owned one and the array names of the two
-      // types of `pg_catalog` that have none (c22a: F10)
-      for (const name of [
-        '__xid8',
-        'pgxid8',
-        '_item_amount',
-        'my_xid8',
-        '_pg_node_tree',
-        '_void',
-      ]) {
-        expect(await columns(cast(name), ['id', 'n'], after(defining(name)))).toEqual([
-          'id:null!',
-          'n:nn',
-        ])
-      }
-    })
-  })
-})
-
-describe('an uncertainty both expressions share hides no difference between them (c19a: F8)', () => {
-  // `abs(price)` has no type the tracer knows: a cast of it may be the identity. `+ 1` and `float8` are known
-  const shared = 'abs(price)::numeric + 1'
-  const sql = (item: string) =>
-    `select ${shared} as k, count(*) as n from items group by ${item}, rollup (${shared})`
-
-  it('shows an outer conversion to another type to be another expression', async () => {
-    expect(await columns(sql(`(${shared})::float8`), ['k', 'n'])).toEqual(['k:null!', 'n:nn'])
-    expect(await columns(sql(`(${shared})::text`), ['k', 'n'])).toEqual(['k:null!', 'n:nn'])
-    // the control: the same type is the identity, and the item is the expression: no NULL is the query's
-    expect(await columns(sql(`(${shared})::numeric`), ['k', 'n'])).toEqual(['k:null', 'n:nn'])
-  })
-
-  it('stays unknown where the difference is in the subtree that may be the identity', async () => {
-    const maybe = 'select abs(price) as k, count(*) as n from items group by '
-    // `abs(price)::numeric` may be `abs(price)` (when it is numeric)
-    expect(await columns(`${maybe} abs(price)::numeric, rollup (abs(price))`, ['k', 'n'])).toEqual([
-      'k:null',
-      'n:nn',
-    ])
-    expect(await columns(`${maybe} abs(price), rollup (abs(price)::numeric)`, ['k', 'n'])).toEqual([
-      'k:null',
-      'n:nn',
-    ])
-    // two casts of it to different types, either of which may be the identity: below the root an operator may supply the
-    // conversion itself (`abs(numcol)::numeric + 1.5::float8` is `abs(numcol)::float8 + 1.5::float8` where `abs` is
-    // numeric), so only the root pair is shown to differ by its types (c20a: F7). The sums here have one type (float8)
-    expect(
-      await columns(
-        `select abs(price)::numeric + 1.5::float8 as k, count(*) as n from items group by abs(price)::float8 + 1.5::float8, rollup (abs(price)::numeric + 1.5::float8)`,
-        ['k', 'n']
-      )
-    ).toEqual(['k:null', 'n:nn'])
-    // the sums of `+ 1` are of different types (numeric and float8), whatever `abs(price)` is: two expressions (c21a: F3)
-    expect(
-      await columns(
-        `select abs(price)::numeric + 1 as k, count(*) as n from items group by abs(price)::float8 + 1, rollup (abs(price)::numeric + 1)`,
-        ['k', 'n']
-      )
-    ).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('shows two casts the tracer reads to differ, whatever else is uncertain', async () => {
-    expect(
-      await columns(
-        `select abs(price)::numeric + price::float8 as k, count(*) as n from items group by abs(price)::numeric + price::numeric, rollup (abs(price)::numeric + price::float8)`,
-        ['k', 'n']
-      )
-    ).toEqual(['k:null!', 'n:nn'])
   })
 })
 
@@ -1446,58 +683,6 @@ describe('a type whose domain status the catalog does not give keeps no NULL thr
   })
 })
 
-describe('what an operator may convert on its own differs by no cast (c20a: F6, F7)', () => {
-  const sql = (selected: string, item: string, set = selected) =>
-    `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${set})`
-
-  it('shows two casts to different types to be two expressions, whatever each converts (F7)', async () => {
-    // `abs(price)` has no type the tracer reads: either cast may be the identity. The types of the two expressions differ
-    const k = (item: string) => columns(sql('abs(price)::numeric', item), ['k', 'n'])
-    expect(await k('abs(price)::float8')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('abs(price)::text')).toEqual(['k:null!', 'n:nn'])
-    // the controls: the same type, or a modifier only (which the type does not tell), and a target the tracer cannot read
-    expect(await k('abs(price)::numeric')).toEqual(['k:null', 'n:nn'])
-    expect(await k('abs(price)::numeric(10,2)')).toEqual(['k:null', 'n:nn'])
-    expect(await k('abs(price)::some_type')).toEqual(['k:null', 'n:nn'])
-  })
-
-  it('reads a conversion the operator may supply as the expression without it (F6)', async () => {
-    // `id + 1.5` converts `id` to numeric itself: it is `id::numeric + 1.5`
-    expect(await columns(sql('id::numeric + 1.5', 'id + 1.5'), ['k', 'n'])).toEqual([
-      'k:null',
-      'n:nn',
-    ])
-    expect(await columns(sql('id + 1.5', 'id::numeric + 1.5'), ['k', 'n'])).toEqual([
-      'k:null',
-      'n:nn',
-    ])
-  })
-
-  it('keeps a conversion no operator supplies another expression (F6)', async () => {
-    // int8 to int4 is no implicit cast, nor numeric to text: the written cast is a difference
-    expect(await columns(sql('id::int4 + 1.5', 'id + 1.5'), ['k', 'n'])).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(await columns(sql("id::text || 'x'", "id || 'x'"), ['k', 'n'])).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    // the root is no operand: `id::numeric` and `id` are two expressions
-    expect(
-      await columns(
-        'select id::numeric as k, count(*) as n from items group by id, rollup (id::numeric)',
-        ['k', 'n']
-      )
-    ).toEqual(['k:null!', 'n:nn'])
-    // two casts to different types stay two expressions below the root too
-    expect(await columns(sql('id::numeric + 1.5', 'id::float8 + 1.5'), ['k', 'n'])).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-  })
-})
-
 describe('the NULLs a query makes only on a condition survive a COALESCE, a set operation and VALUES (c20a: F8)', () => {
   const present = '(case when status is not null then status end)::text'
   const absent = "(case when status is null then 'ONLINE'::public.user_status end)::text"
@@ -1555,263 +740,6 @@ describe('the NULLs a query makes only on a condition survive a COALESCE, a set 
     // the controls: a row of constants has neither value
     expect(await rows(first, '(null::text, null::text)')).toEqual(['k:null!'])
     expect(await rows('(null::text, null::text)', first)).toEqual(['k:null!'])
-  })
-})
-
-describe('an aggregate is resolved by the exact type of every argument, a domain included (c20a: F10)', () => {
-  const docs: CatalogRelation = {
-    schema: 'public',
-    name: 'docs',
-    kind: 'table',
-    columns: [
-      col('id', 'bigint', true),
-      col('account_id', 'bigint', true),
-      col('d', 'public.req', true),
-      col('raw', 'public.blob', true),
-    ],
-  }
-  const withBlob: TraceCatalog = {
-    ...withReq,
-    relations: [...withReq.relations, docs],
-    aggregateOverloads: {
-      ...withReq.aggregateOverloads!,
-      domains: [...reqDomains, { schema: 'public', name: 'blob', base: 'bytea' }],
-    },
-  }
-  // the aggregate of a group is never NULL for a text `x` of `notes` or `docs`, which `x::text` leaves as it is; a bytea one
-  // the cast converts
-  const label = (call: string, from: 'notes' | 'docs') =>
-    columns(
-      `with s as materialized (select ${call} as x from ${from} group by account_id) select x::text as label, count(*) as n from s group by x, rollup (x::text)`,
-      ['label', 'n'],
-      withBlob
-    )
-
-  it('is text for a delimiter or a value of a domain over text', async () => {
-    expect(await label("string_agg(body, ','::public.req)", 'notes')).toEqual(['label:nn', 'n:nn'])
-    expect(await label("string_agg(d, ',')", 'docs')).toEqual(['label:nn', 'n:nn'])
-    expect(await label("string_agg(d, ','::public.req)", 'docs')).toEqual(['label:nn', 'n:nn'])
-    // the control: a delimiter that is a text
-    expect(await label("string_agg(body, ','::text)", 'notes')).toEqual(['label:nn', 'n:nn'])
-  })
-
-  it('is bytea for a domain over bytea, which the cast to text converts', async () => {
-    expect(await label("string_agg(raw, ','::public.blob)", 'docs')).toEqual([
-      'label:null!',
-      'n:nn',
-    ])
-    expect(await label("string_agg(raw, ',')", 'docs')).toEqual(['label:null!', 'n:nn'])
-    expect(await label("string_agg('x', ','::public.blob)", 'docs')).toEqual([
-      'label:null!',
-      'n:nn',
-    ])
-  })
-
-  it('is no type for a pair of types no overload takes, a domain included', async () => {
-    expect((await label('string_agg(raw, d)', 'docs'))[0]).toBe('label:null')
-    expect((await label("string_agg(body, ','::public.blob)", 'notes'))[0]).toBe('label:null')
-  })
-})
-
-/**
- * c21a (B21). What makes two grouping expressions differ is their PostgreSQL types: the aggregate family of a type is
- * that of a `pg_catalog` one, the result types of the enclosing operators outrank a conversion an operand may be given,
- * a function supplies the conversion a written cast of a cast ends in, one array type has many spellings, and the NULLs of
- * a grouping set and an INTERSECT are carried by what they say, not by the markers they leave. Every case has the control
- * that keeps the mechanism from being replaced by a constant answer.
- */
-describe('the result types of the enclosing operators outrank an operand conversion (c21a: F3)', () => {
-  const sql = (selected: string, item: string, set = selected) =>
-    `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${set})`
-  const k = (selected: string, item: string) => columns(sql(selected, item), ['k', 'n'])
-
-  it('shows two arithmetic results of different types to differ, whichever operand is cast', async () => {
-    // `id + 1` is bigint, `id::numeric + 1` is numeric: the conversion PostgreSQL gives the `1` cannot make them one
-    expect(await k('id::numeric + 1', 'id + 1')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('id + 1', 'id::numeric + 1')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('id::float8 * 2', 'id * 2')).toEqual(['k:null!', 'n:nn'])
-    // two levels down: the sum of the products is the enclosing expression with a known result type
-    expect(await k('(id::numeric * 2) + 1', '(id * 2) + 1')).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('leaves the operand the operator converts itself unknown where the results are one type', async () => {
-    // the controls: `id + 1.5` converts `id` to numeric itself, whichever side writes it
-    expect(await k('id::numeric + 1.5', 'id + 1.5')).toEqual(['k:null', 'n:nn'])
-    expect(await k('id + 1.5', 'id::numeric + 1.5')).toEqual(['k:null', 'n:nn'])
-    expect(await k('(id::numeric * 2.5) + 1', '(id * 2.5) + 1')).toEqual(['k:null', 'n:nn'])
-  })
-})
-
-describe('a function supplies the conversion a stacked cast ends in (c21a: F4)', () => {
-  const k = (selected: string, item: string) =>
-    columns(
-      `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${selected})`,
-      ['k', 'n']
-    )
-
-  it('reads the outer cast of a stacked cast as the conversion `sin` supplies, on either side', async () => {
-    // `sin` takes float8: `sin(id::numeric)` is `sin(id::numeric::float8)`
-    expect(await k('sin(id::numeric::float8)', 'sin(id::numeric)')).toEqual(['k:null', 'n:nn'])
-    expect(await k('sin(id::numeric)', 'sin(id::numeric::float8)')).toEqual(['k:null', 'n:nn'])
-    expect(await k('sin(id::int4::float8)', 'sin(id::int4)')).toEqual(['k:null', 'n:nn'])
-  })
-
-  it('keeps a pair no function conversion explains two expressions', async () => {
-    // int8 to int4 is no implicit cast, nor is numeric to text: the written cast is a difference
-    expect(await k('sin(id::int4)', 'sin(id::float8)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('sin(id::numeric::float8)', 'sin(id::numeric::text::float8)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    // another operand under the same stack
-    expect(await k('sin(id::numeric::float8)', 'sin(price::numeric)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('sin(id::numeric::float8)', 'cos(id::numeric)')).toEqual(['k:null!', 'n:nn'])
-  })
-})
-
-describe('an array type is the type, not its spelling (c21a: F5)', () => {
-  // the names of the array types are those the server lists for `pg_catalog` (`UserDefinitions.catalogTypes`)
-  const inventory: TraceCatalog = {
-    ...catalog,
-    userDefinitions: {
-      unknownSchema: false,
-      operators: [],
-      functions: [],
-      types: [],
-      typesAfter: [],
-      catalogTypes: CATALOG_TYPES,
-    },
-  }
-  const k = (item: string, over: TraceCatalog = inventory) =>
-    columns(
-      `select ARRAY[id]::bigint[] as k, count(*) as n from items group by ${item}, rollup (ARRAY[id]::bigint[])`,
-      ['k', 'n'],
-      over
-    )
-
-  it('reads the internal name of an array type and its bracket spelling as one type', async () => {
-    // `pg_catalog._int8` is OID 1016, `bigint[]`: the cast of the item is the one of the selected expression
-    for (const same of [
-      'pg_catalog._int8',
-      '_int8',
-      'int8[]',
-      'pg_catalog.int8[]',
-      'bigint[]',
-      'int8[][]',
-    ])
-      expect(await k(`ARRAY[id]::${same}`)).toEqual(['k:null', 'n:nn'])
-  })
-
-  it('keeps the array types of other elements other expressions, whichever spelling names them', async () => {
-    for (const other of ['pg_catalog._int4', '_int4', 'int4[]', 'pg_catalog._text', 'text[]'])
-      expect(await k(`ARRAY[id]::${other}`)).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('reads the array name by the catalog, not by the spelling: no inventory, no array type', async () => {
-    // a name the tracer cannot find in the catalog's list of `pg_catalog` is unknown, whichever it looks like
-    expect(await k('ARRAY[id]::_int4', catalog)).toEqual(['k:null', 'n:nn'])
-    expect(await k('ARRAY[id]::pg_catalog._int8', catalog)).toEqual(['k:null', 'n:nn'])
-    expect(await k('ARRAY[id]::_nothing')).toEqual(['k:null', 'n:nn'])
-    expect(await k('ARRAY[id]::pg_catalog._nothing')).toEqual(['k:null', 'n:nn'])
-    // an array of an array is no type PostgreSQL has
-    expect(await k('ARRAY[id]::pg_catalog._int8[]')).toEqual(['k:null', 'n:nn'])
-  })
-})
-
-describe('an aggregate family belongs to a pg_catalog type, and array_agg has the exact type of its input (c21a: F1, F11)', () => {
-  const missing = (call: string, item: string, over: TraceCatalog = catalog, from = 'notes') =>
-    columns(
-      `with s as materialized (select ${call} as x from ${from}) select x is null as missing, count(*) as n from s group by (${item}), rollup (x is null)`,
-      ['missing', 'n'],
-      over
-    )
-
-  it('is no built-in family for a type of an application named like one (F1)', async () => {
-    // `public.bytea` is an enum: `string_agg` over it is the text overload, so the cast to bytea converts
-    expect(
-      await missing("string_agg('a'::public.bytea, ',')", 'x::pg_catalog.bytea is null')
-    ).toEqual(['missing:null', 'n:nn'])
-    expect(
-      await missing("string_agg('a', ','::public.bytea)", 'x::pg_catalog.bytea is null')
-    ).toEqual(['missing:null', 'n:nn'])
-    expect(
-      await missing("string_agg('a'::public.text, ',')", 'x::pg_catalog.text is null')
-    ).toEqual(['missing:null', 'n:nn'])
-  })
-
-  it('is the built-in family for the built-in types, so the cast to it is the identity (F1)', async () => {
-    // the controls: a qualified or bare name of the built-in type, and a text one
-    for (const spelling of ['pg_catalog.bytea', 'bytea'])
-      expect(
-        await missing(
-          `string_agg('a'::${spelling}, ','::${spelling})`,
-          `x::pg_catalog.bytea is null`
-        )
-      ).toEqual(['missing:nn', 'n:nn'])
-    expect(await missing("string_agg(body, ',')", 'x::pg_catalog.text is null')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-  })
-
-  const docs: CatalogRelation = {
-    schema: 'public',
-    name: 'docs',
-    kind: 'table',
-    columns: [col('id', 'bigint', true), col('d', 'public.req', true), col('e', 'public.req')],
-  }
-  const withDocs: TraceCatalog = { ...withReq, relations: [...withReq.relations, docs] }
-
-  it('is the array of the domain for array_agg over a domain (F11)', async () => {
-    // the cast to `public.req[]` is the identity of `x`: `missing` is in every set
-    expect(await missing('array_agg(d)', 'x::public.req[] is null', withDocs, 'docs')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    expect(await missing('array_agg(e)', 'x::public.req[] is null', withDocs, 'docs')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    // the controls: the array of the base type is another type, and so is another domain's
-    expect(await missing('array_agg(d)', 'x::text[] is null', withDocs, 'docs')).toEqual([
-      'missing:null!',
-      'n:nn',
-    ])
-    expect(await missing('array_agg(d)', 'x::public.other[] is null', withDocs, 'docs')).toEqual([
-      'missing:null!',
-      'n:nn',
-    ])
-  })
-
-  it('keeps the array of a built-in type and the unknown for an array input (F11)', async () => {
-    expect(await missing('array_agg(id)', 'x::bigint[] is null', catalog, 'notes')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    // the array name of the catalog's list is the type of `array_agg(id)`
-    const listed: TraceCatalog = {
-      ...catalog,
-      userDefinitions: {
-        unknownSchema: false,
-        operators: [],
-        functions: [],
-        types: [],
-        typesAfter: [],
-        catalogTypes: CATALOG_TYPES,
-      },
-    }
-    expect(await missing('array_agg(id)', 'x::_int8 is null', listed, 'notes')).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    expect(await missing('array_agg(id)', 'x::int4[] is null', catalog, 'notes')).toEqual([
-      'missing:null!',
-      'n:nn',
-    ])
-    // an array input has an array of one more dimension: PostgreSQL has one array type, so the type is not read
-    expect(
-      await missing('array_agg(names)', 'x::text[] is null', { ...catalog }, 'stamps')
-    ).toEqual(['missing:null', 'n:nn'])
   })
 })
 
@@ -1973,53 +901,6 @@ describe('an INTERSECT is as null as either arm (c21a: F7)', () => {
   })
 })
 
-describe('the names pg_catalog owns are the names it has (c21a: F8)', () => {
-  const path = (
-    ...types: { schema: string; names: string[]; complete: boolean }[]
-  ): TraceCatalog => ({
-    ...catalog,
-    userDefinitions: {
-      unknownSchema: false,
-      operators: [],
-      functions: [],
-      types: [],
-      typesAfter: types,
-      catalogTypes: CATALOG_TYPES,
-    },
-  })
-  const defining = (name: string) => ({ schema: 'public', names: [name], complete: true })
-  const cast = (name: string) =>
-    `select id, count(*) as n from items group by id::${name}, rollup (id)`
-
-  it('reads a bare name of an application as its own type, whatever it starts with', async () => {
-    // `pg_` and `_pg_` start names of the types an application defines; `_void` is no array type of pg_catalog
-    for (const name of ['pg_s57_tag', '_pg_s57_tag', 'pg_node_trees', '_void'])
-      expect(await columns(cast(name), ['id', 'n'], path(defining(name)))).toEqual([
-        'id:null!',
-        'n:nn',
-      ])
-  })
-
-  it('proves the identity of a cast to a domain named like a catalog type, and its refusal under ROLLUP', async () => {
-    const domain = path(defining('pg_s57_tag'))
-    const values = "with s(x) as materialized (values ('a'::public.pg_s57_tag))"
-    expect(
-      await columns(
-        `${values} select x is null as missing, count(*) as n from s group by (x::pg_s57_tag is null), rollup (x is null)`,
-        ['missing', 'n'],
-        domain
-      )
-    ).toEqual(['missing:nn', 'n:nn'])
-    expect(
-      await columns(
-        `${values} select x is null as missing, count(*) as n from s group by rollup (x::pg_s57_tag is null)`,
-        ['missing', 'n'],
-        domain
-      )
-    ).toEqual(['missing:null!', 'n:nn'])
-  })
-})
-
 describe('a NULL made after the grouping is not a NULL a set made (c22a: F1)', () => {
   const over = (select: string, grouped = 'select id from items group by rollup (id)') =>
     columns(`with g as materialized (${grouped}) select ${select} as k from g`, ['k'])
@@ -2084,216 +965,43 @@ describe('a CASE over the items of the sets keeps the NULL its own branches make
   })
 })
 
-describe('a COALESCE and a CASE are expressions of the type they result in (c22a: F4)', () => {
-  const k = (selected: string, item: string) =>
-    columns(
-      `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${selected})`,
-      ['k', 'n']
-    )
-
-  it('shows a COALESCE of another result type to be another expression, however its operands are cast', async () => {
-    // float8 against numeric: the extra conversion inside is no way for the two to be one
-    expect(await k('coalesce(id::numeric::float8, 0)', 'coalesce(id::numeric, 0)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(await k('coalesce(id::numeric, 0)', 'coalesce(id::numeric::float8, 0)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(
-      await k(
-        'case when id > 0 then id::numeric::float8 else 0 end',
-        'case when id > 0 then id::numeric else 0 end'
-      )
-    ).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('shows two of one result type to differ where the cast both write has another conversion path below it', async () => {
-    // both arguments are written `::float8`: the cast takes its operand as written, so `id::numeric` is no conversion the
-    // function supplies, and the two paths from `bigint` to `float8` are two expressions
-    expect(await k('coalesce(id::numeric::float8, 0)', 'coalesce(id::float8, 0)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(await k('coalesce(id::float8, 0)', 'coalesce(id::numeric::float8, 0)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(
-      await k(
-        'case when id > 0 then id::numeric::float8 else 0 end',
-        'case when id > 0 then id::float8 else 0 end'
-      )
-    ).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('leaves two of one result type unknown where an operand conversion may be what the other has', async () => {
-    // the controls: both are float8, and `coalesce` converts its `id::numeric` itself (to `float8`) where the other writes it
-    expect(
-      await k('coalesce(id::numeric::float8, 0.5::float8)', 'coalesce(id::numeric, 0.5::float8)')
-    ).toEqual(['k:null', 'n:nn'])
-    expect(
-      await k(
-        'case when id > 0 then id::numeric::float8 else 0::float8 end',
-        'case when id > 0 then id::numeric else 0::float8 end'
-      )
-    ).toEqual(['k:null', 'n:nn'])
-  })
-})
-
-describe('a conversion path is compared as written below the argument that supplies one (c22a: F2)', () => {
-  const k = (selected: string, item: string) =>
-    columns(
-      `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${selected})`,
-      ['k', 'n']
-    )
-
-  it('keeps two different intermediate types two expressions, one conversion each way', async () => {
-    // `bigint` reaches `float8` through `numeric` on one side and `float4` on the other
-    expect(await k('sin(id::numeric::float8)', 'sin(id::float4)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('sin(id::float4)', 'sin(id::numeric::float8)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('sin(id::numeric::float8)', 'sin(id::float4::float8)')).toEqual([
-      'k:null!',
-      'n:nn',
-    ])
-    expect(await k('abs(id::numeric::float8)', 'abs(id::float4)')).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('keeps a conversion below the cast both sides write a difference, as it is not the one the function supplies', async () => {
-    expect(await k('sin(id::numeric::float8)', 'sin(id::float8)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('sin(id::float8)', 'sin(id::numeric::float8)')).toEqual(['k:null!', 'n:nn'])
-    expect(await k('abs(id::numeric::float8)', 'abs(id::float8)')).toEqual(['k:null!', 'n:nn'])
-  })
-
-  it('still reads the one conversion the function supplies as no difference', async () => {
-    // the controls: one side writes the conversion the function makes itself, once
-    expect(await k('sin(id::numeric::float8)', 'sin(id::numeric)')).toEqual(['k:null', 'n:nn'])
-    expect(await k('sin(id::numeric)', 'sin(id::numeric::float8)')).toEqual(['k:null', 'n:nn'])
-    expect(await k('sin(id::float4::float8)', 'sin(id::float4)')).toEqual(['k:null', 'n:nn'])
-  })
-})
-
-describe('an array type of the application is the array of its element (c22a: F3)', () => {
-  const tagged: CatalogRelation = {
-    schema: 'public',
-    name: 'tagged',
-    kind: 'table',
-    columns: [col('account_id', 'bigint', true), col('tag', 'public.s57_tag')],
+describe('an array whose elements are converted keeps a NULL array NULL (c23a: F9, c25a: F10)', () => {
+  // the arrays of two domains: the elements of a NULL array are converted, and a NULL array stays NULL
+  const tags: TraceCatalog = {
+    ...catalog,
+    arrayTypes: [
+      { schema: 'public', name: '_s57_tag', element: 'public.s57_tag' },
+      { schema: 'public', name: '_s57_other', element: 'public.s57_other' },
+    ],
   }
-  const links = (
-    arrayTypes: { schema: string; name: string; element: string }[]
-  ): TraceCatalog => ({
-    relations: [...catalog.relations, tagged],
-    searchPath: ['public'],
-    arrayTypes,
-  })
-  const tags = links([
-    { schema: 'public', name: '_s57_tag', element: 'public.s57_tag' },
-    { schema: 'public', name: '_s57_other', element: 'public.s57_other' },
-  ])
-  const missing = (item: string, over: TraceCatalog = tags) =>
+  const identity = (cast: string, over: TraceCatalog = tags) =>
     columns(
-      `with s as materialized (select array_agg(tag) as x from tagged group by account_id)
-       select x is null as missing, count(*) as n from s group by (${item} is null), rollup (x is null)`,
-      ['missing', 'n'],
+      `with a as materialized (select '{}'::public._s57_tag as x),
+            g as materialized (select x from a group by rollup (x))
+       select ${cast} as k from g`,
+      ['k'],
       over
     )
 
-  it('proves the identity of a cast to the array type, spelled `_name` or `name[]`', async () => {
-    expect(await missing('x::public._s57_tag')).toEqual(['missing:nn', 'n:nn'])
-    expect(await missing('x::public.s57_tag[]')).toEqual(['missing:nn', 'n:nn'])
-    expect(await missing('x')).toEqual(['missing:nn', 'n:nn'])
-  })
-
-  it('reads a bare `_name` along the search path of a function body', async () => {
-    const body = (names: string[], complete = true): TraceCatalog => ({
-      ...tags,
-      userDefinitions: {
-        unknownSchema: false,
-        operators: [],
-        functions: [],
-        types: [],
-        typesAfter: [{ schema: 'public', names, complete }],
-        catalogTypes: CATALOG_TYPES,
-      },
-    })
-    expect(await missing('x::_s57_tag', body(['_s57_tag', 's57_tag']))).toEqual([
-      'missing:nn',
-      'n:nn',
-    ])
-    // the control: the name is no type the catalog lists, which a schema may define
-    expect(await missing('x::_s57_tag', body([], false))).toEqual(['missing:null', 'n:nn'])
-  })
-
-  it('keeps the array of another element, and a `_name` the catalog lists with no element, another type', async () => {
-    // the controls
-    expect(await missing('x::public._s57_other')).toEqual(['missing:null!', 'n:nn'])
-    expect(await missing('x::public.s57_other[]')).toEqual(['missing:null!', 'n:nn'])
-    // a type the catalog lists and links to no element is no array of any: a type of its own
-    expect(
-      await missing('x::public._s57_tag', {
-        ...links([]),
-        listedTypes: [
-          { schema: 'public', name: 's57_tag' },
-          { schema: 'public', name: '_s57_tag' },
-        ],
-      })
-    ).toEqual(['missing:null!', 'n:nn'])
-  })
-
-  it('reads a `_name` the catalog does not tell of as unknown: it may be the array of the element (c23a: F10)', async () => {
-    // no link and no listing: the type may be the array type of `s57_tag`, which a snapshot that holds the domain alone
-    // does not link, so the cast is the identity or not and no difference is proven
-    expect(await missing('x::public._s57_tag', links([]))).toEqual(['missing:null', 'n:nn'])
-    expect(await missing('x::public.s57_tag[]', links([]))).toEqual(['missing:nn', 'n:nn'])
-  })
-
-  it('reads the `_name` of a domain the snapshot lists alone as unknown, and the linked one as the array (c23a: F10)', async () => {
-    // a domain of a schema outside the covered ones: the snapshot lists it, and its array type only where it is linked
-    const labelled: CatalogRelation = {
-      schema: 'public',
-      name: 'labelled',
-      kind: 'table',
-      columns: [col('id', 'bigint', true), col('label', 's50_private.label_value')],
-    }
-    const of = (arrayTypes: { schema: string; name: string; element: string }[]): TraceCatalog => ({
-      relations: [labelled],
-      searchPath: ['public'],
-      listedTypes: [{ schema: 's50_private', name: 'label_value' }],
-      ...(arrayTypes.length > 0 ? { arrayTypes } : {}),
-    })
-    const labels = (over: TraceCatalog) =>
-      columns(
-        `with s as materialized (select array_agg(label) as x from labelled group by id)
-         select x is null as missing, count(*) as n from s
-         group by (x::s50_private._label_value is null), rollup (x is null)`,
-        ['missing', 'n'],
-        over
-      )
-    expect(await labels(of([]))).toEqual(['missing:null', 'n:nn'])
-    // the control: the array type is linked to its element, so the cast is the identity
-    expect(
-      await labels(
-        of([{ schema: 's50_private', name: '_label_value', element: 's50_private.label_value' }])
-      )
-    ).toEqual(['missing:nn', 'n:nn'])
-  })
-
-  it('keeps the NULL a grouping makes through the cast of an array to its own type (c23a: F9)', async () => {
-    const identity = (cast: string) =>
-      columns(
-        `with a as materialized (select '{}'::public._s57_tag as x),
-              g as materialized (select x from a group by rollup (x))
-         select ${cast} as k from g`,
-        ['k'],
-        tags
-      )
+  it('keeps the NULL a grouping makes through the cast of an array to its own type or to another element', async () => {
     expect(await identity('x::public._s57_tag')).toEqual(['k:null!'])
     expect(await identity('x::public.s57_tag[]')).toEqual(['k:null!'])
     expect(await identity('x')).toEqual(['k:null!'])
-    // the control: the array of another element is a conversion that a function may make
-    expect(await identity('x::public._s57_other')).toEqual(['k:null'])
+    expect(await identity('x::public._s57_other')).toEqual(['k:null!'])
+  })
+
+  it('leaves the NULL to a cast function of the whole array', async () => {
+    const whole: TraceCatalog = {
+      ...tags,
+      functionCasts: [{ source: 'public.s57_tag[]', target: 'public.s57_other[]' }],
+    }
+    expect(await identity('x::public._s57_other', whole)).toEqual(['k:null'])
+  })
+
+  it('keeps the NULL of a COALESCE of two NULL arrays whose second is converted', async () => {
+    expect(
+      await columns('select coalesce(null::text[], null::public.s57_tag[]) as k', ['k'], tags)
+    ).toEqual(['k:null!'])
   })
 })
 
@@ -2434,7 +1142,7 @@ describe('the shapes that carry no omission facts are a miss, never a refusal (c
         'case u.id when 10150 then u.id else u.account_id end'
       )
     ).toEqual(['k:null'])
-    // the controls: the grand total stays where the right arm cannot have a NULL row, and `g` read without the EXCEPT has it
+    // accepted limit (c25a): an EXCEPT, a join or a filter above the grouping withholds every refusal, whatever the right arm
     expect(await except('rollup (id, account_id)', 'select 1::bigint, 1::bigint')).toEqual([
       'k:null',
     ])
@@ -2444,7 +1152,7 @@ describe('the shapes that carry no omission facts are a miss, never a refusal (c
         'select 1::bigint, 1::bigint',
         'case u.id when 10150 then u.id else u.account_id end'
       )
-    ).toEqual(['k:null!'])
+    ).toEqual(['k:null'])
     // accepted limit (c24a): the grand total read without the EXCEPT, in a COALESCE over the items, is a NULL that may be made
     expect(
       await columns(
@@ -2554,9 +1262,9 @@ describe('the NULLs of the sets, read after the grouping (c23c: B23 F3, F6, F7; 
       expect(await where('id', 'where n > 1')).toEqual(['k:null'])
     })
 
-    it('leaves the column of another use of the SELECT as it was', async () => {
-      // the predicate reads `y`, and the NULL of `x` is the grand total of its own use
-      expect(await where('x.id', 'where y.status is not null', 'g x, g y')).toEqual(['k:null!'])
+    it('withholds the refusal where the SELECT is joined to itself (accepted limit, c25a)', async () => {
+      // a join above the grouping may remove the row of the grand total, whichever use the predicate reads
+      expect(await where('x.id', 'where y.status is not null', 'g x, g y')).toEqual(['k:null'])
     })
   })
 
@@ -2642,13 +1350,14 @@ describe('the NULLs of the sets, read after the grouping (c23c: B23 F3, F6, F7; 
       ])
     })
 
-    it('keeps the NULL of an unmatched join below the grouping', async () => {
-      // the controls: no filter says the join matched
+    it('keeps the NULL of an unmatched join below the grouping where no filter is above it', async () => {
+      // the controls: nothing between the grouping and the output removes a row
       expect(await joined('r.id, r.account_id, rollup (l.id)', 'acct', '')).toEqual(['k:null!'])
+      expect(await joined('r.account_id, rollup (r.id)', 'acct', '')).toEqual(['k:null!'])
+      // accepted limit (c25a): any filter above the grouping withholds the refusal, whatever it reads
       expect(
         await joined('r.id, r.account_id, rollup (l.id)', 'acct', 'where l.id is not null')
-      ).toEqual(['k:null!'])
-      expect(await joined('r.account_id, rollup (r.id)', 'acct', '')).toEqual(['k:null!'])
+      ).toEqual(['k:null'])
     })
   })
 })
@@ -2660,7 +1369,7 @@ describe('what a grouping set makes of a column, and what is no NULL of it (c24a
     functionCasts: [{ source: 'public.bytea', target: 'public.user_status' }],
   }
 
-  describe('a column whose identity PostgreSQL changes by a coercion is no column of the grouping (B24 F1)', () => {
+  describe('a USING column is of unknown identity against the column of either side, and has one of its own (B24 F1, c25a: B25 F3)', () => {
     const merged = (type: string) =>
       columns(
         `with j as materialized (
@@ -2673,36 +1382,23 @@ describe('what a grouping set makes of a column, and what is no NULL of it (c24a
         ['k']
       )
 
-    it('keeps the merged column of one type as the column it stands for', async () => {
-      // the control: `id` is `r.id`, which every set keeps
-      expect(await merged('bigint')).toEqual(['k:nn'])
-    })
-
-    it('proves nothing for `r.id` where the merged column is the `numeric` PostgreSQL makes of it', async () => {
-      // `id` is no `r.id`: the identity is unknown, so `r.id` is neither the kept item nor the rolled-up one. The subtotal has
-      // no `r.id`, which the trace does not claim: a missed refusal (accepted), and never the proof of the control
+    it('proves nothing for `r.id` whatever the type of the merged column, and refuses nothing', async () => {
+      // `id` is `r.id` or the `numeric` PostgreSQL makes of it: the tracer takes a merged column for another expression
+      // than either side's, so `r.id` is neither the kept item nor the rolled-up one. A missed refusal (an accepted limit)
+      expect(await merged('bigint')).toEqual(['k:null'])
       expect(await merged('numeric')).toEqual(['k:null'])
     })
-  })
 
-  describe('a conversion to the unmodified type of the target before a typmod is no other expression (B24 F2)', () => {
-    const item = (kept: string, rolled: string) =>
-      columns(
-        `select ${rolled} as k, count(*) as n from items group by ${kept}, rollup (${rolled})`,
-        ['k', 'n']
-      )
-
-    it('reads `x::t::t(m)` and `x::t(m)` as one item, whichever side is written which way', async () => {
-      const double = 'coalesce(id::numeric::numeric(12, 2), 0)'
-      const single = 'coalesce(id::numeric(12, 2), 0)'
-      expect(await item(single, double)).toEqual(['k:nn', 'n:nn'])
-      expect(await item(double, single)).toEqual(['k:nn', 'n:nn'])
-    })
-
-    it('keeps another modifier another item', async () => {
-      expect(
-        await item('coalesce(id::numeric(12, 3), 0)', 'coalesce(id::numeric::numeric(12, 2), 0)')
-      ).toEqual(['k:null!', 'n:nn'])
+    it('proves the merged column by an ordinary predicate on it', async () => {
+      const filtered = (where: string) =>
+        columns(
+          `select id as k from (values (null::bigint), (1::bigint)) a(id)
+           left join (values (1::numeric)) b(id) using (id) ${where}`,
+          ['k']
+        )
+      expect(await filtered('where id is not null')).toEqual(['k:nn'])
+      // the VALUES column has a NULL the query makes: no proof, and the declaration is refused
+      expect(await filtered('')).toEqual(['k:null!'])
     })
   })
 
@@ -2760,5 +1456,74 @@ describe('what a grouping set makes of a column, and what is no NULL of it (c24a
         )
       ).toEqual(['k:null'])
     })
+  })
+})
+
+describe('a grouping NULL is refused only where nothing between the grouping and the output can remove a row (c25a: B25 F4-F8)', () => {
+  // `g` is the grouping SELECT: the grand total has no `id`, and the one outside is a SELECT over it
+  const g = `with g as materialized (select id, count(*) as n from notes group by rollup (id))`
+  const over = (outer: string) => columns(`${g} ${outer}`, ['k'])
+
+  it('refuses the column of a plain projection: a rename, an ORDER BY, a wrapper, a strict operator or cast', async () => {
+    for (const outer of [
+      'select id as k from g',
+      'select id as k from g order by 1',
+      'select s.k from (select id as k from g) s',
+      'select k from (select id as k from g) s order by k',
+      'select id + 1 as k from g',
+      'select id::text as k from g',
+    ])
+      expect([outer, await over(outer)]).toEqual([outer, ['k:null!']])
+    // the grouping SELECT is the body: its own WHERE is below the grouping, and an ORDER BY removes no row
+    for (const sql of [
+      'select id as k from notes group by rollup (id)',
+      'select id as k from notes group by rollup (id) order by 1',
+      'select id as k from notes where account_id > 0 group by rollup (id)',
+    ])
+      expect([sql, await columns(sql, ['k'])]).toEqual([sql, ['k:null!']])
+  })
+
+  it('withholds the refusal where a filter, a join, a limit, a DISTINCT, an aggregate or a set operation is above', async () => {
+    for (const outer of [
+      'select id as k from g where n > 0',
+      'select id as k from g where exists (select 1)',
+      'select id as k from g limit 10',
+      'select id as k from g offset 1',
+      'select id as k from g fetch first 5 rows only',
+      'select distinct id as k from g',
+      'select distinct on (n) id as k from g',
+      'select id as k from g group by id',
+      'select id as k from g group by id having count(*) > 0',
+      'select id as k from g join (values (1)) v(x) on true',
+      'select id as k from g left join (values (1)) v(x) on v.x = g.n',
+      'select id as k from g cross join lateral (select 1) l',
+      'select id as k from g, (values (1)) v(x)',
+      'select id as k from g union all select 1',
+      'select id as k from g except select 1',
+      // a wrapper that has one of them strips the mark of every column it outputs
+      'select k from (select id as k from g where n > 0) s',
+      'select k from (select id as k from g limit 10) s order by k',
+    ])
+      expect([outer, await over(outer)]).toEqual([outer, ['k:null']])
+  })
+
+  it('withholds the refusal where the grouping SELECT has a HAVING of its own', async () => {
+    for (const sql of [
+      'select id as k from notes group by rollup (id) having count(*) > 0',
+      'with g as materialized (select id from notes group by rollup (id) having count(*) > 0) select id as k from g',
+    ])
+      expect([sql, await columns(sql, ['k'])]).toEqual([sql, ['k:null']])
+  })
+
+  it('reads a mark inside a sublink as stripped, and keeps the NULL an independent CASE makes after a filter', async () => {
+    expect(await over('select (select id from g limit 1) as k')).toEqual(['k:null'])
+    // a CASE with no ELSE is a NULL of its own, not a grouping mark: the filter does not take it away
+    expect(
+      await columns(
+        `with p as materialized (select case when n > 1 then id end as k from (select id, count(*) as n from notes group by id) s)
+         select k from p where k is null or k > 0`,
+        ['k']
+      )
+    ).toEqual(['k:null!'])
   })
 })

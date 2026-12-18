@@ -115,12 +115,14 @@ ${fns.map(declare).join('')}  }
     // a HAVING of the grouping SELECT and a filter on `grouping()` remove the sets that omit the item
     's64_having_over_sets',
     's64_filter_on_grouping',
+    // B24 F2, c25a: the item and the rolled-up one differ in a cast (`numeric(12, 2)` after or without the unmodified
+    // `numeric`), which the tracer compares as written: of unknown identity, so no longer proven (an accepted limit)
+    's64_typmod_identity_double',
+    's64_typmod_identity_single',
   ]
   // the rows have a NULL in the field, and the declaration is accepted: an accepted limit (a COALESCE over the items is a NULL
   // that may be made, with no refusal)
   const limits = ['s64_coalesce_over_omitted']
-  // the planner proves the field non-null with no declaration (B24 F2: both casts to `numeric(12, 2)` are one item)
-  const proven = ['s64_typmod_identity_double', 's64_typmod_identity_single']
   // the planner proves nothing, and the rows have a NULL (B24 F1: `id` is the `numeric` that PostgreSQL merges, not `r.id`)
   const unproven = ['s64_using_mixed_type']
 
@@ -145,11 +147,6 @@ ${fns.map(declare).join('')}  }
     }
   }, 360_000)
 
-  it('proves a column that every set keeps, whichever way its casts are spelled', () => {
-    for (const fn of proven)
-      expect([fn, fieldOf(fn)]).toEqual([fn, expect.not.stringMatching(/null/)])
-  })
-
   it('proves nothing for a column that a rolled-up item of another type may stand for', () => {
     for (const fn of unproven)
       expect([fn, fieldOf(fn)]).toEqual([fn, expect.stringMatching(/ \| null$/)])
@@ -166,8 +163,7 @@ ${fns.map(declare).join('')}  }
       }
       for (const fn of [...refused, ...limits, ...unproven])
         expect([fn, await hasNull(fn)]).toEqual([fn, true])
-      for (const fn of [...accepted, ...proven])
-        expect([fn, await hasNull(fn)]).toEqual([fn, false])
+      for (const fn of accepted) expect([fn, await hasNull(fn)]).toEqual([fn, false])
     } finally {
       await client.end()
     }

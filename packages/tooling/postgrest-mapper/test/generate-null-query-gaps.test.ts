@@ -503,18 +503,14 @@ describe('grouping items however they are written, and casts that make another e
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s44_grouped_integer_spelling', { ok: '' })}${declare('s42_grouped_identity_cast', { amount: '' })}${declare('s44_star_rollup_identity_cast', { id: '' })}  }
+${declare('s44_grouped_integer_spelling', { ok: '' })}  }
 }
 `)
+    // `1` and `0001` are one constant: the item is the one the selection is. `s42_grouped_identity_cast` and
+    // `s44_star_rollup_identity_cast` are accepted limits (c25a): an item that differs in a cast is of unknown identity
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(3)
-    for (const field of ['ok', 'amount', 'id']) {
-      expect(
-        messages.filter(
-          (m) => m.includes(`'${field}'`) && /grouping column under GROUPING SETS/.test(m)
-        )
-      ).toHaveLength(1)
-    }
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/'ok'.*grouping column under GROUPING SETS/)
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
@@ -569,20 +565,15 @@ describe('one typed key for the grouping items and the selected expressions (c16
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s46_cast_selected_over_item', { label: '' })}${declare('s46_identity_selected_over_item', { id: '' })}${declare('s46_grouped_inner_identity_cast', { amount: '' })}${declare('s46_star_enum_identity', { status: '' })}${declare('s46_enum_explicit_identity', { status: '' })}${declare('s46_enum_text_of_item', { status: '' })}  }
+${declare('s46_cast_selected_over_item', { label: '' })}${declare('s46_identity_selected_over_item', { id: '' })}  }
 }
 `)
+    // the selection reads the item itself through a cast. The identity casts of the item (`s46_grouped_inner_identity_cast`,
+    // `s46_star_enum_identity`, `s46_enum_explicit_identity`, `s46_enum_text_of_item`) are accepted limits (c25a)
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(6)
+    expect(messages).toHaveLength(2)
     for (const message of messages) expect(message).toMatch(/grouping column under GROUPING SETS/)
-    for (const fn of [
-      's46_cast_selected_over_item',
-      's46_identity_selected_over_item',
-      's46_grouped_inner_identity_cast',
-      's46_star_enum_identity',
-      's46_enum_explicit_identity',
-      's46_enum_text_of_item',
-    ])
+    for (const fn of ['s46_cast_selected_over_item', 's46_identity_selected_over_item'])
       expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
   }, 360_000)
 
@@ -611,20 +602,20 @@ describe('exact types for the grouping keys, and the NULLs a grouping set makes 
 
   it('F2: a CTE column keeps its type modifier, so a bare cast of it is another grouping item', () => {
     expect(rowOf('s48_cte_typmod_kept')).toBe('x: number | null; n: number')
-    // the control: the cast repeats the modifier, and the column is in every set
-    expect(rowOf('s48_cte_typmod_repeated')).toBe('x: number; n: number')
+    // the cast that repeats the modifier is an item of unknown identity as well (c25a): nothing is proven
+    expect(rowOf('s48_cte_typmod_repeated')).toBe('x: number | null; n: number')
   })
 
   it('F3: a bare type name that a schema before pg_catalog defines is no identity cast', () => {
     expect(rowOf('s48_bare_target_shadowed')).toBe('id: number | null; n: number')
-    // the controls: a qualified name, a keyword type, and a path that lists pg_catalog first or not at all
+    // a cast to a type of the column is of unknown identity too (c25a), whichever way its name is written
     for (const fn of [
       's48_bare_target_qualified',
       's48_bare_target_keyword',
       's48_bare_target_builtin_first',
       's48_bare_target_implicit_builtin',
     ])
-      expect(rowOf(fn)).toBe('id: number; n: number')
+      expect(rowOf(fn)).toBe('id: number | null; n: number')
   })
 
   it('F4: a cast that repeats the modifier of the column is an identity, another one is not', () => {
@@ -656,22 +647,15 @@ describe('exact types for the grouping keys, and the NULLs a grouping set makes 
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed', { id: '' })}${declare('s48_typmod_repeated', { price: '' })}${declare('s48_matview_enum_explicit', { status: '' })}${declare('s48_matview_enum_star', { status: '' })}${declare('s48_computed_enum_explicit', { status: '' })}${declare('s48_enum_text_of_item', { label: '' })}  }
+${declare('s48_enum_text_of_item', { label: '' })}  }
 }
 `)
+    // `s48_cte_typmod_kept`, `s48_bare_target_shadowed`, `s48_typmod_repeated`, `s48_matview_enum_explicit`,
+    // `s48_matview_enum_star` and `s48_computed_enum_explicit` are accepted limits (c25a): the item differs in a cast
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(7)
-    for (const message of messages) expect(message).toMatch(/grouping column under GROUPING SETS/)
-    for (const fn of [
-      's48_cte_typmod_kept',
-      's48_bare_target_shadowed',
-      's48_typmod_repeated',
-      's48_matview_enum_explicit',
-      's48_matview_enum_star',
-      's48_computed_enum_explicit',
-      's48_enum_text_of_item',
-    ])
-      expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/grouping column under GROUPING SETS/)
+    expect(messages[0]).toContain('s48_enum_text_of_item')
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
@@ -701,16 +685,16 @@ describe('an identity the tracer cannot read, the facts it carries, and the doma
 
   it('F2: two types whose names join to one spelling are two types', () => {
     expect(rowOf('s50_dotted_other_domain')).toBe('x: string | null; n: number')
-    // the control: the cast to its own type is the identity
-    expect(rowOf('s50_dotted_own_domain')).toBe('x: string; n: number')
+    // the cast to its own type is of unknown identity as well (c25a): nothing is proven
+    expect(rowOf('s50_dotted_own_domain')).toBe('x: string | null; n: number')
   })
 
   it('F3: count() and the rows of a VALUES column are bigint, so the cast to it is the identity', () => {
     expect(rowOf('s50_count_rollup_cast')).toBe('x: number | null; n: number')
     expect(rowOf('s50_values_rollup_cast')).toBe('x: number | null; n: number')
-    // the controls: the item is the column in every set, whichever way the sets are written
-    expect(rowOf('s50_count_kept_by_item')).toBe('x: number; n: number')
-    expect(rowOf('s50_values_kept_by_item')).toBe('x: number; n: number')
+    // an item cast to the type of the column is of unknown identity (c25a): nothing is proven, whichever way the sets are written
+    expect(rowOf('s50_count_kept_by_item')).toBe('x: number | null; n: number')
+    expect(rowOf('s50_values_kept_by_item')).toBe('x: number | null; n: number')
   })
 
   it('F4: a target the catalog cannot resolve proves nothing, and no NULL', () => {
@@ -732,20 +716,17 @@ describe('an identity the tracer cannot read, the facts it carries, and the doma
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s50_dotted_other_domain', { x: '' })}${declare('s50_count_rollup_cast', { x: '' })}${declare('s50_values_rollup_cast', { x: '' })}${declare('s50_enum_text_redundant_cast', { label: '' })}${declare('s50_enum_text_case_without_else', { label: '' })}${declare('s50_private_domain_text', { label: '' })}${declare('s48_bare_target_shadowed', { id: '' })}  }
+${declare('s50_enum_text_redundant_cast', { label: '' })}${declare('s50_enum_text_case_without_else', { label: '' })}${declare('s50_private_domain_text', { label: '' })}  }
 }
 `)
+    // `s50_dotted_other_domain`, `s50_count_rollup_cast` and `s50_values_rollup_cast` are accepted limits (c25a): the item
+    // differs in a cast
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(7)
+    expect(messages).toHaveLength(3)
     for (const fn of [
-      's50_dotted_other_domain',
-      's50_count_rollup_cast',
-      's50_values_rollup_cast',
       's50_enum_text_redundant_cast',
       's50_enum_text_case_without_else',
       's50_private_domain_text',
-      // the control of F4: `cast_c.int4` is a domain the catalog knows, so the item certainly is another expression
-      's48_bare_target_shadowed',
     ])
       expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
   }, 360_000)
@@ -780,16 +761,16 @@ describe('the exact common type of what a grouping item is compared with, an unc
     // rows that have no type are text, two numeric types are the wider one: the cast to it is the identity
     expect(rowOf('s52_values_text_rollup')).toBe('label: string | null; n: number')
     expect(rowOf('s52_values_numeric_rollup')).toBe('k: number | null; n: number')
-    // the controls: the item is the column in every set, or every row is the domain
-    expect(rowOf('s52_values_domain_all')).toBe('present: boolean; n: number')
-    expect(rowOf('s52_coalesce_text_kept')).toBe('label: string; n: number')
-    expect(rowOf('s52_values_text_kept')).toBe('label: string; n: number')
-    expect(rowOf('s52_values_numeric_kept')).toBe('k: number; n: number')
+    // an item cast to the type of the column is of unknown identity (c25a): nothing is proven where the item is in every set
+    expect(rowOf('s52_values_domain_all')).toBe('present: boolean | null; n: number')
+    expect(rowOf('s52_coalesce_text_kept')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_values_text_kept')).toBe('label: string | null; n: number')
+    expect(rowOf('s52_values_numeric_kept')).toBe('k: number | null; n: number')
   })
 
   it('F2: an aggregate has the result type that all its arguments give it', () => {
     expect(rowOf('s52_string_agg_bytea')).toBe('label: string | null; n: number')
-    expect(rowOf('s52_string_agg_text')).toBe('label: string; n: number')
+    expect(rowOf('s52_string_agg_text')).toBe('label: string | null; n: number')
   })
 
   it('F11: an array type has no written rank', () => {
@@ -799,13 +780,13 @@ describe('the exact common type of what a grouping item is compared with, an unc
 
   it('F7 and F8: a bare type name along the search path, and an uncertainty that a difference elsewhere outweighs', () => {
     expect(rowOf('s52_bare_domain_target')).toBe('id: number | null; n: number')
-    expect(rowOf('s52_bare_builtin_target')).toBe('id: number; n: number')
+    expect(rowOf('s52_bare_builtin_target')).toBe('id: number | null; n: number')
     // where the path does not name pg_catalog it is searched first, and no type of it has the name of the domain
     expect(rowOf('s52_bare_domain_target_implicit')).toBe('id: number | null; n: number')
     expect(rowOf('s52_bare_domain_target_catalog_first')).toBe('id: number | null; n: number')
-    expect(rowOf('s52_bare_builtin_target_implicit')).toBe('id: number; n: number')
+    expect(rowOf('s52_bare_builtin_target_implicit')).toBe('id: number | null; n: number')
     expect(rowOf('s52_typed_literal_other_item')).toBe('k: number | null; n: number')
-    expect(rowOf('s52_typed_literal_same_item')).toBe('k: number; n: number')
+    expect(rowOf('s52_typed_literal_same_item')).toBe('k: number | null; n: number')
   })
 
   it('F10, F5 and F6: a NULL a CTE carries, a COALESCE of conditional NULLs, a domain no list has', () => {
@@ -824,23 +805,16 @@ describe('the exact common type of what a grouping item is compared with, an unc
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}${declare('s52_bare_domain_target_implicit', { id: '' })}${declare('s52_bare_domain_target_catalog_first', { id: '' })}${declare('s52_coalesce_two_joins', { label: '' })}  }
+${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}${declare('s52_coalesce_two_joins', { label: '' })}  }
 }
 `)
+    // the nine others of the block (`s52_values_*_rollup`, `s52_coalesce_domain_literal`, `s52_string_agg_bytea`,
+    // `s52_bare_domain_target*`, `s52_typed_literal_other_item`) are accepted limits (c25a): the item differs in a cast
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(12)
+    expect(messages).toHaveLength(3)
     for (const fn of [
-      's52_values_domain_literal',
-      's52_values_text_rollup',
-      's52_values_numeric_rollup',
-      's52_coalesce_domain_literal',
-      's52_string_agg_bytea',
       's52_array_rank_rollup',
-      's52_bare_domain_target',
-      's52_typed_literal_other_item',
       's52_coalesce_null_and_case',
-      's52_bare_domain_target_implicit',
-      's52_bare_domain_target_catalog_first',
       's52_coalesce_two_joins',
     ])
       expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
@@ -877,18 +851,18 @@ describe('the names pg_catalog owns, the one type of a column, and the facts a N
     // `xid8` is no type the tracer reads, and the domain of `public` is not it: the cast is no identity of `x`
     expect(rowOf('s54_owned_name_implicit')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s54_owned_name_catalog_first')).toBe('missing: boolean | null; n: number')
-    // the control: `public` is before `pg_catalog`, so the name is the domain and the cast the identity
-    expect(rowOf('s54_owned_name_after_schema')).toBe('missing: boolean; n: number')
+    // the cast to the domain is of unknown identity as well (c25a): nothing is proven
+    expect(rowOf('s54_owned_name_after_schema')).toBe('missing: boolean | null; n: number')
   })
 
   it('F2 and F11: the first of text, varchar and bpchar is the type of a COALESCE, a VALUES column and a CASE (ELSE first)', () => {
     expect(rowOf('s54_coalesce_text_first')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s54_values_text_first')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s54_case_else_text')).toBe('missing: boolean | null; n: number')
-    // the controls: varchar is the first input, so the cast to varchar is the identity
-    expect(rowOf('s54_coalesce_varchar_first')).toBe('missing: boolean; n: number')
-    expect(rowOf('s54_values_varchar_first')).toBe('missing: boolean; n: number')
-    expect(rowOf('s54_case_else_varchar')).toBe('missing: boolean; n: number')
+    // varchar is the first input, so the cast to varchar is the identity PostgreSQL drops: of unknown identity here (c25a)
+    expect(rowOf('s54_coalesce_varchar_first')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s54_values_varchar_first')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s54_case_else_varchar')).toBe('missing: boolean | null; n: number')
   })
 
   it('F6, F7, F10 and F12: the rows of grouping items that differ or not, an aggregate over a domain, an INTERSECT', () => {
@@ -897,7 +871,7 @@ describe('the names pg_catalog owns, the one type of a column, and the facts a N
     expect(rowOf('s54_casts_other_type')).toBe('k: number | null; n: number')
     expect(rowOf('s54_casts_same_type')).toBe('k: number | null; n: number')
     expect(rowOf('s54_string_agg_domain_delimiter')).toBe('x: string | null; n: number')
-    expect(rowOf('s54_string_agg_domain_kept')).toBe('label: string; n: number')
+    expect(rowOf('s54_string_agg_domain_kept')).toBe('label: string | null; n: number')
     expect(rowOf('s54_intersect_null_fallback')).toBe('k: number | null; n: number')
     expect(rowOf('s54_intersect_value_fallback')).toBe('k: number | null; n: number')
   })
@@ -919,16 +893,12 @@ describe('the names pg_catalog owns, the one type of a column, and the facts a N
   })
 
   it('refuses the declarations that remove a NULL the query makes', async () => {
+    // `s54_coalesce_text_first`, `s54_values_text_first`, `s54_case_else_text`, `s54_operand_cast_other_type`,
+    // `s54_casts_other_type` and `s54_string_agg_domain_delimiter` are accepted limits (c25a): the item differs in a cast
     const refused = [
-      ['s54_coalesce_text_first', { missing: '' }],
-      ['s54_values_text_first', { missing: '' }],
-      ['s54_case_else_text', { missing: '' }],
-      ['s54_operand_cast_other_type', { k: '' }],
-      ['s54_casts_other_type', { k: '' }],
       ['s54_coalesce_one_case', { label: '' }],
       ['s54_union_null_arm', { label: '' }],
       ['s54_values_null_row', { label: '' }],
-      ['s54_string_agg_domain_delimiter', { x: '' }],
     ] as const
     const result = await run(`export type Overrides = {
   functions: {
@@ -982,17 +952,17 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
   it('F1: a type of an application named like a built-in one is no member of its aggregate family', () => {
     // `public.bytea` is an enum: `string_agg` over it is the text overload, and the cast of `x` to bytea converts it
     expect(rowOf('s57_string_agg_user_bytea')).toBe('missing: boolean | null; n: number')
-    // the controls: the built-in bytea and text ones, whose casts are the identity
-    expect(rowOf('s57_string_agg_builtin_bytea')).toBe('missing: boolean; n: number')
-    expect(rowOf('s57_string_agg_text')).toBe('missing: boolean; n: number')
+    // the built-in bytea and text ones are of unknown identity as well (c25a): nothing is proven
+    expect(rowOf('s57_string_agg_builtin_bytea')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s57_string_agg_text')).toBe('missing: boolean | null; n: number')
   })
 
   it('F8: a type named `pg_...` or like an array name pg_catalog lacks is the type of its own schema', () => {
-    expect(rowOf('s57_pg_prefixed_domain')).toBe('missing: boolean; n: number')
+    // the casts are of unknown identity (c25a): none of them proves anything
+    expect(rowOf('s57_pg_prefixed_domain')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s57_pg_prefixed_domain_rollup')).toBe('missing: boolean | null; n: number')
-    expect(rowOf('s57_array_name_of_void')).toBe('missing: boolean; n: number')
-    // the control: `_int8` is the array type of pg_catalog
-    expect(rowOf('s57_array_name_owned')).toBe('missing: boolean; n: number')
+    expect(rowOf('s57_array_name_of_void')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s57_array_name_owned')).toBe('missing: boolean | null; n: number')
   })
 
   it("F6: a LEFT JOIN that a filter proves matched takes the join's NULL, and leaves the NULL of the sets", () => {
@@ -1003,27 +973,27 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
   })
 
   it('F11: array_agg over a domain is the array of the domain', () => {
-    expect(rowOf('s57_array_agg_domain')).toBe('missing: boolean; n: number')
+    expect(rowOf('s57_array_agg_domain')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s57_array_agg_domain_base')).toBe('missing: boolean | null; n: number')
   })
 
   // the functions whose rows have a NULL in the field, and those whose rows have none
   const refused = [
-    ['s57_arith_other_result', { k: '' }],
-    // the conversion of `sin(id::numeric)` is the function's own, the one through `float4` is not (c22a: F2)
-    ['s57_function_other_hop', { k: '' }],
-    ['s57_array_other_type', { k: '' }],
     // the NULL of the sets stays through a LEFT JOIN that matched, which takes the join's own NULL alone
     ['s57_grouped_left_join_matched_lone', { label: '' }],
     ['s57_intersect_always_null', { label: '' }],
-    ['s57_pg_prefixed_domain_rollup', { missing: '' }],
-    ['s57_array_agg_domain_base', { missing: '' }],
   ] as const
-  // the COALESCE of the items of the sets has the NULL of a set, which no refusal says (c24a accepted limit)
+  // the COALESCE of the items of the sets has the NULL of a set, which no refusal says (c24a accepted limit); an item that
+  // differs in a cast from another, or from the selection, is of unknown identity, which refuses nothing (c25a accepted limit)
   const limits = [
     ['s57_grouped_empty_set', { label: '' }],
     ['s57_grouped_disjoint_sets', { label: '' }],
     ['s57_grouped_cast_empty_set', { label: '' }],
+    ['s57_arith_other_result', { k: '' }],
+    ['s57_function_other_hop', { k: '' }],
+    ['s57_array_other_type', { k: '' }],
+    ['s57_pg_prefixed_domain_rollup', { missing: '' }],
+    ['s57_array_agg_domain_base', { missing: '' }],
   ] as const
   // every set has the value (a function supplies a conversion, a spelling of one array type, a label in every set)
   const kept = [
@@ -1098,8 +1068,8 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
   const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
 
   it('F3: the array type of a domain, spelled `_name`, is the array of the domain', () => {
-    expect(rowOf('s59_array_agg_domain_array_name')).toBe('missing: boolean; n: number')
-    // the control: the array type of another domain is another type
+    // the casts are of unknown identity (c25a): neither the array type of the domain nor another one proves anything
+    expect(rowOf('s59_array_agg_domain_array_name')).toBe('missing: boolean | null; n: number')
     expect(rowOf('s59_array_agg_other_domain_array')).toBe('missing: boolean | null; n: number')
   })
 
@@ -1117,9 +1087,6 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
 
   // the functions whose rows have a NULL in the field, and those whose rows have none
   const refused = [
-    ['s59_coalesce_other_result', { k: '' }],
-    ['s59_case_other_result', { k: '' }],
-    ['s59_array_agg_other_domain_array', { missing: '' }],
     ['s59_intersect_text_null', { k: '' }],
     // the sets that omit `a` keep the NULL of the sets, matched or not, and an unmatched join has its own
     ['s59_named_projection_lone', { label: '' }],
@@ -1132,6 +1099,10 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
     ['s59_flat_coalesce_lone', { label: '' }],
     ['s59_nested_coalesce_lone', { label: '' }],
     ['s59_case_over_rollup', { k: '' }],
+    // the item differs in a cast from the selection, so it is of unknown identity (c25a accepted limit)
+    ['s59_coalesce_other_result', { k: '' }],
+    ['s59_case_other_result', { k: '' }],
+    ['s59_array_agg_other_domain_array', { missing: '' }],
   ] as const
   // every row has a value, where the verdict is no more than a NULL that may not be made (so the field is declared)
   const kept = [
@@ -1144,6 +1115,8 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
     ['s59_lateral_values_disjoint_sets', { k: '' }],
     ['s59_named_projection_matched', { label: '' }],
     ['s59_view_projection_matched', { label: '' }],
+    // the cast to the array type of the domain is of unknown identity: no proof, and a value in every row
+    ['s59_array_agg_domain_array_name', { missing: '' }],
   ] as const
 
   it('refuses the declarations that remove a NULL the query makes', async () => {
@@ -1190,7 +1163,6 @@ ${[...kept, ...limits].map(([fn, fields]) => declare(fn, fields)).join('')}  }
       for (const [fn, field] of [
         ['s59_coalesce_same_result', 'k'],
         ['s59_nested_coalesce_covered', 'label'],
-        ['s59_array_agg_domain_array_name', 'missing'],
       ] as const)
         expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
     } finally {
@@ -1217,13 +1189,17 @@ describe('the columns of a set operation, the identity of an array type and an u
   const refused = [
     // the cast function makes the marker, and the join leaves the id NULL for the item without a status
     ['s61_except_converting_marker', { k: '' }],
-    // the right arm has no row of NULLs: the grand total stays, and the CASE gives it a NULL
-    ['s61_except_grand_total_remains', { k: '' }],
     // the grand total of the ROLLUP, through the cast of the array to its own type
     ['s61_array_identity_cast', { k: '' }],
     // the NULL of both arms is the one row
     ['s61_intersect_untyped_null', { k: '' }],
-    // the grouped expression is another one than the selected
+  ] as const
+  // the rows have a NULL, and the declaration is accepted (c25a accepted limits)
+  const limits = [
+    // the EXCEPT above the grouping can remove a row, so it withholds the refusal: the right arm has no row of NULLs, the
+    // grand total stays, and the CASE gives it a NULL
+    ['s61_except_grand_total_remains', { k: '' }],
+    // the grouped expression is another one than the selected, which the tracer takes for a cast of unknown identity
     ['s61_function_cast_path_differs', { k: '' }],
   ] as const
   // every row has a value, where the verdict is no more than a NULL that may not be made (so the field is declared)
@@ -1252,16 +1228,16 @@ ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
   }, 360_000)
 
-  it('keeps the declarations of NULLs the query does not make', async () => {
+  it('keeps the declarations of NULLs the query does not make, and the limits', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+${[...kept, ...limits].map(([fn, fields]) => declare(fn, fields)).join('')}  }
 }
 `)
     expectNarrowed(
       plain,
       result,
-      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+      Object.fromEntries([...kept, ...limits].map(([fn, fields]) => [fn, Object.keys(fields)]))
     )
   }, 360_000)
 
@@ -1274,7 +1250,7 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
         expect(rows.length).toBeGreaterThan(0)
         return rows.some((row) => row[field] === null)
       }
-      for (const [fn, fields] of refused)
+      for (const [fn, fields] of [...refused, ...limits])
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
       for (const [fn, fields] of kept)

@@ -8694,7 +8694,7 @@ declare global {
         s48_bare_target_builtin_first: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8707,7 +8707,7 @@ declare global {
         s48_bare_target_implicit_builtin: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8720,7 +8720,7 @@ declare global {
         s48_bare_target_keyword: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8733,7 +8733,7 @@ declare global {
         s48_bare_target_qualified: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8837,7 +8837,7 @@ declare global {
         s48_cte_typmod_repeated: {
           Args: Record<string, never>
           Returns: {
-            x: number
+            x: number | null
             n: number
           }[]
           SetofOptions: {
@@ -8961,7 +8961,7 @@ declare global {
         s50_count_kept_by_item: {
           Args: Record<string, never>
           Returns: {
-            x: number
+            x: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9000,7 +9000,7 @@ declare global {
         s50_dotted_own_domain: {
           Args: Record<string, never>
           Returns: {
-            x: string
+            x: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9078,7 +9078,7 @@ declare global {
         s50_values_kept_by_item: {
           Args: Record<string, never>
           Returns: {
-            x: number
+            x: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9130,7 +9130,7 @@ declare global {
         s52_bare_builtin_target: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9143,7 +9143,7 @@ declare global {
         s52_bare_builtin_target_implicit: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9246,7 +9246,7 @@ declare global {
         s52_coalesce_text_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9310,7 +9310,7 @@ declare global {
         s52_string_agg_text: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9336,7 +9336,7 @@ declare global {
         s52_typed_literal_same_item: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9362,7 +9362,7 @@ declare global {
         s52_values_domain_all: {
           Args: Record<string, never>
           Returns: {
-            present: boolean
+            present: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9388,7 +9388,7 @@ declare global {
         s52_values_numeric_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
             n: number
           }[]
           SetofOptions: {
@@ -9414,7 +9414,7 @@ declare global {
         s52_values_text_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9453,7 +9453,7 @@ declare global {
         s54_case_else_varchar: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9529,7 +9529,7 @@ declare global {
         s54_coalesce_varchar_first: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9642,7 +9642,7 @@ declare global {
         s54_owned_name_after_schema: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9694,7 +9694,7 @@ declare global {
         s54_string_agg_domain_kept: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
             n: number
           }[]
           SetofOptions: {
@@ -9768,7 +9768,7 @@ declare global {
         s54_values_varchar_first: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9807,7 +9807,7 @@ declare global {
         s57_array_agg_domain: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9833,7 +9833,7 @@ declare global {
         s57_array_name_of_void: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -9846,7 +9846,7 @@ declare global {
         s57_array_name_owned: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -10103,7 +10103,7 @@ declare global {
         s57_pg_prefixed_domain: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -10129,7 +10129,7 @@ declare global {
         s57_string_agg_builtin_bytea: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -10142,7 +10142,7 @@ declare global {
         s57_string_agg_text: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -10168,7 +10168,7 @@ declare global {
         s59_array_agg_domain_array_name: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
+            missing: boolean | null
             n: number
           }[]
           SetofOptions: {
@@ -10932,7 +10932,7 @@ declare global {
         s64_typmod_identity_double: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
             n: number
           }[]
           SetofOptions: {
@@ -10945,7 +10945,7 @@ declare global {
         s64_typmod_identity_single: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
             n: number
           }[]
           SetofOptions: {
@@ -10971,6 +10971,238 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_coalesce_array_elements: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_exists_filter_over_sets: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_having_above_grouping: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_int_to_bit_same_tree: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_int_to_bit_typmod: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_join_null_in_operator: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_lateral_projection: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_order_by_over_sets: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_outer_join_on_grouping: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_output_converted_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_projection_two_origins: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_textual_three_arms: {
+          Args: Record<string, never>
+          Returns: {
+            k: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_union_arm_over_sets: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_union_literal_domain: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_union_literal_domain_same_tree: {
+          Args: Record<string, never>
+          Returns: {
+            present: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_using_converted_filter: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_using_join_on_grouping: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_using_unchanged_side: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s66_values_converted_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
           }[]
           SetofOptions: {
             from: '*'
@@ -12083,8 +12315,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12094,8 +12326,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12105,8 +12337,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12116,8 +12348,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12204,8 +12436,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ x: number; n: number }>
-          source: { row: PgrstObject<{ x: number; n: number }>; sources: { x: 'x'; n: 'n' } }
+          row: PgrstObject<{ x: number | null; n: number }>
+          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
         },
       ]
     }
@@ -12292,8 +12524,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ x: number; n: number }>
-          source: { row: PgrstObject<{ x: number; n: number }>; sources: { x: 'x'; n: 'n' } }
+          row: PgrstObject<{ x: number | null; n: number }>
+          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
         },
       ]
     }
@@ -12325,8 +12557,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ x: string; n: number }>
-          source: { row: PgrstObject<{ x: string; n: number }>; sources: { x: 'x'; n: 'n' } }
+          row: PgrstObject<{ x: string | null; n: number }>
+          source: { row: PgrstObject<{ x: string | null; n: number }>; sources: { x: 'x'; n: 'n' } }
         },
       ]
     }
@@ -12391,8 +12623,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ x: number; n: number }>
-          source: { row: PgrstObject<{ x: number; n: number }>; sources: { x: 'x'; n: 'n' } }
+          row: PgrstObject<{ x: number | null; n: number }>
+          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
         },
       ]
     }
@@ -12435,8 +12667,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12446,8 +12678,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ id: number; n: number }>
-          source: { row: PgrstObject<{ id: number; n: number }>; sources: { id: 'id'; n: 'n' } }
+          row: PgrstObject<{ id: number | null; n: number }>
+          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
         },
       ]
     }
@@ -12534,8 +12766,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
         },
       ]
     }
@@ -12589,8 +12821,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
         },
       ]
     }
@@ -12611,8 +12843,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
         },
       ]
     }
@@ -12633,8 +12865,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ present: boolean; n: number }>
-          source: { row: PgrstObject<{ present: boolean; n: number }>; sources: { present: 'present'; n: 'n' } }
+          row: PgrstObject<{ present: boolean | null; n: number }>
+          source: { row: PgrstObject<{ present: boolean | null; n: number }>; sources: { present: 'present'; n: 'n' } }
         },
       ]
     }
@@ -12655,8 +12887,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
         },
       ]
     }
@@ -12677,8 +12909,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ label: string; n: number }>
-          source: { row: PgrstObject<{ label: string; n: number }>; sources: { label: 'label'; n: 'n' } }
+          row: PgrstObject<{ label: string | null; n: number }>
+          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
         },
       ]
     }
@@ -12732,8 +12964,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -12743,8 +12975,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -12754,8 +12986,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -12996,8 +13228,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -13007,8 +13239,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -13018,8 +13250,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -13040,8 +13272,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
@@ -13733,8 +13965,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
         },
       ]
     }
@@ -13744,8 +13976,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
         },
       ]
     }
