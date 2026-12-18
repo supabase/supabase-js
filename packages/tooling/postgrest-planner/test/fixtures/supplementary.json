@@ -2056,6 +2056,34 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s58_rule_only",
+            "schema": "public",
+            "element": "public.s58_rule_only"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s58_rule_over_trigger_predicate",
+            "schema": "public",
+            "element": "public.s58_rule_over_trigger_predicate"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s58_trigger_only",
+            "schema": "public",
+            "element": "public.s58_trigger_only"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s58_trigger_over_rule_predicate",
+            "schema": "public",
+            "element": "public.s58_trigger_over_rule_predicate"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -3870,6 +3898,34 @@
             "base": null,
             "kind": "c",
             "name": "s56_update_ruled",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s58_rule_only",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s58_rule_over_trigger_predicate",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s58_trigger_only",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s58_trigger_over_rule_predicate",
             "schema": "public",
             "element": null
         },
@@ -14657,6 +14713,66 @@
                 },
                 {
                     "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s58_rule_only",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s58_rule_over_trigger_predicate",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "note",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s58_trigger_only",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s58_trigger_over_rule_predicate",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
                     "attnum": 2
                 }
             ]

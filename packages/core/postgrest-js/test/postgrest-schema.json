@@ -22724,7 +22724,7 @@
         },
         "insteadRulesBelow": {
           "delete": false,
-          "insert": true,
+          "insert": false,
           "update": false
         },
         "insteadTriggers": {
@@ -26219,6 +26219,226 @@
           "update": true
         },
         "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s58_rule_only",
+        "rowSecurity": false,
+        "rowType": "public.s58_rule_only",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_insert_ruled;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s58_rule_over_trigger_predicate",
+        "rowSecurity": false,
+        "rowType": "public.s58_rule_over_trigger_predicate",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    note\n   FROM public.s56_insert_ruled\n  WHERE (EXISTS ( SELECT 1\n           FROM public.s24_insert_only_items));"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s58_trigger_only",
+        "rowSecurity": false,
+        "rowType": "public.s58_trigger_only",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name\n   FROM public.s24_insert_only_items;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": true,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s58_trigger_over_rule_predicate",
+        "rowSecurity": false,
+        "rowType": "public.s58_trigger_over_rule_predicate",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name\n   FROM public.s24_insert_only_items\n  WHERE (EXISTS ( SELECT 1\n           FROM public.s56_ruled));"
       },
       {
         "checkOption": null,
@@ -30447,6 +30667,38 @@
       },
       {
         "base": null,
+        "element": "public.s58_rule_only",
+        "kind": "b",
+        "name": "_s58_rule_only",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s58_rule_over_trigger_predicate",
+        "kind": "b",
+        "name": "_s58_rule_over_trigger_predicate",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s58_trigger_only",
+        "kind": "b",
+        "name": "_s58_trigger_only",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s58_trigger_over_rule_predicate",
+        "kind": "b",
+        "name": "_s58_trigger_over_rule_predicate",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -32522,6 +32774,38 @@
         "element": null,
         "kind": "c",
         "name": "s56_update_ruled",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s58_rule_only",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s58_rule_over_trigger_predicate",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s58_trigger_only",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s58_trigger_over_rule_predicate",
         "notNull": false,
         "schema": "public"
       },
@@ -57153,6 +57437,46 @@
       ],
       [
         {
+          "qiName": "s58_rule_over_trigger_predicate",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s58_rule_over_trigger_predicate",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s53_checked_delete_triggered",
           "qiSchema": "public"
         },
@@ -57892,6 +58216,46 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s18_accounts",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s58_trigger_only",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s58_trigger_only",
           "tablePKCols": [
             "id"
           ],
@@ -60424,6 +60788,46 @@
       ],
       [
         {
+          "qiName": "s58_rule_only",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s58_rule_only",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "channel_details",
           "qiSchema": "public"
         },
@@ -60630,6 +61034,46 @@
           "tableName": "update_only_trigger_view",
           "tablePKCols": [
             "username"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s58_trigger_over_rule_predicate",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s58_trigger_over_rule_predicate",
+          "tablePKCols": [
+            "id"
           ],
           "tableSchema": "public",
           "tableUpdatable": true

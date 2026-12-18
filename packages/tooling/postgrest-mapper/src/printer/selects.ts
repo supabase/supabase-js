@@ -333,9 +333,10 @@ class ShapePrinter {
         continue
       }
       const declared = this.declared(embed, rows, ofFunction)
-      const planned = this.embedNullable(embed, shape.relation, rows, root && this.triggerRoot)
+      const intercepted = root && this.triggerRoot
+      const planned = this.embedNullable(embed, shape.relation, rows, intercepted)
       const present = this.context.overrides.capture(() =>
-        this.context.overrides.embedPresent(shape.relation, declared, planned)
+        this.context.overrides.embedPresent(shape.relation, declared, planned, intercepted)
       )
       const nullable = present.value
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the

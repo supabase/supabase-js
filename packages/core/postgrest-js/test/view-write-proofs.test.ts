@@ -38,7 +38,8 @@ describe('a column of a view with a CHECK OPTION', () => {
     const res = await postgrest.from('vw_checked_rule_notes').insert({ id: 92 }).select('id, note')
     expect(res.error).toBeNull()
     type Result = Exclude<typeof res.data, null>
-    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    // the rule's row answers, not the stored one: no column of it is proven, the key included
+    expectType<TypeEqual<Result, { id: number | null; note: string | null }[]>>(true)
     expect(res.data).toEqual([{ id: 92, note: null }])
   })
 
@@ -69,7 +70,8 @@ describe('a column of a view with a CHECK OPTION over a view whose write is take
       .select('id, note')
     expect(res.error).toBeNull()
     type Result = Exclude<typeof res.data, null>
-    expectType<TypeEqual<Result, { id: number; note: string | null }[]>>(true)
+    // the rule's row answers, not the stored one: no column of it is proven, the key included
+    expectType<TypeEqual<Result, { id: number | null; note: string | null }[]>>(true)
     expect(res.data).toEqual([{ id: 94, note: null }])
   })
 

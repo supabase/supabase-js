@@ -270,6 +270,27 @@ describe('schema acquisition from the supabase-local stack', () => {
     expect(named('s56_plain')).toMatchObject({ insteadRules: NO_RULES })
   })
 
+  // Migration 58: the relations a predicate reads are never written, so the view inherits the kind of interception the
+  // write reaches (the one the walk through the view's single relation finds) and no other
+  test('a view inherits the trigger or the rule its write reaches, not the one a predicate reads', () => {
+    const named = (name: string) => schema.supplementary.relations.find((r) => r.name === name)
+    const TRIGGER = {
+      insteadTriggersBelow: { insert: true, update: false },
+      insteadRulesBelow: NO_RULES,
+    }
+    const RULE = {
+      insteadTriggersBelow: { insert: false, update: false },
+      insteadRulesBelow: rules({ insert: true }),
+    }
+    // the write goes to a trigger; a rule is in a predicate
+    expect(named('s58_trigger_over_rule_predicate')).toMatchObject(TRIGGER)
+    // the write goes to a rule; a trigger is in a predicate
+    expect(named('s58_rule_over_trigger_predicate')).toMatchObject(RULE)
+    // the controls: nothing of the other kind is in reach
+    expect(named('s58_trigger_only')).toMatchObject(TRIGGER)
+    expect(named('s58_rule_only')).toMatchObject(RULE)
+  })
+
   test('a table lists the foreign keys every row of it satisfies, and whether row security can hide its rows', () => {
     const { supplementary } = schema
     const find = (name: string) =>

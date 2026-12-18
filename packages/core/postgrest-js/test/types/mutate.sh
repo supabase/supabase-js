@@ -200,7 +200,8 @@ mut test/types/fixture/db.d.ts "s/^          InsteadOf: 'delete'\$/          Ins
 # the same through the declarations the mapper generated (migration 53): the rule of `s53_ruled_delete` takes its DELETE, and an
 # upsert of `s53_checked_over_keyless` is an INSERT the rule answers or an UPDATE the trigger does
 mut test/postgrest.generated.d.ts "/^        s53_ruled_delete: {\$/,/FactColumns/s/^          InsteadOf: 'delete'\$/          InsteadOf: 'update'/" gen "the generated Database lists the rule that takes the delete as taking the update"
-mut test/postgrest.generated.d.ts "/^        s53_checked_over_keyless: {\$/,/FactColumns/s/^          InsteadOf: 'update'\$/          InsteadOf: 'insert' | 'update'/" gen "the generated Database lists an insert the view's trigger does not take: an upsert answers with the trigger's row alone"
+mut test/postgrest.generated.d.ts "/^        s53_checked_over_keyless: {\$/,/FactColumns/s/^          InsteadOf: 'insert' | 'update'\$/          InsteadOf: 'update'/" gen "the generated Database leaves out the rule that takes the insert of the view: the insert answers with the row the option checks"
+mut test/postgrest.generated.d.ts "/^        s53_keyless_ruled: {\$/,/FactColumns/s/^          InsteadOf: 'insert'\$/          InsteadOf: 'insert' | 'update'/" gen "the generated Database lists an update the view's rule does not take: an upsert answers with the rule's row alone"
 # an rpc argument takes NULL where the database does, and a GET or HEAD has no way to send it (migration 24)
 mut $P/rpc.ts "/HoldsNull<Exclude<A\[K\], undefined>> extends true/s/extends true/extends 0/" loose "a NULL under GET and HEAD is no longer refused"
 mut test/types/fixture/db.d.ts "/^        null_sig:/s/a: number | null/a: number/" loose "a required argument no longer takes NULL"

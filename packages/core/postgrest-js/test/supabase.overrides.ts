@@ -3,6 +3,24 @@ import type { CustomUserDataType } from './column-types'
 // The shape the tests give the `data` jsonb column of the users tables (a zod schema in column-types.ts), for reads only:
 // the type has `unknown` record values, which the check file refuses in a payload that is stored.
 export type Overrides = {
+  embeds: [
+    {
+      origin: 'public.s55_orders'
+      via: 's55_orders_account_id_fkey'
+      target: 'public.s55_accounts'
+      nullable: false
+      requires: [{ via: 's55_accounts_region_id_fkey'; target: 'public.s55_regions' }]
+      reason: 'every stored order has an account, and every account has a region'
+    },
+    {
+      origin: 'public.s55_plain_orders'
+      via: 's55_plain_orders_account_id_fkey'
+      target: 'public.s55_accounts'
+      nullable: false
+      requires: [{ via: 's55_accounts_region_id_fkey'; target: 'public.s55_regions' }]
+      reason: 'every stored order has an account, and every account has a region'
+    },
+  ]
   columns: {
     'public.users.data': {
       read: { value: CustomUserDataType }

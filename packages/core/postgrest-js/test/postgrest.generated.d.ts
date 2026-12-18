@@ -5363,6 +5363,90 @@ declare global {
           FactColumns: 'id' | 'note'
           Relationships: []
         }
+        s58_rule_only: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s58_rule_over_trigger_predicate: {
+          Row: {
+            id: number
+            note: string
+          }
+          TriggerRow: {
+            id: number | null
+            note: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            note?: string
+          }
+          FactColumns: 'id' | 'note'
+          Relationships: []
+        }
+        s58_trigger_only: {
+          Row: {
+            id: number
+            name: string
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s58_trigger_over_rule_predicate: {
+          Row: {
+            id: number
+            name: string
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -11399,6 +11483,15 @@ declare global {
       sources: { id: 'id' }
       embeds: {}
     }
+    'r|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
+      row: PgrstObject<{ account_id: number; s55_accounts: PgrstObject<{ id: number; s55_regions: PgrstObject<{ id: number }> }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+        's55_accounts.s55_regions': { path: ['s55_accounts', 's55_regions']; outputs: [['s55_accounts', 's55_regions']]; join: 'inner'; cardinality: 'one' }
+      }
+    }
     'r|public|s55_orders|id': {
       row: PgrstObject<{ id: number }>
       base: 'inherit'
@@ -12372,6 +12465,12 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s53_keyless_ruled|id, note': {
+      row: PgrstObject<{ id: number | null; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     't|public|s53_over_over_ruled_delete|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -12402,6 +12501,15 @@ declare global {
       sources: { account_id: 'account_id' }
       embeds: {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    't|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
+      row: PgrstObject<{ account_id: number | null; s55_accounts: PgrstObject<{ id: number; s55_regions: PgrstObject<{ id: number }> }> | null }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+        's55_accounts.s55_regions': { path: ['s55_accounts', 's55_regions']; outputs: [['s55_accounts', 's55_regions']]; join: 'inner'; cardinality: 'one' }
       }
     }
     't|public|s56_always|id, note': {
@@ -12871,6 +12979,12 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    'w|public|s53_keyless_ruled|id, note': {
+      row: PgrstObject<{ id: number; note: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
     'w|public|s53_over_over_ruled_delete|id, note': {
       row: PgrstObject<{ id: number; note: string | null }>
       base: 'inherit'
@@ -12915,12 +13029,30 @@ declare global {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
       }
     }
+    'w|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
+      row: PgrstObject<{ account_id: number; s55_accounts: PgrstObject<{ id: number; s55_regions: PgrstObject<{ id: number }> }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+        's55_accounts.s55_regions': { path: ['s55_accounts', 's55_regions']; outputs: [['s55_accounts', 's55_regions']]; join: 'inner'; cardinality: 'one' }
+      }
+    }
     'w|public|s55_plain_orders|account_id, key:account_id::text, s55_accounts(id)': {
       row: PgrstObject<{ account_id: number; key: string; s55_accounts: PgrstObject<{ id: number }> }>
       base: 'inherit'
       sources: { account_id: 'account_id' }
       embeds: {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|s55_plain_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
+      row: PgrstObject<{ account_id: number; s55_accounts: PgrstObject<{ id: number; s55_regions: PgrstObject<{ id: number }> }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+        's55_accounts.s55_regions': { path: ['s55_accounts', 's55_regions']; outputs: [['s55_accounts', 's55_regions']]; join: 'inner'; cardinality: 'one' }
       }
     }
     'w|public|s55_stored_disabled|id, note': {

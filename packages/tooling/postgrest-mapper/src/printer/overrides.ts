@@ -551,9 +551,16 @@ export class PrintedOverrides {
    * Whether a to-one `embed` of `origin` can be null, given that the planner and the traces say `nullable`: a
    * declaration that it is present removes the null the data decides, never one a filter, a mutation, a spread or the
    * rows of a function make. An embed with an `!inner` descendant is present only when the declaration lists the
-   * descendant too, for the join drops the parent row that has none.
+   * descendant too, for the join drops the parent row that has none. A declaration is about the stored rows, so none
+   * restores the presence of an embed of the response of an interception (`intercepted`): the key it joins on is the
+   * rule's or the trigger's, not the stored row's.
    */
-  embedPresent(origin: QualifiedName, embed: ShapeEmbed, nullable: boolean): boolean {
+  embedPresent(
+    origin: QualifiedName,
+    embed: ShapeEmbed,
+    nullable: boolean,
+    intercepted = false
+  ): boolean {
     const via = hopOf(origin, embed, this.computedVia)
     if (!via || embed.cardinality !== 'one') return nullable
     const claim = this.embedClaims.get(
@@ -573,6 +580,7 @@ export class PrintedOverrides {
     }
     if (
       embed.spread ||
+      intercepted ||
       !CLAIMABLE.has(embed.reason) ||
       !covered(embed, claim.requires, this.computedVia)
     ) {
