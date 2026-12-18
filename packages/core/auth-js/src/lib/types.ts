@@ -107,6 +107,27 @@ export type GoTrueClientOptions = {
   detectSessionInUrl?: boolean | ((url: URL, params: { [parameter: string]: string }) => boolean)
   /* Set to "true" if you want to automatically refresh the token before expiring. */
   autoRefreshToken?: boolean
+  /**
+   * Whether reading the stored session refreshes it when its access token is
+   * about to expire. Defaults to `true`.
+   *
+   * This covers `getSession()`, `getClaims()` without a JWT, the methods that
+   * use the stored session (such as `getUser()` without a JWT), and the session
+   * check during initialization.
+   *
+   * Set it to `false` on a client that cannot write a refreshed session back,
+   * such as a server client rendering a page whose cookies are read-only. The
+   * client then returns the stored session as it is, even when it has expired,
+   * and leaves refreshing to code that can write the session, such as a proxy
+   * or route handler that calls `refreshSession()`. Refreshing in a read-only
+   * context would rotate the refresh token and then drop the new one.
+   *
+   * `refreshSession()` and the auto-refresh ticker (`autoRefreshToken`) still
+   * refresh, and so does `signOut()` when the stored access token has expired,
+   * because Auth revokes nothing for an expired token. `getClaims()` still rejects an expired token unless `allowExpired`
+   * is set, so a caller can tell an expired session apart from a valid one.
+   */
+  refreshOnRead?: boolean
   /* Set to "true" if you want to automatically save the user session into local storage. If set to false, session will just be saved in memory. */
   persistSession?: boolean
   /* Provide your own local storage implementation to use instead of the browser's local storage. */
