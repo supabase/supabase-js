@@ -7,7 +7,7 @@ import {
   GenericTable,
   GenericView,
 } from './types/common/common'
-import { RejectExcessProperties } from './types/types'
+import { PostgrestHeadersInit, RejectExcessProperties } from './types/types'
 
 export default class PostgrestQueryBuilder<
   ClientOptions extends ClientServerOptions,
@@ -71,7 +71,7 @@ export default class PostgrestQueryBuilder<
       urlLengthLimit = 8000,
       retry,
     }: {
-      headers?: HeadersInit
+      headers?: PostgrestHeadersInit
       schema?: string
       fetch?: Fetch
       urlLengthLimit?: number
