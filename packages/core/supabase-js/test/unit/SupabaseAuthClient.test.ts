@@ -81,6 +81,16 @@ test('createClient should accept auth.lockAcquireTimeout and wire it to auth cli
   expect((supa.auth as unknown as { lockAcquireTimeout: number }).lockAcquireTimeout).toBe(30_000)
 })
 
+test('createClient should accept auth.refreshCoordinator and wire it to auth client', () => {
+  const refreshCoordinator = jest.fn()
+  const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey', {
+    auth: { refreshCoordinator },
+  })
+  expect((supa.auth as unknown as { refreshCoordinator: unknown }).refreshCoordinator).toBe(
+    refreshCoordinator
+  )
+})
+
 test('createClient should accept auth.skipAutoInitialize and wire it to auth client', async () => {
   const initializeSpy = jest.spyOn(GoTrueClient.prototype, 'initialize')
   try {
