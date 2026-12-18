@@ -2145,19 +2145,42 @@ describe('the sets of a grouping, read through what is no column of them (c21a: 
       ).toEqual(['k:null'])
     })
 
-    it('does not refuse the columns of a LEFT JOIN that a filter proves matched, and refuses the unmatched', async () => {
-      const gn = `g as materialized (select a, b, c, count(*) as n from labels group by grouping sets ((a, b), (c)))`
+    it('takes the NULL of the join from a LEFT JOIN a filter proves matched, and leaves the NULL of the sets', async () => {
+      const gn = `g as materialized (select a, b, c, count(*) + 1 as m, count(*) as n from labels group by grouping sets ((a, b), (c)))`
       const joined = (where: string, outer = 'coalesce(g.a, g.b, g.c)') =>
         run(
           `${gn} select ${outer} as k from items i left join g on g.c = i.id::text or g.c is null ${where}`
         )
-      // the filter on a column no set omits proves the row matched
-      expect(await joined('where g.n is not null')).toEqual(['k:null'])
-      // the controls: the unmatched rows have no `g`, and a column read alone is NULL in the sets that omit it
+      const matched = 'where g.n is not null'
+      // the sets are read as before the join: a label in every set
+      expect(await joined(matched)).toEqual(['k:null'])
+      // a column read alone is NULL in the sets that omit it, matched or not, and so is a column of a conditional NULL
+      expect(await joined(matched, 'g.a')).toEqual(['k:null!'])
+      expect(await joined(matched, 'g.c')).toEqual(['k:null!'])
+      expect(await joined(matched, "g.a || ''")).toEqual(['k:null!'])
+      // the control: a column no set omits is proven by the match, whichever column proved it
+      expect(await joined(matched, 'g.n')).toEqual(['k:nn'])
+      expect(await joined(matched, 'g.m')).toEqual(['k:nn'])
+      // the unmatched rows have no `g` at all: every column is NULL there, and the sets are no help
       expect(await joined('')).toEqual(['k:null!'])
+      expect(await joined('', 'g.a')).toEqual(['k:null!'])
+      expect(await joined('', 'g.m')).toEqual(['k:null!'])
       expect(await joined('where g.a is not null or g.b is not null or g.c is not null')).toEqual([
         'k:null!',
       ])
+    })
+
+    it('takes the NULL of the join from a CASE that has a value in some rows, and leaves the NULL of the CASE', async () => {
+      // `a` and `b` are NULL where the other has a value: a COALESCE of the two has one in every row, and a match proves
+      // `h` is the one the CASE made
+      const joined = (outer: string, where = 'where h.id is not null') =>
+        run(
+          `h as materialized (select id, case when status is null then 'none'::text end as a, case when status is not null then 'some'::text end as b from items)
+           select ${outer} as k from items i left join h on h.id = i.id ${where}`
+        )
+      expect(await joined('coalesce(h.a, h.b)')).toEqual(['k:null'])
+      expect(await joined('h.a')).toEqual(['k:null!'])
+      expect(await joined('coalesce(h.a, h.b)', '')).toEqual(['k:null!'])
     })
   })
 })

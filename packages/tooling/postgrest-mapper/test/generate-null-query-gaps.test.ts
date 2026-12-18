@@ -162,6 +162,8 @@ const FUNCTIONS = [
   's57_grouped_union',
   's57_grouped_self_join',
   's57_grouped_left_join_matched',
+  's57_grouped_left_join_matched_lone',
+  's57_grouped_left_join_matched_count',
   's57_grouped_cast_empty_set',
   's57_intersect_always_null',
   's57_intersect_conditional_arms',
@@ -953,6 +955,13 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     expect(rowOf('s57_array_name_owned')).toBe('missing: boolean; n: number')
   })
 
+  it("F6: a LEFT JOIN that a filter proves matched takes the join's NULL, and leaves the NULL of the sets", () => {
+    // the sets' `a` is NULL in the rows of the set that omits it, matched or not
+    expect(rowOf('s57_grouped_left_join_matched_lone')).toBe('label: string | null')
+    // the control: `count(*)` is in every set, and the filter proves the join matched
+    expect(rowOf('s57_grouped_left_join_matched_count')).toBe('total: number')
+  })
+
   it('F11: array_agg over a domain is the array of the domain', () => {
     expect(rowOf('s57_array_agg_domain')).toBe('missing: boolean; n: number')
     expect(rowOf('s57_array_agg_domain_base')).toBe('missing: boolean | null; n: number')
@@ -965,6 +974,8 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     ['s57_grouped_empty_set', { label: '' }],
     ['s57_grouped_disjoint_sets', { label: '' }],
     ['s57_grouped_cast_empty_set', { label: '' }],
+    // the NULL of the sets stays through a LEFT JOIN that matched, which takes the join's own NULL alone
+    ['s57_grouped_left_join_matched_lone', { label: '' }],
     ['s57_intersect_always_null', { label: '' }],
     ['s57_pg_prefixed_domain_rollup', { missing: '' }],
     ['s57_array_agg_domain_base', { missing: '' }],

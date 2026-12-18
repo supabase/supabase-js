@@ -561,7 +561,23 @@ describe('what makes grouping expressions one, and the sets that omit a column (
     >(true)
     const empty = read(await postgrest.rpc('s57_grouped_cast_empty_set'))
     expect(empty).toHaveLength(6)
-    expect(nulls(empty, 'label')).toHaveLength(1)
+    expect(nulls(empty, 'label')).toHaveLength(1) // the nine rows of the matched LEFT JOIN: the join matched in each, and six of them are in a set that omits `a`
+    expectType<
+      TypeEqual<
+        Fns['s57_grouped_left_join_matched_lone']['Returns'][number]['label'],
+        string | null
+      >
+    >(true)
+    const lone = read(await postgrest.rpc('s57_grouped_left_join_matched_lone'))
+    expect(lone).toHaveLength(9)
+    expect(nulls(lone, 'label')).toHaveLength(6)
+    // the control: a column no set omits has a value in every row of the matched join
+    expectType<
+      TypeEqual<Fns['s57_grouped_left_join_matched_count']['Returns'][number]['total'], number>
+    >(true)
+    const count = read(await postgrest.rpc('s57_grouped_left_join_matched_count'))
+    expect(count).toHaveLength(9)
+    expect(nulls(count, 'total')).toHaveLength(0)
   })
 
   test('F7: an INTERSECT with an arm that is NULL in every row keeps the NULL in its only row', async () => {

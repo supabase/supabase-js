@@ -241,6 +241,35 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   FROM public.s57_items i LEFT JOIN g ON g.c = i.id::text OR g.c IS NULL WHERE g.n IS NOT NULL
 $$;
 
+-- the matched join takes the NULL of its own and leaves the NULL of the sets
+-- the rows of the sets that omit `a` have none, matched or not: six of the nine rows
+CREATE FUNCTION public.s57_grouped_left_join_matched_lone() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c, count(*) AS n FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT g.a AS label
+  FROM public.s57_items i LEFT JOIN g ON g.c = i.id::text OR g.c IS NULL WHERE g.n IS NOT NULL
+$$;
+
+-- the control: a column no set omits, and no row of the matched join lacks it
+CREATE FUNCTION public.s57_grouped_left_join_matched_count() RETURNS TABLE (total bigint)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c, count(*) AS n FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT g.n AS total
+  FROM public.s57_items i LEFT JOIN g ON g.c = i.id::text OR g.c IS NULL WHERE g.n IS NOT NULL
+$$;
+
 -- the controls: the empty set omits all three columns, through the cast too
 -- the grand total row has neither of them
 CREATE FUNCTION public.s57_grouped_cast_empty_set() RETURNS TABLE (label text)
@@ -337,7 +366,8 @@ GRANT EXECUTE ON FUNCTION
   public.s57_grouped_empty_set(), public.s57_grouped_disjoint_sets(),
   public.s57_grouped_cast(), public.s57_grouped_operator(), public.s57_grouped_nested_coalesce(),
   public.s57_grouped_case(), public.s57_grouped_union(), public.s57_grouped_self_join(),
-  public.s57_grouped_left_join_matched(), public.s57_grouped_cast_empty_set(),
+  public.s57_grouped_left_join_matched(), public.s57_grouped_left_join_matched_lone(),
+  public.s57_grouped_left_join_matched_count(), public.s57_grouped_cast_empty_set(),
   public.s57_intersect_always_null(), public.s57_intersect_conditional_arms(),
   public.s57_pg_prefixed_domain(), public.s57_pg_prefixed_domain_rollup(), public.s57_array_name_of_void(), public.s57_array_name_owned(),
   public.s57_array_agg_domain(), public.s57_array_agg_domain_base()
