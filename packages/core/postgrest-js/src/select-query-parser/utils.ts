@@ -652,10 +652,14 @@ export type JsonPathToAccessor<Path extends string> = Path extends `${infer P1}-
         ? P1
         : Path
 
+// A null parent yields null at runtime, but an unresolvable path must stay `never`
+// so callers can fall back to the generic type.
+type AddNullUnlessNever<T> = [T] extends [never] ? never : T | null
+
 export type JsonPathToType<T, Path extends string> = Path extends ''
   ? T
   : ContainsNull<T> extends true
-    ? JsonPathToType<Exclude<T, null>, Path>
+    ? AddNullUnlessNever<JsonPathToType<Exclude<T, null>, Path>>
     : Path extends `${infer Key}.${infer Rest}`
       ? Key extends keyof T
         ? JsonPathToType<T[Key], Rest>
@@ -663,14 +667,6 @@ export type JsonPathToType<T, Path extends string> = Path extends ''
       : Path extends keyof T
         ? T[Path]
         : never
-
-export type IsStringUnion<T> = string extends T
-  ? false
-  : T extends string
-    ? [T] extends [never]
-      ? false
-      : true
-    : false
 
 type MatchingFunctionBySetofFrom<
   Fn extends GenericFunction,
