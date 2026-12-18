@@ -96,6 +96,28 @@ test('createClient should accept auth.skipAutoInitialize and wire it to auth cli
   }
 })
 
+test('createClient should accept auth.autoRefreshMaxFailures and auth.onAutoRefreshError and wire them to auth client', async () => {
+  const onAutoRefreshError = jest.fn()
+  const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey', {
+    auth: {
+      autoRefreshMaxFailures: 4,
+      onAutoRefreshError,
+      skipAutoInitialize: true,
+    },
+  })
+  try {
+    expect(
+      (supa.auth as unknown as { autoRefreshMaxFailures: number | null }).autoRefreshMaxFailures
+    ).toBe(4)
+    expect(
+      (supa.auth as unknown as { onAutoRefreshError: ((error: unknown) => void) | null })
+        .onAutoRefreshError
+    ).toBe(onAutoRefreshError)
+  } finally {
+    await supa.auth.dispose()
+  }
+})
+
 test('createClient gates MFA recovery codes methods when auth.experimental.recoveryCodes is not set', async () => {
   const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey')
   await expect(supa.auth.mfa.recoveryCodes.getStatus()).rejects.toThrow(
