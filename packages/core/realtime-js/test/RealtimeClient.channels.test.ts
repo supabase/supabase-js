@@ -219,6 +219,36 @@ describe('deferred disconnect', () => {
 
     expect(disconnectSpy).toHaveBeenCalledOnce()
   })
+
+  test('the deferred disconnect timer does not keep a Node process alive', async () => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ disconnectOnEmptyChannelsAfterMs: 200 })
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+
+    try {
+      const channel = testSetup.client.channel('topic')
+      await testSetup.client.removeChannel(channel)
+
+      const index = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 200)
+      expect(index).toBeGreaterThanOrEqual(0)
+      const timer = setTimeoutSpy.mock.results[index].value as { hasRef(): boolean }
+      expect(timer.hasRef()).toBe(false)
+    } finally {
+      setTimeoutSpy.mockRestore()
+    }
+  })
+
+  test('an unref-ed deferred disconnect still fires', async () => {
+    testSetup.cleanup()
+    testSetup = setupRealtimeTest({ disconnectOnEmptyChannelsAfterMs: 20 })
+    const disconnectSpy = vi.spyOn(testSetup.client, 'disconnect')
+
+    const channel = testSetup.client.channel('topic')
+    await testSetup.client.removeChannel(channel)
+
+    expect(disconnectSpy).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(disconnectSpy).toHaveBeenCalledOnce())
+  })
 })
 
 describe('leaveOpenTopic', () => {
