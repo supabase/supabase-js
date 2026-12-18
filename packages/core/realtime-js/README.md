@@ -67,7 +67,7 @@ const client = new RealtimeClient(REALTIME_URL, {
   },
 })
 
-const channel = client.channel('test-channel', {})
+const channel = client.channel('test-channel')
 
 channel.subscribe((status, err) => {
   if (status === 'SUBSCRIBED') {
@@ -102,7 +102,9 @@ Your client can send and receive messages based on the `event`.
 ```js
 // Setup...
 
-const channel = client.channel('broadcast-test', { broadcast: { ack: false, self: false } })
+const channel = client.channel('broadcast-test', {
+  config: { broadcast: { ack: false, self: false } },
+})
 
 channel.on('broadcast', { event: 'some-event' }, (payload) => console.log(payload))
 
