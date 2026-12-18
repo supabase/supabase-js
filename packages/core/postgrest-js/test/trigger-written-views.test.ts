@@ -41,6 +41,8 @@ const UNRULED = [9951, 9952]
 // take hold the row 10000 for good. The rows the tests add are the ones above it
 const SUNK = Array.from({ length: 50 }, (_, i) => 10000 + i)
 const RULED_ROWS = SUNK.slice(1)
+// the rows of migration 60 (the ids 10200 to 10249 are reserved for it), all in `s60_items`
+const S60_ROWS = Array.from({ length: 50 }, (_, i) => 10200 + i)
 
 const release = async () => {
   const results = [
@@ -49,7 +51,7 @@ const release = async () => {
       .from('s22_things')
       .delete()
       .in('id', [...THINGS, ...CHAINED, ...BELOW, ...LAYERED]),
-    await postgrest.from('s24_items').delete().in('id', ITEMS),
+    await postgrest.from('s24_items').delete().in('id', [...ITEMS, ...S60_ROWS]),
     await postgrest.from('s32_things').delete().in('id', BELOW),
     await postgrest.from('s32_checked_rows').delete().in('id', BELOW),
     await postgrest.from('s38_things').delete().in('id', LAYERED),
@@ -81,6 +83,7 @@ const release = async () => {
     await postgrest.from('s56_update_ruled').delete().in('id', RULED_ROWS),
     await postgrest.from('s56_conditional').delete().in('id', RULED_ROWS),
     await postgrest.from('s55_stored_disabled').delete().in('id', RULED_ROWS),
+    await postgrest.from('s60_items').delete().in('id', S60_ROWS),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -1978,5 +1981,104 @@ describe('an INSERT or an UPDATE an INSTEAD rule takes', () => {
     const minimal = await postgrest.from('s56_conditional').insert({ id: 10001, note: 'a' })
     expect(minimal.error).not.toBeNull()
     expect((await postgrest.from('s56_conditional').select('id').eq('id', 10001)).data).toEqual([])
+  })
+})
+
+// An INSTEAD rule receives the whole `NEW` row as an INSTEAD OF trigger does, a computed column included, and PostgreSQL
+// answers with the rule when a view has both. The views of migration 60 compute `secret` in the inner view (a CASE the
+// database cannot update by itself) and the outer view forwards it. The trigger stores `secret` behind a prefix and the
+// rule as it is: what the table holds says which of them took the statement.
+describe('a computed column a view above a rule and a trigger on one view forwards', () => {
+  type Wire = { id: number | null; name: string | null; secret: string | null }[]
+  const stored = async (id: number) =>
+    (await postgrest.from('s60_items').select('id, name, secret').eq('id', id)).data
+  const seed = async (id: number) => {
+    const seeded = await postgrest.from('s60_items').insert({ id, name: 'seed', secret: 'before' })
+    expect(seeded.error).toBeNull()
+  }
+
+  test('is accepted by the INSERT the rule takes, which the rule answers and stores', async () => {
+    const inserted = await postgrest
+      .from('s60_outer_insert_both')
+      .insert({ id: 10200, name: 'n', secret: 's' })
+      .select('id, name, secret')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Wire>>(true)
+    expect(inserted.data).toEqual([{ id: 10200, name: 'n', secret: 's' }])
+    // the rule stored the column as it came: the trigger would have put a prefix before it
+    expect(await stored(10200)).toEqual([{ id: 10200, name: 'n', secret: 's' }])
+
+    // the UPDATE of the same views is nobody's: the database does not update a computed column
+    postgrest
+      .from('s60_outer_insert_both')
+      // @ts-expect-error no rule and no trigger takes the UPDATE, and `secret` is computed
+      .update({ secret: 'u' })
+      .eq('id', 10200)
+  })
+
+  test('is accepted by the UPDATE the rule takes, which the rule answers and stores', async () => {
+    await seed(10201)
+    const updated = await postgrest
+      .from('s60_outer_update_both')
+      .update({ secret: 'u' })
+      .eq('id', 10201)
+      .select('id, name, secret')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, Wire>>(true)
+    expect(updated.data).toEqual([{ id: 10201, name: 'seed', secret: 'u' }])
+    expect(await stored(10201)).toEqual([{ id: 10201, name: 'seed', secret: 'u' }])
+  })
+
+  test('is accepted as well where the rule is the only interception', async () => {
+    const inserted = await postgrest
+      .from('s60_outer_insert_rule')
+      .insert({ id: 10202, name: 'n', secret: 's' })
+      .select('id, name, secret')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Wire>>(true)
+    expect(inserted.data).toEqual([{ id: 10202, name: 'n', secret: 's' }])
+    expect(await stored(10202)).toEqual([{ id: 10202, name: 'n', secret: 's' }])
+
+    await seed(10203)
+    const updated = await postgrest
+      .from('s60_outer_update_rule')
+      .update({ secret: 'u' })
+      .eq('id', 10203)
+      .select('id, name, secret')
+    expect(updated.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof updated.data, null>, Wire>>(true)
+    expect(updated.data).toEqual([{ id: 10203, name: 'seed', secret: 'u' }])
+  })
+
+  test('is accepted as before where the trigger is the only interception, which stores what it makes of it', async () => {
+    const inserted = await postgrest
+      .from('s28_outer_insert_only_items')
+      .insert({ id: 10204, name: 'n', secret: 's' })
+      .select('id, name, secret')
+    expect(inserted.error).toBeNull()
+    expectType<TypeEqual<Exclude<typeof inserted.data, null>, Wire>>(true)
+    expect(inserted.data).toEqual([{ id: 10204, name: 'n', secret: 's' }])
+    expect((await postgrest.from('s24_items').select('secret').eq('id', 10204)).data).toEqual([
+      { secret: 's' },
+    ])
+
+    // the table of migration 24 holds the row the trigger of its view updates
+    const seeded = await postgrest.from('s24_items').insert({ id: 10205, name: 'seed', secret: 'before' })
+    expect(seeded.error).toBeNull()
+    const updated = await postgrest
+      .from('s60_outer_update_trigger')
+      .update({ secret: 'u' })
+      .eq('id', 10205)
+      .select('id, secret')
+    expect(updated.error).toBeNull()
+    expect(updated.data).toEqual([{ id: 10205, secret: 'u' }])
+    expect((await postgrest.from('s24_items').select('secret').eq('id', 10205)).data).toEqual([
+      { secret: 'u' },
+    ])
+    // the trigger of migration 24 takes the update and the INSERT of its view is the database's own
+    postgrest
+      .from('s60_outer_update_trigger')
+      // @ts-expect-error no rule and no trigger takes the INSERT, and `secret` is computed
+      .insert({ id: 10206, name: 'n', secret: 's' })
   })
 })

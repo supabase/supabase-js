@@ -1,6 +1,6 @@
 {
   "generator": 45,
-  "schemaInputFingerprint": "fd1cc090d6682eb572d6f198947922e6b99e69070ffba40f013b745b055705cf",
+  "schemaInputFingerprint": "6188dcf42000f0d25b096cff6aeff051be59c8cff271be671860570d98aaab08",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -992,6 +992,78 @@
         "basis": "view trace: passes through public.s24_items.name"
       },
       {
+        "column": "public.s60_insert_both.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_insert_both.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_insert_rule.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_insert_rule.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_outer_insert_both.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_outer_insert_both.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_outer_insert_rule.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_outer_insert_rule.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_outer_update_both.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_outer_update_both.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_outer_update_rule.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_outer_update_rule.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_outer_update_trigger.id",
+        "basis": "view trace: passes through public.s24_items.id"
+      },
+      {
+        "column": "public.s60_outer_update_trigger.name",
+        "basis": "view trace: passes through public.s24_items.name"
+      },
+      {
+        "column": "public.s60_update_both.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_update_both.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
+        "column": "public.s60_update_rule.id",
+        "basis": "view trace: passes through public.s60_items.id"
+      },
+      {
+        "column": "public.s60_update_rule.name",
+        "basis": "view trace: passes through public.s60_items.name"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1724,8 +1796,8 @@
     }
   ],
   "coverage": {
-    "relations": 245,
-    "proofs": 334,
+    "relations": 255,
+    "proofs": 352,
     "claims": 22,
     "redundant": 0,
     "applications": 81,

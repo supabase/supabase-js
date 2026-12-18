@@ -2637,6 +2637,28 @@ declare global {
           FactColumns: 'account_id' | 'id' | 'status' | 'tag'
           Relationships: []
         }
+        s60_items: {
+          Row: {
+            id: number
+            name: string
+            visible: boolean
+            secret: string | null
+          }
+          Insert: {
+            id: number
+            name: string
+            visible?: boolean
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+            visible?: boolean
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret' | 'visible'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -5467,6 +5489,226 @@ declare global {
             name?: string
           }
           FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s60_insert_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_insert_rule: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_outer_insert_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_outer_insert_rule: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_outer_update_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_outer_update_rule: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_outer_update_trigger: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_update_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s60_update_rule: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+            secret?: string | null
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
         }
         trigger_writable_view: {
@@ -12150,6 +12392,12 @@ declare global {
       sources: { id: 'id'; marker: 'marker' }
       embeds: {}
     }
+    'r|public|s24_items|secret': {
+      row: PgrstObject<{ secret: string | null }>
+      base: 'inherit'
+      sources: { secret: 'secret' }
+      embeds: {}
+    }
     'r|public|s28_outer_things|id, marker': {
       row: PgrstObject<{ id: number; marker: number }>
       base: 'inherit'
@@ -12301,6 +12549,12 @@ declare global {
       row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'r|public|s60_items|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
       embeds: {}
     }
     'r|public|user_profiles|*,users!left(*)': {
@@ -13030,6 +13284,12 @@ declare global {
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
       embeds: {}
     }
+    't|public|s28_outer_insert_only_items|id, name, secret': {
+      row: PgrstObject<{ id: number | null; name: string | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
     't|public|s28_outer_outer_things|id, label, marker': {
       row: PgrstObject<{ id: number | null; label: string | null; marker: number | null }>
       base: 'inherit'
@@ -13317,6 +13577,36 @@ declare global {
       sources: { id: 'id'; note: 'note' }
       embeds: {}
     }
+    't|public|s60_outer_insert_both|id, name, secret': {
+      row: PgrstObject<{ id: number | null; name: string | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s60_outer_insert_rule|id, name, secret': {
+      row: PgrstObject<{ id: number | null; name: string | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s60_outer_update_both|id, name, secret': {
+      row: PgrstObject<{ id: number | null; name: string | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s60_outer_update_rule|id, name, secret': {
+      row: PgrstObject<{ id: number | null; name: string | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    't|public|s60_outer_update_trigger|id, secret': {
+      row: PgrstObject<{ id: number | null; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; secret: 'secret' }
+      embeds: {}
+    }
     't|public|vw_checked_rule_notes|id, note': {
       row: PgrstObject<{ id: number | null; note: string | null }>
       base: 'inherit'
@@ -13476,6 +13766,12 @@ declare global {
       row: PgrstObject<{ id: number; label: string; marker: number }>
       base: 'inherit'
       sources: { id: 'id'; label: 'label'; marker: 'marker' }
+      embeds: {}
+    }
+    'w|public|s28_outer_insert_only_items|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
       embeds: {}
     }
     'w|public|s28_outer_outer_things|id, label, marker': {
@@ -13876,6 +14172,36 @@ declare global {
       row: PgrstObject<{ id: number; note: string }>
       base: 'inherit'
       sources: { id: 'id'; note: 'note' }
+      embeds: {}
+    }
+    'w|public|s60_outer_insert_both|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s60_outer_insert_rule|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s60_outer_update_both|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s60_outer_update_rule|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'w|public|s60_outer_update_trigger|id, secret': {
+      row: PgrstObject<{ id: number; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; secret: 'secret' }
       embeds: {}
     }
     'w|public|users|status': {

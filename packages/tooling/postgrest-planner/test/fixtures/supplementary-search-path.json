@@ -2201,6 +2201,76 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s60_insert_both",
+            "schema": "public",
+            "element": "public.s60_insert_both"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_insert_rule",
+            "schema": "public",
+            "element": "public.s60_insert_rule"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_items",
+            "schema": "public",
+            "element": "public.s60_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_outer_insert_both",
+            "schema": "public",
+            "element": "public.s60_outer_insert_both"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_outer_insert_rule",
+            "schema": "public",
+            "element": "public.s60_outer_insert_rule"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_outer_update_both",
+            "schema": "public",
+            "element": "public.s60_outer_update_both"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_outer_update_rule",
+            "schema": "public",
+            "element": "public.s60_outer_update_rule"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_outer_update_trigger",
+            "schema": "public",
+            "element": "public.s60_outer_update_trigger"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_update_both",
+            "schema": "public",
+            "element": "public.s60_update_both"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s60_update_rule",
+            "schema": "public",
+            "element": "public.s60_update_rule"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4071,6 +4141,76 @@
             "base": null,
             "kind": "c",
             "name": "s58_trigger_over_rule_predicate",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_insert_both",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_insert_rule",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_outer_insert_both",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_outer_insert_rule",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_outer_update_both",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_outer_update_rule",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_outer_update_trigger",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_update_both",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s60_update_rule",
             "schema": "public",
             "element": null
         },
@@ -11599,6 +11739,20 @@
             "volatility": "s"
         },
         {
+            "name": "s60_write_item",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "trigger",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "v"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -15630,6 +15784,200 @@
                 {
                     "name": "name",
                     "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_insert_both",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_insert_rule",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s60_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "visible",
+                    "attnum": 3
+                },
+                {
+                    "name": "secret",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_outer_insert_both",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_outer_insert_rule",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_outer_update_both",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_outer_update_rule",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_outer_update_trigger",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_update_both",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s60_update_rule",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
                 }
             ]
         },

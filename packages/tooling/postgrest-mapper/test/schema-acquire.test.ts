@@ -291,6 +291,41 @@ describe('schema acquisition from the supabase-local stack', () => {
     expect(named('s58_rule_only')).toMatchObject(RULE)
   })
 
+  // Migration 60: a rule wins over a trigger on one view, so the view above answers with the rule: its trigger flag is
+  // cleared at the rule (the same walk as migration 58). The statement the rule and the trigger do not both take keeps its
+  // own account, and what an outer view forwards of the computed column is the printer's to say, not this flag's
+  test('a view above a rule and a trigger on one view is taken by the rule, for the statement of the rule', () => {
+    const named = (name: string) => schema.supplementary.relations.find((r) => r.name === name)
+    const triggers = (taken: { insert?: boolean; update?: boolean }) => ({
+      insert: false,
+      update: false,
+      ...taken,
+    })
+    // the inner view has both, for the INSERT: its own account is its own trigger and its own rule
+    expect(named('s60_insert_both')).toMatchObject({
+      insteadTriggers: triggers({ insert: true }),
+      insteadRules: rules({ insert: true }),
+    })
+    // the outer view below which they are inherits the rule, and not the trigger
+    expect(named('s60_outer_insert_both')).toMatchObject({
+      insteadTriggersBelow: triggers({}),
+      insteadRulesBelow: rules({ insert: true }),
+    })
+    expect(named('s60_outer_update_both')).toMatchObject({
+      insteadTriggersBelow: triggers({}),
+      insteadRulesBelow: rules({ update: true }),
+    })
+    // the controls: a rule alone, and a trigger alone (migration 24 under the view of migration 60)
+    expect(named('s60_outer_insert_rule')).toMatchObject({
+      insteadTriggersBelow: triggers({}),
+      insteadRulesBelow: rules({ insert: true }),
+    })
+    expect(named('s60_outer_update_trigger')).toMatchObject({
+      insteadTriggersBelow: triggers({ update: true }),
+      insteadRulesBelow: NO_RULES,
+    })
+  })
+
   test('a table lists the foreign keys every row of it satisfies, and whether row security can hide its rows', () => {
     const { supplementary } = schema
     const find = (name: string) =>

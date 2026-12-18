@@ -216,5 +216,10 @@ mut test/postgrest.generated.d.ts "/^    'f|public|s36_strict_body|\*': {\$/,/ke
 mut test/postgrest.generated.d.ts "/^    'r|public|s15_orgs|id, s36_org_tag/,/row:/s/s36_org_tag: string | null/s36_org_tag: string/" gen "a computed field that leaves out a NULL default argument is typed never NULL"
 # the entry of a function that takes no argument allows no key, and a call of its generated `Args` type is matched to it (only the strict policy rejects one the lookup misses)
 mut $P/lookup.ts "s/^    ? \[S | P\] extends \[L\]\$/    ? [L] extends [never] ? never : [S | P] extends [L]/" strict "an rpc entry that allows no key is no longer matched"
+# a computed column a view above a rule and a trigger on one view forwards: the INSERT or the UPDATE the rule takes receives the
+# whole row, so the generated Insert or Update keeps the column (migration 60)
+mut test/postgrest.generated.d.ts "/^        s60_outer_insert_both: {\$/,/FactColumns/{/^          Insert: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Insert of a view above a rule and a trigger leaves out the computed column the rule receives"
+mut test/postgrest.generated.d.ts "/^        s60_outer_update_both: {\$/,/FactColumns/{/^          Update: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Update of a view above a rule and a trigger leaves out the computed column the rule receives"
+mut test/postgrest.generated.d.ts "/^        s60_outer_insert_rule: {\$/,/FactColumns/{/^          Insert: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Insert of a view above a rule alone leaves out the computed column the rule receives"
 rm -rf .mut
 exit $rc
