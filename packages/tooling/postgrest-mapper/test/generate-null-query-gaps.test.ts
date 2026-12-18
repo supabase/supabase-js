@@ -8,7 +8,7 @@ import { createTempProject } from './support/project'
 // NULL of a set operation arm, of a VALUES row and of the unmatched side of a LEFT JOIN; a stored nullable column of a
 // LEFT JOIN's table that a WHERE rejects NULL for proves the join matched. The functions are those of the migrations
 // `s31_*` to `s61_*` that grouping sets do not touch, and those of migration 68 (`s68_*`): GROUPING SETS, ROLLUP and CUBE
-// are an opaque boundary.
+// are an opaque boundary, and a USING column of two types is the value of a conversion.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -50,6 +50,8 @@ const FUNCTIONS = [
   's68_case_under_rollup',
   's68_plain_group_by',
   's68_plain_case_without_else',
+  's68_using_converted_marker',
+  's68_using_same_type_marker',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -414,4 +416,39 @@ ${declare('s68_plain_case_without_else', { k: '' })}  }
       await client.end()
     }
   }, 60_000)
+})
+
+describe('a USING column of two types is the value of a conversion (c26a: H)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F3: a predicate on it proves the merged value only, never the earlier join; one type keeps the proof', async () => {
+    // the cast function turns the NULL of the unmatched row into `ONLINE`, so the filter keeps a row whose `id` is NULL
+    expect(rowOf('s68_using_converted_marker')).toBe('k: number | null')
+    // the control: both sides are `user_status`, the merged column is the left one, and its WHERE says the join matched
+    expect(rowOf('s68_using_same_type_marker')).toBe('k: number')
+
+    const refused = await run(`export type Overrides = {
+  functions: {
+${declare('s68_using_converted_marker', { k: '' })}  }
+}
+`)
+    const messages = conflicts(refused)
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toMatch(/'k'.*nullable side of a LEFT JOIN/)
+
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const rows = (fn: string) =>
+        client.query<{ k: unknown }>(`select * from public.${fn}()`).then((r) => r.rows)
+      expect((await rows('s68_using_converted_marker')).some((row) => row.k === null)).toBe(true)
+      expect((await rows('s68_using_same_type_marker')).some((row) => row.k === null)).toBe(false)
+    } finally {
+      await client.end()
+    }
+  }, 360_000)
 })

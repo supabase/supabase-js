@@ -1602,7 +1602,8 @@ class Run {
 
     // USING / NATURAL merge each shared column into one: the left value, the right one for a RIGHT JOIN, and
     // COALESCE of both (never provably non-null here) for a FULL JOIN. A column PostgreSQL converts is another value than
-    // the one it came from: it has an id of its own, so that a predicate on it proves it and nothing else
+    // the one it came from: it has an id of its own, so that a predicate on it proves it and nothing else, and it
+    // recovers no outer join that the column of a side says matched
     const merged: Col[] = using.map((name) => {
       const l = left.visible.find((c) => c.name === name)
       const r = right.visible.find((c) => c.name === name)
@@ -1617,7 +1618,13 @@ class Run {
       }
       // both sides are coerced to one type and modifier, which is theirs only where they agree
       if (sameExact(l?.exact, r?.exact)) return kept
-      const { exact: _exact, ...converted } = kept
+      const {
+        exact: _exact,
+        guarded: _guarded,
+        joinNull: _joinNull,
+        own: _own,
+        ...converted
+      } = kept
       return { ...converted, id: ++this.columnIds }
     })
     const usingSet = new Set(using)
