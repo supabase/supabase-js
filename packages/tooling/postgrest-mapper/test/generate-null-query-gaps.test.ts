@@ -857,7 +857,6 @@ describe('a whole row, an implicit conversion and an outer join the tracer reads
   const REFUSED: Record<string, string[]> = {
     s71_null_box: ['id', 'name'],
     s71_null_domain_box: ['id', 's71_label'],
-    s71_case_box: ['id', 'name'],
     s71_cast_after_join_all: ['v'],
     s71_except_then_join: ['k'],
   }
@@ -911,7 +910,10 @@ ${Object.entries(declared)
   }, 60_000)
 
   it('F6: a whole datum that is NULL, or that the query makes NULL, gives every attribute the NULL: refused', async () => {
-    // the body is NULL, a row type's or a domain's, or a CASE that never has a row: PostgreSQL expands it to a row of NULLs
+    // the body is NULL, a row type's or a domain's, or a CASE that never has a row: PostgreSQL expands it to a row of NULLs.
+    // The CASE is a missed refusal, accepted: its NULL is the tracer's only where the condition is false, which it does not
+    // decide (`CASE WHEN true THEN row END` returns the row, and its declaration is valid), so a whole datum takes the NULL
+    // of no CASE and of no LIMIT (`s85_whole_case_true`, `s85_whole_null_limit0`)
     for (const fn of ['s71_null_box', 's71_null_domain_box', 's71_case_box'])
       expect([fn, rowOf(fn)]).toEqual([
         fn,
@@ -924,10 +926,8 @@ ${Object.entries(declared)
         /^(id|name|s71_label): (NULL constant|CASE without an ELSE)$/.test(m)
       )
     ).toEqual([
-      'id: CASE without an ELSE',
       'id: NULL constant',
       'id: NULL constant',
-      'name: CASE without an ELSE',
       'name: NULL constant',
       's71_label: NULL constant',
     ])
