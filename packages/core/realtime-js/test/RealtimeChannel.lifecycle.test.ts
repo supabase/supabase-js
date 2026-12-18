@@ -628,5 +628,27 @@ describe('Channel Lifecycle Management', () => {
       // @ts-ignore: simplify typing
       expect(() => ch.on(type, {}, () => {})).not.toThrow()
     })
+
+    // An errored channel is waiting to rejoin, and it rejoins with the bindings
+    // `subscribe()` was called with. A listener added while it waits is on the
+    // client but not in that join payload, so the server replies with fewer
+    // filters than the client holds and the channel closes for good.
+    test.each(failingTypes)('fails to add %s listener while errored', (type) => {
+      const ch = testSetup.client.channel('channel').subscribe()
+      ch.state = CHANNEL_STATES.errored
+
+      // @ts-ignore: simplify typing
+      expect(() => ch.on(type, {}, () => {})).toThrow(
+        `cannot add \`${type}\` callbacks for realtime:channel after \`subscribe()\`.`
+      )
+    })
+
+    test.each(passingTypes)('succeeds to add %s listener while errored', (type) => {
+      const ch = testSetup.client.channel('channel').subscribe()
+      ch.state = CHANNEL_STATES.errored
+
+      // @ts-ignore: simplify typing
+      expect(() => ch.on(type, {}, () => {})).not.toThrow()
+    })
   })
 })
