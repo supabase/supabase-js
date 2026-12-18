@@ -23,6 +23,10 @@ catalog:
 
 # Dependency version overrides applied across the whole workspace.
 overrides:
+  # Avoid the excessive content-encodings DoS (GHSA-xjj6-f33q-929c, CVSS 7.5)
+  # in undici >=7.18.0 <7.30.1; nx 23.3.3 pins 7.29.0 exactly. nx 24 moved to
+  # 7.30.1 itself, so this override can go when we next bump nx.
+  undici: '>=7.30.1 <8'
   # 0.2.38 was published without dist/ (import fails); 0.2.39 republished the
   # working 0.2.37. See https://github.com/Gugustinette/unrun/issues/20.
   unrun: '>=0.2.39 <0.3.0'
