@@ -10,7 +10,8 @@ import { createTempProject } from './support/project'
 // `s31_*` to `s61_*` that grouping sets do not touch, and those of migration 68 (`s68_*`): GROUPING SETS, ROLLUP and CUBE
 // are an opaque boundary, a USING column of two types is the value of a conversion, a parameter has its declared type,
 // a value of a type the tracer does not read is still converted to the output type, and a settled literal and a numeric
-// array have the type they have in a UNION.
+// array have the type they have in a UNION. Migration 69 (`s69_*`) is the conversion rules: what a value keeps when it
+// crosses a type conversion, and what a USING column of two types is.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -47,6 +48,7 @@ const FUNCTIONS = [
   's61_array_identity_cast_covered',
   's61_intersect_untyped_null',
   's61_intersect_untyped_value',
+  's66_using_converted_filter',
   's68_rollup_not_null',
   's68_single_set',
   's68_case_under_rollup',
@@ -61,6 +63,14 @@ const FUNCTIONS = [
   's68_call_case_to_marker',
   's68_union_settled_literal',
   's68_union_array_widening',
+  's69_except_array_marker',
+  's69_except_array_marker_same_type',
+  's69_case_to_statuses',
+  's69_case_to_varbits',
+  's69_using_converted_rid',
+  's69_values_user_types',
+  's69_union_user_types',
+  's69_union_array_widening_non_null',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 /** The `user_status` enum, as a planned row prints it */
@@ -309,13 +319,16 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
       ['s59_intersect_text_null', { k: '' }],
       ['s61_except_converting_marker', { k: '' }],
       ['s61_intersect_untyped_null', { k: '' }],
-      // c26a: I, J. A NULL row of the type of the parameters, a value of an unread type converted to the type it has, a
-      // literal a CTE settled to text and arrays of two integer types
+      // c26a: I, J. A NULL row of the type of the parameters, a literal a CTE settled to text and arrays of two integer
+      // types
       ['s68_values_null_and_int_param', { k: '' }, 'integer'],
       ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
-      ['s68_call_case_to_marker', { k: '' }],
       ['s68_union_settled_literal', { k: '' }],
       ['s68_union_array_widening', { k: '' }],
+      // c27: the marker of an unmatched row is NULL until a cast the tracer does not read gives it a value, and a CASE
+      // with no ELSE is NULL for the rows it does not name when its output type is its own
+      ['s69_except_array_marker', { k: '' }],
+      ['s69_case_to_varbits', { k: '' }],
     ]
   // the type each declared field has, once the declaration is applied
   const kept: typeof refused = [
@@ -327,10 +340,13 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     ['s59_intersect_converting_null', { k: USER_STATUS }],
     ['s59_view_projection_matched', { label: 'string' }],
     ['s61_array_identity_cast_covered', { k: 'string[]' }],
-    ['s61_intersect_untyped_value', { k: 'string[]' }],
     // c26a: I. The conversion to `user_status` is a function called for NULL, of a parameter and of an unread value
     ['s68_case_param_to_status', { k: USER_STATUS }, 'public.bytea'],
     ['s68_call_case_to_status', { k: USER_STATUS }],
+    // c27: the output cast is a function called for NULL (a type the tracer reads, on both sides), and the NULL of the
+    // first join is cleared by the filter on the key of the row it matched, the merged column being a conversion of it
+    ['s69_case_to_statuses', { k: `${USER_STATUS}[]` }],
+    ['s69_using_converted_rid', { k: 'number' }],
   ]
 
   it('refuses the declarations that remove a NULL the query makes', async () => {
@@ -340,9 +356,12 @@ ${refused.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
     const messages = conflicts(result)
-    expect(messages).toHaveLength(refused.length)
     for (const [fn, , args = ''] of refused)
-      expect(messages.filter((m) => m.includes(`'public.${fn}(${args})'`))).toHaveLength(1)
+      expect([fn, messages.filter((m) => m.includes(`'public.${fn}(${args})'`)).length]).toEqual([
+        fn,
+        1,
+      ])
+    expect(messages).toHaveLength(refused.length)
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
@@ -469,4 +488,83 @@ ${declare('s68_using_converted_marker', { k: '' })}  }
       await client.end()
     }
   }, 360_000)
+})
+
+describe('a value that crosses a type conversion (c27: M-R)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F2: a cast the tracer cannot read is a cast, so a marker it gives a value proves no join match', () => {
+    // `bit varying[]` to `user_status[]` is implicit and gives `{ONLINE}` to a NULL marker, the filter keeps the row
+    expect(rowOf('s69_except_array_marker')).toBe('k: number | null')
+    // the control: both arms are `public.bytea[]`, and a marker that is not NULL is one the join matched
+    expect(rowOf('s69_except_array_marker_same_type')).toBe('k: number')
+  })
+
+  it('F6: a filter on a USING column of two types proves the column and nothing else', () => {
+    // `id` of the NULL row is filtered out by the predicate on the merged column, which is its own value: no NULL left
+    expect(rowOf('s66_using_converted_filter')).toBe('k: number')
+  })
+
+  it('F7: integer[] and bigint[] meet in bigint[] and the rows of two arrays that are not NULL are not', () => {
+    expect(rowOf('s69_union_array_widening_non_null')).toBe('k: number[]')
+  })
+
+  it('a value of the type the output declares arrives as it is, with the proof it had', () => {
+    // the arms meet in `s57_tag[]`, which is the output type: nothing converts, and the row of the right arm that is
+    // NULL is not the left one's
+    expect(rowOf('s61_intersect_untyped_value')).toBe('k: string[]')
+  })
+
+  it('F4: a NULL that meets a type the tracer cannot follow it into is no NULL it tells of, an accepted miss', async () => {
+    // the first row of the two is the NULL of `NULL::user_status`, which no conversion touches, and the other one is a
+    // CASE with no ELSE over a function the tracer does not read: the type says nullable, and the declaration is no
+    // contradiction the tracer can name, though the rows have a NULL
+    const BYTEA = "SupabaseDatabase['public']['Enums']['bytea']"
+    const misses = {
+      s69_values_user_types: USER_STATUS,
+      s69_union_user_types: USER_STATUS,
+      s68_call_case_to_marker: BYTEA,
+    }
+    for (const [fn, type] of Object.entries(misses))
+      expect([fn, rowOf(fn)]).toEqual([fn, `k: ${type} | null`])
+    const kept = await run(`export type Overrides = {
+  functions: {
+${Object.keys(misses)
+  .map((fn) => declare(fn, { k: '' }))
+  .join('')}  }
+}
+`)
+    expectNarrowed(
+      plain,
+      kept,
+      Object.fromEntries(Object.entries(misses).map(([fn, type]) => [fn, { k: type }]))
+    )
+  }, 360_000)
+
+  it('the rows of the proofs have no NULL, and those of the misses and the refusals have one', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const hasNull = async (fn: string, field: string): Promise<boolean> => {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${fn}()`)
+        expect(rows.length).toBeGreaterThan(0)
+        return rows.some((row) => row[field] === null)
+      }
+      for (const fn of [
+        's69_except_array_marker_same_type',
+        's66_using_converted_filter',
+        's69_union_array_widening_non_null',
+        's61_intersect_untyped_value',
+      ])
+        expect([fn, await hasNull(fn, 'k')]).toEqual([fn, false])
+      for (const fn of ['s69_values_user_types', 's69_union_user_types', 's68_call_case_to_marker'])
+        expect([fn, await hasNull(fn, 'k')]).toEqual([fn, true])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
 })

@@ -110,6 +110,8 @@ describe('pg type to TypeScript type', () => {
       dims: 2,
     })
     expect(normalizeType('timestamp(3) with time zone')).toEqual({ name: 'timestamptz', dims: 0 })
+    // `format_type` prints `varbit` as `bit varying`
+    expect(normalizeType('bit varying(5)[]')).toEqual({ name: 'varbit', dims: 1 })
   })
 
   test('dots, modifiers and quotes inside a quoted name belong to the name', () => {
