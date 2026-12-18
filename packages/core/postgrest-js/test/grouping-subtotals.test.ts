@@ -529,6 +529,41 @@ describe('what makes grouping expressions one, and the sets that omit a column (
     expect(nulls(disjoint, 'label')).toHaveLength(2)
   })
 
+  test('F6: a cast, an operator and a COALESCE of the columns keep what each set omits, and what cannot is not read as a NULL', async () => {
+    // the cast of a column, `a || ''` and `coalesce(a, b)` are NULL in the sets that omit the column: five rows, each with a label
+    for (const fn of [
+      's57_grouped_cast',
+      's57_grouped_operator',
+      's57_grouped_nested_coalesce',
+      's57_grouped_case',
+      's57_grouped_union',
+      's57_grouped_self_join',
+      's57_grouped_left_join_matched',
+    ] as const) {
+      expectType<TypeEqual<Fns[typeof fn]['Returns'][number]['label'], string | null>>(true)
+    }
+    // a CASE over the columns, the arms of a UNION (one of constants), two uses of the SELECT paired by the identifier,
+    // and the rows of `s57_items` joined to the SELECT: each has a label in every row
+    const cast = read(await postgrest.rpc('s57_grouped_cast'))
+    const operator = read(await postgrest.rpc('s57_grouped_operator'))
+    const nested = read(await postgrest.rpc('s57_grouped_nested_coalesce'))
+    const caseOver = read(await postgrest.rpc('s57_grouped_case'))
+    const union = read(await postgrest.rpc('s57_grouped_union'))
+    const selfJoin = read(await postgrest.rpc('s57_grouped_self_join'))
+    const matched = read(await postgrest.rpc('s57_grouped_left_join_matched'))
+    expect([cast, operator, nested, caseOver].map((rows) => rows.length)).toEqual([5, 5, 5, 5])
+    expect([union.length, selfJoin.length, matched.length]).toEqual([6, 7, 9])
+    for (const rows of [cast, operator, nested, caseOver, union, selfJoin, matched])
+      expect(nulls(rows, 'label')).toHaveLength(0)
+    // the control: the empty set omits all three columns, through the cast too, and its row has no label
+    expectType<
+      TypeEqual<Fns['s57_grouped_cast_empty_set']['Returns'][number]['label'], string | null>
+    >(true)
+    const empty = read(await postgrest.rpc('s57_grouped_cast_empty_set'))
+    expect(empty).toHaveLength(6)
+    expect(nulls(empty, 'label')).toHaveLength(1)
+  })
+
   test('F7: an INTERSECT with an arm that is NULL in every row keeps the NULL in its only row', async () => {
     expectType<
       TypeEqual<Fns['s57_intersect_always_null']['Returns'][number]['label'], string | null>

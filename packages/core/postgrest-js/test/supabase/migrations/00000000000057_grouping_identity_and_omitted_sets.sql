@@ -144,6 +144,117 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT coalesce(a, b) AS label FROM g
 $$;
 
+-- ---- the sets of a grouping, read through what is no column of them
+-- a cast that keeps NULL, an operator and a COALESCE of its own carry the sets of the column: five rows, each with a label
+-- the cast of each column is the column, set by set
+CREATE FUNCTION public.s57_grouped_cast() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(a::varchar, b::varchar, c::varchar) AS label FROM g
+$$;
+
+-- `a || ''` is NULL where `a` is, and `c || ''` where `c` is
+CREATE FUNCTION public.s57_grouped_operator() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(a || '', b, c || '') AS label FROM g
+$$;
+
+-- the COALESCE of the pair has no value in the set `(c)`, and the identifier is there
+CREATE FUNCTION public.s57_grouped_nested_coalesce() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(coalesce(a, b), c) AS label FROM g
+$$;
+
+-- what cannot carry the sets reads the columns as no more than possibly NULL: a CASE over them, a UNION of them, a join of
+-- two uses of the SELECT, a LEFT JOIN that matched. Each has a label in every row.
+-- the CASE has no value in the set `(c)`, and the identifier is there
+CREATE FUNCTION public.s57_grouped_case() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(CASE WHEN a IS NULL THEN b ELSE a END, c) AS label FROM g
+$$;
+
+-- an arm of constants next to the rows of the sets
+CREATE FUNCTION public.s57_grouped_union() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(u.x, u.y, u.z) AS label
+  FROM (SELECT a AS x, b AS y, c AS z FROM g UNION ALL SELECT 'p'::text, 'q'::text, 'r'::text) u
+$$;
+
+-- two uses of the SELECT, paired by the identifier: a row of one use has the value the other lacks
+CREATE FUNCTION public.s57_grouped_self_join() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(x.a, x.b, y.c) AS label FROM g x JOIN g y ON x.c IS NOT DISTINCT FROM y.c
+$$;
+
+-- every `s57_items` row has one in the rows of the set `(a, b)`, whose `c` is NULL
+CREATE FUNCTION public.s57_grouped_left_join_matched() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c, count(*) AS n FROM labels GROUP BY GROUPING SETS ((a, b), (c)))
+  SELECT coalesce(g.a, g.b, g.c) AS label
+  FROM public.s57_items i LEFT JOIN g ON g.c = i.id::text OR g.c IS NULL WHERE g.n IS NOT NULL
+$$;
+
+-- the controls: the empty set omits all three columns, through the cast too
+-- the grand total row has neither of them
+CREATE FUNCTION public.s57_grouped_cast_empty_set() RETURNS TABLE (label text)
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  WITH labels AS MATERIALIZED (
+    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a,
+           CASE WHEN s.status IS NOT NULL THEN 'some'::text END AS b,
+           s.id::text AS c
+    FROM public.s57_items s
+  ),
+  g AS MATERIALIZED (SELECT a, b, c FROM labels GROUP BY GROUPING SETS ((a, b), (c), ()))
+  SELECT coalesce(a::varchar, b::varchar, c::varchar) AS label FROM g
+$$;
+
 -- ---- an INTERSECT keeps what one arm says is NULL in every row
 -- the row of `s57_items` without a status is `(NULL, NULL)` in the second arm, and so the only row of the intersection
 CREATE FUNCTION public.s57_intersect_always_null() RETURNS TABLE (label text)
@@ -224,6 +335,9 @@ GRANT EXECUTE ON FUNCTION
   public.s57_array_two_spellings(), public.s57_array_other_type(),
   public.s57_grouped_complementary_third(), public.s57_grouped_complementary_third_star(),
   public.s57_grouped_empty_set(), public.s57_grouped_disjoint_sets(),
+  public.s57_grouped_cast(), public.s57_grouped_operator(), public.s57_grouped_nested_coalesce(),
+  public.s57_grouped_case(), public.s57_grouped_union(), public.s57_grouped_self_join(),
+  public.s57_grouped_left_join_matched(), public.s57_grouped_cast_empty_set(),
   public.s57_intersect_always_null(), public.s57_intersect_conditional_arms(),
   public.s57_pg_prefixed_domain(), public.s57_pg_prefixed_domain_rollup(), public.s57_array_name_of_void(), public.s57_array_name_owned(),
   public.s57_array_agg_domain(), public.s57_array_agg_domain_base()

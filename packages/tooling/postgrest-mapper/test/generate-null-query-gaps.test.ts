@@ -155,6 +155,14 @@ const FUNCTIONS = [
   's57_grouped_complementary_third_star',
   's57_grouped_empty_set',
   's57_grouped_disjoint_sets',
+  's57_grouped_cast',
+  's57_grouped_operator',
+  's57_grouped_nested_coalesce',
+  's57_grouped_case',
+  's57_grouped_union',
+  's57_grouped_self_join',
+  's57_grouped_left_join_matched',
+  's57_grouped_cast_empty_set',
   's57_intersect_always_null',
   's57_intersect_conditional_arms',
   's57_pg_prefixed_domain',
@@ -956,6 +964,7 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     ['s57_array_other_type', { k: '' }],
     ['s57_grouped_empty_set', { label: '' }],
     ['s57_grouped_disjoint_sets', { label: '' }],
+    ['s57_grouped_cast_empty_set', { label: '' }],
     ['s57_intersect_always_null', { label: '' }],
     ['s57_pg_prefixed_domain_rollup', { missing: '' }],
     ['s57_array_agg_domain_base', { missing: '' }],
@@ -967,6 +976,15 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     ['s57_array_two_spellings', { k: '' }],
     ['s57_grouped_complementary_third', { label: '' }],
     ['s57_grouped_complementary_third_star', { label: '' }],
+    // the sets are carried through a cast, an operator and a COALESCE of the columns; a CASE, a UNION, a join of two uses
+    // of the SELECT and a LEFT JOIN that matched read them as no more than conditionally NULL
+    ['s57_grouped_cast', { label: '' }],
+    ['s57_grouped_operator', { label: '' }],
+    ['s57_grouped_nested_coalesce', { label: '' }],
+    ['s57_grouped_case', { label: '' }],
+    ['s57_grouped_union', { label: '' }],
+    ['s57_grouped_self_join', { label: '' }],
+    ['s57_grouped_left_join_matched', { label: '' }],
     ['s57_intersect_conditional_arms', { label: '' }],
   ] as const
 

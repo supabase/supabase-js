@@ -2005,15 +2005,16 @@ describe('the sets of a grouping that omit complementary columns (c21a: F6)', ()
     expect(await grouped('(a, b), (c)', 'a, b, c', 'c')).toEqual(['k:null!'])
     expect(await grouped('(a, b), (c)', 'a, b, c', 'a')).toEqual(['k:null!'])
     expect(await grouped('(a, b), (c)', 'a, b, c', "c || 'x'")).toEqual(['k:null!'])
-    // two uses of the SELECT pair every row of the one with every row of the other: the row of set `(c)` of the first
-    // has no `c`, next to a row of the second that has neither `a` nor `b`
+    // two uses of the SELECT pair every row of the one with every row of the other: the row of set `(a, b)` of the first
+    // has no `c`, next to a row of the second that has neither `a` nor `b`. The sets of one use mean nothing for the
+    // other, so this is a NULL the trace does not claim: a missed refusal, and no refusal of a valid declaration
     expect(
       await columns(
         `${labels} g as materialized (select a, b, c from labels group by grouping sets ((a, b), (c)))
          select coalesce(x.c, y.a, y.b) as k from g x, g y`,
         ['k']
       )
-    ).toEqual(['k:null!'])
+    ).toEqual(['k:null'])
     // the control: the three of one use
     expect(
       await columns(
@@ -2041,6 +2042,123 @@ describe('the sets of a grouping that omit complementary columns (c21a: F6)', ()
         ['k']
       )
     ).toEqual(['k:null'])
+  })
+})
+
+describe('the sets of a grouping, read through what is no column of them (c21a: F6)', () => {
+  const labels = `with labels as materialized (
+      select case when status is null then 'none'::text end as a,
+             case when status is not null then 'some'::text end as b,
+             id::text as c
+      from items),`
+  const over = (sets: string, outer: string, select = 'a, b, c') =>
+    columns(
+      `${labels} g as materialized (select ${select} from labels group by grouping sets (${sets})) select ${outer} as k from g`,
+      ['k']
+    )
+  const pair = '(a, b), (c)'
+  const withEmpty = '(a, b), (c), ()'
+
+  it('carries the sets of a column through a cast that keeps NULL', async () => {
+    // a cast of a column is NULL where the column is: the two sets still have one of the three each
+    expect(await over(pair, 'coalesce(a::varchar, b::varchar, c::varchar)')).toEqual(['k:null'])
+    expect(await over(pair, 'coalesce(a, b, c::varchar)')).toEqual(['k:null'])
+    expect(await over(pair, 'coalesce(a::text, b, c)')).toEqual(['k:null'])
+  })
+
+  it('carries the sets of a column through a strict operator', async () => {
+    // a set omits the result of the operator if it omits one of the operands
+    expect(await over(pair, "coalesce(a || '', b || '', c || '')")).toEqual(['k:null'])
+    expect(await over(pair, "coalesce(a, b, c || '')")).toEqual(['k:null'])
+    expect(await over(pair, "coalesce(a || '', b, c)")).toEqual(['k:null'])
+  })
+
+  it('carries the sets of a column through a COALESCE of its own', async () => {
+    expect(await over(pair, 'coalesce(coalesce(a, b), c)')).toEqual(['k:null'])
+    expect(await over(pair, 'coalesce(a, coalesce(b, c))')).toEqual(['k:null'])
+  })
+
+  it('reads a CASE over the columns of a set as a conditional NULL', async () => {
+    // a CASE outside the projection makes no claim of its own about the columns it reads
+    expect(await over(pair, 'coalesce(case when a is null then b else a end, c)')).toEqual([
+      'k:null',
+    ])
+  })
+
+  it('still refuses the set that omits every argument, through the cast, the operator and the COALESCE', async () => {
+    // the controls: the empty set omits all three columns, and the result is NULL in its row whatever wraps them
+    expect(await over(withEmpty, 'coalesce(a::varchar, b::varchar, c::varchar)')).toEqual([
+      'k:null!',
+    ])
+    expect(await over(withEmpty, "coalesce(a || '', b || '', c || '')")).toEqual(['k:null!'])
+    expect(await over(withEmpty, 'coalesce(coalesce(a, b), c)')).toEqual(['k:null!'])
+    // the two sets that omit each other's column: the row of `(b)` has no `a`, the row of `(a)` has no `b`
+    expect(await over('(a), (b)', 'coalesce(a::varchar, b::varchar)', 'a, b')).toEqual(['k:null!'])
+  })
+
+  it('still refuses a column read alone through a cast or an operator', async () => {
+    expect(await over(pair, 'a::varchar')).toEqual(['k:null!'])
+    expect(await over(pair, "a || ''")).toEqual(['k:null!'])
+    // the operands of one operator come from the sets as they are: the set `(c)` has no `a`, and `(a, b)` no `c`
+    expect(await over(pair, 'coalesce(a || b, c)')).toEqual(['k:null!'])
+    expect(await over(pair, 'coalesce(c || a, b)')).toEqual(['k:null!'])
+  })
+
+  describe('where the sets cannot be carried the column is a conditional NULL: a refusal may be missed, never made', () => {
+    const g = `g as materialized (select a, b, c from labels group by grouping sets ((a, b), (c)))`
+    const run = (sql: string) => columns(`${labels} ${sql}`, ['k'])
+
+    it('does not refuse a COALESCE over the arms of a UNION, a set operation of the SELECT', async () => {
+      const union = (outer: string) =>
+        run(
+          `${g} select ${outer} as k from (select a as x, b as y, c as z from g union all select 'p'::text, 'q'::text, 'r'::text) u`
+        )
+      expect(await union('coalesce(u.x, u.y, u.z)')).toEqual(['k:null'])
+      // the control: a column read alone is still a NULL of the query
+      expect(await union('u.x')).toEqual(['k:null!'])
+    })
+
+    it('does not refuse a COALESCE over the columns of two SELECTs with different sets', async () => {
+      // the mixed origins: `a` and `b` of one SELECT, `c` of the other
+      expect(
+        await run(
+          `${g}, h as materialized (select a, b, c from labels group by grouping sets ((a, b), (c)))
+           select coalesce(g.a, g.b, h.c) as k from g join h on g.c is not distinct from h.c`
+        )
+      ).toEqual(['k:null'])
+    })
+
+    it('does not refuse a COALESCE over a column of two uses of the SELECT', async () => {
+      // the sets of one use mean nothing for the other: a row of `x` has the `c` its partner `y` has
+      expect(
+        await run(
+          `${g} select coalesce(x.a, x.b, y.c) as k from g x join g y on x.c is not distinct from y.c`
+        )
+      ).toEqual(['k:null'])
+    })
+
+    it('does not refuse a COALESCE over the columns of a lateral VALUES', async () => {
+      expect(
+        await run(
+          `${g} select coalesce(v.x, v.y, v.z) as k from g, lateral (values (g.a, g.b, g.c)) v(x, y, z)`
+        )
+      ).toEqual(['k:null'])
+    })
+
+    it('does not refuse the columns of a LEFT JOIN that a filter proves matched, and refuses the unmatched', async () => {
+      const gn = `g as materialized (select a, b, c, count(*) as n from labels group by grouping sets ((a, b), (c)))`
+      const joined = (where: string, outer = 'coalesce(g.a, g.b, g.c)') =>
+        run(
+          `${gn} select ${outer} as k from items i left join g on g.c = i.id::text or g.c is null ${where}`
+        )
+      // the filter on a column no set omits proves the row matched
+      expect(await joined('where g.n is not null')).toEqual(['k:null'])
+      // the controls: the unmatched rows have no `g`, and a column read alone is NULL in the sets that omit it
+      expect(await joined('')).toEqual(['k:null!'])
+      expect(await joined('where g.a is not null or g.b is not null or g.c is not null')).toEqual([
+        'k:null!',
+      ])
+    })
   })
 })
 
