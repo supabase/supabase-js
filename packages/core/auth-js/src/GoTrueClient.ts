@@ -1,7 +1,6 @@
 import GoTrueAdminApi from './GoTrueAdminApi'
 import {
   AUTO_REFRESH_TICK_DURATION_MS,
-  AUTO_REFRESH_TICK_THRESHOLD,
   DEFAULT_HEADERS,
   EXPIRY_MARGIN_MS,
   GOTRUE_URL,
@@ -213,6 +212,7 @@ const DEFAULT_OPTIONS: Omit<
   lockAcquireTimeout: 5000, // 5 seconds. Only used when a custom `lock` is supplied. TODO(v3): remove.
   skipAutoInitialize: false,
   experimental: {},
+  refreshMarginMs: EXPIRY_MARGIN_MS,
 }
 
 /**
@@ -375,6 +375,11 @@ export default class GoTrueClient {
   protected pendingInLock: Promise<any>[] = []
   protected throwOnError: boolean
   /**
+   * How long before expiry, in milliseconds, a session is refreshed. See
+   * `GoTrueClientOptions.refreshMarginMs`.
+   */
+  protected refreshMarginMs: number
+  /**
    * Only consulted when a custom `lock` is supplied. TODO(v3): remove.
    */
   protected lockAcquireTimeout: number
@@ -451,6 +456,10 @@ export default class GoTrueClient {
     this.flowType = settings.flowType
     this.hasCustomAuthorizationHeader = settings.hasCustomAuthorizationHeader
     this.throwOnError = settings.throwOnError
+    this.refreshMarginMs =
+      Number.isFinite(settings.refreshMarginMs) && settings.refreshMarginMs >= 0
+        ? settings.refreshMarginMs
+        : EXPIRY_MARGIN_MS
 
     // Always wire `lockAcquireTimeout` even on the lockless path: consumers
     // (including supabase-js tests) read it off the client to verify option
@@ -3064,7 +3073,7 @@ export default class GoTrueClient {
       // realtime-js -- might send a valid JWT which will expire by the time it
       // reaches the server.
       const hasExpired = currentSession.expires_at
-        ? currentSession.expires_at * 1000 - Date.now() < EXPIRY_MARGIN_MS
+        ? currentSession.expires_at * 1000 - Date.now() < this._refreshMarginFor(currentSession)
         : false
 
       this._debug(
@@ -4974,12 +4983,13 @@ export default class GoTrueClient {
         return
       }
 
+      const refreshMarginMs = this._refreshMarginFor(currentSession)
       const expiresWithMargin =
-        (currentSession.expires_at ?? Infinity) * 1000 - Date.now() < EXPIRY_MARGIN_MS
+        (currentSession.expires_at ?? Infinity) * 1000 - Date.now() < refreshMarginMs
 
       this._debug(
         debugName,
-        `session has${expiresWithMargin ? '' : ' not'} expired with margin of ${EXPIRY_MARGIN_MS}s`
+        `session has${expiresWithMargin ? '' : ' not'} expired with margin of ${refreshMarginMs}ms`
       )
 
       if (expiresWithMargin) {
@@ -5561,6 +5571,27 @@ export default class GoTrueClient {
   }
 
   /**
+   * The refresh margin for `session`. A margin wider than the default is capped
+   * at half of the access token lifetime, but never below the default, so a
+   * short JWT expiry can't make every `getSession()` call refresh.
+   */
+  private _refreshMarginFor(session: Pick<Session, 'expires_in'>): number {
+    const margin = this.refreshMarginMs
+    if (margin <= EXPIRY_MARGIN_MS || !(session.expires_in > 0)) {
+      return margin
+    }
+    return Math.max(EXPIRY_MARGIN_MS, Math.min(margin, (session.expires_in * 1000) / 2))
+  }
+
+  /**
+   * The number of auto refresh ticks before expiry at which the tick
+   * refreshes `session`. 3 ticks for the default 90 second margin.
+   */
+  private _refreshThresholdTicksFor(session: Pick<Session, 'expires_in'>): number {
+    return Math.ceil(this._refreshMarginFor(session) / AUTO_REFRESH_TICK_DURATION_MS)
+  }
+
+  /**
    * Runs the auto refresh token tick.
    */
   private async _autoRefreshTokenTick() {
@@ -5589,13 +5620,14 @@ export default class GoTrueClient {
                 const expiresInTicks = Math.floor(
                   (session.expires_at * 1000 - now) / AUTO_REFRESH_TICK_DURATION_MS
                 )
+                const refreshThresholdTicks = this._refreshThresholdTicksFor(session)
 
                 this._debug(
                   '#_autoRefreshTokenTick()',
-                  `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${AUTO_REFRESH_TICK_THRESHOLD} ticks`
+                  `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${refreshThresholdTicks} ticks`
                 )
 
-                if (expiresInTicks <= AUTO_REFRESH_TICK_THRESHOLD) {
+                if (expiresInTicks <= refreshThresholdTicks) {
                   await this._callRefreshToken(session.refresh_token)
                 }
               })
@@ -5645,13 +5677,14 @@ export default class GoTrueClient {
           const expiresInTicks = Math.floor(
             (session.expires_at * 1000 - now) / AUTO_REFRESH_TICK_DURATION_MS
           )
+          const refreshThresholdTicks = this._refreshThresholdTicksFor(session)
 
           this._debug(
             '#_autoRefreshTokenTick()',
-            `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${AUTO_REFRESH_TICK_THRESHOLD} ticks`
+            `access token expires in ${expiresInTicks} ticks, a tick lasts ${AUTO_REFRESH_TICK_DURATION_MS}ms, refresh threshold is ${refreshThresholdTicks} ticks`
           )
 
-          if (expiresInTicks <= AUTO_REFRESH_TICK_THRESHOLD) {
+          if (expiresInTicks <= refreshThresholdTicks) {
             await this._callRefreshToken(session.refresh_token)
           }
         })
