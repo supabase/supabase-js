@@ -97,10 +97,8 @@ let valid: GenerateDeclarationsResult
 let refused: GenerateDeclarationsResult
 beforeAll(async () => {
   plain = await run('export type Overrides = {}\n')
-  valid = await run(declaring({ s83_limited_view: 'v', s83_limited_input: 'v' }))
-  refused = await run(
-    declaring({ s83_unlimited_view: 'v', s83_unlimited_input: 'v', s83_null_box: 'k' })
-  )
+  valid = await run(declaring({ s83_limited_view: 'v', s83_limited_input: 'v', s83_null_box: 'k' }))
+  refused = await run(declaring({ s83_unlimited_view: 'v', s83_unlimited_input: 'v' }))
 }, 480_000)
 
 let db: Client
@@ -217,6 +215,18 @@ describe('F1, F2: the operand of count that the catalog cannot read, or reads wi
       )
     ).toBe(true)
   })
+
+  it('applies every candidate to a domain whose base is the empty string, as it does to one without', async () => {
+    for (const base of ['', ' '])
+      expect(
+        await nullable(
+          traceInput(
+            's83_amount_count',
+            overloading('boolean', (t) => ({ ...t, kind: 'd', base }))
+          )
+        )
+      ).toBe(true)
+  })
 })
 
 describe('F3: a cast inventory that was not acquired is no inventory without casts', () => {
@@ -276,8 +286,12 @@ describe('F5: an expression of the row type itself that is NULL is a row whose a
     expect(await rows('s83_null_box')).toEqual([{ k: null }])
   })
 
-  it('proves nothing of the attribute, and refuses the declaration that it is never NULL', () => {
+  // a missed refusal, documented: the NULL datum of a one attribute row type is no NULL the tracer tells of (round 5,
+  // F3), because the same evidence would refuse a valid declaration where the datum is not returned
+  // (`s84_case_true`, `s84_null_limit0`)
+  it('proves nothing of the attribute, and accepts the declaration that it is never NULL', () => {
     expect(rowOf(plain.text, 's83_null_box')).toBe('k: string | null')
-    expect(refusals(refused, 'public.s83_null_box()')).toHaveLength(1)
+    expect(refusals(valid, 'public.s83_null_box()')).toEqual([])
+    expect(valid.diagnostics).toEqual([])
   })
 })
