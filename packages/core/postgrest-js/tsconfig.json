@@ -5,7 +5,7 @@
     "composite": true,
     "declaration": true,
     "declarationMap": true,
-    "module": "CommonJS",
+    "module": "ESNext",
     "outDir": "dist/cjs",
     "rootDir": "src",
     "sourceMap": true,
@@ -14,7 +14,7 @@
     "strict": true,
 
     "esModuleInterop": true,
-    "moduleResolution": "Node",
+    "moduleResolution": "bundler",
 
     "forceConsistentCasingInFileNames": true,
     "stripInternal": true,
