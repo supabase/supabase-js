@@ -1202,6 +1202,31 @@ describe('User management', () => {
     expect(data.user?.email).toBe(email)
   })
 
+  test('Get OAuth UserInfo', async () => {
+    const { email, password } = mockUserCredentials()
+
+    const { data: signUpData } = await authWithSession.signUp({
+      email,
+      password,
+    })
+    const accessToken = signUpData.session?.access_token as string
+
+    // A session token was not issued to an OAuth client and carries no scopes, so only `sub` is
+    // returned.
+    const { data: fromSession, error: sessionError } = await authWithSession.oauth.getUserInfo()
+    expect(sessionError).toBeNull()
+    expect(fromSession).toEqual({ sub: signUpData.user?.id })
+
+    const { data: fromToken, error: tokenError } = await auth.oauth.getUserInfo(accessToken)
+    expect(tokenError).toBeNull()
+    expect(fromToken).toEqual({ sub: signUpData.user?.id })
+
+    const { data: invalid, error: invalidError } = await auth.oauth.getUserInfo('invalid-token')
+    expect(invalid).toBeNull()
+    expect(invalidError?.status).toBe(403)
+    expect(invalidError?.code).toBe('bad_jwt')
+  })
+
   test('Update user', async () => {
     const { email, password } = mockUserCredentials()
 
