@@ -3047,12 +3047,17 @@ export interface AuthOAuthServerApi {
    * ```
    *
    * @param authorizationId - The authorization ID from the authorization request
+   * @param options - Optional parameters
+   * @param options.jwt - Optional access token to authenticate the request without reading from the stored session
    * @returns Authorization details or redirect URL depending on consent status
    *
    * @category Auth
    * @subcategory OAuth Server
    */
-  getAuthorizationDetails(authorizationId: string): Promise<AuthOAuthAuthorizationDetailsResponse>
+  getAuthorizationDetails(
+    authorizationId: string,
+    options?: { jwt?: string }
+  ): Promise<AuthOAuthAuthorizationDetailsResponse>
 
   /**
    * Approves an OAuth authorization request.
@@ -3064,6 +3069,7 @@ export interface AuthOAuthServerApi {
    * @param authorizationId - The authorization ID to approve
    * @param options - Optional parameters
    * @param options.skipBrowserRedirect - If false (default), automatically redirects the browser to the OAuth client. If true, returns the redirect_url without automatic redirect (useful for custom handling).
+   * @param options.jwt - Optional access token to authenticate the request without reading from the stored session
    * @returns Redirect URL to send the user back to the OAuth client with authorization code
    *
    * @category Auth
@@ -3071,7 +3077,7 @@ export interface AuthOAuthServerApi {
    */
   approveAuthorization(
     authorizationId: string,
-    options?: { skipBrowserRedirect?: boolean }
+    options?: { skipBrowserRedirect?: boolean; jwt?: string }
   ): Promise<AuthOAuthConsentResponse>
 
   /**
@@ -3084,6 +3090,7 @@ export interface AuthOAuthServerApi {
    * @param authorizationId - The authorization ID to deny
    * @param options - Optional parameters
    * @param options.skipBrowserRedirect - If false (default), automatically redirects the browser to the OAuth client. If true, returns the redirect_url without automatic redirect (useful for custom handling).
+   * @param options.jwt - Optional access token to authenticate the request without reading from the stored session
    * @returns Redirect URL to send the user back to the OAuth client with error information
    *
    * @category Auth
@@ -3091,19 +3098,21 @@ export interface AuthOAuthServerApi {
    */
   denyAuthorization(
     authorizationId: string,
-    options?: { skipBrowserRedirect?: boolean }
+    options?: { skipBrowserRedirect?: boolean; jwt?: string }
   ): Promise<AuthOAuthConsentResponse>
 
   /**
    * Lists all OAuth grants that the authenticated user has authorized.
    * Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
    *
+   * @param options - Optional parameters
+   * @param options.jwt - Optional access token to authenticate the request without reading from the stored session
    * @returns Response with array of OAuth grants with client information and granted scopes
    *
    * @category Auth
    * @subcategory OAuth Server
    */
-  listGrants(): Promise<AuthOAuthGrantsResponse>
+  listGrants(options?: { jwt?: string }): Promise<AuthOAuthGrantsResponse>
 
   /**
    * Revokes a user's OAuth grant for a specific client.
@@ -3114,12 +3123,13 @@ export interface AuthOAuthServerApi {
    *
    * @param options - Revocation options
    * @param options.clientId - The OAuth client identifier (UUID) to revoke access for
+   * @param options.jwt - Optional access token to authenticate the request without reading from the stored session
    * @returns Empty response on successful revocation
    *
    * @category Auth
    * @subcategory OAuth Server
    */
-  revokeGrant(options: { clientId: string }): Promise<AuthOAuthRevokeGrantResponse>
+  revokeGrant(options: { clientId: string; jwt?: string }): Promise<AuthOAuthRevokeGrantResponse>
 }
 
 // --- Passkey Types ---
