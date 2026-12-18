@@ -2796,6 +2796,32 @@ declare global {
             }
           ]
         }
+        s70_box: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Insert: {
+            k?: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Update: {
+            k?: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_plain_box: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Insert: {
+            k?: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Update: {
+            k?: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -6008,6 +6034,86 @@ declare global {
             name?: string
           }
           FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s70_case_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k' | 'kept'
+          Relationships: []
+        }
+        s70_coalesce_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k' | 'kept'
+          Relationships: []
+        }
+        s70_except_same: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_except_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_intersect_same: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_intersect_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_statuses: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_statuses_same: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_using_same: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_using_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          FactColumns: 'k'
+          Relationships: []
+        }
+        s70_values_view: {
+          Row: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }
+          FactColumns: 'k' | 'kept'
           Relationships: []
         }
         trigger_writable_view: {
@@ -11586,6 +11692,293 @@ declare global {
             isSetofReturn: true
           }
         }
+        s70_boxed_name: {
+          Args: Record<string, never>
+          Returns: { id: number | null; name: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_boxed_row: {
+          Args: Record<string, never>
+          Returns: { id: number | null; name: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_boxed_status: {
+          Args: Record<string, never>
+          Returns: { k: SupabaseDatabase['public']['Enums']['s70_dst'] | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's70_box'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_count_for: {
+          Args: {
+            n: number | null
+          }
+          Returns: number | null
+        }
+        s70_count_ordered: {
+          Args: {
+            n: number | null
+          }
+          Returns: number
+        }
+        s70_except_recovered_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_except_recovered_rid: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_except_user_cast_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_int_for: {
+          Args: {
+            n: number | null
+          }
+          Returns: number | null
+        }
+        s70_plain_boxed_status: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's70_plain_box'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_case: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_coalesce: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_except: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_except_same: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_intersect: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_intersect_same: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_statuses: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_statuses_same: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_using: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_using_same: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_read_values: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+            kept: SupabaseDatabase['public']['Enums']['s70_dst']
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_rows_of_composite: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s70_status_for: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s70_status_for_distinct: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s70_status_ordered: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+        }
+        s70_status_windowed: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s70_status_windowed_plain: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+        }
+        s70_table_of_composite: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -11678,6 +12071,8 @@ declare global {
         bytea: 'a' | 'b'
         cast_mood: 'ok' | 'bad'
         s34_color: 'red' | 'green'
+        s70_dst: 'ONLINE' | 'OFFLINE'
+        s70_src: 'ok' | 'bad'
         user_status: 'ONLINE' | 'OFFLINE'
       }
       CompositeTypes: {

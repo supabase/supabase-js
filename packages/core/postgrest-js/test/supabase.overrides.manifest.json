@@ -1,6 +1,6 @@
 {
   "generator": 51,
-  "schemaInputFingerprint": "dc62134ea3384064c165b5dc0f117277ba63a979ddb5d294ee36dcac1edea48a",
+  "schemaInputFingerprint": "36e1288a2ff17e23dceb999892c3dc422148c1bb1bbd988d8266b0c1f6ce4be3",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1120,6 +1120,34 @@
         "basis": "view trace: passes through public.s24_items.name"
       },
       {
+        "column": "public.s70_case_view.kept",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_coalesce_view.kept",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_except_same.k",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_intersect_same.k",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_statuses_same.k",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_using_same.k",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
+        "column": "public.s70_values_view.kept",
+        "basis": "view trace: an expression that is never null"
+      },
+      {
         "column": "public.trigger_writable_view.username",
         "basis": "view trace: passes through public.users.username"
       },
@@ -1510,6 +1538,22 @@
       {
         "routine": "public.s69_varbits_to_statuses(bit varying[])",
         "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s70_count_ordered(integer)",
+        "basis": "count() never returns NULL; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s70_src_eq_dst(public.s70_src,public.s70_dst)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s70_status_ordered(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s70_status_windowed_plain(integer)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -1868,8 +1912,8 @@
     }
   ],
   "coverage": {
-    "relations": 270,
-    "proofs": 370,
+    "relations": 283,
+    "proofs": 381,
     "claims": 22,
     "redundant": 0,
     "applications": 81,
