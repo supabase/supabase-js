@@ -397,10 +397,27 @@ const AMRMethods = [
   'anonymous',
   'sso/saml',
   'magiclink',
+  'recovery',
+  'email/signup',
+  'email_change',
+  'passkey',
   'web3',
   'oauth_provider/authorization_code',
 ] as const
 
+/**
+ * A method in the `amr` claim of an access token, as the Auth server writes it.
+ *
+ * - `password`, `otp`, `oauth`, `anonymous`, `sso/saml`, `web3` and `passkey` are sign-in methods.
+ * - `magiclink`, `recovery`, `email/signup` and `email_change` are written when the matching
+ *   email link is verified with the PKCE flow. The implicit flow writes `otp` instead.
+ * - `totp`, `mfa/phone`, `mfa/webauthn` and `mfa/recovery_code` are MFA verifications.
+ * - `oauth_provider/authorization_code` is a session issued to an OAuth client of the Auth server.
+ * - `mfa/totp` is no longer written. Only Auth v2.19.0 and v2.19.1 wrote it for a TOTP
+ *   verification; later versions write `totp`.
+ *
+ * Custom access token hooks can write other values, so any string is accepted.
+ */
 export type AMRMethod = (typeof AMRMethods)[number] | (string & {})
 
 /**
