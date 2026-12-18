@@ -56,3 +56,10 @@ export const PKCE_FLOW_ID_PARAM = 'sb_flow_id'
 export const PKCE_MAX_CONCURRENT_FLOWS = 5
 
 export const JWKS_TTL = 10 * 60 * 1000 // 10 minutes
+/**
+ * Wait before the first forced JWKS refetch after one that did not resolve the
+ * `kid` that forced it. Doubles on each such refetch up to
+ * `JWKS_REFETCH_WAIT_MAX`, and clears once a refetch resolves its `kid`.
+ */
+export const JWKS_REFETCH_WAIT_INITIAL = 1000 // 1 second
+export const JWKS_REFETCH_WAIT_MAX = 16 * 1000 // 16 seconds
