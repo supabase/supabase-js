@@ -11979,6 +11979,328 @@ declare global {
             isSetofReturn: true
           }
         }
+        s71_bool_and_converted: {
+          Args: Record<string, never>
+          Returns: {
+            g: number
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_bool_and_plain: {
+          Args: Record<string, never>
+          Returns: {
+            g: number
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_case_box: {
+          Args: Record<string, never>
+          Returns: { id: number | null; name: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_case_implicit: {
+          Args: {
+            flag: boolean | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s71_case_same: {
+          Args: {
+            flag: boolean | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+        }
+        s71_cast_after_join: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_cast_after_join_all: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_cast_after_join_subquery: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_cast_may_null: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            t: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_cast_may_null_finite: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            t: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_coalesce_implicit: {
+          Args: {
+            p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s71_coalesce_same: {
+          Args: {
+            p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+        }
+        s71_except_then_join: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_except_then_join_matched: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_exists_distinct_on_srf: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_exists_plain: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_exists_sorted: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_exists_sorted_by_srf: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_exists_windowed_by_srf: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_label: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_label_of_composite: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            s71_label: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_null_box: {
+          Args: Record<string, never>
+          Returns: { id: number | null; name: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 'out_domain_users'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_null_domain_box: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_string_agg_converted: {
+          Args: Record<string, never>
+          Returns: {
+            g: number
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_string_agg_plain: {
+          Args: Record<string, never>
+          Returns: {
+            g: number
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_using_both_non_null: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_using_left_null: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s71_using_right_null: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -12073,12 +12395,17 @@ declare global {
         s34_color: 'red' | 'green'
         s70_dst: 'ONLINE' | 'OFFLINE'
         s70_src: 'ok' | 'bad'
+        s71_flag: 'yes' | 'no'
         user_status: 'ONLINE' | 'OFFLINE'
       }
       CompositeTypes: {
         address: {
           street: string | null
           city: string | null
+        }
+        s71_person: {
+          id: number | null
+          s71_label: string | null
         }
       }
     }

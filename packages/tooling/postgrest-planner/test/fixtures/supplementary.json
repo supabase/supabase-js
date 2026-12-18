@@ -157,6 +157,16 @@
         },
         {
             "method": "f",
+            "source": "public.s71_flag",
+            "target": "boolean"
+        },
+        {
+            "method": "f",
+            "source": "public.s71_flag",
+            "target": "text"
+        },
+        {
+            "method": "f",
             "source": "public.user_status",
             "target": "boolean"
         },
@@ -2424,6 +2434,27 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s71_flag",
+            "schema": "public",
+            "element": "public.s71_flag"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s71_person",
+            "schema": "public",
+            "element": "public.s71_person"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s71_person_row",
+            "schema": "public",
+            "element": "public.s71_person_row"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4581,6 +4612,27 @@
             "base": null,
             "kind": "c",
             "name": "s70_values_view",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "e",
+            "name": "s71_flag",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s71_person",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s71_person",
+            "kind": "d",
+            "name": "s71_person_row",
             "schema": "public",
             "element": null
         },
@@ -14899,6 +14951,620 @@
             "volatility": "s"
         },
         {
+            "name": "s71_bool_and_converted",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "g",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_bool_and_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "g",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_case_box",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.out_domain_users",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "boxed",
+                    "type": "public.out_domain_users"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_case_implicit",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s70_dst",
+                "setof": false
+            },
+            "argTypes": [
+                "boolean"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s71_case_same",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s70_dst",
+                "setof": false
+            },
+            "argTypes": [
+                "boolean"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s71_cast_after_join",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_cast_after_join_all",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_cast_after_join_subquery",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_cast_may_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "t",
+                    "type": "time without time zone"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_cast_may_null_finite",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "t",
+                    "type": "time without time zone"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_coalesce_implicit",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s70_dst",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s70_dst"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s71_coalesce_same",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s70_dst",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s70_dst"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s71_except_then_join",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_except_then_join_matched",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_exists_distinct_on_srf",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_exists_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_exists_sorted",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_exists_sorted_by_srf",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_exists_windowed_by_srf",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_flag_bool",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s71_flag"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s71_flag_text",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s71_flag"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s71_label",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s71_person_row",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "boxed",
+                    "type": "public.s71_person_row"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_label_of_composite",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s71_person",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "boxed",
+                    "type": "public.s71_person"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_null_box",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.out_domain_users",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "name",
+                    "type": "public.out_domain_users"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_null_domain_box",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s71_person_row",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "boxed",
+                    "type": "public.s71_person_row"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_string_agg_converted",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "g",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_string_agg_plain",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "g",
+                    "type": "integer"
+                },
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_using_both_non_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_using_left_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s71_using_right_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "id",
+                    "type": "integer"
+                },
+                {
+                    "name": "name",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -20017,6 +20683,22 @@
                 },
                 {
                     "name": "city",
+                    "type": "text",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "name": "s71_person",
+            "schema": "public",
+            "attributes": [
+                {
+                    "name": "id",
+                    "type": "integer",
+                    "attnum": 1
+                },
+                {
+                    "name": "s71_label",
                     "type": "text",
                     "attnum": 2
                 }
