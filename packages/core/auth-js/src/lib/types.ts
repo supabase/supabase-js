@@ -162,6 +162,35 @@ export type GoTrueClientOptions = {
   lockAcquireTimeout?: number
 
   /**
+   * Limits how long a token refresh keeps retrying after a network error or a
+   * 5xx response from Auth.
+   *
+   * A refresh retries with exponential backoff (200 ms, 400 ms, 800 ms, ...)
+   * and starts another attempt only while the time since the first attempt
+   * plus the next backoff stays below `maxElapsedMs`. When the budget runs
+   * out, the refresh returns the last `AuthRetryableFetchError`, which keeps
+   * the stored session, so a later call can try again.
+   *
+   * The default of 30 seconds suits a browser, where the refresh runs in the
+   * background. On a server the refresh runs inside a request, so a smaller
+   * budget, or `0` for a single attempt, bounds how long Auth being
+   * unavailable can hold that request.
+   *
+   * Only the retries are bounded. Each attempt still waits for its own
+   * response, so pair this with a `fetch` that has a timeout when a single
+   * attempt must be bounded too.
+   */
+  refreshRetry?: {
+    /**
+     * Time budget in milliseconds for starting refresh retries. `0` makes a
+     * single attempt.
+     *
+     * @default 30000
+     */
+    maxElapsedMs?: number
+  }
+
+  /**
    * If true, skips automatic initialization in constructor. Useful for SSR
    * contexts where initialization timing must be controlled to prevent race
    * conditions with HTTP response generation.
