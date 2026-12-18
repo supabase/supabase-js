@@ -526,7 +526,11 @@ describe('a cast of a type the tracer cannot read (F6)', () => {
     const traced = await tracer.trace(functionInput('xid8_moods'))
     expect(traced.error).toBeUndefined()
     // the cast is listed with an endpoint of no known type, which stands for the type the SQL spells `pg_catalog.xid8`
-    expect(catalog.functionCasts).toContainEqual({ source: 'xid8', target: 'soundness.mood' })
+    expect(catalog.casts).toContainEqual({
+      source: 'xid8',
+      target: 'soundness.mood',
+      method: 'f',
+    })
     // the value of NULL is `happy`: the column is nullable (the tracer cannot follow the cast), without the NULL the
     // query makes, which a declaration that says it is never NULL is no contradiction of
     expect(traced.columns[0]).toMatchObject({ nullable: true })

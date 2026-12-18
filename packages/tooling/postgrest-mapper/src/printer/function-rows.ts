@@ -34,11 +34,12 @@ export interface FunctionRows {
   columns: ReadonlyMap<string, TracedColumn>
   /**
    * The names that more than one column of the overload's wire has (`WireField.ambiguous`), each with the type of the
-   * column the response presents (the later one) when no other column of that name has the type, else `null`. The planner
-   * reaches a column of the rows by its name alone, so a field it reports under such a name is the presented column only
-   * where its type says so (`presents`): nothing is proven of, or declared for, any other
+   * column the response presents (the later one). A reference by that name alone is refused (PostgreSQL finds it
+   * ambiguous), so the columns of that name are reached only by the star, which lists them in order: the field that is
+   * the last of its name in the star is the presented column, and nothing is proven of, or declared for, any other
+   * (`presents`)
    */
-  shared: ReadonlyMap<string, string | null>
+  shared: ReadonlyMap<string, string>
   /** The overload by its signature (`RoutineDescriptor.signature.id`), where the file's declarations of its columns are found */
   routine?: string
   /** The table the rows are those of (`SETOF table`), where the planner hangs the embeds of the rows from */
@@ -241,37 +242,26 @@ function rowsOf(
 }
 
 /** `FunctionRows.shared` of the columns of a wire */
-function sharedNames(wire: readonly WireField[]): Map<string, string | null> {
-  const shared = new Map<string, string | null>()
-  for (const field of wire) {
-    if (!field.ambiguous) continue
-    // the later column of a name is the one the response presents (`presentedFields`)
-    const same = wire.filter((f) => f.name === field.name)
-    const presented = same[same.length - 1]!
-    shared.set(
-      field.name,
-      same.every((f) => f === presented || !sameType(f.type, presented.type))
-        ? presented.type
-        : null
-    )
-  }
+function sharedNames(wire: readonly WireField[]): Map<string, string> {
+  const shared = new Map<string, string>()
+  // the later column of a name is the one the response presents (`presentedFields`)
+  for (const field of wire) if (field.ambiguous) shared.set(field.name, field.type)
   return shared
 }
 
 /**
  * Whether the field the planner reports as `column` of the rows, with the type `pgType`, is the column the response
- * presents under that name. A name only one column has is that column. Of a name several have, the planner reports the
- * column by the name alone (and not always the one the response presents), so the type is the only thing that tells: it
- * is the presented column's where no other column of the name has that type.
+ * presents under that name. A name only one column has is that column. Of a name several have, it is the field that is
+ * the last of its name among those the star lists (`last`, by position: the type cannot tell columns of one type apart),
+ * and has the presented column's type. A field met any other way (`last` false) is none of them.
  */
 export function presents(
   rows: Pick<FunctionRows, 'shared'> | undefined,
   column: string,
-  pgType: string | null
+  pgType: string | null,
+  last = false
 ): boolean {
-  if (!rows?.shared.has(column)) return true
-  const presented = rows.shared.get(column)
-  return (
-    presented !== null && presented !== undefined && pgType !== null && sameType(pgType, presented)
-  )
+  const presented = rows?.shared.get(column)
+  if (presented === undefined) return true
+  return last && pgType !== null && sameType(pgType, presented)
 }

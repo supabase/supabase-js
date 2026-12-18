@@ -163,7 +163,10 @@ describe('the IS DISTINCT FROM of a view is no proof for a type that can have an
 
   it('publishes the NULL, and keeps the proof of the builtin operands', () => {
     expect(rowOf(plain.text, 's80_distinct_view_union')).toBe('v: string | null')
-    expect(rowOf(plain.text, 's80_distinct_builtin_view_union')).toBe('v: string')
+    // the text of a view keeps no operator, and an application's `=(integer, integer)` exists (migration 82, `s82_ops`):
+    // the integers of this view are compared by the builtin operator, but nothing in the view says so. The proof of operands
+    // that no operator of the application is the equality of is the control of `generate-routine-controls-4.test.ts`
+    expect(rowOf(plain.text, 's80_distinct_builtin_view_union')).toBe('v: string | null')
   })
 })
 

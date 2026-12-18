@@ -273,9 +273,20 @@ select jsonb_build_object(
   -- the builtin one (mapper-only), in any schema, since the path of a body is only known per function: every operator
   -- (a user operator of any name is a function, and may return a set), and the aggregates the tracer proves something about
   'userOperators', coalesce((
-    select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', o.oprname) order by n.nspname, o.oprname)
-    from (select distinct oprnamespace, oprname from pg_operator where oprnamespace <> 'pg_catalog'::regnamespace) o
-    join pg_namespace n on n.oid = o.oprnamespace
+    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('schema', o.nspname, 'name', o.oprname, 'left', o.lname, 'right', o.rname))
+                     order by o.nspname, o.oprname, o.lname, o.rname)
+    from (
+      -- the operand types of an equality only (a view's text keeps no operator for IS DISTINCT FROM, so the tracer asks which
+      -- equality could have been chosen): a polymorphic operand has none, it fits any
+      select distinct n.nspname, op.oprname,
+        case when op.oprname = '=' and lt.typtype <> 'p' then format_type(op.oprleft, null) end as lname,
+        case when op.oprname = '=' and rt.typtype <> 'p' then format_type(op.oprright, null) end as rname
+      from pg_operator op
+      join pg_namespace n on n.oid = op.oprnamespace
+      left join pg_type lt on lt.oid = op.oprleft
+      left join pg_type rt on rt.oid = op.oprright
+      where op.oprnamespace <> 'pg_catalog'::regnamespace
+    ) o
   ), '[]'),
   'userFunctions', coalesce((
     select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', f.proname) order by n.nspname, f.proname)

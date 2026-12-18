@@ -466,7 +466,7 @@ function builtinEquality(index: CatalogIndex, ctx: Ctx, operands: readonly Verdi
     )
     return types.size === 0 || (types.size === 1 && EXACT_EQUALITY.has([...types][0]!))
   }
-  return operands.every((v) => {
+  const builtin = operands.every((v) => {
     if (v.exact === undefined) {
       const name = v.type?.replace(/(\[\])+$/, '')
       return (
@@ -477,6 +477,32 @@ function builtinEquality(index: CatalogIndex, ctx: Ctx, operands: readonly Verdi
     // (`parse_oper.c`, `oper_select_candidate`'s exact match), and the text of the view does not say which one it was
     return v.exact.schema === 'pg_catalog' && v.exact.name !== 'record'
   })
+  return builtin && !userEqualityMayApply(index, operands)
+}
+
+/**
+ * Whether an operator `=` outside `pg_catalog`, whatever its schema, may be the one a view's `IS [NOT] DISTINCT FROM` of
+ * these (builtin or untyped) operands called: the text of the view does not say which, and the operator lookup takes an
+ * exact match of both operand types before any other, a user operator of any schema being as good as a `pg_catalog` one
+ * (the search path the view was created under is not known). An operator applies when each of its sides may be an
+ * operand's type, an untyped operand being any, and when the operators were not acquired it may.
+ */
+function userEqualityMayApply(index: CatalogIndex, operands: readonly Verdict[]): boolean {
+  if (index.userEqualities === undefined) return true
+  const types = operands.flatMap((v) => {
+    if (v.exact !== undefined) return v.exact.dims === 0 ? [typeKey(v.exact)] : [undefined]
+    if (v.type === UNKNOWN) return []
+    const exact = exactOf(v.type)
+    return [exact && exact.dims === 0 ? typeKey(exact) : undefined]
+  })
+  // an operand of a type that cannot be read, or an array, may be matched by any operator
+  const open = types.length === 0 || types.includes(undefined)
+  return index.userEqualities.some(
+    (o) =>
+      open ||
+      ((o.source === undefined || types.includes(o.source)) &&
+        (o.target === undefined || types.includes(o.target)))
+  )
 }
 
 /** The name of a `pg_catalog` operator as an A_Expr writes it (`+`, or `OPERATOR(pg_catalog.+)`), `undefined` for another */
@@ -1006,12 +1032,28 @@ export interface CatalogIndex {
    * The casts that are a function with a user type on a side, by `typeKey` of each side. A side the tracer cannot read is
    * open (`undefined`): the cast is taken to be from, or to, any type
    */
-  functionCasts: readonly { source: string | undefined; target: string | undefined }[]
+  functionCasts: readonly IndexedCast[]
+  /** Every cast with a user type on a side, whatever its method (`functionCasts` are some of them). `undefined`: not acquired */
+  casts: readonly IndexedCast[] | undefined
+  /** The operators `=` outside `pg_catalog` by `typeKey` of each side, `undefined` for one that may be any type. Absent: not acquired */
+  userEqualities: readonly IndexedCast[] | undefined
   /** The array type of each user type the catalog links to its element, by `typeKey` of the array type: the element's array */
   arrays: ReadonlyMap<string, ExactType>
 }
 
+/** A cast by `typeKey` of its sides, `undefined` for one the tracer cannot read */
+interface IndexedCast {
+  source: string | undefined
+  target: string | undefined
+}
+
 const indexCache = new WeakMap<TraceCatalog, CatalogIndex>()
+
+const indexed = (casts: readonly { source?: string; target?: string }[] = []): IndexedCast[] =>
+  casts.map((c) => {
+    const [source, target] = [exactOf(c.source), exactOf(c.target)]
+    return { source: source && typeKey(source), target: target && typeKey(target) }
+  })
 
 export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
   let index = indexCache.get(catalog)
@@ -1034,10 +1076,11 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
         new Set(
           catalog.listedTypes.map((t) => typeKey({ schema: t.schema, name: t.name, dims: 0 }))
         ),
-      functionCasts: (catalog.functionCasts ?? []).map((c) => {
-        const [source, target] = [exactOf(c.source), exactOf(c.target)]
-        return { source: source && typeKey(source), target: target && typeKey(target) }
-      }),
+      functionCasts: indexed(catalog.casts?.filter((c) => c.method === 'f')),
+      casts: catalog.casts && indexed(catalog.casts),
+      userEqualities:
+        catalog.userEqualities &&
+        indexed(catalog.userEqualities.map((o) => ({ source: o.left, target: o.right }))),
       arrays: new Map(
         (catalog.arrayTypes ?? []).flatMap((a): [string, ExactType][] => {
           const element = exactOf(a.element)
@@ -1096,17 +1139,18 @@ const undecided = (v: Pick<Verdict, 'type' | 'exact'>): boolean =>
   v.type === UNKNOWN && v.exact === undefined
 
 /**
- * Whether a cast function of a user (`CatalogIndex.functionCasts`) may be the conversion from `source` to `target`, the
- * types a domain is over (`baseType`) or `undefined` where the tracer cannot read the type: such a type stands for any
- * type on its side, as an unreadable side of a listed cast does.
+ * Whether a cast function of a user (`CatalogIndex.functionCasts`, or `casts` of any method) may be the conversion from
+ * `source` to `target`, the types a domain is over (`baseType`) or `undefined` where the tracer cannot read the type: such
+ * a type stands for any type on its side, as an unreadable side of a listed cast does.
  */
 function castMayApply(
   index: CatalogIndex,
   source: ExactType | undefined,
-  target: ExactType | undefined
+  target: ExactType | undefined,
+  casts: readonly IndexedCast[] = index.functionCasts
 ): boolean {
   const [s, t] = [source && typeKey(source), target && typeKey(target)]
-  return index.functionCasts.some(
+  return casts.some(
     (c) =>
       (s === undefined || c.source === undefined || c.source === s) &&
       (t === undefined || c.target === undefined || c.target === t)
@@ -1239,6 +1283,8 @@ class Run {
    * FETCH leaves them. The NULL a column has in the rows of one arm or one row is the query's only where that row is
    * returned, and the selection may leave it out (the sort that goes with it can put it last): the column is as nullable
    * as it was, and no NULL of the query is left to refuse a declaration with. `guaranteesRow` reads the same clauses.
+   * The columns a derived table or a CTE exports are such columns whatever its query is: the outer query reads the rows
+   * the LIMIT kept.
    */
   private selected(stmt: Node, cols: Col[]): Col[] {
     return stmt.limitCount || stmt.limitOffset ? cols.map(withoutNulls) : cols
@@ -1560,7 +1606,8 @@ class Run {
       const sub = rs.subquery?.SelectStmt
       if (!sub) return this.single(alias, null)
       const subCtx = rs.lateral ? { ...ctx, outer: [acc, ...ctx.outer] } : ctx
-      const cols = await this.select(sub, subCtx)
+      // the columns a LIMIT, OFFSET or FETCH exports leave out the rows that made them NULL (`selected`)
+      const cols = this.selected(sub, await this.select(sub, subCtx))
       return this.single(alias, rename(cols, strings(rs.alias?.colnames)))
     }
     if (node.RangeFunction) {
@@ -1771,7 +1818,7 @@ class Run {
       const self: CteEntry = { ...entry, cols: Promise.resolve(placeholder) }
       ctx = { ...ctx, ctes: new Map(ctx.ctes).set(entry.name, self) }
     }
-    return rename(await this.select(query, ctx), entry.aliasNames)
+    return rename(this.selected(query, await this.select(query, ctx)), entry.aliasNames)
   }
 
   // ---- joins ----------------------------------------------------------------------------------------------------
@@ -2487,18 +2534,18 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     const declared = outputTypes
       ? cols.map((c, i) => coerceToOutput(c, outputTypes[i], run.catalog))
       : cols
-    // one expression of a function that returns a row type is converted to the whole row type first, where a cast to it
-    // can apply: what the tracer follows of the value is then not what the attributes hold
+    // one expression of a function that returns a row type is converted to the whole row type first, where it is that
+    // type or a cast to it can apply: what the tracer follows of the value is then not what the attributes hold
     const whole =
-      composite !== undefined &&
-      cols.length === 1 &&
-      convertsToWhole(run.catalog, cols[0]!, composite)
+      composite !== undefined && cols.length === 1 && mayBeWhole(run.catalog, cols[0]!, composite)
     return {
       adaptation: whole ? 'whole' : 'positional',
       columns: (whole
         ? declared.map((c) => ({
             name: c.name,
-            ...nullable('a cast function may convert the value to the whole row type'),
+            ...nullable(
+              'the value may be the whole row, or be converted to it: its attributes are not followed'
+            ),
           }))
         : declared
       ).map(toTraced),
@@ -2511,10 +2558,20 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
   }
 }
 
-/** Whether a cast function of a user may convert the value `col` to the row type `composite`, as a whole */
-function convertsToWhole(index: CatalogIndex, col: Col, composite: string): boolean {
-  const [from, to] = [col.exact ?? exactOfType(col.type).exact, exactOf(composite)]
-  return castMayApply(index, from && baseType(index, from), to && baseType(index, to))
+/**
+ * Whether the one expression `col` of a function that returns the row type `composite` may be the whole row rather than
+ * its lone attribute (`check_sql_fn_retval` converts it to the row type first, by an assignment coercion): it is of that
+ * type, or a cast of any method may convert it, an I/O or binary one as well as a function, and `casts` is not what that
+ * says of NULL. A type the tracer cannot read, or casts it was not given, may be anything. An untyped literal is `text`.
+ */
+function mayBeWhole(index: CatalogIndex, col: Col, composite: string): boolean {
+  if (index.casts === undefined) return true
+  const from =
+    col.exact ?? exactOfType(col.type).exact ?? (undecided(col) ? exactOf('text') : undefined)
+  const to = exactOf(composite)
+  const [source, target] = [from && baseType(index, from), to && baseType(index, to)]
+  if (source === undefined || target === undefined) return true
+  return typeKey(source) === typeKey(target) || castMayApply(index, source, target, index.casts)
 }
 
 /**

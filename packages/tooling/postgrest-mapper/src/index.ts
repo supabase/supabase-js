@@ -150,6 +150,7 @@ export type {
   SupplementaryColumn,
   SupplementaryEnum,
   SupplementaryName,
+  SupplementaryOperator,
   SupplementarySearchPathFunction,
   SupplementaryCast,
   SupplementaryType,

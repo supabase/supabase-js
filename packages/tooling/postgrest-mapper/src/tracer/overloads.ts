@@ -6,19 +6,29 @@ function sameType(a: NormalizedType, b: NormalizedType): boolean {
   return a.schema === b.schema && a.name === b.name && a.dims === b.dims
 }
 
-/** A type and the base types of the domains it is a domain over, nearest first, however long the chain (the planner's `baseChain`). */
-function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] {
-  return domainChain(
+/**
+ * A type and the base types of the domains it is a domain over, nearest first, however long the chain (the planner's
+ * `baseChain`). `undefined` for a chain that cannot be followed to its end: it reaches a type outside `pg_catalog` that
+ * the catalog does not describe, which may be a domain over a base nothing says.
+ */
+function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] | undefined {
+  let unresolved = false
+  const chain = domainChain(
     normalizeType(type),
     (t) => JSON.stringify([t.schema, t.name, t.dims]),
     (at) => {
-      const domain =
-        at.schema === undefined || at.dims > 0
-          ? undefined
-          : overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
+      if (at.schema === undefined || at.dims > 0 || at.schema === 'pg_catalog') return undefined
+      const domain = overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
+      if (
+        domain === undefined &&
+        overloads.described !== undefined &&
+        !overloads.described.some((d) => d.schema === at.schema && d.name === at.name)
+      )
+        unresolved = true
       return domain && normalizeType(domain.base)
     }
   )
+  return unresolved ? undefined : chain
 }
 
 /** `anyelement`, `anyarray`, `"any"`, `record`: an argument of a pseudo type takes whatever it is given. */
@@ -46,9 +56,13 @@ export function aggregateOverloaded(
     overloads.implicitCasts.some(
       (c) => sameType(normalizeType(c.source), source) && sameType(normalizeType(c.target), target)
     )
-  const accepts = (ops: readonly NormalizedType[], argument: string): boolean =>
-    polymorphic(argument) ||
-    ops.some((o) => baseChain(overloads, argument).some((t) => sameType(o, t) || implicit(o, t)))
+  const accepts = (ops: readonly NormalizedType[], argument: string): boolean => {
+    if (polymorphic(argument)) return true
+    const chain = baseChain(overloads, argument)
+    return (
+      chain === undefined || ops.some((o) => chain.some((t) => sameType(o, t) || implicit(o, t)))
+    )
+  }
   return overloads.candidates.some((argument) => {
     if (operands === undefined) return true
     return (

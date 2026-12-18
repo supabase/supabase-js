@@ -144,6 +144,17 @@ function uniqueMembers(members: Member[], depth: number): Member[] {
 }
 
 /** The key an embed is printed under in `embeds`. */
+/** The column of the rows of a function a field reads, by name: `undefined` for a field that reads none */
+function rowColumnName(prov: FieldProvenance): string | undefined {
+  return prov.kind === 'plain'
+    ? prov.source.column
+    : prov.kind === 'outColumn'
+      ? prov.column
+      : prov.kind === 'compositeAttribute'
+        ? prov.attribute
+        : undefined
+}
+
 const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
 
 /**
@@ -306,9 +317,14 @@ class ShapePrinter {
     joins: EmbedInfo[]
   ): Member[] {
     const members: Member[] = []
-    for (const field of shape.fields) {
+    for (const [i, field] of shape.fields.entries()) {
+      // the star lists the columns of one name in order, and the response presents the last (`presents`)
+      const name = rowColumnName(field.provenance)
+      const last =
+        name !== undefined &&
+        !shape.fields.slice(i + 1).some((f) => rowColumnName(f.provenance) === name)
       const leaf = this.context.overrides.capture(() =>
-        this.leaf(field, rows, false, root && this.triggerRoot)
+        this.leaf(field, rows, false, root && this.triggerRoot, last)
       )
       const member: Member = {
         name: field.name,
@@ -585,7 +601,8 @@ class ShapePrinter {
     field: ShapeField,
     rows: FunctionRows | undefined,
     valueOnly = false,
-    triggered = false
+    triggered = false,
+    last = false
   ): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
@@ -606,7 +623,7 @@ class ShapePrinter {
       )
     }
     if (prov.kind === 'plain' || prov.kind === 'outColumn' || prov.kind === 'compositeAttribute') {
-      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly)
+      const value = this.functionColumn(prov, field.pgType, field.nullable, rows, valueOnly, last)
       if (value !== undefined) return value
     }
     if (prov.kind === 'computed') {
@@ -719,19 +736,15 @@ class ShapePrinter {
     pgType: string | null,
     nullable: boolean,
     rows: FunctionRows | undefined,
-    valueOnly = false
+    valueOnly = false,
+    last = false
   ): string | undefined {
-    const name =
-      prov.kind === 'plain'
-        ? prov.source.column
-        : prov.kind === 'outColumn'
-          ? prov.column
-          : prov.attribute
+    const name = rowColumnName(prov)!
     // the rows of a function are not the table's: a declaration about the table's column reaches them only where the
     // trace of the body found the column is the stored one unchanged
     // a name that several columns of the rows have reaches a proof or a declaration only as the column the response
     // presents: any other is what the planner says of it
-    const presented = presents(rows, name, pgType)
+    const presented = presents(rows, name, pgType, last)
     const routine = presented ? this.routineColumn(name, rows) : undefined
     const traced = presented ? this.traced(name, rows) : undefined
     const origin = traced?.source

@@ -167,6 +167,15 @@ export interface SupplementaryName {
   name: string
 }
 
+/**
+ * An operator outside `pg_catalog` (mapper-only). Of an `=` the operand types as `format_type` spells them, `left` and
+ * `right`: absent for a polymorphic type, which fits any operand, and absent for an operator acquired before they were.
+ */
+export interface SupplementaryOperator extends SupplementaryName {
+  left?: string
+  right?: string
+}
+
 /** The planner's view of a function (a computed-field candidate): the mapper-only keys are not read for these. */
 export type SupplementarySearchPathFunction = PlannerSupplementaryFunction
 
@@ -242,7 +251,7 @@ export interface Supplementary {
    * The operators outside `pg_catalog`, by schema and name (mapper-only): an unqualified operator of a function body may
    * resolve to one of them rather than the builtin operator.
    */
-  userOperators: SupplementaryName[]
+  userOperators: SupplementaryOperator[]
   /** The functions and aggregates outside `pg_catalog` named like an aggregate the tracer proves something about (mapper-only) */
   userFunctions: SupplementaryName[]
   enums: SupplementaryEnum[]

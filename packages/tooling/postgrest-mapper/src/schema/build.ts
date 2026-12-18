@@ -111,7 +111,9 @@ function aggregateOverloadsOf(
     source: c.source,
     target: c.target,
   }))
-  if (path === null) return { unknownSchema: true, candidates: [], implicitCasts, domains }
+  const described = listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name }))
+  if (path === null)
+    return { unknownSchema: true, candidates: [], implicitCasts, domains, described }
   const reached = new Set(path)
   const candidates = [
     ...supplementary.functions.filter((f) => f.name === 'count'),
@@ -129,6 +131,7 @@ function aggregateOverloadsOf(
     candidates,
     implicitCasts,
     domains,
+    described,
   }
 }
 
@@ -201,9 +204,11 @@ export function buildTraceCatalog(
     options.functionPath === undefined
       ? undefined
       : userDefinitionsOf(supplementary, options.functionPath, covered)
-  const functionCasts = supplementary.casts
-    .filter((c) => c.method === 'f')
-    .map((c) => ({ source: c.source, target: c.target }))
+  const casts = supplementary.casts.map((c) => ({
+    source: c.source,
+    target: c.target,
+    method: c.method,
+  }))
   const arrayTypes = [...supplementary.types, ...supplementary.referencedTypes].flatMap((t) =>
     typeof t.element === 'string' ? [{ schema: t.schema, name: t.name, element: t.element }] : []
   )
@@ -212,7 +217,13 @@ export function buildTraceCatalog(
     ...(options.searchPath ? { searchPath: options.searchPath } : {}),
     aggregateOverloads,
     ...(userDefinitions ? { userDefinitions } : {}),
-    ...(functionCasts.length > 0 ? { functionCasts } : {}),
+    casts,
+    userEqualities: supplementary.userOperators
+      .filter((o) => o.name === '=')
+      .map(({ left, right }) => ({
+        ...(left === undefined ? {} : { left }),
+        ...(right === undefined ? {} : { right }),
+      })),
     ...(arrayTypes.length > 0 ? { arrayTypes } : {}),
     listedTypes: listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name })),
   }

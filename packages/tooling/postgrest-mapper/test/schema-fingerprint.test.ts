@@ -149,7 +149,9 @@ describe('schema fingerprint', () => {
       await expectChange(
         `CREATE OPERATOR public.= (LEFTARG = int4, RIGHTARG = int4, FUNCTION = pg_catalog.int4eq)`
       )
-      expect(await shadows()).toEqual([{ schema: 'public', name: '=' }])
+      expect(await shadows()).toEqual([
+        { schema: 'public', name: '=', left: 'integer', right: 'integer' },
+      ])
       await expectChange(`DROP OPERATOR public.= (int4, int4)`)
       expect(await shadows()).toEqual([])
     })

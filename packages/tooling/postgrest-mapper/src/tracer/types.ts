@@ -170,6 +170,13 @@ export interface AggregateOverloads {
   implicitCasts: { source: string; target: string }[]
   /** The domains of the covered schemas with their base type, to read a domain as its base */
   domains: { schema: string; name: string; base: string }[]
+  /**
+   * The types outside `pg_catalog` the catalog describes at all (those of the covered schemas, and the ones outside them
+   * that an exposed relation or function is made of): a type of none of them may be a domain the catalog tells nothing
+   * about, whose base is not known, so a type that reaches one is unresolved and every candidate applies to it, as in the
+   * planner. Absent: every type is described.
+   */
+  described?: { schema: string; name: string }[]
 }
 
 /**
@@ -232,13 +239,21 @@ export interface TraceCatalog {
    */
   userDefinitions?: UserDefinitions
   /**
-   * The casts that are a function (`pg_cast.castmethod = 'f'`) with a type outside `pg_catalog` on a side, as
-   * `format_type` spells their types. A value converted by one of them is NULL only where the function says so: it may
-   * return NULL for a value that is not, or be called for NULL. The catalog does not say where the function lives, so
-   * every such cast counts as one of a user. Absent: none is known to exist. Every other cast of a user type is a binary
-   * coercion or an I/O conversion, both of which keep NULL.
+   * The casts with a type outside `pg_catalog` on a side (`pg_cast`, every method), as `format_type` spells their types, each
+   * with its `castmethod` (`f` a function, `i` an I/O conversion, `b` binary coercible). A value converted by a function
+   * is NULL only where the function says so: it may return NULL for a value that is not, or be called for NULL. The
+   * catalog does not say where the function lives, so every such cast counts as one of a user. The other two keep NULL.
+   * Any of the three may convert one selected expression to the whole row type of a function's result. Absent: the casts
+   * were not acquired, and none is known not to exist.
    */
-  functionCasts?: { source: string; target: string }[]
+  casts?: { source: string; target: string; method: string }[]
+  /**
+   * The operators `=` outside `pg_catalog`, in every schema, with their operand types as `format_type` spells them. A
+   * side that is absent is any type (a polymorphic operand, or one acquired before the types were). A view's text keeps
+   * no operator for `IS [NOT] DISTINCT FROM`, so the tracer reads the proof of it off these. Absent: not acquired, and
+   * none is known not to exist.
+   */
+  userEqualities?: { left?: string; right?: string }[]
   /**
    * The types the catalog lists: those of the covered schemas, and the domains, arrays and enums outside them that an
    * exposed relation or function reaches. A type outside the list may be a domain the catalog does not tell of, so a
