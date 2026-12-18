@@ -75,7 +75,20 @@ export interface JoinsSpec {
   fills: [Fill, Fill, Fill]
 }
 
-const GROUP_PICK: G[] = ['num', 'num', 'num', 'text', 'text', 'bool', 'e0', 'e1', 'iarr', 'tarr']
+const GROUP_PICK: G[] = [
+  'num',
+  'num',
+  'num',
+  'text',
+  'text',
+  'bool',
+  'e0',
+  'e1',
+  'iarr',
+  'tarr',
+  'vb',
+  'earr',
+]
 const predSpec: fc.Arbitrary<PredSpec> = fc.record({ c: fc.nat(11), op: fc.nat(11), v: fc.nat(5) })
 
 const tabJ: fc.Arbitrary<TabJ> = fc.record({

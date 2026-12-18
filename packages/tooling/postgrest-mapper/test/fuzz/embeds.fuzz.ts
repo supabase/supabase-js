@@ -44,6 +44,16 @@ const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
 const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
 const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
 const SELECT = '*, p!a(*), q:p!b(*)'
+/**
+ * Positive control of the oracle (`FUZZ_CONTROL=1`): pretend the mapper typed every column and embed non-null. Findings
+ * must then appear for every case where PostgreSQL returns a NULL or an unmatched key.
+ */
+const CONTROL = process.env['FUZZ_CONTROL'] === '1'
+/**
+ * The keys of `p`: small ones, and keys above 2^24 whose neighbour a `float4` cannot tell apart (a value changed by the
+ * conversion of an arm to `real` is then a key that no `p` row has)
+ */
+const KEYS = [1, 2, 16777216, 16777217, 33554432, 33554433]
 
 interface PredSpec {
   c: number
@@ -51,7 +61,7 @@ interface PredSpec {
   v: number
 }
 type Arm =
-  | { k: 'sel'; join: number; items: It[]; where: PredSpec | null }
+  | { k: 'sel'; join: number; plain: boolean; items: It[]; where: PredSpec | null }
   | { k: 'values'; rows: It[][] }
   | { k: 'bare'; items: It[] }
 interface EFill {
@@ -72,12 +82,31 @@ const OPS = ['UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT', 'INTERSECT ALL', 'EXCE
 const JOINS = ['', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN'] as const
 
 const predArb: fc.Arbitrary<PredSpec> = fc.record({ c: fc.nat(5), op: fc.nat(11), v: fc.nat(5) })
-const items3 = fc.array(itArb, { minLength: 3, maxLength: 3 })
+/** Expressions, with calls of functions whose result type the mapper does not infer over-represented */
+const fnArb: fc.Arbitrary<It> = fc.record({
+  t: fc.constant('fn' as const),
+  f: fc.nat(4),
+  e: itArb,
+  ty: fc.nat(3),
+})
+const exprArb: fc.Arbitrary<It> = fc.oneof(
+  { arbitrary: itArb, weight: 2 },
+  { arbitrary: fnArb, weight: 3 }
+)
+const items3 = fc.array(exprArb, { minLength: 3, maxLength: 3 })
+/** The key column converted by a function call whose result is a `float4` more often than not */
+const fnKeyArb: fc.Arbitrary<It> = fc.record({
+  t: fc.constant('fn' as const),
+  f: fc.nat(4),
+  e: itArb,
+  ty: fc.oneof({ arbitrary: fc.constant(3), weight: 3 }, { arbitrary: fc.nat(3), weight: 1 }),
+})
 const armArb: fc.Arbitrary<Arm> = fc.oneof(
   {
     arbitrary: fc.record({
       k: fc.constant('sel' as const),
       join: fc.nat(4),
+      plain: fc.boolean(),
       items: items3,
       where: fc.option(predArb, { nil: null, freq: 3 }),
     }),
@@ -90,18 +119,41 @@ const armArb: fc.Arbitrary<Arm> = fc.oneof(
     }),
     weight: 2,
   },
-  { arbitrary: fc.record({ k: fc.constant('bare' as const), items: items3 }), weight: 2 }
+  { arbitrary: fc.record({ k: fc.constant('bare' as const), items: items3 }), weight: 2 },
+  {
+    arbitrary: fc.record({
+      k: fc.constant('bare' as const),
+      items: fc.tuple(exprArb, fnKeyArb, exprArb),
+    }),
+    weight: 4,
+  }
+)
+/** The first arm: the whole table, as it is, in half of the cases */
+const firstArb: fc.Arbitrary<Arm> = fc.oneof(
+  {
+    arbitrary: fc.record({
+      k: fc.constant('sel' as const),
+      join: fc.constant(0),
+      plain: fc.constant(true),
+      items: items3,
+      where: fc.constant(null),
+    }),
+    weight: 3,
+  },
+  { arbitrary: armArb, weight: 2 }
 )
 const fillArb: fc.Arbitrary<EFill> = fc.record({
-  p: fc.subarray([1, 2, 3, 4], { minLength: 1 }),
-  c: fc.array(fc.record({ a: fc.nat(3), b: fc.option(fc.nat(3), { nil: null }) }), {
+  p: fc.subarray([0, 1, 2, 3, 4, 5], { minLength: 1 }),
+  c: fc.array(fc.record({ a: fc.nat(5), b: fc.option(fc.nat(5), { nil: null }) }), {
     maxLength: 4,
   }),
 })
 const specArb: fc.Arbitrary<Spec> = fc.record({
   u: uspecArb,
   path: fc.nat(4),
-  arms: fc.array(armArb, { minLength: 1, maxLength: 3 }),
+  arms: fc
+    .tuple(firstArb, armArb, fc.option(armArb, { nil: null }))
+    .map(([a, b, c]) => (c ? [a, b, c] : [a, b])),
   ops: fc.array(fc.nat(5), { minLength: 2, maxLength: 2 }),
   wrap: fc.record({ k: fc.nat(3), where: fc.option(predArb, { nil: null }) }),
   vol: fc.nat(2),
@@ -142,9 +194,8 @@ function render(spec: Spec, s: string): Rendered {
         if (j) cols.push({ sql: 'y.id', ty: int4, nn: !outerY })
         const from = j ? `${s}.c x ${j} ${s}.p y ON x.b = y.id` : `${s}.c x`
         const where = a.where ? ` WHERE ${pred(a.where, cols)}` : ''
-        return `SELECT ${list(a.items, cols)
-          .map((e, i) => `${e} AS o${i}`)
-          .join(', ')} FROM ${from}${where}`
+        const outs = a.plain ? ['x.id', 'x.a', 'x.b'] : list(a.items, cols)
+        return `SELECT ${outs.map((e, i) => `${e} AS o${i}`).join(', ')} FROM ${from}${where}`
       }
       case 'bare':
         return `SELECT ${list(a.items, [])
@@ -171,7 +222,7 @@ function render(spec: Spec, s: string): Rendered {
   const path = PATH_SQL(spec.path, s)
   const ints = 'pg_catalog.int4'
   const fills = spec.fills.map((f) => {
-    const ids = f.p
+    const ids = f.p.map((i) => KEYS[i]!)
     const out = [
       `TRUNCATE ${s}.c, ${s}.p`,
       `INSERT INTO ${s}.p VALUES ${ids.map((i) => `(${i})`).join(', ')}`,
@@ -337,7 +388,7 @@ async function runCase(
       { name: 'q', kind: 'hard-embed', isNull: (x) => x[4] === false },
     ]
     for (const c of checks) {
-      const typed = nullable(c.name)
+      const typed = CONTROL ? false : nullable(c.name)
       if (typed === null) {
         return {
           status: 'mapper-issue',
@@ -364,7 +415,7 @@ async function runCase(
 
 describe('embeds fuzz', () => {
   it(`embeds: seed ${SEED}, ${CASES} cases`, async () => {
-    if (FAMILY !== 'embeds') return
+    if (FAMILY !== 'embeds' && FAMILY !== 'all') return
     const prefix = `fze${SEED}`
     const client = new Client({ connectionString: DB_URL })
     await client.connect()

@@ -9,6 +9,7 @@ import { plannerWasmPath } from '../support/acquired'
 import { createTempProject } from '../support/project'
 import { groupingFamily } from './grouping'
 import { execIn, say } from './harness'
+import { exoticFamily } from './exotic'
 import { joinsFamily } from './joins'
 import type { Family, Plan } from './plan'
 import { setsFamily } from './sets'
@@ -45,7 +46,12 @@ const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
 const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
 const OVERRIDES = 'src/supabase.overrides.ts'
 
-const FAMILIES: Family<never>[] = [groupingFamily, setsFamily, joinsFamily] as Family<never>[]
+const FAMILIES: Family<never>[] = [
+  groupingFamily,
+  setsFamily,
+  joinsFamily,
+  exoticFamily,
+] as Family<never>[]
 
 const exec = execIn(REST)
 

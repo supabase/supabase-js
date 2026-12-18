@@ -83,6 +83,9 @@ const GROUP_PICK: G[] = [
   'e1',
   'iarr',
   'tarr',
+  'vb',
+  'earr',
+  'earr',
 ]
 
 export const SET_FEATURES = [

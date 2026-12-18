@@ -9,8 +9,19 @@ import { FILL_THRESHOLDS, type Fill } from './model'
  * Nothing here is SQL text until it is rendered; a case is plain records of small integers, as in `model.ts`.
  */
 
-export type G = 'num' | 'text' | 'bool' | 'e0' | 'e1' | 'iarr' | 'tarr'
-export const GROUPS: readonly G[] = ['num', 'text', 'bool', 'e0', 'e1', 'iarr', 'tarr']
+/** `vb` is an array of bit strings: a type the mapper does not read, PostgreSQL prints it as `bit varying[]` */
+export type G = 'num' | 'text' | 'bool' | 'e0' | 'e1' | 'iarr' | 'tarr' | 'vb' | 'earr'
+export const GROUPS: readonly G[] = [
+  'num',
+  'text',
+  'bool',
+  'e0',
+  'e1',
+  'iarr',
+  'tarr',
+  'vb',
+  'earr',
+]
 
 export interface T {
   /** Qualified spelling (`pg_catalog.int4`, `fz_1.d0`) */
@@ -48,6 +59,11 @@ export interface Universe {
 }
 
 export interface USpec {
+  /**
+   * The cast from `varbit[]` (a type the mapper cannot read) to the array of the enum `e0`: 0 none, 1 implicit and not STRICT
+   * (a constant for every input, NULL included), 2 implicit and STRICT, 3 assignment and not STRICT
+   */
+  exo: number
   chk: boolean
   shadows: number[]
   casts: { id: number; strict: boolean; ctx: number; mode: number }[]
@@ -76,6 +92,7 @@ const BUILTIN: T[] = [
   B('numeric[]', 'iarr', 'numeric[]', 'numeric[]'),
   B('text[]', 'tarr', 'text[]', 'text[]'),
   B('varchar(8)[]', 'tarr', 'varchar(8)[]', 'varchar[]'),
+  B('varbit[]', 'vb', 'varbit[]', 'varbit[]'),
 ]
 
 const SHADOWS: [string, G, string, string][] = [
@@ -154,6 +171,8 @@ const CAST_DEFS: CastDef[] = [
   },
 ]
 export const CAST_COUNT = CAST_DEFS.length
+/** The id of the cast `USpec.exo` makes, after the ids of `CAST_DEFS` */
+export const EXO_CAST = 100
 
 export function buildUniverse(s: string, u: USpec, feat: (f: string) => void): Universe {
   const ddl: string[] = [`CREATE SCHEMA ${s}`]
@@ -166,6 +185,7 @@ export function buildUniverse(s: string, u: USpec, feat: (f: string) => void): U
   const e0: T = { name: `${s}.e0`, g: 'e0', kind: 'enum', bare: 'e0', key: 'e0' }
   const e1: T = { name: `${s}.e1`, g: 'e1', kind: 'enum', bare: 'e1', key: 'e1' }
   types.push(e0, e1)
+  types.push({ name: `${s}.e0[]`, g: 'earr', kind: 'enum', bare: 'e0[]', key: 'e0[]' })
   const chk = u.chk ? ' CHECK (VALUE IS NULL OR VALUE IS NOT NULL)' : ''
   const dom = (n: string, base: T, g: G = base.g, key = base.key): T => {
     ddl.push(`CREATE DOMAIN ${s}.${n} AS ${base.name}${chk}`)
@@ -183,6 +203,7 @@ export function buildUniverse(s: string, u: USpec, feat: (f: string) => void): U
   dom('db', find('bool'))
   dom('de', e0)
   dom('dia', find('int4[]'))
+  dom('dvb', find('varbit[]'))
   // an array of a domain: a type of its own
   types.push({ name: `${di.name}[]`, g: 'iarr', kind: 'domain', bare: 'di[]', key: 'int4[]' })
   const seen = new Set<number>()
@@ -235,6 +256,26 @@ export function buildUniverse(s: string, u: USpec, feat: (f: string) => void): U
       mode,
     })
   }
+  if (u.exo > 0) {
+    const strict = u.exo === 2
+    const ctx = u.exo === 3 ? 'a' : 'i'
+    ddl.push(
+      `CREATE FUNCTION ${s}.cxv(x pg_catalog.varbit[]) RETURNS ${s}.e0[] LANGUAGE sql IMMUTABLE${strict ? ' STRICT' : ''} AS $c$ SELECT '{l1}'::${s}.e0[] $c$`,
+      `CREATE CAST (pg_catalog.varbit[] AS ${s}.e0[]) WITH FUNCTION ${s}.cxv(pg_catalog.varbit[]) AS ${ctx === 'i' ? 'IMPLICIT' : 'ASSIGNMENT'}`
+    )
+    feat(strict ? 'exo_cast_strict' : 'exo_cast_nonstrict')
+    feat(ctx === 'i' ? 'exo_cast_implicit' : 'exo_cast_assignment')
+    casts.push({
+      id: EXO_CAST,
+      from: 'pg_catalog.varbit[]',
+      to: `${s}.e0[]`,
+      fromG: 'vb',
+      toG: 'earr',
+      strict,
+      ctx,
+      mode: 0,
+    })
+  }
   return {
     s,
     ddl,
@@ -267,6 +308,10 @@ export function fillLit(t: T, v: number): string {
       return ["'{}'", "'{1}'", "'{1,2}'", "'{NULL,3}'"][v % 4]!
     case 'tarr':
       return ["'{}'", "'{t0}'", "'{t1,t2}'", "'{NULL,t1}'"][v % 4]!
+    case 'vb':
+      return ["'{}'", "'{1}'", "'{1,01}'", "'{NULL,110}'"][v % 4]!
+    case 'earr':
+      return ["'{}'", "'{l0}'", "'{l1,l2}'", "'{NULL,l1}'"][v % 4]!
   }
 }
 
@@ -289,6 +334,8 @@ export type It =
   | { t: 'case'; c: number; op: number; th: It; el: It | null }
   | { t: 'param'; i: number; spell: number }
   | { t: 'arr'; a: It; b: It | null }
+  /** A call of a function whose result type the mapper does not infer, over an operand cast to a type of the group */
+  | { t: 'fn'; f: number; e: It; ty: number }
 
 export interface Col {
   sql: string
@@ -308,6 +355,11 @@ export interface Ctx {
   hasPath: boolean
   feat: (f: string) => void
 }
+
+/** The numeric types the function items operate on */
+const NUM_FN: T[] = ['int4', 'int8', 'numeric', 'float4'].map(
+  (n) => BUILTIN.find((t) => t.name === `pg_catalog.${n}`)!
+)
 
 const spellOf = (t: T, c: Ctx, bare: boolean): string =>
   bare && t.bare !== null && (t.kind === 'builtin' || c.hasPath) ? t.bare : t.name
@@ -331,6 +383,10 @@ const ulit = (g: G, v: number): string => {
       return `'{${v % 4},2}'`
     case 'tarr':
       return `'{t${v % 3}}'`
+    case 'vb':
+      return `'{${v % 2},01}'`
+    case 'earr':
+      return `'{l${v % 3}}'`
   }
 }
 
@@ -361,6 +417,9 @@ export function castSources(t: T, c: Ctx): { g: G; pivot: string | null }[] {
       break
     case 'tarr':
       out.push({ g: 'iarr', pivot: null })
+      break
+    case 'earr':
+      if (has(EXO_CAST)) out.push({ g: 'vb', pivot: null })
       break
     default:
       break
@@ -478,10 +537,65 @@ export function item(it: It, g: G, c: Ctx): string {
       const p = ps[idx]!
       return paramRef(p, c, it.spell)
     }
+    case 'fn': {
+      feat('item_function')
+      const arg = (t: T): string => `(${item(it.e, g, c)})::${spellOf(t, c, false)}`
+      switch (g) {
+        case 'num': {
+          const t = NUM_FN[it.ty % NUM_FN.length]!
+          const x = arg(t)
+          const zero = `(0)::${t.name}`
+          return [
+            `abs(${x})`,
+            `(- ${x})`,
+            `greatest(${x}, ${zero})`,
+            `nullif(${x}, (1)::${t.name})`,
+            `(${x} + ${zero})`,
+          ][it.f % 5]!
+        }
+        case 'text': {
+          const x = arg(types.find((t) => t.name === 'pg_catalog.text')!)
+          return [`lower(${x})`, `upper(${x})`, `btrim(${x})`, `repeat(${x}, 1)`][it.f % 4]!
+        }
+        case 'bool': {
+          const x = arg(types.find((t) => t.name === 'pg_catalog.bool')!)
+          return it.f % 2 ? `(NOT ${x})` : `(${x} IS NOT DISTINCT FROM true)`
+        }
+        case 'e0':
+        case 'e1': {
+          const base = g === 'e0' ? u.e[0] : u.e[1]
+          return `pg_catalog.${it.f % 2 ? 'enum_first' : 'enum_last'}((${item(it.e, g, c)})::${base})`
+        }
+        case 'iarr':
+        case 'tarr':
+        case 'earr':
+        case 'vb': {
+          const t = types.find(
+            (x) =>
+              x.name ===
+              {
+                iarr: 'pg_catalog.int4[]',
+                tarr: 'pg_catalog.text[]',
+                vb: 'pg_catalog.varbit[]',
+                earr: `${u.s}.e0[]`,
+              }[g]
+          )!
+          const x = arg(t)
+          return it.f % 2
+            ? `array_cat(${x}, ${x})`
+            : `array_cat(${x}, '{}'::${spellOf(t, c, false)})`
+        }
+      }
+      return fallback()
+    }
     case 'arr': {
-      if (g !== 'iarr' && g !== 'tarr') return fallback()
+      if (g === 'vb') {
+        feat('array_constructor')
+        return `ARRAY[B'${it.a.t === 'lit' ? it.a.v % 2 : 1}'::pg_catalog.varbit${it.b ? `, B'01'::pg_catalog.varbit` : ''}]`
+      }
+      if (g !== 'iarr' && g !== 'tarr' && g !== 'earr') return fallback()
       feat('array_constructor')
-      const eg: G = g === 'iarr' ? 'num' : 'text'
+      const eg: G = g === 'iarr' ? 'num' : g === 'earr' ? 'e0' : 'text'
       const parts = [item(it.a, eg, c), ...(it.b ? [item(it.b, eg, c)] : [])]
       return `ARRAY[${parts.join(', ')}]`
     }
@@ -558,12 +672,22 @@ export const itArb: fc.Arbitrary<It> = fc.letrec<{ it: It }>((tie) => {
           b: fc.option(it, { nil: null }),
         }),
         weight: 1,
+      },
+      {
+        arbitrary: fc.record({
+          t: fc.constant('fn' as const),
+          f: fc.nat(4),
+          e: it,
+          ty: fc.nat(3),
+        }),
+        weight: 2,
       }
     ),
   }
 }).it
 
 export const uspecArb: fc.Arbitrary<USpec> = fc.record({
+  exo: fc.nat(3),
   chk: fc.boolean(),
   shadows: fc.array(fc.nat(3), { maxLength: 2 }),
   casts: fc.array(
