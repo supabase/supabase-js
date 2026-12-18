@@ -5,6 +5,7 @@ import type { Tracer, TracerOptions } from './types'
 
 export type {
   AggregateOverloads,
+  BodyAdaptation,
   CatalogColumn,
   CatalogForeignKey,
   CatalogRelation,
@@ -37,6 +38,7 @@ export async function createTracer(options: TracerOptions = {}): Promise<Tracer>
   }
   return {
     trace: (input) => runTrace(parse, input),
-    proveRoutineResultNonNull: (overload, catalog) => proveRoutineResult(parse, overload, catalog),
+    proveRoutineResultNonNull: (overload, output, catalog) =>
+      proveRoutineResult(parse, overload, output, catalog),
   }
 }

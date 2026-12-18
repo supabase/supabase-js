@@ -99,6 +99,20 @@ export interface SupplementaryRelation {
 /** An input argument of a routine: `inout` is `INOUT`, `variadic` the `VARIADIC` array (OUT columns are `outColumns`) */
 export type RoutineArgMode = 'in' | 'inout' | 'variadic'
 
+/** How a routine declares a column of its result: `OUT`, `INOUT` (also an input) or one of `RETURNS TABLE` */
+export type RoutineOutMode = 'out' | 'inout' | 'table'
+
+/** One declared output column of a routine, in the order of `pg_proc.proallargtypes` */
+export interface RoutineOutColumn {
+  name: string
+  type: string
+  /**
+   * How the routine declares it (`pg_proc.proargmodes`). Absent from a snapshot taken before the mapper kept it: the mode
+   * of such a column is not known
+   */
+  mode?: RoutineOutMode
+}
+
 export interface SupplementaryFunction {
   schema: string
   name: string
@@ -112,8 +126,18 @@ export interface SupplementaryFunction {
   volatility: string
   /** `pg_proc.pronargdefaults`: how many of the trailing input arguments have a default */
   defaults: number
-  returns: { kind: 'scalar' | 'composite'; setof: boolean; type: string }
-  outColumns: { name: string; type: string }[] | null
+  returns: {
+    kind: 'scalar' | 'composite'
+    setof: boolean
+    type: string
+    /**
+     * `pg_type.typtype` of the declared result type: `b` base, `d` domain (a chain of any length), `c` composite, `e` enum,
+     * `p` pseudo (`void`, `record`, `anyelement`), `r` range, `m` multirange. Absent from a snapshot taken before the
+     * mapper kept it
+     */
+    typtype?: string
+  }
+  outColumns: RoutineOutColumn[] | null
   /** `pg_language.lanname` */
   language: string
   /** `prosrc` of a `LANGUAGE sql` function (null for other languages and for `BEGIN ATOMIC` bodies) */
@@ -229,8 +253,10 @@ export interface Supplementary {
    */
   referencedEnums: SupplementaryEnum[]
   /**
-   * The domains and arrays on the way to those, where `types` does not list them (mapper-only): reachable from an
-   * exposed relation or function, in a schema the catalog does not cover.
+   * The types an exposed relation or function reaches, where `types` does not list them (mapper-only): in a schema the
+   * catalog does not cover, of every kind but an enum (`referencedEnums`), the end of a domain chain among them. A domain
+   * of a covered schema is a root of the reach: its chain is followed whether an exposed object names it or not, so a
+   * domain over a private citext, composite or range type resolves (a type the catalog does not list is unread).
    */
   referencedTypes: SupplementaryType[]
   /**

@@ -373,8 +373,11 @@ function validateField(
   if (member.nullable) {
     const traced = facts.traced.get(routine.signature.id)
     // what the rows of a set prove of the field, which a name two columns share has none of: a single composite can be a
-    // null one, whatever the trace says
-    const proven = routine.result.setof && verdictOf(traced, column)?.nullable === false
+    // null one, whatever the trace says, and a whole datum proves no attribute (`TracedFunction.adaptation`)
+    const proven =
+      routine.result.setof &&
+      traced?.adaptation === 'positional' &&
+      verdictOf(traced, column)?.nullable === false
     // what the query makes NULL is the presented column's own, found by its place on the wire
     const queryNull = evidenceOf(traced, column)?.queryNull
     if (member.nullable.value === true) {

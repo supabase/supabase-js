@@ -311,10 +311,14 @@ select jsonb_build_object(
       'returns', jsonb_build_object(
         'kind', case when rt.oid in (select oid from composite_types) then 'composite' else 'scalar' end,
         'setof', p.proretset,
-        'type', format_type(p.prorettype, null)),
+        'type', format_type(p.prorettype, null),
+        -- what the catalog calls the result type (mapper-only): a domain is one datum however long its chain, a pseudo type has no attributes
+        'typtype', rt.typtype),
       'outColumns', case when p.proallargtypes is not null and p.proargmodes is not null
                          and exists (select 1 from unnest(p.proargmodes) m where m in ('t', 'b', 'o')) then
-                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null)) order by o.i)
+                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null),
+                                                                  -- how the routine declares the column (mapper-only)
+                                                                  'mode', case p.proargmodes[o.i] when 't' then 'table' when 'b' then 'inout' else 'out' end) order by o.i)
                        from (select i, row_number() over (order by i) as n, count(*) over () as total
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('t', 'b', 'o')) o)
                     end,
@@ -358,10 +362,14 @@ select jsonb_build_object(
       'returns', jsonb_build_object(
         'kind', case when rt.oid in (select oid from composite_types) then 'composite' else 'scalar' end,
         'setof', p.proretset,
-        'type', format_type(p.prorettype, null)),
+        'type', format_type(p.prorettype, null),
+        -- what the catalog calls the result type (mapper-only): a domain is one datum however long its chain, a pseudo type has no attributes
+        'typtype', rt.typtype),
       'outColumns', case when p.proallargtypes is not null and p.proargmodes is not null
                          and exists (select 1 from unnest(p.proargmodes) m where m in ('t', 'b', 'o')) then
-                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null)) order by o.i)
+                      (select jsonb_agg(jsonb_build_object('name', coalesce(nullif(p.proargnames[o.i], ''), case when o.total = 1 then 'pgrst_call' else 'column' || o.n end), 'type', format_type(p.proallargtypes[o.i], null),
+                                                                  -- how the routine declares the column (mapper-only)
+                                                                  'mode', case p.proargmodes[o.i] when 't' then 'table' when 'b' then 'inout' else 'out' end) order by o.i)
                        from (select i, row_number() over (order by i) as n, count(*) over () as total
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('t', 'b', 'o')) o)
                     end

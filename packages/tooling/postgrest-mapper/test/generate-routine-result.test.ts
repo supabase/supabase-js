@@ -1,13 +1,21 @@
 import { Client } from 'pg'
-import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
+import {
+  createTracer,
+  generateDeclarations,
+  type AcquiredSchema,
+  type BodyAdaptation,
+  type GenerateDeclarationsResult,
+} from '../src'
 import { DiagnosticCode } from '../src/content-mapper/options'
 import {
+  buildFunctionTraceInputs,
   routineOutput,
   routineOverload,
   routineTypesOf,
   UNDESCRIBED_TYPES,
   type RoutineOutput,
 } from '../src/schema'
+import { rowNulls, type FunctionRows } from '../src/printer/function-rows'
 import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { generateResult } from './support/declarations'
@@ -36,8 +44,11 @@ function layers(output: RoutineOutput): { declared: string; body: string; wire: 
   const { declared, body, wire } = output
   const extra = [
     declared.kind,
+    declared.typtype,
     ...(declared.domain ? ['domain'] : []),
-    ...(declared.out ? [`out ${declared.out.map((c) => `${c.name} ${c.type}`).join(', ')}`] : []),
+    ...(declared.out
+      ? [`declares ${declared.out.map((c) => `${c.mode} ${c.name} ${c.type}`).join(', ')}`]
+      : []),
   ]
   const fields = (list: readonly { ordinal: number; name: string; type: string }[]): string =>
     list.map((f) => `${f.ordinal}:${f.name}:${f.type}`).join(' ')
@@ -58,91 +69,168 @@ function layers(output: RoutineOutput): { declared: string; body: string; wire: 
   }
 }
 
+interface Case {
+  declared: string
+  body: string
+  wire: string
+  adaptation: BodyAdaptation | 'untraced'
+}
+
 const ITEM = 'row public.s74_item 1:id:integer 2:owner_id:integer 3:tag:text'
 
-// the case table: the overload as `regprocedure` writes it, and the three layers the catalog gives it
-const CASES: Record<string, { declared: string; body: string; wire: string }> = {
+// the case table: the overload as `regprocedure` writes it, the three layers the catalog gives it, and how the trace of
+// its body read the final SELECT against the declared result (`untraced` for a result that is a value, which is proven
+// instead of traced, and for one whose columns are not known)
+const CASES: Record<string, Case> = {
   // one datum, however many links the chain has, and a set of them
   'public.s74_chain_value()': {
-    declared: 'public.s74_t10 [scalar, domain]',
+    declared: 'public.s74_t10 [scalar, d, domain]',
     body: 'datum public.s74_t10',
     wire: 'value',
+    adaptation: 'untraced',
   },
   'public.s74_chain_set()': {
-    declared: 'setof public.s74_t10 [scalar, domain]',
+    declared: 'setof public.s74_t10 [scalar, d, domain]',
     body: 'datum public.s74_t10',
     wire: 'value',
+    adaptation: 'untraced',
   },
   // the columns of RETURNS TABLE are the wire, each converted to its declared type
   'public.s74_chain_table()': {
-    declared: 'setof record [record, out v public.s74_t10, tag text]',
+    declared: 'setof record [record, p, declares table v public.s74_t10, table tag text]',
     body: 'attributes public.s74_t10, text',
     wire: 'columns 1:v:public.s74_t10 2:tag:text',
+    adaptation: 'positional',
   },
   // a domain over a row type: one whole datum, whose attributes are the row type's
   'public.s74_boxed_item_null()': {
-    declared: 'public.s74_r9 [composite, domain]',
+    declared: 'public.s74_r9 [composite, d, domain]',
     body: 'whole public.s74_r9',
     wire: 'row public.s74_r9 1:id:integer 2:owner_id:integer 3:tag:text',
+    adaptation: 'whole',
   },
   'public.s74_boxed_items()': {
-    declared: 'setof public.s74_r9 [composite, domain]',
+    declared: 'setof public.s74_r9 [composite, d, domain]',
     body: 'whole public.s74_r9',
     wire: 'row public.s74_r9 1:id:integer 2:owner_id:integer 3:tag:text',
+    adaptation: 'whole',
   },
   // the one OUT column holds the whole datum: the wire is the attributes of the row type, never a `boxed` column
   'public.s72_name()': {
-    declared: 'setof public.s72_d9 [composite, domain, out boxed public.s72_d9]',
+    declared: 'setof public.s72_d9 [composite, d, domain, declares table boxed public.s72_d9]',
     body: 'whole public.s72_d9',
     wire: 'row public.s72_d9 1:id:integer 2:s72_name:text 3:s72_near:text',
+    adaptation: 'whole',
   },
   // one domain fewer: the same
   'public.s72_near()': {
-    declared: 'setof public.s72_d8 [composite, domain, out boxed public.s72_d8]',
+    declared: 'setof public.s72_d8 [composite, d, domain, declares table boxed public.s72_d8]',
     body: 'whole public.s72_d8',
     wire: 'row public.s72_d8 1:id:integer 2:s72_name:text 3:s72_near:text',
+    adaptation: 'whole',
   },
   // a row type: one column per attribute; the body of the function decides what it makes of them, not the descriptor
   'public.s74_owner_first_item(public.s74_owner)': {
-    declared: 'public.s74_item [composite]',
+    declared: 'public.s74_item [composite, c]',
     body: 'attributes integer, integer, text of public.s74_item',
     wire: ITEM,
+    adaptation: 'positional',
   },
   'public.s74_owner_items(public.s74_owner)': {
-    declared: 'setof public.s74_item [composite]',
+    declared: 'setof public.s74_item [composite, c]',
     body: 'attributes integer, integer, text of public.s74_item',
     wire: ITEM,
+    adaptation: 'positional',
   },
   'public.s74_owner_nulls(public.s74_owner)': {
-    declared: 'setof public.s74_item [composite]',
+    declared: 'setof public.s74_item [composite, c]',
     body: 'attributes integer, integer, text of public.s74_item',
     wire: ITEM,
+    adaptation: 'whole',
   },
   // a row type the catalog does not describe: opaque, with no field
   'public.s37_class_rows()': {
-    declared: 'setof pg_class [composite]',
+    declared: 'setof pg_class [composite, c]',
     body: 'unknown',
     wire: 'row pg_class opaque',
+    adaptation: 'untraced',
   },
   // the forms that are not a row type
-  'public.result_form_record()': { declared: 'record [record]', body: 'unknown', wire: 'value' },
-  'public.void_func()': { declared: 'void [void]', body: 'datum void', wire: 'value' },
+  'public.result_form_record()': {
+    declared: 'record [record, p]',
+    body: 'unknown',
+    wire: 'value',
+    adaptation: 'untraced',
+  },
+  'public.void_func()': {
+    declared: 'void [void, p]',
+    body: 'datum void',
+    wire: 'value',
+    adaptation: 'untraced',
+  },
   'public.out_single(integer)': {
-    declared: 'bigint [scalar, out doubled bigint]',
+    declared: 'bigint [scalar, b, declares out doubled bigint]',
     body: 'attributes bigint',
     wire: 'columns 1:doubled:bigint',
+    adaptation: 'positional',
+  },
+  // INOUT is an output as well as an input: the mode is kept
+  'public.out_inout(integer)': {
+    declared: 'integer [scalar, b, declares inout n integer]',
+    body: 'attributes integer',
+    wire: 'columns 1:n:integer',
+    adaptation: 'positional',
   },
 }
 
 describe('a routine result is described once, in three layers', () => {
-  it('gives each case the layers its declaration, its body and its wire columns have', () => {
+  it('gives each case the layers its declaration, its body and its wire columns have', async () => {
     const types = routineTypesOf(acquired.supplementary)
-    const found: Record<string, ReturnType<typeof layers>> = {}
+    const tracer = await createTracer()
+    // how the trace read each body against its result, decided once and carried with the result
+    const adapted = new Map<string, Case['adaptation']>()
+    for (const f of buildFunctionTraceInputs(acquired.supplementary, { searchPath: ['public'] })) {
+      if (f.output.wire.form === 'value') continue
+      adapted.set(f.function.signature, (await tracer.trace(f.input)).adaptation)
+    }
+    const found: Record<string, Case> = {}
     for (const fn of acquired.supplementary.functions) {
       const signature = routineOverload(fn).signature
-      if (signature in CASES) found[signature] = layers(routineOutput(fn, types))
+      if (signature in CASES) {
+        found[signature] = {
+          ...layers(routineOutput(fn, types)),
+          adaptation: adapted.get(fn.signature) ?? 'untraced',
+        }
+      }
     }
     expect(found).toEqual(CASES)
+  })
+
+  it('tells a set of rows of the table from a set of NULL composites by how the body reaches the result', () => {
+    // the same declaration, body layer and wire columns: the layers above cannot tell them apart, what the final SELECT is does
+    const items = CASES['public.s74_owner_items(public.s74_owner)']!
+    const nulls = CASES['public.s74_owner_nulls(public.s74_owner)']!
+    expect({ ...items, adaptation: undefined }).toEqual({ ...nulls, adaptation: undefined })
+    expect(items.adaptation).toBe('positional')
+    expect(nulls.adaptation).toBe('whole')
+  })
+
+  it('proves no attribute of a set of rows from a body that is not read positionally', () => {
+    // a trace that proved the column, read through each adaptation: only a positional reading keeps the proof
+    const traced = { nullable: false }
+    const rows = (adaptation: FunctionRows['adaptation']): FunctionRows => ({
+      setof: true,
+      snapshot: true,
+      traced: true,
+      adaptation,
+      columns: new Map(),
+      shared: new Map(),
+      table: null,
+    })
+    const overrides = { declares: () => false }
+    expect(rowNulls(overrides, [], traced, rows('positional')).nullable).toBe(false)
+    expect(rowNulls(overrides, [], traced, rows('whole')).nullable).toBe(true)
+    expect(rowNulls(overrides, [], traced, rows('unknown')).nullable).toBe(true)
   })
 
   it('reads a domain chain of any length and the row type under it from the same catalog', () => {

@@ -1,7 +1,7 @@
 import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
-import { routineOutput, UNDESCRIBED_TYPES, type RoutineOverload } from '../schema/routines'
+import type { RoutineOutput, RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
   CatalogRelation,
@@ -2416,7 +2416,11 @@ class Run {
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {
-  return { columns: input.columns.map(() => ({ nullable: true, reason: error })), error }
+  return {
+    columns: input.columns.map(() => ({ nullable: true, reason: error })),
+    adaptation: 'unknown',
+    error,
+  }
 }
 
 /** Runs one trace. Never throws for SQL it cannot handle. */
@@ -2464,6 +2468,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       const datum =
         composite !== undefined ? cross(run.catalog, cols[0]!, exactOf(composite)) : cols[0]!
       return {
+        adaptation: 'whole',
         columns: input.columns
           .map((name) => ({
             name,
@@ -2489,6 +2494,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       cols.length === 1 &&
       convertsToWhole(run.catalog, cols[0]!, composite)
     return {
+      adaptation: whole ? 'whole' : 'positional',
       columns: (whole
         ? declared.map((c) => ({
             name: c.name,
@@ -2546,14 +2552,16 @@ function valueBasis(target: Node): string {
 export async function proveRoutineResult(
   parse: ParseSql,
   overload: RoutineOverload,
+  output: RoutineOutput,
   catalog: TraceCatalog
 ): Promise<ProofResult> {
   const unproven = (basis: string): ProofResult => ({ nonNull: false, basis })
   if (overload.language !== 'sql') return unproven(`language ${overload.language} is not traced`)
   if (overload.source === null) return unproven('the body is not a plain SQL string')
-  if (overload.returns.kind !== 'scalar')
+  // what the function declares, read from the descriptor every other reader of its result reads
+  const { body, declared } = output
+  if (declared.kind === 'record' || declared.kind === 'composite')
     return unproven('the result is a row type: its columns are traced')
-  const { body, declared } = routineOutput(overload, UNDESCRIBED_TYPES)
   if (body.mode === 'attributes' && body.types.length !== 1)
     return unproven('the function has several output columns')
   if (declared.kind === 'void') return unproven('the function returns void')
@@ -2596,7 +2604,7 @@ export async function proveRoutineResult(
       ? select.valuesLists[0].List?.items?.[0]
       : select.targetList?.[0]?.ResTarget?.val
     // `SETOF` scalars: each element is the value of a returned row, and the set may be empty
-    if (overload.returns.setof) {
+    if (declared.setof) {
       return {
         nonNull: true,
         basis: `${valueBasis(target)}; every element is the value of a returned row`,

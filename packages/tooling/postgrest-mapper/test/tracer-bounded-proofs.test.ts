@@ -6,7 +6,7 @@ import {
   type TraceCatalog,
   type Tracer,
 } from '../src'
-import type { RoutineOverload } from '../src/schema/routines'
+import { routineOutput, UNDESCRIBED_TYPES, type RoutineOverload } from '../src/schema/routines'
 import { stackDbUrl } from './support/acquired'
 
 /**
@@ -233,7 +233,11 @@ async function checkRoutine(
   call: { args?: string; catalog?: TraceCatalog } = {}
 ): Promise<ProofResult> {
   const overload = await routine(ddl, name)
-  const proof = await tracer.proveRoutineResultNonNull(overload, call.catalog ?? catalog)
+  const proof = await tracer.proveRoutineResultNonNull(
+    overload,
+    routineOutput(overload, UNDESCRIBED_TYPES),
+    call.catalog ?? catalog
+  )
   const { rows } = await guarded(() =>
     client.query(
       overload.returns.setof
@@ -638,8 +642,14 @@ describe('the scalar result of a LANGUAGE sql function', () => {
       `create function f_base() returns integer language sql as 'select 1'`,
       'f_base'
     )
-    const prove = (overload: Partial<RoutineOverload>): Promise<ProofResult> =>
-      tracer.proveRoutineResultNonNull({ ...base, ...overload }, catalog)
+    const prove = (overload: Partial<RoutineOverload>): Promise<ProofResult> => {
+      const varied = { ...base, ...overload }
+      return tracer.proveRoutineResultNonNull(
+        varied,
+        routineOutput(varied, UNDESCRIBED_TYPES),
+        catalog
+      )
+    }
     expect((await prove({})).nonNull).toBe(true)
     expect(
       (await prove({ returns: { kind: 'composite', setof: false, type: rid('members') } })).nonNull

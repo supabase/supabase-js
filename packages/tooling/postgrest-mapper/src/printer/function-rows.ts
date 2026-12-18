@@ -2,7 +2,7 @@ import type { QualifiedName, ShapeEmbed } from '@supabase/postgrest-planner'
 import type { CallPlan } from './rpc'
 import { columnKey, relationKey, type ColumnRef } from '../keys'
 import { wireFieldsOf, type WireField } from '../schema'
-import type { TracedColumn, TracedFunction } from '../tracer'
+import type { BodyAdaptation, TracedColumn, TracedFunction } from '../tracer'
 import { normalizeType, sameType } from './pg-types'
 import { NO_FLOOR, type NullFloor } from './overrides'
 import { routineOfCall, routinesOf, type RoutineDescriptor } from './routines'
@@ -22,6 +22,11 @@ export interface FunctionRows {
    * `columns` is then empty and says nothing, `setof` and `snapshot` are not the trace's
    */
   traced: boolean
+  /**
+   * How the trace read the body against the declared result (`TracedFunction.adaptation`): only a `positional` reading
+   * proves anything of a column, a whole datum proves none. `unknown` when the body was not traced
+   */
+  adaptation: BodyAdaptation
   /**
    * The verdict per output column name: a column of the overload's wire the trace has a verdict for, bound by its
    * ordinal (`verdictOf`). A column whose name another has (`WireField.ambiguous`) is not here
@@ -133,7 +138,8 @@ export function rowNulls(
     winner !== undefined && traced.via !== undefined && columnKey(winner) === columnKey(traced.via)
       ? traced.viewNull
       : traced.storedNull
-  const nullable = !rows?.setof || traced.nullable
+  // a whole datum proves no attribute, and a body not read positionally proves none either
+  const nullable = !rows?.setof || traced.nullable || rows.adaptation !== 'positional'
   return {
     nullable,
     floor: {
@@ -209,6 +215,7 @@ function rowsOf(
           traced: false,
           setof: descriptor.result.setof,
           snapshot: false,
+          adaptation: 'unknown',
           columns: new Map(),
           shared,
           table: null,
@@ -225,6 +232,7 @@ function rowsOf(
     traced: true,
     setof: found.setof,
     snapshot: found.snapshot,
+    adaptation: found.adaptation,
     columns,
     shared,
     table: table && { schema: table.schema, name: table.name },

@@ -7,7 +7,12 @@ import {
   type CompositeAttribute,
   type TypeContext,
 } from '../printer/pg-types'
-import type { RoutineArgMode, Supplementary, SupplementaryFunction } from './types'
+import type {
+  RoutineArgMode,
+  RoutineOutColumn,
+  Supplementary,
+  SupplementaryFunction,
+} from './types'
 
 /** One input argument of a routine overload. */
 export interface RoutineArg {
@@ -38,8 +43,8 @@ export interface RoutineOverload {
   signature: string
   args: RoutineArg[]
   /** The OUT, INOUT and TABLE columns in order; null when the function has none */
-  outColumns: { name: string; type: string }[] | null
-  returns: { kind: 'scalar' | 'composite'; setof: boolean; type: string }
+  outColumns: RoutineOutColumn[] | null
+  returns: SupplementaryFunction['returns']
   volatility: 'immutable' | 'stable' | 'volatile'
   /** `proisstrict` */
   strict: boolean
@@ -222,8 +227,13 @@ export interface RoutineOutput {
     kind: 'void' | 'scalar' | 'record' | 'composite'
     /** The type is a domain, a chain of any length: PostgreSQL returns it as one datum, whatever it is over */
     domain: boolean
-    /** The OUT, INOUT and TABLE columns in order; null for a function that has none */
-    out: readonly { name: string; type: string }[] | null
+    /**
+     * `pg_type.typtype` of `type` (`b` base, `d` domain, `c` composite, `e` enum, `p` pseudo, `r` range, `m` multirange);
+     * undefined in a snapshot that does not hold it, where `domain` is what the type listing says
+     */
+    typtype: string | undefined
+    /** The OUT, INOUT and TABLE columns in order, each with the mode it is declared in; null for a function that has none */
+    out: readonly RoutineOutColumn[] | null
   }
   body: RoutineBody
   wire: RoutineWire
@@ -280,7 +290,8 @@ export function routineOutput(
         : type === 'record'
           ? 'record'
           : 'composite',
-    domain: types.isDomain(type),
+    domain: fn.returns.typtype === undefined ? types.isDomain(type) : fn.returns.typtype === 'd',
+    typtype: fn.returns.typtype,
     out,
   }
   if (out !== null && (kind === 'scalar' || type === 'record')) {

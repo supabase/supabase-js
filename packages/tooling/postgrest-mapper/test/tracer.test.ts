@@ -525,7 +525,7 @@ describe('views in the catalog', () => {
         base,
         {
           ...cat.relations[1],
-          traced: { columns: cat.relations[1].traced as never[] },
+          traced: { columns: cat.relations[1].traced as never[], adaptation: 'positional' },
         },
       ],
     }

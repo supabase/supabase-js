@@ -1,4 +1,4 @@
-import type { RoutineBody, RoutineOverload } from '../schema/routines'
+import type { RoutineBody, RoutineOutput, RoutineOverload } from '../schema/routines'
 
 /** Where an output column's value comes from: a column of a base table, unchanged. */
 export interface ColumnSource {
@@ -61,9 +61,24 @@ export interface TracedFunction {
   setof: boolean
   /** `STABLE` or `IMMUTABLE`: the function runs on the snapshot of the calling statement */
   snapshot: boolean
+  /** How the query of the body reaches the declared result, decided once by the trace (`BodyAdaptation`) */
+  adaptation: BodyAdaptation
   /** The verdict per output column, in the order of the columns of the rows */
   columns: TracedFunctionColumn[]
 }
+
+/**
+ * How the final SELECT of a body is read against the result the function declares (`check_sql_fn_retval`), as the trace
+ * decided it from the query's columns and the declared output:
+ *  - `positional`: each column of the query is one column of the result, the attributes of a row type or the OUT columns,
+ *    so a verdict on a column is a verdict on that attribute;
+ *  - `whole`: the one selected expression is the whole datum of the result (a domain over a row type, or one expression
+ *    for a row type of several attributes). A NULL datum expands to NULL attributes and one that is not NULL says nothing
+ *    of its attributes, so no attribute is proven;
+ *  - `unknown`: the query was not read against the result (the body could not be traced, or its columns are not known).
+ * Whatever is not `positional` proves nothing per attribute.
+ */
+export type BodyAdaptation = 'positional' | 'whole' | 'unknown'
 
 /** The verdict on one column of the rows of a function, with the column it is the verdict on (`WireField`) */
 interface TracedFunctionColumn {
@@ -77,6 +92,8 @@ interface TracedFunctionColumn {
 export interface TraceResult {
   /** One entry per requested output column, in order. */
   columns: TracedColumn[]
+  /** How the body reaches the declared result: `unknown` where `error` is set */
+  adaptation: BodyAdaptation
   /**
    * Set when the query as a whole could not be traced (parse error, not a single SELECT, column count mismatch,
    * `*` over an unknown relation, ...). Every column is then nullable with this reason.
@@ -303,6 +320,9 @@ export interface Tracer {
    * Whether the scalar result of a `LANGUAGE sql` function is never NULL. Computed from the catalog facts alone, so
    * the routine can stay unproven for any reason (`basis` says which) and never throws for SQL it cannot read.
    *
+   * `output` is the descriptor of `overload` (`routineOutput`, the one the function's rows are read from): its declared
+   * result is the one the proof reads, never a result rebuilt from the overload.
+   *
    * `catalog` is the one the body is traced with: `buildFunctionTraceInputs(...)[i].input.catalog` of the overload
    * (its search path and what an unqualified `count` or operator may resolve to besides the builtin one). Without
    * `userDefinitions` nothing besides the builtin is assumed to exist, which only a hand-written catalog can claim.
@@ -317,5 +337,9 @@ export interface Tracer {
    * - the column is proven by the tracer's rules for a view column (`CASE`, boolean expressions, `count`, `EXISTS`,
    *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.body`).
    */
-  proveRoutineResultNonNull(overload: RoutineOverload, catalog: TraceCatalog): Promise<ProofResult>
+  proveRoutineResultNonNull(
+    overload: RoutineOverload,
+    output: RoutineOutput,
+    catalog: TraceCatalog
+  ): Promise<ProofResult>
 }

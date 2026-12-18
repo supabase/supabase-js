@@ -318,7 +318,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
         const overload = routineOverload(fn)
         routineProofs.set(
           overload.signature,
-          await tracer.proveRoutineResultNonNull(overload, f.input.catalog)
+          await tracer.proveRoutineResultNonNull(overload, f.output, f.input.catalog)
         )
       }
       continue
@@ -338,6 +338,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
       signature: fn.signature,
       setof: fn.returns.setof,
       snapshot: fn.volatility === 'i' || fn.volatility === 's',
+      adaptation: traced.adaptation,
       columns: fields.map((field, i) => ({
         ordinal: field.ordinal,
         name: field.name,

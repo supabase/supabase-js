@@ -286,6 +286,7 @@ describe('a computed relationship that returns a table of another schema than th
             signature: 'public.related(public.users)',
             setof: true,
             snapshot: true,
+            adaptation: 'positional',
             columns: [
               {
                 ordinal: 1,
@@ -313,6 +314,7 @@ describe('a computed relationship that returns a table of another schema than th
             signature: `public.message_channel(${returned}.messages)`,
             setof: true,
             snapshot: true,
+            adaptation: 'positional',
             columns: [
               {
                 ordinal: 1,

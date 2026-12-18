@@ -66,6 +66,7 @@ export type {
 } from './content-mapper'
 export { createTracer } from './tracer'
 export type {
+  BodyAdaptation,
   CatalogColumn,
   CatalogForeignKey,
   CatalogRelation,
