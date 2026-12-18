@@ -20,6 +20,33 @@ pnpm nx test:e2e auth-js                     # Auth-js Playwright e2e tests
 pnpm nx test:e2e realtime-js                 # Realtime-js Playwright e2e tests
 ```
 
+## Consumer declaration checks
+
+From the repository root:
+
+```bash
+pnpm nx run-many --target=build --all
+pnpm test:consumer-types
+```
+
+The module resolution CI job runs the second command on the build artifacts.
+It imports each core package and the `supabase-js/cors` and `supabase-js/tracing`
+subpaths in separate TypeScript programs. Each entry runs with DOM types only,
+Node types only, and both. The private test workspace pins TypeScript 6 and Node
+24 declarations independently of the compiler used to build the SDK.
+
+The programs use bundler resolution and `skipLibCheck: false`. They also check
+that importing the SDK doesn't pull in `document` in a server project or
+`process` in a browser project. A mixed environment can hide both mistakes.
+
+[Issue #2974](https://github.com/supabase/supabase-js/issues/2974) tracks existing
+declaration errors. `scripts/consumer-types/known-errors.json` records them by
+environment, import, declaration file and diagnostic, with a count for repeated
+errors. CI rejects new errors even when the total drops. When fixing an error,
+reduce or remove the corresponding entries. To see all diagnostics with their
+locations, run `node scripts/consumer-types/check.mjs --strict`. This exits
+nonzero while any errors remain.
+
 ## Package-Specific Testing Guides
 
 Each package has unique testing requirements. Please refer to the individual README files for detailed instructions:
