@@ -1,5 +1,5 @@
 {
-  "format": 12,
+  "format": 13,
   "postgrest": {
     "release": "16.8"
   },

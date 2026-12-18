@@ -1,5 +1,5 @@
 {
-  "format": 12,
+  "format": 13,
   "postgrest": {
     "release": "16.8"
   },
@@ -30379,7 +30379,7 @@
         "enforcedKeys": [],
         "insteadRules": {
           "delete": false,
-          "insert": true,
+          "insert": false,
           "update": false
         },
         "insteadRulesBelow": {
@@ -30402,7 +30402,7 @@
         "schema": "public",
         "updatable": {
           "delete": true,
-          "insert": true,
+          "insert": false,
           "update": true
         },
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
@@ -30510,7 +30510,7 @@
         "insteadRules": {
           "delete": false,
           "insert": false,
-          "update": true
+          "update": false
         },
         "insteadRulesBelow": {
           "delete": false,
@@ -30533,7 +30533,7 @@
         "updatable": {
           "delete": true,
           "insert": true,
-          "update": true
+          "update": false
         },
         "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
       },
@@ -30719,7 +30719,7 @@
         },
         "insteadRulesBelow": {
           "delete": false,
-          "insert": true,
+          "insert": false,
           "update": false
         },
         "insteadTriggers": {

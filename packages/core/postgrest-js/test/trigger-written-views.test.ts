@@ -1806,6 +1806,25 @@ describe('a DELETE an INSTEAD rule takes', () => {
     ])
   })
 
+  // an inner join drops the order whose key the rule's response leaves NULL, so every row the response has carries the embed
+  test('an `!inner` embed at the root of the response is not NULL: an inner join drops the rows without a parent', async () => {
+    const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
+    expect(ledger.error).toBeNull()
+    const deleted = await postgrest
+      .from('s55_orders')
+      .delete()
+      .eq('id', 9950)
+      .select('account_id, s55_accounts!inner(id)')
+    expect(deleted.error).toBeNull()
+    expectType<
+      TypeEqual<
+        Exclude<typeof deleted.data, null>,
+        { account_id: number | null; s55_accounts: { id: number } }[]
+      >
+    >(true)
+    expect(deleted.data).toEqual([])
+  })
+
   test('answers with the rule where it fires in a normal session: the default, and the one enabled always', async () => {
     const ledger = await postgrest.from('s55_ledger').insert({ id: 9950 })
     expect(ledger.error).toBeNull()

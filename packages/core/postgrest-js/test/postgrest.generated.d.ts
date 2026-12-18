@@ -5845,17 +5845,6 @@ declare global {
             name: string
             secret: string | null
           }
-          TriggerRow: {
-            id: number | null
-            name: string | null
-            secret: string | null
-          }
-          InsteadOf: 'insert'
-          Insert: {
-            id?: number | null
-            name?: string | null
-            secret?: string | null
-          }
           Update: {
             id?: number
             name?: string
@@ -5893,20 +5882,9 @@ declare global {
             name: string
             secret: string | null
           }
-          TriggerRow: {
-            id: number | null
-            name: string | null
-            secret: string | null
-          }
-          InsteadOf: 'update'
           Insert: {
             id?: number
             name?: string
-          }
-          Update: {
-            id?: number | null
-            name?: string | null
-            secret?: string | null
           }
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
@@ -5941,16 +5919,9 @@ declare global {
             name: string
             secret: string | null
           }
-          TriggerRow: {
-            id: number | null
-            name: string | null
-            secret: string | null
-          }
-          InsteadOf: 'insert'
           Insert: {
-            id?: number | null
-            name?: string | null
-            secret?: string | null
+            id?: number
+            name?: string
           }
           Update: {
             id?: number
@@ -10708,7 +10679,7 @@ declare global {
         s62_named_keys_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number | null
+            k: number
           }[]
           SetofOptions: {
             from: '*'
@@ -10732,7 +10703,7 @@ declare global {
         s62_named_rollup_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number | null
+            k: number
           }[]
           SetofOptions: {
             from: '*'
@@ -13087,6 +13058,336 @@ declare global {
         },
       ]
     }
+    'f|public|s61_array_identity_cast_covered|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string[] | null }>
+          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_array_identity_cast|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string[] | null }>
+          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_except_converting_marker|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_except_grand_total_case|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_except_grand_total_remains|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_except_grand_total|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_except_matching_marker|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number }>
+          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_function_cast_path_differs|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s61_function_cast_path_supplied|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s61_intersect_untyped_null|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string[] | null }>
+          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_intersect_untyped_value|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string[] | null }>
+          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s61_unlisted_array_name|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s62_case_converted_arm|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_case_key_fallback|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string }>
+          source: { row: PgrstObject<{ k: string }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_case_key_kept_star|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string | null }>
+          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_case_key_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string | null }>
+          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_case_key_stored|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string | null }>
+          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_case_same_type_arm|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_coalesce_converted_arm|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_coalesce_same_type_arm|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_join_after_sets_null|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_join_after_sets_value|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_named_keys_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number }>
+          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_named_keys_unmatched|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_named_rollup_kept|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number }>
+          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_named_rollup_omitted|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_where_none|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_where_status_case|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_where_status_coalesce|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s62_where_status_null|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
     'f|public|set_users_offline|*': {
       calls: [
         {
@@ -13675,6 +13976,12 @@ declare global {
       embeds: {}
     }
     'r|public|s60_items|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'r|public|s63_items|id, name, secret': {
       row: PgrstObject<{ id: number; name: string; secret: string | null }>
       base: 'inherit'
       sources: { id: 'id'; name: 'name'; secret: 'secret' }
@@ -14637,6 +14944,14 @@ declare global {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
       }
     }
+    't|public|s55_orders|account_id, s55_accounts!inner(id)': {
+      row: PgrstObject<{ account_id: number | null; s55_accounts: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'inner'; cardinality: 'one' }
+      }
+    }
     't|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
       row: PgrstObject<{ account_id: number | null; s55_accounts: PgrstObject<{ id: number; s55_regions: PgrstObject<{ id: number }> }> | null }>
       base: 'inherit'
@@ -15197,6 +15512,14 @@ declare global {
       sources: { account_id: 'account_id' }
       embeds: {
         s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'w|public|s55_orders|account_id, s55_accounts!inner(id)': {
+      row: PgrstObject<{ account_id: number; s55_accounts: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { account_id: 'account_id' }
+      embeds: {
+        s55_accounts: { path: ['s55_accounts']; outputs: [['s55_accounts']]; join: 'inner'; cardinality: 'one' }
       }
     }
     'w|public|s55_orders|account_id, s55_accounts(id, s55_regions!inner(id))': {
