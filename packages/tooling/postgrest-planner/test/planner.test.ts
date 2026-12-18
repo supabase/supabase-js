@@ -2174,10 +2174,16 @@ describe('postgrest-planner', () => {
     // supplementary.json was generated for public,personal,graphql_public + public,extensions;
     // supplementary-search-path.json also for cast_a, cast_b and cast_c.
     const wideCatalog = () => readFileSync(join(fixtures, 'supplementary-search-path.json'), 'utf8')
-    const shapeOf = (extraSearchPath: string, url: string, supplementary = wideCatalog()) => {
+    const shapeOf = (
+      extraSearchPath: string,
+      url: string,
+      supplementary = wideCatalog(),
+      schema = baseInput().schema
+    ) => {
       const h = loaded(
         planner.load({
           ...baseInput(),
+          schema,
           config: { ...baseInput().config, 'db-extra-search-path': extraSearchPath },
           supplementary,
         })
@@ -2189,8 +2195,13 @@ describe('postgrest-planner', () => {
         planner.freeCache(h)
       }
     }
-    const typed = (extraSearchPath: string, url: string, supplementary?: string) => {
-      const { fields, degraded } = shapeOf(extraSearchPath, url, supplementary)
+    const typed = (
+      extraSearchPath: string,
+      url: string,
+      supplementary?: string,
+      schema?: string
+    ) => {
+      const { fields, degraded } = shapeOf(extraSearchPath, url, supplementary, schema)
       return { types: fields.map((f) => [f.pgType, f.baseType ?? null, f.nullable]), degraded }
     }
 
@@ -2491,51 +2502,155 @@ describe('postgrest-planner', () => {
     })
 
     /**
-     * The wide catalog where the only function named count of the path takes `public.chain_<links>`, the last of `links`
-     * domains over `bigint` (`public.chain_<n>` is over `public.chain_<n-1>`)
+     * The wide catalog and the dump with the NOT NULL column `public.cast_cases.v` of `public.chain_<links>`, the last of
+     * `links` domains over `base` (`public.chain_<n>` is over `public.chain_<n-1>`). PostgREST reports a domain over
+     * a type the catalog lists as its base type (`colType`), and a domain over any other type as itself.
      */
-    const chained = (links: number): string => {
+    const chainColumn = (links: number, base: string, reportedBase = false) => {
       const supp = JSON.parse(wideCatalog())
       for (let n = 1; n <= links; n++) {
         supp.types.push({
           schema: 'public',
           name: `chain_${n}`,
           kind: 'd',
-          base: n === 1 ? 'bigint' : `public.chain_${n - 1}`,
+          base: n === 1 ? base : `public.chain_${n - 1}`,
           element: null,
         })
       }
-      supp.functions = supp.functions.filter((f: { name: string }) => f.name !== 'count')
-      supp.functions.push({
-        schema: 'personal',
-        name: 'count',
-        returns: { kind: 'scalar', type: 'bigint', setof: false },
-        argTypes: [`public.chain_${links}`],
-        defaults: 0,
-        outColumns: null,
-        volatility: 'i',
-      })
-      return JSON.stringify(supp)
+      const dump = JSON.parse(baseInput().schema)
+      const nominal = `public.chain_${links}`
+      dump.dbTables.find(
+        ([qi]: [{ qiName: string }]) => qi.qiName === 'cast_cases'
+      )[1].tableColumns.v = {
+        colDefault: null,
+        colDescription: null,
+        colEnum: [],
+        colMaxLen: null,
+        colName: 'v',
+        colNominalType: nominal,
+        colNullable: false,
+        colType: reportedBase ? base : nominal,
+      }
+      return { supp, schema: JSON.stringify(dump) }
     }
-    const COUNT_OF_BIGINT = '/cast_cases?select=x:n::bigint.count()'
+    /** `typed` of the request over a column of `chainColumn`, where `supp` may be changed first */
+    const typedOver = (
+      extraSearchPath: string,
+      url: string,
+      column: ReturnType<typeof chainColumn>,
+      edit: (supp: { functions: Array<Record<string, unknown>> }) => void = () => {}
+    ) => {
+      edit(column.supp)
+      return typed(extraSearchPath, url, JSON.stringify(column.supp), column.schema)
+    }
     const UNRESOLVED = { types: [[null, null, true]], degraded: ['aggregate:count'] }
 
-    it('follows the domain chain of the argument of a function an aggregate may call to its base type', () => {
-      // a bigint converts to a domain over bigint, whatever the chain is: personal.count(chain) is a candidate of the
-      // operand, and the builtin count(any) is not necessarily the one called
-      for (const links of [1, 3, 8]) {
-        expect(typed('personal', COUNT_OF_BIGINT, chained(links))).toEqual(UNRESOLVED)
+    it('follows a domain chain of any length to the enum a user cast function is declared on', () => {
+      // `cast_mood` has a cast function to text that returns NULL, and PostgreSQL resolves a domain to its base type
+      // before it looks for a cast (find_coercion_pathway): `v::text` is NULL for a value of a chain over the enum,
+      // whatever the chain is. `user_status` has no cast function: its output function is never NULL.
+      const url = '/cast_cases?select=v::text'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(typedOver('public,extensions', url, chainColumn(links, 'public.cast_mood'))).toEqual(
+          {
+            types: [['text', null, true]],
+            degraded: [],
+          }
+        )
+        expect(
+          typedOver('public,extensions', url, chainColumn(links, 'public.user_status'))
+        ).toEqual({
+          types: [['text', null, false]],
+          degraded: [],
+        })
       }
-      // the control: a path without the function
-      expect(typed('public,extensions', COUNT_OF_BIGINT, chained(3)).degraded).toEqual([])
     })
 
-    // The planner follows a chain through nine types (`baseChain` of Supplementary.hs): a domain over a longer chain
-    // never reaches the base type the operand has, so the aggregate is typed as the builtin, a non-null int8, although
-    // personal.count(chain_9) is the function PostgreSQL calls. The mapper's tracer follows any length
-    // (`tracer-count-overloads.test.ts`); this marks the planner as the one left, to be fixed with a rebuild of it.
-    it.failing('follows a domain chain of any length: nine links are as many as eight', () => {
-      expect(typed('personal', COUNT_OF_BIGINT, chained(9))).toEqual(UNRESOLVED)
+    it('follows a domain chain of any length to the operand a same-named function of the path takes', () => {
+      // arr_a.count(public.cast_mood) RETURNS text returns NULL, and `count(v)` of a column of a chain over the enum
+      // calls it, as PostgreSQL reduces a domain operand to its base type. The column is typed as the chain whatever
+      // it is over, so the enum is found only by following the chain.
+      const url = '/cast_cases?select=v.count()'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(typedOver('arr_a', url, chainColumn(links, 'public.cast_mood'))).toEqual(UNRESOLVED)
+        // the controls: a path without the function, and a chain over an enum it does not take
+        expect(typedOver('public,extensions', url, chainColumn(links, 'public.cast_mood'))).toEqual(
+          {
+            types: [['int8', null, false]],
+            degraded: [],
+          }
+        )
+        expect(typedOver('arr_a', url, chainColumn(links, 'public.user_status'))).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+      }
+    })
+
+    it('follows a domain chain of any length to the base type of a user function of the path', () => {
+      // `personal.count(text)` takes a column of a chain over text, as in the mapper's SQL control: PostgreSQL calls
+      // it for `count(v)` and it can return NULL. The dump reports the base type of this column (text), so the
+      // operand has it however long the chain is; the argument's own chain is followed as well.
+      const countOf = (arg: string) => (supp: { functions: Array<Record<string, unknown>> }) => {
+        supp.functions = supp.functions.filter((f) => f.name !== 'count')
+        supp.functions.push({
+          schema: 'personal',
+          name: 'count',
+          returns: { kind: 'scalar', type: 'bigint', setof: false },
+          argTypes: [arg],
+          defaults: 0,
+          outColumns: null,
+          volatility: 'i',
+        })
+      }
+      const url = '/cast_cases?select=v.count()'
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(
+          typedOver('personal', url, chainColumn(links, 'text', true), countOf('text'))
+        ).toEqual(UNRESOLVED)
+        // the control: a path without the function
+        expect(
+          typedOver('public,extensions', url, chainColumn(links, 'text', true), countOf('text'))
+        ).toEqual({ types: [['int8', null, false]], degraded: [] })
+      }
+      // a function over the chain itself, with the chain as the operand
+      for (const links of [1, 8, 9, 10, 30]) {
+        expect(
+          typedOver(
+            'personal',
+            url,
+            chainColumn(links, 'text', true),
+            countOf(`public.chain_${links}`)
+          )
+        ).toEqual(UNRESOLVED)
+      }
+    })
+
+    it('leaves an aggregate over a domain parameter and another integer operand unresolved', () => {
+      // PostgreSQL does not choose between personal.count(public.chain_<n>) and the builtin count(any) for a bigint
+      // operand (42725: input domains are reduced, and a domain parameter is never preferred), so the request fails;
+      // the aggregate is not typed as the builtin whatever the chain is.
+      const bigintOperand = '/cast_cases?select=x:n::bigint.count()'
+      for (const links of [1, 3, 8, 9, 30]) {
+        const column = chainColumn(links, 'bigint', true)
+        const edit = (supp: { functions: Array<Record<string, unknown>> }) => {
+          supp.functions = supp.functions.filter((f) => f.name !== 'count')
+          supp.functions.push({
+            schema: 'personal',
+            name: 'count',
+            returns: { kind: 'scalar', type: 'bigint', setof: false },
+            argTypes: [`public.chain_${links}`],
+            defaults: 0,
+            outColumns: null,
+            volatility: 'i',
+          })
+        }
+        expect(typedOver('personal', bigintOperand, column, edit)).toEqual(UNRESOLVED)
+      }
+      // the control: a path without the function
+      expect(
+        typedOver('public,extensions', bigintOperand, chainColumn(3, 'bigint', true)).degraded
+      ).toEqual([])
     })
 
     it('does not type an aggregate that a user aggregate of the search path shares its name with', () => {
