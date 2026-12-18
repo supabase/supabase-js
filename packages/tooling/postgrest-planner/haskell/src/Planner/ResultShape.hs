@@ -594,7 +594,9 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
         . maybe id applyRepresentation (cfTransform cf)
         . applyJsonPath (cfToJson cf) (cfJsonPath cf)
         $ start
-    final = applyCast ctx aggCast' (maybe inner (`aggregate` inner) agg)
+    final
+      | ambiguousAttr ctx (cfName cf) = start
+      | otherwise = applyCast ctx aggCast' (maybe inner (`aggregate` inner) agg)
 
 -- | The name a select item has in the response, as PostgreSQL labels it: the alias, else the aggregate's name
 -- (@sum@, @count@), else the field name (upstream @addAliases@ has already put the last JSON key in the alias).
@@ -715,6 +717,10 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
   where
     noField = "no column or computed field " <> name <> " on " <> qualified rel
     bad reason notes = (unresolvedExpr reason, notes)
+
+ambiguousAttr :: Ctx -> Text -> Bool
+ambiguousAttr Ctx{cxRows = Just (AttrRows attrs)} name = length [() | (n, _) <- attrs, n == name] > 1
+ambiguousAttr _ _ = False
 
 unresolvedExpr :: Text -> Expr
 unresolvedExpr reason = Expr Nothing Nothing True (unresolved reason) False

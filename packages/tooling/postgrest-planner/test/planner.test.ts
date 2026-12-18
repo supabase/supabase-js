@@ -1772,6 +1772,20 @@ describe('postgrest-planner', () => {
         const named = shapeOf(ok(get(h, 'unnamed_out?a=2&select=column1'))).fields
         expect(named.map((f) => [f.name, f.pgType, f.nullable])).toEqual([['column1', null, true]])
         expect(named[0].provenance).toMatchObject({ kind: 'unresolved' })
+        // the reference stays the refusal under a cast, a JSON path and an aggregate: the request fails whatever is
+        // applied to the name, so none of them gives it a type
+        for (const select of [
+          'column1::text',
+          'column1->>k',
+          'column1->k::text',
+          'column1.count()',
+          'column1.count()::text',
+          'column1::text.count()',
+        ]) {
+          const wrapped = shapeOf(ok(get(h, `unnamed_out?a=2&select=${select}`))).fields
+          expect(wrapped.map((f) => [f.pgType, f.nullable])).toEqual([[null, true]])
+          expect(wrapped[0].provenance).toMatchObject({ kind: 'unresolved' })
+        }
         // a filter on the name is as ambiguous
         const filtered = ok(get(h, 'unnamed_out?a=2&column1=eq.x'))
         expect(filtered.filters).toMatchObject([
