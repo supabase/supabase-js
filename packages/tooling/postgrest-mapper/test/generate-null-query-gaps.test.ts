@@ -63,6 +63,8 @@ const FUNCTIONS = [
   's68_union_array_widening',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
+/** The `user_status` enum, as a planned row prints it */
+const USER_STATUS = "SupabaseDatabase['public']['Enums']['user_status']"
 
 async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   const p = await createTempProject(acquired, { 'src/app.ts': SOURCE, [OVERRIDES]: overrides })
@@ -107,21 +109,22 @@ function fieldsOf(row: string): Record<string, string> {
 }
 
 /**
- * Generation succeeded, and each declared field is no longer nullable in the printed planned row of its function: a
- * declaration that is accepted but not applied, or refused under another diagnostic, is not this.
+ * Generation succeeded, and each declared field of the printed planned row of its function is its exact type: nullable
+ * in the plain run, `type` in the run that declares it. A declaration that is accepted but not applied, a field that is
+ * missing and one of another type are none of this.
  */
 function expectNarrowed(
   plain: GenerateDeclarationsResult,
   kept: GenerateDeclarationsResult,
-  narrowed: Record<string, string[]>
+  narrowed: Record<string, Record<string, string>>
 ): void {
   expect(kept.diagnostics).toEqual([])
   for (const [fn, fields] of Object.entries(narrowed)) {
     const before = fieldsOf(plannedRow(plain.text, `f|public|${fn}|*`))
     const after = fieldsOf(plannedRow(kept.text, `f|public|${fn}|*`))
-    for (const field of fields) {
-      expect(before[field]).toMatch(/ \| null$/)
-      expect(after[field]).toBe(before[field]!.replace(/ \| null$/, ''))
+    for (const [field, type] of Object.entries(fields)) {
+      expect([fn, field, before[field]]).toEqual([fn, field, `${type} | null`])
+      expect([fn, field, after[field]]).toEqual([fn, field, type])
     }
   }
 }
@@ -191,10 +194,7 @@ ${declare('s31_case_rows', { secret_label: '' })}${declare('s31_bio_matched_rows
     expect(kept.warnings).toEqual([
       expect.stringMatching(/'id' says what the generator already proves/),
     ])
-    expect(plannedRow(kept.text, 'f|public|s31_case_rows|*')).toContain('secret_label: string')
-    expect(plannedRow(kept.text, 'f|public|s31_case_rows|*')).not.toContain(
-      'secret_label: string | null'
-    )
+    expect(fieldsOf(plannedRow(kept.text, 'f|public|s31_case_rows|*')).secret_label).toBe('string')
   }, 360_000)
 })
 
@@ -317,19 +317,20 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
       ['s68_union_settled_literal', { k: '' }],
       ['s68_union_array_widening', { k: '' }],
     ]
+  // the type each declared field has, once the declaration is applied
   const kept: typeof refused = [
-    ['s52_coalesce_join_and_case', { label: '' }],
-    ['s54_coalesce_nested_cases', { label: '' }],
-    ['s54_union_conditional_cases', { label: '' }],
-    ['s54_values_conditional_cases', { label: '' }],
-    ['s57_intersect_conditional_arms', { label: '' }],
-    ['s59_intersect_converting_null', { k: '' }],
-    ['s59_view_projection_matched', { label: '' }],
-    ['s61_array_identity_cast_covered', { k: '' }],
-    ['s61_intersect_untyped_value', { k: '' }],
+    ['s52_coalesce_join_and_case', { label: 'string' }],
+    ['s54_coalesce_nested_cases', { label: 'string' }],
+    ['s54_union_conditional_cases', { label: 'string' }],
+    ['s54_values_conditional_cases', { label: 'string' }],
+    ['s57_intersect_conditional_arms', { label: 'string' }],
+    ['s59_intersect_converting_null', { k: USER_STATUS }],
+    ['s59_view_projection_matched', { label: 'string' }],
+    ['s61_array_identity_cast_covered', { k: 'string[]' }],
+    ['s61_intersect_untyped_value', { k: 'string[]' }],
     // c26a: I. The conversion to `user_status` is a function called for NULL, of a parameter and of an unread value
-    ['s68_case_param_to_status', { k: '' }, 'public.bytea'],
-    ['s68_call_case_to_status', { k: '' }],
+    ['s68_case_param_to_status', { k: USER_STATUS }, 'public.bytea'],
+    ['s68_call_case_to_status', { k: USER_STATUS }],
   ]
 
   it('refuses the declarations that remove a NULL the query makes', async () => {
@@ -350,11 +351,7 @@ ${refused.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 ${kept.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
-    expectNarrowed(
-      plain,
-      result,
-      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
-    )
+    expectNarrowed(plain, result, Object.fromEntries(kept.map(([fn, fields]) => [fn, fields])))
   }, 360_000)
 
   it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
@@ -404,9 +401,9 @@ ${declare('s68_rollup_not_null', { account_id: '', n: '' })}${declare('s68_singl
 }
 `)
     expectNarrowed(plain, kept, {
-      s68_rollup_not_null: ['account_id', 'n'],
-      s68_single_set: ['account_id'],
-      s68_case_under_rollup: ['k'],
+      s68_rollup_not_null: { account_id: 'number', n: 'number' },
+      s68_single_set: { account_id: 'number' },
+      s68_case_under_rollup: { k: 'number' },
     })
     // the negative control: the CASE with no ELSE of a plain GROUP BY is the query's NULL
     const refused = await run(`export type Overrides = {
