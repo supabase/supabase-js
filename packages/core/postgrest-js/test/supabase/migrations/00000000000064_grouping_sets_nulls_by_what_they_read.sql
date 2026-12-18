@@ -101,7 +101,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
 $$;
 
 -- ---- a cast to the unmodified type of the target before a typmod is no other cast
--- both spellings of the cast, in the item and in the output: three rows and the total, none NULL
+-- both spellings of the cast, in the item and in the output: the item is in both sets, so six rows (each id twice, once per
+-- set), no grand total and none NULL
 CREATE FUNCTION public.s64_typmod_identity_double() RETURNS TABLE (k numeric, n bigint)
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT coalesce(id::numeric::numeric(12, 2), 0) AS k, count(*) AS n FROM public.s61_items
