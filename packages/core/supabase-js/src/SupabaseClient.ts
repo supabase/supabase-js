@@ -27,6 +27,7 @@ import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
+  mergeHeaders,
   validateSupabaseUrl,
   type ResolvedSupabaseClientOptions,
 } from './lib/helpers'
@@ -685,7 +686,7 @@ export default class SupabaseClient<
     }
     return new SupabaseAuthClient({
       url: this.authUrl.href,
-      headers: { ...authHeaders, ...headers },
+      headers: mergeHeaders(authHeaders, headers),
       storageKey: storageKey,
       autoRefreshToken,
       persistSession,

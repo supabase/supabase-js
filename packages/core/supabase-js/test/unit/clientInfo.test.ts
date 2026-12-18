@@ -63,7 +63,8 @@ describe('global.clientInfo', () => {
 
     test.each([undefined, {}])('leaves the header alone for clientInfo %p', (clientInfo) => {
       const headers = resolveHeaders({ clientInfo, headers: { 'x-client-info': 'my-lib/1.0.0' } })
-      expect(headers).toEqual({ 'X-Client-Info': BASE, 'x-client-info': 'my-lib/1.0.0' })
+      // The caller's header replaces the SDK's whatever its casing, so only one is sent.
+      expect(headers).toEqual({ 'X-Client-Info': 'my-lib/1.0.0' })
       expect(resolveHeaders({ clientInfo })).toEqual({ 'X-Client-Info': BASE })
     })
 
