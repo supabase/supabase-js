@@ -807,3 +807,101 @@ describe('what a NULL made after the grouping is, and the sets a nested COALESCE
     expect(nulls(unmatched, 'label')).toHaveLength(1)
   })
 })
+
+// The rows of migration 00000000000061_set_operation_columns_and_type_identity.sql: an EXCEPT keeps what its left arm says of a
+// column only where the arm reaches the common type as it is, and carries no omission of a grouping set, a cast of an array
+// to its own type is no conversion, an array type the catalog does not tell of may be the array the cast is the identity
+// for, an INTERSECT resolves an untyped NULL with the type of the other arm, and a cast that reaches a type by another path
+// is another expression. `s61_items` has three rows (ids 10160-10162, the second without a status and a name).
+describe('the columns of a set operation, the identity of an array type and an untyped NULL (migration 61)', () => {
+  const nulls = <T>(rows: T[], field: keyof T) => rows.filter((row) => row[field] === null)
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+
+  test('F1: an EXCEPT does not carry the proof of a matched join across a cast function that maps NULL to a value', async () => {
+    // the marker of the item without a status is NULL, the cast function makes it `ONLINE`, and the id of that row stays NULL
+    expectType<
+      TypeEqual<Fns['s61_except_converting_marker']['Returns'][number]['k'], number | null>
+    >(true)
+    const converting = read(await postgrest.rpc('s61_except_converting_marker'))
+    expect(converting).toHaveLength(2)
+    expect(nulls(converting, 'k')).toHaveLength(1)
+    // the control: the arms are of one type, so a marker that is not NULL is a match
+    expectType<TypeEqual<Fns['s61_except_matching_marker']['Returns'][number]['k'], number>>(true)
+    const matching = read(await postgrest.rpc('s61_except_matching_marker'))
+    expect(matching).toEqual([{ k: 10162 }])
+  })
+
+  test('F4: an EXCEPT of the grand total leaves no NULL, and one that cannot remove it leaves the NULL', async () => {
+    expectType<TypeEqual<Fns['s61_except_grand_total']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const coalesce = read(await postgrest.rpc('s61_except_grand_total'))
+    expect(coalesce).toHaveLength(3)
+    expect(nulls(coalesce, 'k')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s61_except_grand_total_case']['Returns'][number]['k'], number | null>
+    >(true)
+    const caseRows = read(await postgrest.rpc('s61_except_grand_total_case'))
+    expect(caseRows).toHaveLength(3)
+    expect(nulls(caseRows, 'k')).toHaveLength(0)
+    // the control: the right arm has no row of NULLs, so the grand total stays
+    expectType<
+      TypeEqual<Fns['s61_except_grand_total_remains']['Returns'][number]['k'], number | null>
+    >(true)
+    const remains = read(await postgrest.rpc('s61_except_grand_total_remains'))
+    expect(remains).toHaveLength(4)
+    expect(nulls(remains, 'k')).toHaveLength(1)
+  })
+
+  test('F8: a conversion path the function supplies is the path written, and a path through another type is another one', async () => {
+    expectType<
+      TypeEqual<Fns['s61_function_cast_path_differs']['Returns'][number]['k'], number | null>
+    >(true)
+    const differs = read(await postgrest.rpc('s61_function_cast_path_differs'))
+    expect(differs).toHaveLength(6)
+    expect(nulls(differs, 'k')).toHaveLength(3)
+    // the control: the same expression, in every set
+    expectType<
+      TypeEqual<Fns['s61_function_cast_path_supplied']['Returns'][number]['k'], number | null>
+    >(true)
+    const supplied = read(await postgrest.rpc('s61_function_cast_path_supplied'))
+    expect(supplied).toHaveLength(6)
+    expect(nulls(supplied, 'k')).toHaveLength(0)
+  })
+
+  test('F9: a cast of an array to its own type is no conversion: the grand total row is still NULL', async () => {
+    expectType<TypeEqual<Fns['s61_array_identity_cast']['Returns'][number]['k'], string[] | null>>(
+      true
+    )
+    const identity = read(await postgrest.rpc('s61_array_identity_cast'))
+    expect(identity).toHaveLength(2)
+    expect(nulls(identity, 'k')).toHaveLength(1)
+    // the control: nothing makes the array NULL
+    const covered = read(await postgrest.rpc('s61_array_identity_cast_covered'))
+    expect(covered).toEqual([{ k: [] }])
+  })
+
+  test('F10: the array type of a domain the catalog does not tell of may be the array the cast is the identity for', async () => {
+    // `missing` is the grouped expression whichever way the cast is read, so no row has a NULL
+    expectType<
+      TypeEqual<Fns['s61_unlisted_array_name']['Returns'][number]['missing'], boolean | null>
+    >(true)
+    const unlisted = read(await postgrest.rpc('s61_unlisted_array_name'))
+    expect(unlisted).toHaveLength(2)
+    expect(nulls(unlisted, 'missing')).toHaveLength(0)
+  })
+
+  test('F11: an INTERSECT resolves an untyped NULL with the type of the other arm', async () => {
+    expectType<
+      TypeEqual<Fns['s61_intersect_untyped_null']['Returns'][number]['k'], string[] | null>
+    >(true)
+    const untyped = read(await postgrest.rpc('s61_intersect_untyped_null'))
+    expect(untyped).toEqual([{ k: null }])
+    // the control: the value the other arm has next to its NULL
+    const value = read(await postgrest.rpc('s61_intersect_untyped_value'))
+    expect(value).toEqual([{ k: ['x'] }])
+  })
+})

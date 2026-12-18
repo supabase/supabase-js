@@ -2418,12 +2418,27 @@ describe('a COALESCE and a CASE are expressions of the type they result in (c22a
     ).toEqual(['k:null!', 'n:nn'])
   })
 
-  it('leaves two of one result type unknown where an operand conversion may be what the other has', async () => {
-    // the controls: both are float8, and `coalesce` converts its `id::numeric` itself (to `float8`) where the other writes it
+  it('shows two of one result type to differ where the cast both write has another conversion path below it', async () => {
+    // both arguments are written `::float8`: the cast takes its operand as written, so `id::numeric` is no conversion the
+    // function supplies, and the two paths from `bigint` to `float8` are two expressions
     expect(await k('coalesce(id::numeric::float8, 0)', 'coalesce(id::float8, 0)')).toEqual([
-      'k:null',
+      'k:null!',
       'n:nn',
     ])
+    expect(await k('coalesce(id::float8, 0)', 'coalesce(id::numeric::float8, 0)')).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    expect(
+      await k(
+        'case when id > 0 then id::numeric::float8 else 0 end',
+        'case when id > 0 then id::float8 else 0 end'
+      )
+    ).toEqual(['k:null!', 'n:nn'])
+  })
+
+  it('leaves two of one result type unknown where an operand conversion may be what the other has', async () => {
+    // the controls: both are float8, and `coalesce` converts its `id::numeric` itself (to `float8`) where the other writes it
     expect(
       await k('coalesce(id::numeric::float8, 0.5::float8)', 'coalesce(id::numeric, 0.5::float8)')
     ).toEqual(['k:null', 'n:nn'])
@@ -2452,6 +2467,12 @@ describe('a conversion path is compared as written below the argument that suppl
       'n:nn',
     ])
     expect(await k('abs(id::numeric::float8)', 'abs(id::float4)')).toEqual(['k:null!', 'n:nn'])
+  })
+
+  it('keeps a conversion below the cast both sides write a difference, as it is not the one the function supplies', async () => {
+    expect(await k('sin(id::numeric::float8)', 'sin(id::float8)')).toEqual(['k:null!', 'n:nn'])
+    expect(await k('sin(id::float8)', 'sin(id::numeric::float8)')).toEqual(['k:null!', 'n:nn'])
+    expect(await k('abs(id::numeric::float8)', 'abs(id::float8)')).toEqual(['k:null!', 'n:nn'])
   })
 
   it('still reads the one conversion the function supplies as no difference', async () => {
@@ -2514,11 +2535,74 @@ describe('an array type of the application is the array of its element (c22a: F3
     expect(await missing('x::_s57_tag', body([], false))).toEqual(['missing:null', 'n:nn'])
   })
 
-  it('keeps the array of another element, and an array the catalog does not link, another type', async () => {
+  it('keeps the array of another element, and a `_name` the catalog lists with no element, another type', async () => {
     // the controls
     expect(await missing('x::public._s57_other')).toEqual(['missing:null!', 'n:nn'])
     expect(await missing('x::public.s57_other[]')).toEqual(['missing:null!', 'n:nn'])
-    expect(await missing('x::public._s57_tag', links([]))).toEqual(['missing:null!', 'n:nn'])
+    // a type the catalog lists and links to no element is no array of any: a type of its own
+    expect(
+      await missing('x::public._s57_tag', {
+        ...links([]),
+        listedTypes: [
+          { schema: 'public', name: 's57_tag' },
+          { schema: 'public', name: '_s57_tag' },
+        ],
+      })
+    ).toEqual(['missing:null!', 'n:nn'])
+  })
+
+  it('reads a `_name` the catalog does not tell of as unknown: it may be the array of the element (c23a: F10)', async () => {
+    // no link and no listing: the type may be the array type of `s57_tag`, which a snapshot that holds the domain alone
+    // does not link, so the cast is the identity or not and no difference is proven
+    expect(await missing('x::public._s57_tag', links([]))).toEqual(['missing:null', 'n:nn'])
+    expect(await missing('x::public.s57_tag[]', links([]))).toEqual(['missing:nn', 'n:nn'])
+  })
+
+  it('reads the `_name` of a domain the snapshot lists alone as unknown, and the linked one as the array (c23a: F10)', async () => {
+    // a domain of a schema outside the covered ones: the snapshot lists it, and its array type only where it is linked
+    const labelled: CatalogRelation = {
+      schema: 'public',
+      name: 'labelled',
+      kind: 'table',
+      columns: [col('id', 'bigint', true), col('label', 's50_private.label_value')],
+    }
+    const of = (arrayTypes: { schema: string; name: string; element: string }[]): TraceCatalog => ({
+      relations: [labelled],
+      searchPath: ['public'],
+      listedTypes: [{ schema: 's50_private', name: 'label_value' }],
+      ...(arrayTypes.length > 0 ? { arrayTypes } : {}),
+    })
+    const labels = (over: TraceCatalog) =>
+      columns(
+        `with s as materialized (select array_agg(label) as x from labelled group by id)
+         select x is null as missing, count(*) as n from s
+         group by (x::s50_private._label_value is null), rollup (x is null)`,
+        ['missing', 'n'],
+        over
+      )
+    expect(await labels(of([]))).toEqual(['missing:null', 'n:nn'])
+    // the control: the array type is linked to its element, so the cast is the identity
+    expect(
+      await labels(
+        of([{ schema: 's50_private', name: '_label_value', element: 's50_private.label_value' }])
+      )
+    ).toEqual(['missing:nn', 'n:nn'])
+  })
+
+  it('keeps the NULL a grouping makes through the cast of an array to its own type (c23a: F9)', async () => {
+    const identity = (cast: string) =>
+      columns(
+        `with a as materialized (select '{}'::public._s57_tag as x),
+              g as materialized (select x from a group by rollup (x))
+         select ${cast} as k from g`,
+        ['k'],
+        tags
+      )
+    expect(await identity('x::public._s57_tag')).toEqual(['k:null!'])
+    expect(await identity('x::public.s57_tag[]')).toEqual(['k:null!'])
+    expect(await identity('x')).toEqual(['k:null!'])
+    // the control: the array of another element is a conversion that a function may make
+    expect(await identity('x::public._s57_other')).toEqual(['k:null'])
   })
 })
 
@@ -2544,6 +2628,70 @@ describe('an INTERSECT imports the NULL of an arm that reaches the common type a
     expect(await k('null::int2', 'total from counts')).toEqual(['k:null!'])
     // an untyped NULL takes the type of the other arm
     expect(await k('null', 'status from items')).toEqual(['k:null!'])
+  })
+
+  it('leaves an untyped NULL unknown until the arms are given their common type (c23a: F11)', async () => {
+    // PostgreSQL resolves the unknown output of a leaf arm with the other arm's type, an array of an application type here:
+    // both are NULL of it, and the one row is NULL. It is no `text` that converts to the array
+    expect(await k('null', 'null::public.s57_tag[]')).toEqual(['k:null!'])
+    expect(await k('null::public.s57_tag[]', 'null')).toEqual(['k:null!'])
+    expect(await k("'x'", 'null::public.s57_tag[]')).toEqual(['k:nn'])
+    // the control: nothing else decides it, so it is the `text` of both arms
+    expect(await k('null', 'null')).toEqual(['k:null!'])
+  })
+})
+
+describe('every set operation builds its columns the same way: what an arm says of its NULLs counts as it reaches the common type (c23a: F1, F4)', () => {
+  const converting: TraceCatalog = {
+    ...catalog,
+    // a one-way implicit cast whose function may be called for NULL: `bytea` to `user_status`
+    functionCasts: [{ source: 'public.bytea', target: 'public.user_status' }],
+  }
+  const op = (name: string, left: string, right: string) =>
+    columns(`select ${left} as k ${name} select ${right}`, ['k'], converting)
+
+  it('keeps the NULL of a left arm that reaches the common type, and drops that of one a conversion may map to a value', async () => {
+    for (const name of ['except', 'union', 'union all']) {
+      // the controls: the same type, or a conversion between built-in types that keeps NULL
+      expect(await op(name, 'null::int4', '1::int8')).toEqual(['k:null!'])
+      expect(await op(name, 'null::public.user_status', "'ONLINE'::public.user_status")).toEqual([
+        'k:null!',
+      ])
+      // `s59_status_of_bytea` returns a value for NULL: the NULL is no NULL of the column, whatever the other arm
+      expect(await op(name, 'null::public.bytea', "'ONLINE'::public.user_status")).toEqual([
+        'k:null',
+      ])
+    }
+    // an EXCEPT is its left arm, and the right one has no say in the NULL of its rows
+    expect(await op('except', "'ONLINE'::public.user_status", 'null::public.bytea')).toEqual([
+      'k:nn',
+    ])
+  })
+
+  // the rows of the left arm that the right one leaves: a row that a LEFT JOIN did not match is NULL in the columns of the
+  // joined side, which a filter on one of them says matched
+  const matched = (right: string, left = "'a'::public.bytea") =>
+    columns(
+      `with j as materialized (
+         select r.marker, r.id from items i
+         left join (select ${left} as marker, id from items where status is not null) r on r.id = i.id
+         except select ${right}
+       )
+       select id as k from j where marker is not null`,
+      ['k'],
+      converting
+    )
+
+  it('keeps the proof that a join matched across the columns it passes through unchanged, or converts keeping NULL', async () => {
+    // the controls: the marker is of the type of the other arm, or converts to it with its NULL
+    expect(await matched("'a'::public.bytea, 10150::bigint")).toEqual(['k:nn'])
+    expect(await matched('1::int8, 10150::bigint', '1::int4')).toEqual(['k:nn'])
+  })
+
+  it('drops the proof that a join matched across a conversion that may map the NULL of the unmatched row to a value (c23a: F1)', async () => {
+    // the marker of an unmatched row is NULL, and `s59_status_of_bytea` makes it `ONLINE`: the filter proves no match, and
+    // the identifier stays what the join made it, NULL for a row that matched nothing
+    expect(await matched("'ONLINE'::public.user_status, 10150::bigint")).toEqual(['k:null!'])
   })
 })
 
@@ -2574,6 +2722,45 @@ describe('the shapes that carry no omission facts are a miss, never a refusal (c
     // the controls: the sets of the two columns never leave both out
     expect(await union('grouping sets ((id), (account_id))')).toEqual(['k:null'])
     expect(await lateral('grouping sets ((id), (account_id))')).toEqual(['k:null'])
+  })
+
+  // an EXCEPT is a boundary as well: its right arm may remove the only row that has both columns NULL
+  const except = (sets: string, right: string, selected = 'coalesce(u.id, u.account_id)') =>
+    columns(
+      `with ${g.replace('%SETS%', sets)}
+       select ${selected} as k
+       from (select id, account_id from g except ${right}) u`,
+      ['k']
+    )
+
+  it('does not refuse a declaration that an EXCEPT of the grand total makes valid (c23a: F4)', async () => {
+    const total = 'select null::bigint, null::bigint'
+    expect(await except('grouping sets ((id, account_id), ())', total)).toEqual(['k:null'])
+    expect(
+      await except(
+        'grouping sets ((id, account_id), ())',
+        total,
+        'case u.id when 10150 then u.id else u.account_id end'
+      )
+    ).toEqual(['k:null'])
+    // the controls: the grand total stays where the right arm cannot have a NULL row, and `g` read without the EXCEPT has it
+    expect(await except('rollup (id, account_id)', 'select 1::bigint, 1::bigint')).toEqual([
+      'k:null',
+    ])
+    expect(
+      await except(
+        'grouping sets ((id, account_id), ())',
+        'select 1::bigint, 1::bigint',
+        'case u.id when 10150 then u.id else u.account_id end'
+      )
+    ).toEqual(['k:null!'])
+    expect(
+      await columns(
+        `with ${g.replace('%SETS%', 'grouping sets ((id, account_id), ())')}
+         select coalesce(id, account_id) as k from g`,
+        ['k']
+      )
+    ).toEqual(['k:null!'])
   })
 })
 

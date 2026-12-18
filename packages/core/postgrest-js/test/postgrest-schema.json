@@ -12589,6 +12589,819 @@
         "volatility": "v"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_array_identity_cast",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s57_tag[]"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s57_tag[]"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_array_identity_cast()",
+        "source": "\n  WITH a AS MATERIALIZED (SELECT '{}'::public._s57_tag AS x),\n       g AS MATERIALIZED (SELECT x FROM a GROUP BY ROLLUP (x))\n  SELECT x::public._s57_tag AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_array_identity_cast_covered",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s57_tag[]"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s57_tag[]"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_array_identity_cast_covered()",
+        "source": "\n  WITH a AS MATERIALIZED (SELECT '{}'::public._s57_tag AS x),\n       g AS MATERIALIZED (SELECT x FROM a GROUP BY x)\n  SELECT x::public._s57_tag AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_except_converting_marker",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_except_converting_marker()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.marker, r.id\n    FROM public.s61_items i\n    LEFT JOIN (SELECT 'a'::public.bytea AS marker, m.id FROM public.s61_items m WHERE m.status IS NOT NULL) r ON r.id = i.id\n    EXCEPT SELECT 'ONLINE'::public.user_status, 10160::bigint\n  )\n  SELECT id AS k FROM j WHERE marker IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_except_grand_total",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_except_grand_total()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, count(*) AS n FROM public.s61_items s GROUP BY GROUPING SETS ((s.id, s.account_id), ())\n  )\n  SELECT coalesce(u.id, u.account_id) AS k\n  FROM (SELECT id, account_id FROM g EXCEPT SELECT NULL::bigint, NULL::bigint) u\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_except_grand_total_case",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_except_grand_total_case()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, count(*) AS n FROM public.s61_items s GROUP BY GROUPING SETS ((s.id, s.account_id), ())\n  )\n  SELECT CASE u.id WHEN 10160 THEN u.id ELSE u.account_id END AS k\n  FROM (SELECT id, account_id FROM g EXCEPT SELECT NULL::bigint, NULL::bigint) u\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_except_grand_total_remains",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_except_grand_total_remains()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, count(*) AS n FROM public.s61_items s GROUP BY GROUPING SETS ((s.id, s.account_id), ())\n  )\n  SELECT CASE u.id WHEN 10160 THEN u.id ELSE u.account_id END AS k\n  FROM (SELECT id, account_id FROM g EXCEPT SELECT 1::bigint, 1::bigint) u\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_except_matching_marker",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_except_matching_marker()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.marker, r.id\n    FROM public.s61_items i\n    LEFT JOIN (SELECT 'a'::public.bytea AS marker, m.id FROM public.s61_items m WHERE m.status IS NOT NULL) r ON r.id = i.id\n    EXCEPT SELECT 'a'::public.bytea, 10160::bigint\n  )\n  SELECT id AS k FROM j WHERE marker IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_function_cast_path_differs",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "double precision"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_function_cast_path_differs()",
+        "source": "\n  SELECT sin(t.id::numeric::float8) AS k, count(*) AS n\n  FROM public.s61_items t GROUP BY sin(t.id::float8), ROLLUP (sin(t.id::numeric::float8))\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_function_cast_path_supplied",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "double precision"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_function_cast_path_supplied()",
+        "source": "\n  SELECT sin(t.id::numeric::float8) AS k, count(*) AS n\n  FROM public.s61_items t GROUP BY sin(t.id::numeric), ROLLUP (sin(t.id::numeric::float8))\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_intersect_untyped_null",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s57_tag[]"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s57_tag[]"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_intersect_untyped_null()",
+        "source": "\n  SELECT NULL AS k INTERSECT SELECT NULL::public.s57_tag[]\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_intersect_untyped_value",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s57_tag[]"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s57_tag[]"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_intersect_untyped_value()",
+        "source": "\n  SELECT '{x}' AS k INTERSECT SELECT v.x FROM (VALUES ('{x}'::public.s57_tag[]), (NULL)) v(x)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s61_unlisted_array_name",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "missing",
+            "type": "boolean"
+          },
+          {
+            "name": "n",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s61_unlisted_array_name()",
+        "source": "\n  WITH s AS MATERIALIZED (SELECT array_agg(v.label) AS x FROM public.s50_private_values v GROUP BY v.id)\n  SELECT x IS NULL AS missing, count(*) AS n FROM s GROUP BY (x::s50_private._label_value IS NULL), ROLLUP (x IS NULL)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_converted_arm",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.user_status"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.user_status"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_converted_arm()",
+        "source": "\n  WITH src AS MATERIALIZED (\n    SELECT s.status, 'a'::public.bytea AS tag FROM public.s62_items s WHERE s.status IS NOT NULL\n  ),\n  h AS MATERIALIZED (\n    SELECT status, tag, grouping(status) AS subtotal FROM src GROUP BY GROUPING SETS ((status, tag), ())\n  )\n  SELECT CASE WHEN subtotal = 1 THEN tag ELSE status END AS k FROM h\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_key_fallback",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_key_fallback()",
+        "source": "\n  WITH labels AS MATERIALIZED (\n    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a, s.id::text AS c FROM public.s62_items s\n  ),\n  g AS MATERIALIZED (SELECT a, c FROM labels GROUP BY a, ROLLUP (c))\n  SELECT coalesce(a, 'x'::text) AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_key_kept",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_key_kept()",
+        "source": "\n  WITH labels AS MATERIALIZED (\n    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a, s.id::text AS c FROM public.s62_items s\n  ),\n  g AS MATERIALIZED (SELECT a, c FROM labels GROUP BY a, ROLLUP (c))\n  SELECT coalesce(a, c) AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_key_kept_star",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_key_kept_star()",
+        "source": "\n  WITH labels AS MATERIALIZED (\n    SELECT CASE WHEN s.status IS NULL THEN 'none'::text END AS a, s.id::text AS c FROM public.s62_items s\n  ),\n  g AS MATERIALIZED (SELECT * FROM labels GROUP BY a, ROLLUP (c))\n  SELECT coalesce(a, c) AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_key_stored",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "text"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "text"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_key_stored()",
+        "source": "\n  WITH kept AS MATERIALIZED (SELECT s.note AS d, s.id::text AS c FROM public.s62_items s),\n  g AS MATERIALIZED (SELECT d, c FROM kept GROUP BY d, ROLLUP (c))\n  SELECT coalesce(d, c) AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_case_same_type_arm",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.user_status"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.user_status"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_case_same_type_arm()",
+        "source": "\n  WITH src AS MATERIALIZED (\n    SELECT s.status, 'ONLINE'::public.user_status AS tag FROM public.s62_items s WHERE s.status IS NOT NULL\n  ),\n  h AS MATERIALIZED (\n    SELECT status, tag, grouping(status) AS subtotal FROM src GROUP BY GROUPING SETS ((status, tag), ())\n  )\n  SELECT CASE WHEN subtotal = 1 THEN tag ELSE status END AS k FROM h\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_coalesce_converted_arm",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.user_status"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.user_status"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_coalesce_converted_arm()",
+        "source": "\n  WITH src AS MATERIALIZED (\n    SELECT s.status, 'a'::public.bytea AS tag FROM public.s62_items s WHERE s.status IS NOT NULL\n  ),\n  h AS MATERIALIZED (\n    SELECT status, tag FROM src GROUP BY GROUPING SETS ((status, tag), ())\n  )\n  SELECT coalesce(tag, status) AS k FROM h\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_coalesce_same_type_arm",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.user_status"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.user_status"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_coalesce_same_type_arm()",
+        "source": "\n  WITH src AS MATERIALIZED (\n    SELECT s.status, 'ONLINE'::public.user_status AS tag FROM public.s62_items s WHERE s.status IS NOT NULL\n  ),\n  h AS MATERIALIZED (\n    SELECT status, tag FROM src GROUP BY GROUPING SETS ((status, tag), ())\n  )\n  SELECT coalesce(tag, status) AS k FROM h\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_join_after_sets_null",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_join_after_sets_null()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT coalesce(CASE WHEN n > 1 THEN id ELSE account_id END, NULL::bigint) AS k\n  FROM g LEFT JOIN (VALUES (0::bigint)) d(v) ON g.id IS NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_join_after_sets_value",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_join_after_sets_value()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT coalesce(CASE WHEN n > 1 THEN id ELSE account_id END, d.v) AS k\n  FROM g LEFT JOIN (VALUES (0::bigint)) d(v) ON g.id IS NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_named_keys_kept",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_named_keys_kept()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.id AS rid, r.account_id AS acct\n    FROM public.s62_items l LEFT JOIN public.s62_items r ON r.id = l.id AND l.status IS NOT NULL\n    GROUP BY r.id, r.account_id, ROLLUP (l.id)\n  )\n  SELECT acct AS k FROM j WHERE rid IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_named_keys_unmatched",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_named_keys_unmatched()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.id AS rid, r.account_id AS acct\n    FROM public.s62_items l LEFT JOIN public.s62_items r ON r.id = l.id AND l.status IS NOT NULL\n    GROUP BY r.id, r.account_id, ROLLUP (l.id)\n  )\n  SELECT acct AS k FROM j\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_named_rollup_kept",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_named_rollup_kept()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.id AS rid, r.account_id AS acct\n    FROM public.s62_items l LEFT JOIN public.s62_items r ON r.id = l.id AND l.status IS NOT NULL\n    GROUP BY r.account_id, ROLLUP (r.id)\n  )\n  SELECT acct AS k FROM j WHERE rid IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_named_rollup_omitted",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_named_rollup_omitted()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.id AS rid, r.account_id AS acct\n    FROM public.s62_items l LEFT JOIN public.s62_items r ON r.id = l.id AND l.status IS NOT NULL\n    GROUP BY r.account_id, ROLLUP (r.id)\n  )\n  SELECT rid AS k FROM j WHERE acct IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_where_none",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_where_none()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT CASE WHEN n > 1 THEN id ELSE account_id END AS k FROM g\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_where_status_case",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_where_status_case()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT CASE WHEN n > 1 THEN id ELSE account_id END AS k FROM g WHERE status IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_where_status_coalesce",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_where_status_coalesce()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT coalesce(id, account_id) AS k FROM g WHERE status IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s62_where_status_null",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s62_where_status_null()",
+        "source": "\n  WITH g AS MATERIALIZED (\n    SELECT s.id, s.account_id, s.status, count(*) AS n FROM public.s62_items s\n    GROUP BY GROUPING SETS ((s.id, s.account_id, s.status), ())\n  )\n  SELECT CASE WHEN n > 1 THEN id ELSE account_id END AS k FROM g WHERE status IS NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "plpgsql",
+        "name": "s63_write_item",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "trigger"
+        },
+        "schema": "public",
+        "searchPath": null,
+        "signature": "public.s63_write_item()",
+        "source": null,
+        "strict": false,
+        "volatility": "v"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -29314,6 +30127,696 @@
             "identity": null,
             "name": "id",
             "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "account_id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s61_items",
+        "rowSecurity": false,
+        "rowType": "public.s61_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "account_id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "status",
+            "notNull": false,
+            "type": "public.user_status",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 5,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "note",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s62_items",
+        "rowSecurity": false,
+        "rowType": "public.s62_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_cond_both",
+        "rowSecurity": false,
+        "rowType": "public.s63_cond_both",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_cond_insert",
+        "rowSecurity": false,
+        "rowType": "public.s63_cond_insert",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_cond_trigger",
+        "rowSecurity": false,
+        "rowType": "public.s63_cond_trigger",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": true
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_cond_update",
+        "rowSecurity": false,
+        "rowType": "public.s63_cond_update",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n        CASE\n            WHEN visible THEN secret\n            ELSE NULL::text\n        END AS secret\n   FROM public.s63_items t;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": true,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": true,
+            "identity": null,
+            "name": "visible",
+            "notNull": true,
+            "type": "boolean",
+            "updatable": true
+          },
+          {
+            "attnum": 4,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s63_items",
+        "rowSecurity": false,
+        "rowType": "public.s63_items",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_outer_cond_both",
+        "rowSecurity": false,
+        "rowType": "public.s63_outer_cond_both",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n    secret\n   FROM public.s63_cond_both;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_outer_cond_insert",
+        "rowSecurity": false,
+        "rowType": "public.s63_outer_cond_insert",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n    secret\n   FROM public.s63_cond_insert;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": false,
+            "type": "bigint",
+            "updatable": true
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "name",
+            "notNull": false,
+            "type": "text",
+            "updatable": true
+          },
+          {
+            "attnum": 3,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "secret",
+            "notNull": false,
+            "type": "text",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": true,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s63_outer_cond_trigger",
+        "rowSecurity": false,
+        "rowType": "public.s63_outer_cond_trigger",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": " SELECT id,\n    name,\n    secret\n   FROM public.s63_cond_trigger;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "id",
+            "notNull": true,
             "type": "integer",
             "updatable": true
           },
@@ -33699,6 +35202,86 @@
       },
       {
         "base": null,
+        "element": "public.s61_items",
+        "kind": "b",
+        "name": "_s61_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s62_items",
+        "kind": "b",
+        "name": "_s62_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_cond_both",
+        "kind": "b",
+        "name": "_s63_cond_both",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_cond_insert",
+        "kind": "b",
+        "name": "_s63_cond_insert",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_cond_trigger",
+        "kind": "b",
+        "name": "_s63_cond_trigger",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_cond_update",
+        "kind": "b",
+        "name": "_s63_cond_update",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_items",
+        "kind": "b",
+        "name": "_s63_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_outer_cond_both",
+        "kind": "b",
+        "name": "_s63_outer_cond_both",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_outer_cond_insert",
+        "kind": "b",
+        "name": "_s63_outer_cond_insert",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s63_outer_cond_trigger",
+        "kind": "b",
+        "name": "_s63_outer_cond_trigger",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -35942,6 +37525,86 @@
         "element": null,
         "kind": "c",
         "name": "s60_update_rule",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s61_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s62_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_cond_both",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_cond_insert",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_cond_trigger",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_cond_update",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_items",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_outer_cond_both",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_outer_cond_insert",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s63_outer_cond_trigger",
         "notNull": false,
         "schema": "public"
       },
@@ -46768,6 +48431,37 @@
       ],
       [
         {
+          "qiName": "s62_named_keys_kept",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_named_keys_kept",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "get_personal_users",
           "qiSchema": "public"
         },
@@ -47001,6 +48695,37 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_named_rollup_omitted",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_named_rollup_omitted",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -47513,6 +49238,37 @@
       ],
       [
         {
+          "qiName": "s62_where_status_coalesce",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_where_status_coalesce",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s59_case_over_rollup",
           "qiSchema": "public"
         },
@@ -47817,6 +49573,37 @@
       ],
       [
         {
+          "qiName": "s61_intersect_untyped_value",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_intersect_untyped_value",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "_s57_tag",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s29_guarded_key",
           "qiSchema": "public"
         },
@@ -47941,6 +49728,37 @@
       ],
       [
         {
+          "qiName": "s61_function_cast_path_supplied",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_function_cast_path_supplied",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s52_coalesce_domain_literal",
           "qiSchema": "public"
         },
@@ -47988,6 +49806,37 @@
                 "contents": [
                   {
                     "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_except_grand_total_remains",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_except_grand_total_remains",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -48058,6 +49907,37 @@
                 "contents": [
                   {
                     "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_coalesce_same_type_arm",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_coalesce_same_type_arm",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "user_status",
                     "qiSchema": "public"
                   },
                   false
@@ -49000,6 +50880,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_except_matching_marker",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_except_matching_marker",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -50645,6 +52556,37 @@
       ],
       [
         {
+          "qiName": "s61_except_converting_marker",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_except_converting_marker",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s14_via_view",
           "qiSchema": "public"
         },
@@ -50746,6 +52688,37 @@
       ],
       [
         {
+          "qiName": "s61_array_identity_cast_covered",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_array_identity_cast_covered",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "_s57_tag",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_message_texts",
           "qiSchema": "public"
         },
@@ -50764,6 +52737,37 @@
                   "qiSchema": "pg_catalog"
                 },
                 "tag": "Scalar"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_named_rollup_kept",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_named_rollup_kept",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
               },
               "tag": "SetOf"
             },
@@ -50815,6 +52819,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s46_explicit_scale_change",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_function_cast_path_differs",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_function_cast_path_differs",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -51195,6 +53230,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_where_status_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_where_status_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -52042,6 +54108,37 @@
       ],
       [
         {
+          "qiName": "s62_case_key_stored",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_key_stored",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s29_nullable_key",
           "qiSchema": "public"
         },
@@ -52241,6 +54338,37 @@
       ],
       [
         {
+          "qiName": "s61_except_grand_total_case",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_except_grand_total_case",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s57_grouped_self_join",
           "qiSchema": "public"
         },
@@ -52320,6 +54448,68 @@
                   {
                     "qiName": "text",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_array_identity_cast",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_array_identity_cast",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "_s57_tag",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_case_same_type_arm",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_same_type_arm",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "user_status",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -52525,6 +54715,37 @@
       ],
       [
         {
+          "qiName": "s62_join_after_sets_value",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_join_after_sets_value",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_grouped_count",
           "qiSchema": "public"
         },
@@ -52545,6 +54766,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_intersect_untyped_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_intersect_untyped_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "_s57_tag",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -52827,6 +55079,68 @@
                 "contents": [
                   {
                     "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_coalesce_converted_arm",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_coalesce_converted_arm",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "user_status",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_case_key_kept",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_key_kept",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -54649,6 +56963,37 @@
       ],
       [
         {
+          "qiName": "s62_join_after_sets_null",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_join_after_sets_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s18_orgs_bypassing_view",
           "qiSchema": "public"
         },
@@ -54878,6 +57223,37 @@
       ],
       [
         {
+          "qiName": "s62_case_key_fallback",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_key_fallback",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "username_label",
           "qiSchema": "personal"
         },
@@ -54986,6 +57362,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s59_case_disjoint_sets",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_where_status_case",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_where_status_case",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -55255,6 +57662,37 @@
       ],
       [
         {
+          "qiName": "s62_where_none",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_where_none",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_coalesce_text_first",
           "qiSchema": "public"
         },
@@ -55408,6 +57846,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_case_key_kept_star",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_key_kept_star",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "text",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -55594,6 +58063,37 @@
                 "contents": [
                   {
                     "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_unlisted_array_name",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_unlisted_array_name",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -55872,6 +58372,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s61_except_grand_total",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s61_except_grand_total",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -57136,6 +59667,37 @@
       ],
       [
         {
+          "qiName": "s62_named_keys_unmatched",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_named_keys_unmatched",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s59_array_agg_other_domain_array",
           "qiSchema": "public"
         },
@@ -57222,6 +59784,37 @@
                 "contents": [
                   {
                     "qiName": "messages",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s62_case_converted_arm",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s62_case_converted_arm",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "user_status",
                     "qiSchema": "public"
                   },
                   false
@@ -58847,6 +61440,106 @@
       ],
       [
         {
+          "qiName": "s63_cond_trigger",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_cond_trigger",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_outer_cond_trigger",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_outer_cond_trigger",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s32_checked_rows",
           "qiSchema": "public"
         },
@@ -59692,6 +62385,56 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s43_unchecked_things",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_cond_both",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_cond_both",
           "tablePKCols": [
             "id"
           ],
@@ -63040,6 +65783,79 @@
       ],
       [
         {
+          "qiName": "s62_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "account_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "account_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "note": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "note",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s62_items",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s49_cascaded_named_users",
           "qiSchema": "public"
         },
@@ -63830,6 +66646,66 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "s14_orgs",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": false,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "visible": {
+              "colDefault": "true",
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "visible",
+              "colNominalType": "boolean",
+              "colNullable": false,
+              "colType": "boolean"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s63_items",
           "tablePKCols": [
             "id"
           ],
@@ -65192,6 +68068,56 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s55_checked_over_disabled_rules",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_outer_cond_insert",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_outer_cond_insert",
           "tablePKCols": [
             "id"
           ],
@@ -67353,6 +70279,56 @@
       ],
       [
         {
+          "qiName": "s63_cond_insert",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_cond_insert",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s51_checked_over_both_intercepted",
           "qiSchema": "public"
         },
@@ -67615,6 +70591,106 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s14_subscriptions",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_cond_update",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_cond_update",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s63_outer_cond_both",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": true,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "secret": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "secret",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": true,
+          "tableName": "s63_outer_cond_both",
           "tablePKCols": [
             "id"
           ],
@@ -69298,6 +72374,69 @@
           "tableInsertable": true,
           "tableIsView": true,
           "tableName": "s55_over_archive_origin",
+          "tablePKCols": [
+            "id"
+          ],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s61_items",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "account_id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "account_id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "id": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "id",
+              "colNominalType": "bigint",
+              "colNullable": false,
+              "colType": "bigint"
+            },
+            "name": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [],
+              "colMaxLen": null,
+              "colName": "name",
+              "colNominalType": "text",
+              "colNullable": true,
+              "colType": "text"
+            },
+            "status": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "status",
+              "colNominalType": "public.user_status",
+              "colNullable": true,
+              "colType": "public.user_status"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s61_items",
           "tablePKCols": [
             "id"
           ],

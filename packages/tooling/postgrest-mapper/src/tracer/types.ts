@@ -221,8 +221,9 @@ export interface TraceCatalog {
   /**
    * The arrays of the types outside `pg_catalog` the catalog lists, each with its element type as `format_type`
    * spells it (`public.s57_tag`, `pg_catalog` names bare). `x::public._s57_tag` is the array of the element, the
-   * type a cast to `public.s57_tag[]` names. Absent: no array of such a type is known, and a cast to one keeps no
-   * identity.
+   * type a cast to `public.s57_tag[]` names. A `_name` that is neither linked nor listed (`listedTypes`) may be the
+   * array of an element the catalog does not tell the array of, and a cast to it has no known type. Absent: no array of
+   * such a type is known, and every such `_name` is read that way.
    */
   arrayTypes?: { schema: string; name: string; element: string }[]
 }
