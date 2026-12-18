@@ -303,6 +303,15 @@ export default class GoTrueClient {
    */
   protected autoRefreshGeneration = 0
   /**
+   * Incremented whenever background auto-refresh is explicitly torn down
+   * (`stopAutoRefresh()` or `dispose()`). Visibility recovery captures this
+   * value before awaiting recovery and checks it before restarting the ticker,
+   * so teardown that happens while recovery is in flight remains effective.
+   * Kept separate from `autoRefreshGeneration`, which also advances on
+   * successful refreshes and session saves.
+   */
+  protected autoRefreshTeardownGeneration = 0
+  /**
    * Set when `autoRefreshMaxFailures` stops the ticker. A later successful reset
    * clears it and resumes background refresh when `autoRefreshToken` is enabled
    * and the tab is visible (or the platform has no visibility concept).
@@ -5551,6 +5560,7 @@ export default class GoTrueClient {
    * ```
    */
   async stopAutoRefresh() {
+    this.autoRefreshTeardownGeneration += 1
     this.autoRefreshStoppedByFailureCap = false
     this._resetAutoRefreshFailureState(false)
     this._removeVisibilityChangedCallback()
@@ -5588,6 +5598,7 @@ export default class GoTrueClient {
    * ```
    */
   async dispose(): Promise<void> {
+    this.autoRefreshTeardownGeneration += 1
     this.autoRefreshStoppedByFailureCap = false
     this._resetAutoRefreshFailureState(false)
     this._removeVisibilityChangedCallback()
@@ -5808,6 +5819,7 @@ export default class GoTrueClient {
     this._debug(methodName, 'visibilityState', document.visibilityState)
 
     if (document.visibilityState === 'visible') {
+      const teardownGeneration = this.autoRefreshTeardownGeneration
       if (!calledFromInitialize) {
         // called when the visibility has changed, i.e. the browser
         // transitioned from hidden -> visible so we need to see if the session
@@ -5837,9 +5849,12 @@ export default class GoTrueClient {
       }
 
       // Decide after recovery: a successful _recoverAndRefresh() can clear the
-      // failure cap that stopped the ticker while this tab was hidden.
+      // failure cap that stopped the ticker while this tab was hidden. Skip
+      // restarting if stopAutoRefresh() or dispose() ran while recovery was in
+      // flight so teardown remains effective.
       if (
         this.autoRefreshToken &&
+        teardownGeneration === this.autoRefreshTeardownGeneration &&
         !this._isAutoRefreshFailureCapReached() &&
         document.visibilityState === 'visible'
       ) {

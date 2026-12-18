@@ -693,4 +693,122 @@ describe('autoRefreshMaxFailures', () => {
       await client.dispose()
     }
   })
+
+  it('stopAutoRefresh() during in-flight visibility recovery prevents restarting the ticker', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('stop-during-recovery', 3600)),
+    })
+    // No failure cap: explicit teardown must invalidate pending recovery starts.
+    const client = createClient(storage, jest.fn(), {
+      autoRefreshToken: true,
+    })
+
+    const globalObject = globalThis as unknown as { window?: unknown; document?: unknown }
+    const originalWindow = globalObject.window
+    const originalDocument = globalObject.document
+
+    try {
+      await client.initialize()
+
+      let finishRecovery: () => void = () => {}
+      let signalRecoveryStarted: () => void = () => {}
+      const recoveryStarted = new Promise<void>((resolve) => {
+        signalRecoveryStarted = resolve
+      })
+      // @ts-expect-error stub private method to keep recovery in flight
+      client._recoverAndRefresh = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishRecovery = resolve
+            signalRecoveryStarted()
+          })
+      )
+
+      globalObject.window = { addEventListener: jest.fn(), removeEventListener: jest.fn() }
+      globalObject.document = { visibilityState: 'visible' }
+
+      // @ts-expect-error exercise the private visibility handler directly
+      const visibilityPromise = client._onVisibilityChanged(false)
+      await recoveryStarted
+
+      // Teardown while the visibility handler is suspended in recovery.
+      await client.stopAutoRefresh()
+      finishRecovery()
+      await visibilityPromise
+
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+    } finally {
+      if (originalWindow === undefined) {
+        delete globalObject.window
+      } else {
+        globalObject.window = originalWindow
+      }
+      if (originalDocument === undefined) {
+        delete globalObject.document
+      } else {
+        globalObject.document = originalDocument
+      }
+      await client.dispose()
+    }
+  })
+
+  it('dispose() during in-flight visibility recovery prevents restarting the ticker', async () => {
+    const storage = memoryLocalStorageAdapter({
+      [STORAGE_KEY]: JSON.stringify(makeSession('dispose-during-recovery', 3600)),
+    })
+    // No failure cap: explicit teardown must invalidate pending recovery starts.
+    const client = createClient(storage, jest.fn(), {
+      autoRefreshToken: true,
+    })
+
+    const globalObject = globalThis as unknown as { window?: unknown; document?: unknown }
+    const originalWindow = globalObject.window
+    const originalDocument = globalObject.document
+
+    try {
+      await client.initialize()
+
+      let finishRecovery: () => void = () => {}
+      let signalRecoveryStarted: () => void = () => {}
+      const recoveryStarted = new Promise<void>((resolve) => {
+        signalRecoveryStarted = resolve
+      })
+      // @ts-expect-error stub private method to keep recovery in flight
+      client._recoverAndRefresh = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finishRecovery = resolve
+            signalRecoveryStarted()
+          })
+      )
+
+      globalObject.window = { addEventListener: jest.fn(), removeEventListener: jest.fn() }
+      globalObject.document = { visibilityState: 'visible' }
+
+      // @ts-expect-error exercise the private visibility handler directly
+      const visibilityPromise = client._onVisibilityChanged(false)
+      await recoveryStarted
+
+      // Teardown while the visibility handler is suspended in recovery.
+      await client.dispose()
+      finishRecovery()
+      await visibilityPromise
+
+      // @ts-expect-error inspect protected field in test
+      expect(client.autoRefreshTicker).toBeNull()
+    } finally {
+      if (originalWindow === undefined) {
+        delete globalObject.window
+      } else {
+        globalObject.window = originalWindow
+      }
+      if (originalDocument === undefined) {
+        delete globalObject.document
+      } else {
+        globalObject.document = originalDocument
+      }
+      await client.dispose()
+    }
+  })
 })
