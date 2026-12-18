@@ -15,7 +15,10 @@ import { createTempProject } from './support/project'
 // operation, VALUES and a grouping set carry those of migration 54 (`s54_*`); the family an aggregate has, the result
 // types of the operators around an operand conversion, a function's conversion of a stacked cast, the spellings of an
 // array type, the sets that omit complementary columns, an INTERSECT of an arm of NULLs, a type named `pg_...` and an
-// aggregate over a domain those of migration 57 (`s57_*`).
+// aggregate over a domain those of migration 57 (`s57_*`); a NULL made after the grouping, a nested COALESCE and a CASE over
+// the columns of the sets, the type of a COALESCE and a CASE, the array type of a domain spelled `_name`, an INTERSECT of
+// an arm a cast function maps NULL to a value for, and a named column projection of a matched join those of migration 59
+// (`s59_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -173,6 +176,27 @@ const FUNCTIONS = [
   's57_array_name_owned',
   's57_array_agg_domain',
   's57_array_agg_domain_base',
+  's59_coalesce_case_fallback',
+  's59_coalesce_null_fallback',
+  's59_flat_coalesce_lone',
+  's59_nested_coalesce_lone',
+  's59_nested_coalesce_covered',
+  's59_case_over_rollup',
+  's59_case_over_rollup_covered',
+  's59_case_disjoint_sets',
+  's59_coalesce_other_result',
+  's59_case_other_result',
+  's59_coalesce_same_result',
+  's59_array_agg_domain_array_name',
+  's59_array_agg_other_domain_array',
+  's59_intersect_converting_null',
+  's59_intersect_text_null',
+  's59_union_disjoint_sets',
+  's59_lateral_values_disjoint_sets',
+  's59_named_projection_matched',
+  's59_view_projection_matched',
+  's59_named_projection_lone',
+  's59_named_projection_unmatched',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -970,6 +994,8 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
   // the functions whose rows have a NULL in the field, and those whose rows have none
   const refused = [
     ['s57_arith_other_result', { k: '' }],
+    // the conversion of `sin(id::numeric)` is the function's own, the one through `float4` is not (c22a: F2)
+    ['s57_function_other_hop', { k: '' }],
     ['s57_array_other_type', { k: '' }],
     ['s57_grouped_empty_set', { label: '' }],
     ['s57_grouped_disjoint_sets', { label: '' }],
@@ -1039,6 +1065,112 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       for (const [fn, fields] of kept)
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
+})
+
+describe('a NULL made after the grouping, the type a COALESCE and a CASE result in, and a named projection of a matched join (c22a: F1-F6, F8, F12)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F3: the array type of a domain, spelled `_name`, is the array of the domain', () => {
+    expect(rowOf('s59_array_agg_domain_array_name')).toBe('missing: boolean; n: number')
+    // the control: the array type of another domain is another type
+    expect(rowOf('s59_array_agg_other_domain_array')).toBe('missing: boolean | null; n: number')
+  })
+
+  it('F4: a COALESCE and a CASE written twice are one expression, one of another result type is another', () => {
+    expect(rowOf('s59_coalesce_same_result')).toBe('k: number; n: number')
+    expect(rowOf('s59_coalesce_other_result')).toBe('k: number | null; n: number')
+    expect(rowOf('s59_case_other_result')).toBe('k: number | null; n: number')
+  })
+
+  it('F5: a nested COALESCE has the value of the set that keeps every argument its flat form has', () => {
+    expect(rowOf('s59_nested_coalesce_covered')).toBe('label: string')
+    expect(rowOf('s59_nested_coalesce_lone')).toBe('label: string | null')
+    expect(rowOf('s59_flat_coalesce_lone')).toBe('label: string | null')
+  })
+
+  // the functions whose rows have a NULL in the field, and those whose rows have none
+  const refused = [
+    // a NULL fallback is a NULL, where the CASE one is a value
+    ['s59_coalesce_null_fallback', { k: '' }],
+    ['s59_flat_coalesce_lone', { label: '' }],
+    ['s59_nested_coalesce_lone', { label: '' }],
+    ['s59_case_over_rollup', { k: '' }],
+    ['s59_coalesce_other_result', { k: '' }],
+    ['s59_case_other_result', { k: '' }],
+    ['s59_array_agg_other_domain_array', { missing: '' }],
+    ['s59_intersect_text_null', { k: '' }],
+    // the sets that omit `a` keep the NULL of the sets, matched or not, and an unmatched join has its own
+    ['s59_named_projection_lone', { label: '' }],
+    ['s59_named_projection_unmatched', { label: '' }],
+  ] as const
+  // every row has a value, where the verdict is no more than a NULL that may not be made (so the field is declared)
+  const kept = [
+    ['s59_coalesce_case_fallback', { k: '' }],
+    ['s59_case_over_rollup_covered', { k: '' }],
+    ['s59_case_disjoint_sets', { k: '' }],
+    ['s59_intersect_converting_null', { k: '' }],
+    // a UNION ALL and a lateral VALUES row carry no facts of the sets: a miss for a grand total, never a refusal here
+    ['s59_union_disjoint_sets', { k: '' }],
+    ['s59_lateral_values_disjoint_sets', { k: '' }],
+    ['s59_named_projection_matched', { label: '' }],
+    ['s59_view_projection_matched', { label: '' }],
+  ] as const
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    const messages = conflicts(result)
+    expect(messages).toHaveLength(refused.length)
+    for (const [fn] of refused)
+      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    expectNarrowed(
+      plain,
+      result,
+      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+    )
+  }, 360_000)
+
+  it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const hasNull = async (fn: string, field: string): Promise<boolean> => {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${fn}()`)
+        expect(rows.length).toBeGreaterThan(0)
+        return rows.some((row) => row[field] === null)
+      }
+      for (const [fn, fields] of refused)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
+      for (const [fn, fields] of kept)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+      // the functions whose rows the planner proves have a value
+      for (const [fn, field] of [
+        ['s59_coalesce_same_result', 'k'],
+        ['s59_nested_coalesce_covered', 'label'],
+        ['s59_array_agg_domain_array_name', 'missing'],
+      ] as const)
+        expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
     } finally {
       await client.end()
     }
