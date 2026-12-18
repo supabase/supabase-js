@@ -49,6 +49,7 @@ import {
   getItemAsync,
   insecureUserWarningProxy,
   isBrowser,
+  migratePKCEVerifiers,
   parseParametersFromURL,
   pkceVerifierSlotKey,
   removeAllPKCEVerifiers,
@@ -202,6 +203,7 @@ const DEFAULT_OPTIONS: Omit<
 > = {
   url: GOTRUE_URL,
   storageKey: STORAGE_KEY,
+  legacyStorageKeys: [],
   autoRefreshToken: true,
   persistSession: true,
   detectSessionInUrl: true,
@@ -228,12 +230,16 @@ async function lockNoOp<R>(name: string, acquireTimeout: number, fn: () => Promi
 /**
  * Caches JWKS values for all clients created in the same environment. This is
  * especially useful for shared-memory execution environments such as Vercel's
- * Fluid Compute, AWS Lambda or Supabase's Edge Functions. Regardless of how
- * many clients are created, if they share the same storage key they will use
- * the same JWKS cache, significantly speeding up getClaims() with asymmetric
- * JWTs.
+ * Fluid Compute, AWS Lambda or Supabase's Edge Functions. Clients that fetch
+ * the same JWKS URL share one cache entry, significantly speeding up
+ * getClaims() with asymmetric JWTs.
+ *
+ * The cache is keyed on the URL the keys were fetched from, never on the
+ * storage key. Storage keys are caller-chosen or derived from a short
+ * non-cryptographic hash, so two projects can share one; keying trust material
+ * on it would let one project's JWKS verify another project's JWTs.
  */
-const GLOBAL_JWKS: { [storageKey: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
+const GLOBAL_JWKS: { [jwksUrl: string]: { cachedAt: number; jwks: { keys: JWK[] } } } = {}
 
 // Warn once per JS realm, not per client instance — server-side apps can
 // construct many clients per process and must not be spammed.
@@ -268,26 +274,40 @@ export default class GoTrueClient {
    * The storage key used to identify the values saved in localStorage
    */
   protected storageKey: string
+  /**
+   * Storage keys a previous default persisted the session under. Migrated to
+   * `storageKey` once, at the top of `_initialize()`. See
+   * `GoTrueClientOptions.legacyStorageKeys`.
+   */
+  protected legacyStorageKeys: string[]
 
   protected flowType: AuthFlowType
+
+  /**
+   * URL of this project's JWKS. Also the key into {@link GLOBAL_JWKS}, so the
+   * cached keys and the endpoint they were fetched from can never diverge.
+   */
+  private get jwksUrl(): string {
+    return `${this.url}/.well-known/jwks.json`
+  }
 
   /**
    * The JWKS used for verifying asymmetric JWTs
    */
   protected get jwks() {
-    return GLOBAL_JWKS[this.storageKey]?.jwks ?? { keys: [] }
+    return GLOBAL_JWKS[this.jwksUrl]?.jwks ?? { keys: [] }
   }
 
   protected set jwks(value: { keys: JWK[] }) {
-    GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], jwks: value }
+    GLOBAL_JWKS[this.jwksUrl] = { ...GLOBAL_JWKS[this.jwksUrl], jwks: value }
   }
 
   protected get jwks_cached_at() {
-    return GLOBAL_JWKS[this.storageKey]?.cachedAt ?? Number.MIN_SAFE_INTEGER
+    return GLOBAL_JWKS[this.jwksUrl]?.cachedAt ?? Number.MIN_SAFE_INTEGER
   }
 
   protected set jwks_cached_at(value: number) {
-    GLOBAL_JWKS[this.storageKey] = { ...GLOBAL_JWKS[this.storageKey], cachedAt: value }
+    GLOBAL_JWKS[this.jwksUrl] = { ...GLOBAL_JWKS[this.jwksUrl], cachedAt: value }
   }
 
   protected autoRefreshToken: boolean
@@ -417,6 +437,9 @@ export default class GoTrueClient {
   constructor(options: GoTrueClientOptions) {
     const settings = { ...DEFAULT_OPTIONS, ...options }
     this.storageKey = settings.storageKey
+    this.legacyStorageKeys = (settings.legacyStorageKeys ?? []).filter(
+      (key) => key && key !== this.storageKey
+    )
 
     this.instanceID = GoTrueClient.nextInstanceID[this.storageKey] ?? 0
     GoTrueClient.nextInstanceID[this.storageKey] = this.instanceID + 1
@@ -471,11 +494,6 @@ export default class GoTrueClient {
           `${this._logPrefix()} The "lock" option is deprecated and will be removed in v3. The client now coordinates session refreshes without a lock, so most apps can drop the option. See https://github.com/supabase/supabase-js/blob/master/packages/core/auth-js/migrations/lockless-coordination.md`
         )
       }
-    }
-
-    if (!this.jwks) {
-      this.jwks = { keys: [] }
-      this.jwks_cached_at = Number.MIN_SAFE_INTEGER
     }
 
     this.mfa = {
@@ -670,6 +688,15 @@ export default class GoTrueClient {
    */
   private async _initialize(): Promise<InitializeResult> {
     try {
+      // Runs before the PKCE callback detection below: `_isPKCECallback` looks
+      // up verifier slots under `storageKey`, and a flow started under a legacy
+      // key must still be found after the redirect. Guarded here (not only
+      // inside) so clients without legacy keys keep the exact pre-existing
+      // initialization timing — no extra await before the first storage read.
+      if (this.persistSession && this.legacyStorageKeys.length > 0) {
+        await this._migrateLegacyStorageKeys()
+      }
+
       let params: { [parameter: string]: string } = {}
       let callbackUrlType = 'none'
 
@@ -4914,6 +4941,68 @@ export default class GoTrueClient {
   }
 
   /**
+   * One-time move of persisted state from `legacyStorageKeys` to `storageKey`.
+   *
+   * - `storageKey` empty: the first legacy key holding a session-shaped value
+   *   is copied to `storageKey`, along with its `-user` entry (in `storage`
+   *   and `userStorage`) and pending PKCE verifiers.
+   * - `storageKey` populated: nothing is copied; the new key wins.
+   *
+   * In both cases the legacy entries are removed afterwards. Leaving them
+   * behind would keep a stale refresh token in storage that an old-SDK tab
+   * could later rotate, tripping GoTrue's refresh-token reuse detection for
+   * the whole token family. Never throws — a failed migration must not block
+   * initialization.
+   */
+  private async _migrateLegacyStorageKeys() {
+    const debugName = '#_migrateLegacyStorageKeys()'
+
+    try {
+      let hasCurrentSession = (await getItemAsync(this.storage, this.storageKey)) !== null
+
+      for (const legacyKey of this.legacyStorageKeys) {
+        const legacySession = await getItemAsync(this.storage, legacyKey)
+
+        if (legacySession === null) {
+          continue
+        }
+
+        if (!hasCurrentSession && this._isValidSession(legacySession)) {
+          this._debug(debugName, 'moving session from', legacyKey, 'to', this.storageKey)
+
+          await setItemAsync(this.storage, this.storageKey, legacySession)
+          hasCurrentSession = true
+
+          const legacyUser = await getItemAsync(this.storage, legacyKey + '-user')
+          if (legacyUser !== null) {
+            await setItemAsync(this.storage, this.storageKey + '-user', legacyUser)
+          }
+
+          if (this.userStorage) {
+            const legacyStoredUser = await getItemAsync(this.userStorage, legacyKey + '-user')
+            if (legacyStoredUser !== null) {
+              await setItemAsync(this.userStorage, this.storageKey + '-user', legacyStoredUser)
+            }
+          }
+
+          await migratePKCEVerifiers(this.storage, legacyKey, this.storageKey)
+        } else {
+          this._debug(debugName, 'discarding stale entries under', legacyKey)
+          await removeAllPKCEVerifiers(this.storage, legacyKey)
+        }
+
+        await removeItemAsync(this.storage, legacyKey)
+        await removeItemAsync(this.storage, legacyKey + '-user')
+        if (this.userStorage) {
+          await removeItemAsync(this.userStorage, legacyKey + '-user')
+        }
+      }
+    } catch (error) {
+      this._debug(debugName, 'failed to migrate legacy storage keys', error)
+    }
+  }
+
+  /**
    * Recovers the session from LocalStorage and refreshes the token
    * Note: this method is async to accommodate for AsyncStorage e.g. in React native.
    */
@@ -6663,7 +6752,7 @@ export default class GoTrueClient {
       return jwk
     }
     // jwk isn't cached in memory so we need to fetch it from the well-known endpoint
-    const { data, error } = await _request(this.fetch, 'GET', `${this.url}/.well-known/jwks.json`, {
+    const { data, error } = await _request(this.fetch, 'GET', this.jwksUrl, {
       headers: this.headers,
     })
     if (error) {
