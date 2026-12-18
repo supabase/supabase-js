@@ -88,13 +88,33 @@ export function routineOverload(fn: SupplementaryFunction): RoutineOverload {
  * returns the attributes of that type, whatever its one OUT column is called (`f(OUT u users)` answers the columns of
  * `users`, not a `u` key): `undefined`, as for a function with no OUT column.
  */
-export function outColumnRows(
+function outColumnRows(
   fn: Pick<RoutineOverload, 'returns' | 'outColumns'>
 ): { name: string; type: string }[] | undefined {
   const { kind, type } = fn.returns
   return (kind === 'scalar' || type === 'record') && fn.outColumns?.length
     ? fn.outColumns
     : undefined
+}
+
+/**
+ * What a routine returns, decided once for everything that reads its result (the printer's descriptor, the tracer's
+ * output columns): the OUT columns (`columns`), an anonymous `record` with none (`record`), a named row type (`row`:
+ * the row type of a relation, a composite, or a domain over one, which the catalog counts as a row type: its attributes
+ * are those of the type underneath, `attributesOf`) or a scalar (`scalar`, `void` included).
+ */
+export type RoutineShape =
+  | { shape: 'columns'; columns: { name: string; type: string }[] }
+  | { shape: 'record' }
+  | { shape: 'row'; type: string }
+  | { shape: 'scalar' }
+
+export function routineShape(fn: Pick<RoutineOverload, 'returns' | 'outColumns'>): RoutineShape {
+  const columns = outColumnRows(fn)
+  if (columns !== undefined) return { shape: 'columns', columns }
+  const { kind, type } = fn.returns
+  if (kind !== 'composite') return { shape: 'scalar' }
+  return type === 'record' ? { shape: 'record' } : { shape: 'row', type }
 }
 
 /** Every overload of every function of the exposed schemas, in the catalog's order (schema, name, then oid). */

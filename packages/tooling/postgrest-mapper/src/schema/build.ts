@@ -1,6 +1,12 @@
 import { PgParser } from '@supabase/pg-parser'
 import { relationKey } from '../keys'
-import { normalizeType } from '../printer/pg-types'
+import {
+  attributesOf,
+  catalogTypeFacts,
+  normalizeType,
+  rowTypeOf,
+  type TypeContext,
+} from '../printer/pg-types'
 import type {
   AggregateOverloads,
   CatalogRelation,
@@ -8,7 +14,7 @@ import type {
   TraceInput,
   UserDefinitions,
 } from '../tracer/types'
-import { outColumnRows } from './routines'
+import { routineShape } from './routines'
 import type {
   Supplementary,
   SupplementaryFunction,
@@ -306,34 +312,44 @@ export function buildFunctionTraceInputs(
     options.exposedSchemas ??
       [...supplementary.relations, ...supplementary.referencedRelations].map((r) => r.schema)
   )
-  // the columns of each row type: name and declared type
-  const rowTypes = new Map<string, { name: string; type: string }[]>()
-  for (const r of [...supplementary.relations, ...supplementary.referencedRelations])
-    rowTypes.set(
-      relationKey(r.schema, r.name),
-      r.columns.map((c) => ({ name: c.name, type: c.type }))
-    )
-  for (const c of supplementary.composites)
-    rowTypes.set(
-      relationKey(c.schema, c.name),
-      c.attributes.map((a) => ({ name: a.name, type: a.type }))
-    )
+  // the attributes of a row type as the printer reads them (`attributesOf`): the row type of a relation or a composite,
+  // or the one under a domain over either
+  const types = catalogTypeFacts([...supplementary.types, ...supplementary.referencedTypes])
+  const rowContext: TypeContext = {
+    enums: new Set(),
+    composites: new Set(supplementary.composites.map((c) => relationKey(c.schema, c.name))),
+    relations: new Map(
+      [...supplementary.relations, ...supplementary.referencedRelations].map((r) => [
+        relationKey(r.schema, r.name),
+        rowTypeOf(r.columns),
+      ])
+    ),
+    domains: types.domains,
+    arrays: types.arrays,
+  }
   // one catalog per search path: the functions of a schema share it
   const catalogs = new Map<string, TraceCatalog>()
   const out: ReturnType<typeof buildFunctionTraceInputs> = []
   for (const fn of supplementary.functions) {
     if (fn.language !== 'sql' || !fn.source) continue
-    const returned = normalizeType(fn.returns.type)
-    const returnedKey =
-      fn.returns.kind === 'composite' && returned.schema !== undefined && returned.dims === 0
-        ? relationKey(returned.schema, returned.name)
+    // the columns of the rows the caller reads, as the printer reads them (`routineShape`): the OUT columns of a function
+    // that returns `record` or one scalar, else the attributes of the row type it returns (a domain over one included:
+    // its result is one whole datum, `returnedWhole`). A function with one OUT column of a row type returns that type's
+    // rows, so that column names no attribute of them: the function's own name is a column only where the attributes
+    // are not known.
+    const rows = routineShape(fn)
+    const attributes =
+      rows.shape === 'row'
+        ? attributesOf(rows.type, rowContext, supplementary.composites)
         : undefined
-    // the columns of the rows the caller reads, as the printer reads them (`outColumnRows`): the OUT columns of a function
-    // that returns `record` or one scalar, else the attributes of the row type it returns. A function with one OUT
-    // column of a row type returns that type's rows, so that column names no attribute of them.
-    const rowType = returnedKey !== undefined ? rowTypes.get(returnedKey) : undefined
-    const columns = outColumnRows(fn)
-    const outputs = columns ?? rowType ?? [{ name: fn.name, type: fn.returns.type }]
+    const outputs =
+      rows.shape === 'columns'
+        ? rows.columns
+        : (attributes ?? [{ name: fn.name, type: fn.returns.type }])
+    const returned = rows.shape === 'row' ? normalizeType(rows.type) : undefined
+    const throughDomain =
+      returned?.schema !== undefined &&
+      types.domains.has(relationKey(returned.schema, returned.name))
     // the schemas the body resolves a function name in, whole: any of them may hold an overload of `count`
     let functionPath = [fn.schema, ...base]
     if (fn.searchPath != null) {
@@ -367,8 +383,11 @@ export function buildFunctionTraceInputs(
         parameters: fn.argNames ?? fn.argTypes.map(() => ''),
         parameterTypes: fn.argTypes,
         functionName: fn.name,
-        ...(columns === undefined && rowType !== undefined
-          ? { returnedComposite: fn.returns.type }
+        ...(attributes !== undefined
+          ? {
+              returnedComposite: fn.returns.type,
+              ...(throughDomain ? { returnedWhole: true } : {}),
+            }
           : {}),
       },
     })

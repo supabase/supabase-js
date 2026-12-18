@@ -1,6 +1,6 @@
 import type { PlanForm } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { outColumnRows, routineOverload, type RoutineArg, type Supplementary } from '../schema'
+import { routineOverload, routineShape, type RoutineArg, type Supplementary } from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
@@ -180,26 +180,25 @@ export function buildRoutineDescriptors(
     const methods: RpcMethod[] =
       overload.volatility !== 'volatile' && body === null ? ['GET', 'HEAD', 'POST'] : ['POST']
 
-    const { kind, setof, type } = fn.returns
+    const { setof, type } = fn.returns
     const proof = proofs.get(overload.signature)
-    const columns = outColumnRows(fn)
-    const table = columns !== undefined
+    const rows = routineShape(fn)
     // the array dimensions of the type: a domain over an array is an array, whatever else it is
-    const dims = table ? 0 : classifyType(type, dimsContext).dims
+    const dims = rows.shape === 'columns' ? 0 : classifyType(type, dimsContext).dims
     let result: RoutineResult
     // OUT columns describe the rows of a function that returns `record` or one scalar (`f(INOUT n int)`). One OUT
     // column of a named row type returns that row, expanded (`f(OUT u users)` answers the columns of `users`, not
-    // a `u` key), which is the composite branch below, as it is for the planner.
-    if (table) {
+    // a `u` key), which is the `row` shape, as it is for the planner.
+    if (rows.shape === 'columns') {
       result = {
         kind: 'table',
         setof,
         form: setof ? 'rowset' : 'single-composite',
         type,
-        columns,
+        columns: rows.columns,
         nullable: false,
       }
-    } else if (kind === 'composite' && type === 'record') {
+    } else if (rows.shape === 'record') {
       // the planner reads an anonymous record as a scalar: it has no columns to select
       result = {
         kind: 'anonymous-record',
@@ -208,7 +207,7 @@ export function buildRoutineDescriptors(
         type,
         nullable: true,
       }
-    } else if (kind === 'composite') {
+    } else if (rows.shape === 'row') {
       result = {
         kind: 'named-composite',
         setof,
@@ -249,7 +248,9 @@ export function buildRoutineDescriptors(
       // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
       // with a row per element, while an array is the one value of a function returning it
       setof:
-        !setof && dims === 0 ? null : { isSetofReturn: setof, elementType: table ? null : type },
+        !setof && dims === 0
+          ? null
+          : { isSetofReturn: setof, elementType: rows.shape === 'columns' ? null : type },
     })
     out.set(k, list)
   }

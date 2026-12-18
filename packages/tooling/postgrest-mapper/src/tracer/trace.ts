@@ -163,6 +163,9 @@ type Verdict = Pick<
   | 'conditional'
   | 'exact'
   | 'alwaysNull'
+  | 'guarded'
+  | 'joinNull'
+  | 'own'
 >
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
@@ -451,6 +454,23 @@ function operatorName(expr: Node): string | undefined {
  */
 const KEEPS_NULL_INPUT = ['array_agg', 'json_agg', 'jsonb_agg']
 const SKIPS_NULL_INPUT = ['bool_and', 'bool_or', 'every', 'string_agg']
+const SKIPS_NULL_INPUT_TYPE: Record<string, ExactType | undefined> = {
+  bool_and: exactOfType('bool').exact,
+  bool_or: exactOfType('bool').exact,
+  every: exactOfType('bool').exact,
+}
+/**
+ * The parameter type of the first argument of `SKIPS_NULL_INPUT`, which the argument is converted to: `bool` for the
+ * boolean aggregates. `string_agg` takes `text` or `bytea`: its argument's own type when it is one of them (nothing is
+ * converted), else none, which the argument may reach through any cast function of a user.
+ */
+function skippedInputType(name: string, input: Verdict): ExactType | undefined {
+  if (name !== 'string_agg') return SKIPS_NULL_INPUT_TYPE[name]
+  const own = input.exact ?? exactOfType(input.type).exact
+  const takes =
+    own?.schema === 'pg_catalog' && own.dims === 0 && ['text', 'bytea'].includes(own.name)
+  return takes ? { ...own, modifier: '' } : undefined
+}
 /** The aggregates `groupedAggregate` proves something about (`count` has its own facts, `AggregateOverloads`) */
 export const TRUSTED_AGGREGATES = [...KEEPS_NULL_INPUT, ...SKIPS_NULL_INPUT]
 
@@ -530,27 +550,6 @@ function mentionsColumn(node: Node): boolean {
 function conjuncts(node: Node): Node[] {
   const bool = node?.BoolExpr
   return bool?.boolop === 'AND_EXPR' ? (bool.args ?? []).flatMap(conjuncts) : [node]
-}
-
-/**
- * Whether a scalar subquery always yields exactly one row whose only value is an EXISTS: no FROM, so no row to
- * filter, and nothing that could remove the row (WHERE, HAVING, LIMIT, OFFSET) or add one (set operations, VALUES).
- */
-function selectsOnlyExists(subselect: Node): boolean {
-  const s = subselect?.SelectStmt
-  return (
-    s !== undefined &&
-    (s.op ?? 'SETOP_NONE') === 'SETOP_NONE' &&
-    !s.fromClause?.length &&
-    !s.valuesLists?.length &&
-    !s.whereClause &&
-    !s.havingClause &&
-    !s.groupClause?.length &&
-    !s.limitCount &&
-    !s.limitOffset &&
-    s.targetList?.length === 1 &&
-    s.targetList[0].ResTarget?.val?.SubLink?.subLinkType === 'EXISTS_SUBLINK'
-  )
 }
 
 /** A type nothing has decided becomes `text` where a query returns it (PostgreSQL 10 and later). */
@@ -765,7 +764,9 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
 }
 
 /** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`, `own`) */
-const joinRecovery = (c: Col): Pick<Col, 'guarded' | 'joinNull' | 'own'> => ({
+const joinRecovery = (
+  c: Pick<Col, 'guarded' | 'joinNull' | 'own'>
+): Pick<Col, 'guarded' | 'joinNull' | 'own'> => ({
   ...(c.guarded ? { guarded: c.guarded } : {}),
   ...(c.joinNull ? { joinNull: c.joinNull } : {}),
   ...(c.own ? { own: c.own } : {}),
@@ -797,7 +798,7 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
   // takes the join's alone and leaves the column what it was
   const mark = ({ conditional, ...c }: Col): Col =>
     c.guarded
-      ? { ...c, guarded: [...c.guarded, join] }
+      ? { ...c, queryNull: c.queryNull ?? reason, guarded: [...c.guarded, join] }
       : c.nullable
         ? c.queryNull === undefined
           ? { ...c, queryNull: reason, joinNull: [join] }
@@ -1063,11 +1064,7 @@ function crossing(
  * joins that recover it (a value that a conversion may map NULL to is no NULL of the result, and the join facts say when
  * a NULL it was is one). A value that was not NULL is nullable where a cast function may convert it.
  */
-function cross<T extends Verdict & Pick<Partial<Col>, 'guarded' | 'joinNull' | 'own'>>(
-  index: CatalogIndex,
-  v: T,
-  to: ExactType | undefined
-): T {
+function cross<T extends Verdict>(index: CatalogIndex, v: T, to: ExactType | undefined): T {
   const { identity, transparent, keepsNonNull } = crossing(index, v, to)
   if (identity) return v
   const { source: _source, via: _via, ...converted } = v
@@ -1131,8 +1128,8 @@ class Run {
       return this.setOperation(op, left, right)
     }
     if (stmt.valuesLists?.length) {
-      if (!stmt.limitCount && !stmt.limitOffset)
-        this.guarantees.set(stmt, 'VALUES lists at least one row')
+      const guarantee = await this.guaranteesRow(stmt, EMPTY, inner)
+      if (guarantee) this.guarantees.set(stmt, guarantee)
       return this.values(stmt, inner)
     }
     return this.simple(stmt, inner, arm)
@@ -1254,7 +1251,7 @@ class Run {
     for (const item of stmt.fromClause ?? [])
       scope = concat(scope, await this.fromItem(item, ctx, scope))
 
-    const guarantee = await this.simpleRowGuarantee(stmt, scope, ctx)
+    const guarantee = await this.guaranteesRow(stmt, scope, ctx)
     if (guarantee) this.guarantees.set(stmt, guarantee)
 
     // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain, and says the
@@ -1278,8 +1275,6 @@ class Run {
         continue
       }
       const verdict = await this.expr(rt.val, scope, ctx, grouping)
-      // a column named as it is, as `*` gives it, keeps what lets a proof that an outer join matched recover it
-      const named = rt.val?.ColumnRef ? this.findColumn(scope, strings(fields)) : undefined
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
@@ -1288,46 +1283,60 @@ class Run {
         ...(!arm && verdict.type === UNKNOWN && verdict.exact === undefined
           ? exactOfType('text')
           : {}),
-        ...(typeof named === 'object' ? joinRecovery(named) : {}),
       })
     }
     return boundary ? out.map(opaque) : out
   }
 
   /**
-   * Whether a plain SELECT returns a row for any data: nothing removes or multiplies rows, and either it has no FROM
-   * and no WHERE (one row), or it is an ungrouped aggregate query (an aggregate in the target list, no GROUP BY, no
-   * HAVING: one row even over an empty input). A set operation, LIMIT, OFFSET or a function call that is no builtin
-   * aggregate in the target list, the sort, DISTINCT ON or a window (which can be set-returning, or a window function)
-   * gives no guarantee.
+   * Why a SELECT or a VALUES list returns a row for any data (`undefined` when it can return none): the one decision
+   * every conclusion that assumes a row rests on (the result of a function, a scalar subquery). Nothing may remove or
+   * multiply rows (a set operation, LIMIT, OFFSET, GROUP BY, HAVING), and either the query has no FROM and no WHERE
+   * (one row), or it is an ungrouped aggregate query (an aggregate in the target list: one row even over an empty
+   * input), or it is a VALUES list. A function call that is no builtin aggregate in the target list, the sort, DISTINCT
+   * ON or a window (which can be set-returning, or a window function) gives no guarantee: a set-returning function
+   * there can return no row, and then no row is left.
    */
-  private async simpleRowGuarantee(
-    stmt: Node,
-    scope: Scope,
-    ctx: Ctx
-  ): Promise<string | undefined> {
-    if (stmt.groupClause?.length || stmt.havingClause || stmt.limitCount || stmt.limitOffset)
+  private async guaranteesRow(stmt: Node, scope: Scope, ctx: Ctx): Promise<string | undefined> {
+    if ((stmt.op ?? 'SETOP_NONE') !== 'SETOP_NONE' || stmt.limitCount || stmt.limitOffset)
       return undefined
+    const hidden = { aggregates: 0, other: false }
+    await this.scanForAggregates(
+      [stmt.sortClause, stmt.distinctClause, stmt.windowClause],
+      scope,
+      ctx,
+      hidden
+    )
+    if (hidden.other) return undefined
+    if (stmt.valuesLists?.length) return 'VALUES lists at least one row'
+    if (stmt.groupClause?.length || stmt.havingClause) return undefined
     const found = { aggregates: 0, other: false }
     for (const target of stmt.targetList ?? []) {
       await this.scanForAggregates(target.ResTarget?.val, scope, ctx, found)
     }
     if (found.other) return undefined
-    // a set-returning function in the sort, in DISTINCT ON or in a window can return no row, and then no row is left
-    const ordering = { aggregates: 0, other: false }
-    await this.scanForAggregates(
-      [stmt.sortClause, stmt.distinctClause, stmt.windowClause],
-      scope,
-      ctx,
-      ordering
-    )
-    if (ordering.other) return undefined
     if (!stmt.fromClause?.length) {
       return stmt.whereClause ? undefined : 'a query without FROM or WHERE returns exactly one row'
     }
     return found.aggregates > 0
       ? 'an ungrouped aggregate query returns exactly one row, even over no input'
       : undefined
+  }
+
+  /**
+   * Whether a scalar subquery yields exactly one row whose only value is an EXISTS, which is true or false: it returns a
+   * row (`guaranteesRow`) and has no FROM to multiply it, so the subquery is never NULL.
+   */
+  private async selectsOnlyExists(subselect: Node, ctx: Ctx): Promise<boolean> {
+    const s = subselect?.SelectStmt
+    return (
+      s !== undefined &&
+      !s.fromClause?.length &&
+      !s.valuesLists?.length &&
+      s.targetList?.length === 1 &&
+      s.targetList[0].ResTarget?.val?.SubLink?.subLinkType === 'EXISTS_SUBLINK' &&
+      (await this.guaranteesRow(s, EMPTY, ctx)) !== undefined
+    )
   }
 
   /**
@@ -1642,16 +1651,17 @@ class Run {
         const reason = 'merged column of a FULL JOIN'
         return { name, nullable: true, reason, id: ++this.columnIds }
       }
-      const kept = (type === 'JOIN_RIGHT' ? r : l) ?? {
-        name,
-        nullable: true,
-        reason: 'unresolved USING column',
-      }
+      const unresolved: Col = { name, nullable: true, reason: 'unresolved USING column' }
+      const kept = (type === 'JOIN_RIGHT' ? r : l) ?? unresolved
       // both sides are coerced to one type and modifier, which is theirs only where they agree
       if (sameExact(l?.exact, r?.exact)) return kept
       const { type: common, ...exact } = l && r ? commonTyped(this.catalog, [l, r]) : {}
-      // the value of the one side, converted: nullable where a cast function may make a NULL of it
-      const read = cross(this.catalog, kept, exact.exact)
+      // the value of the side the merge reads, converted: nullable where a cast function may make a NULL of it. An inner
+      // join reads the side that needs no conversion where there is one (`buildMergedJoinVar`), so either of them: the
+      // column is non-null only where both are
+      const sides = type === 'JOIN_INNER' ? [l ?? unresolved, r ?? unresolved] : [kept]
+      const converted = sides.map((side) => cross(this.catalog, side, exact.exact))
+      const read: Verdict = converted.find((side) => side.nullable) ?? converted[0]!
       return {
         name,
         nullable: read.nullable,
@@ -1796,11 +1806,23 @@ class Run {
           return { nullable: false, ...typed }
         }
         const inner = await this.expr(n.arg, scope, ctx, grouping)
-        // The cast replaces the value, so the inner provenance is dropped.
+        // The cast replaces the value, so the inner provenance is dropped. What says when the value is NULL crosses a
+        // transparent cast, and so does what says when an outer join recovers it, together, where the cast never makes a
+        // NULL of a value. A cast that may (`timestamptz` to `time`) keeps neither of an outer join's: the join that
+        // matched is no proof of the value, and its NULL is no refusal of a declaration the cast's value may satisfy
         if (inner.nullable) {
+          const transparent = crossing(this.catalog, inner, exact).transparent
+          const keeps =
+            transparent &&
+            target !== undefined &&
+            inner.type !== undefined &&
+            castKeepsNonNull(settle(inner.type), target)
+          const recovery = joinRecovery(inner)
+          const carries = transparent && (keeps || Object.keys(recovery).length === 0)
           return {
             ...nullable(inner.reason ?? 'cast of a nullable expression'),
-            ...(crossing(this.catalog, inner, exact).transparent ? nulls(inner) : {}),
+            ...(carries ? nulls(inner) : {}),
+            ...(keeps ? recovery : {}),
             ...typed,
           }
         }
@@ -1900,7 +1922,7 @@ class Run {
       case 'SubLink':
         // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
         if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, ...BOOL }
-        if (n.subLinkType === 'EXPR_SUBLINK' && selectsOnlyExists(n.subselect)) {
+        if (n.subLinkType === 'EXPR_SUBLINK' && (await this.selectsOnlyExists(n.subselect, ctx))) {
           return { nullable: false, ...BOOL }
         }
         return nullable('subquery')
@@ -2069,7 +2091,11 @@ class Run {
       return undefined
     if (!call.args?.length) return undefined
     const inputs = await this.operands(call, scope, ctx, grouping)
-    if (skips && inputs[0]!.nullable) return undefined
+    // the aggregate skips the NULLs of the argument it receives: the value converted to the parameter type, which is
+    // nullable where a cast function of a user may make a NULL of it. A parameter type the tracer cannot tell
+    // (`skippedInputType`) is unknown, which no cast function of the argument's type may leave
+    if (skips && cross(this.catalog, inputs[0]!, skippedInputType(name, inputs[0]!)).nullable)
+      return undefined
     return { nullable: false, ...groupedAggregateType(this.catalog, name, inputs) }
   }
 
@@ -2172,6 +2198,8 @@ class Run {
           queryNull: found.queryNull,
           conditional: found.conditional,
           alwaysNull: found.alwaysNull,
+          // the join ids are those of this scope: an outer scope's are no fact of this query's conditions
+          ...(candidate === scope ? joinRecovery(found) : {}),
         }
       }
       // A single name that is a range table entry is a whole-row reference.
@@ -2240,6 +2268,26 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       arrays: run.catalog.arrays,
       listed: run.catalog.listed,
     })
+    // One selected expression of a function that returns a row type is one whole datum where it is that type or converts
+    // to it, which is the only reading of a domain over one and of an expression when the attributes are not one: the
+    // attributes are not followed, so none is proven or has a source. The NULLs the query makes of the datum are still
+    // told: where the datum is NULL, the row the caller reads has every attribute NULL.
+    if (
+      input.returnedComposite !== undefined &&
+      cols.length === 1 &&
+      (input.returnedWhole === true || input.columns.length !== 1)
+    ) {
+      const datum = cross(run.catalog, cols[0]!, exactOf(input.returnedComposite))
+      return {
+        columns: input.columns
+          .map((name) => ({
+            name,
+            ...nullable('the value is one whole row: its attributes are not followed'),
+            ...nulls(datum),
+          }))
+          .map(toTraced),
+      }
+    }
     if (cols.length !== input.columns.length) {
       return fallback(
         input,
