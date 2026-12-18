@@ -148,6 +148,52 @@ create function soundness.case_same(boolean) returns table (m soundness.mood) la
   as $$ select case when $1 then 'sad'::soundness.mood else 'happy'::soundness.mood end $$;
 create function soundness.coalesce_same(soundness.mood) returns table (m soundness.mood) language sql
   as $$ select coalesce($1, 'sad'::soundness.mood) $$;
+
+-- F7 (c30): string_agg over an argument that an implicit cast function of a user converts to text, and returns NULL for
+create type soundness.flag as enum ('yes', 'no');
+create function soundness.flag_text(soundness.flag) returns text language sql immutable
+  as $$ select case when pg_catalog.enum_eq($1, 'yes'::soundness.flag) then 'y' end $$;
+create cast (soundness.flag as text) with function soundness.flag_text(soundness.flag) as implicit;
+create function soundness.flag_agg() returns table (g int, v text) language sql
+  as $$ select g, pg_catalog.string_agg(v, ',') from (values (1, 'no'::soundness.flag)) x(g, v) group by g $$;
+create function soundness.text_agg() returns table (g int, v text) language sql
+  as $$ select g, pg_catalog.string_agg(v, ',') from (values (1, 'a'::text)) x(g, v) group by g $$;
+
+-- A1 (c30a): an operator of a user and a function in attribute notation are functions, and may return a set. A subquery
+-- sorted by an empty set has no row, so its only row is NULL
+create schema soundness_ops;
+create function soundness_ops.no_ints(int, int) returns setof boolean language sql
+  as $$ select true where false $$;
+create function soundness_ops.no_texts(text, text) returns setof boolean language sql
+  as $$ select true where false $$;
+create operator soundness_ops.## (leftarg = int, rightarg = int, function = soundness_ops.no_ints);
+create operator soundness_ops.~~ (leftarg = text, rightarg = text, function = soundness_ops.no_texts);
+create operator soundness_ops.~~* (leftarg = text, rightarg = text, function = soundness_ops.no_texts);
+create function soundness.no_labels(soundness.items) returns setof text language sql
+  as $$ select 'x'::text where false $$;
+create function soundness.sorted_by_operator() returns table (v text) language sql
+  set search_path = soundness_ops, pg_catalog
+  as $$ select (select exists (select 1) order by 1 ## 0)::text $$;
+create function soundness.sorted_by_like() returns table (v text) language sql
+  set search_path = soundness_ops, pg_catalog
+  as $$ select (select exists (select 1) order by 'a'::text like 'b'::text)::text $$;
+create function soundness.sorted_by_ilike() returns table (v text) language sql
+  set search_path = soundness_ops, pg_catalog
+  as $$ select (select exists (select 1) order by 'a'::text ilike 'b'::text)::text $$;
+create function soundness.sorted_by_attribute() returns table (v text) language sql
+  set search_path = soundness_ops, soundness, pg_catalog
+  as $$ select (select exists (select 1) order by i.no_labels)::text from soundness.items i $$;
+create function soundness.sorted_by_attribute_of_expression() returns table (v text) language sql
+  set search_path = soundness_ops, soundness, pg_catalog
+  as $$ select (select exists (select 1) order by (i).no_labels)::text from soundness.items i $$;
+-- the controls: the builtin operators of the same kinds, and a column of the enclosing query
+create function soundness.sorted_by_builtins() returns table (v text) language sql
+  set search_path = pg_catalog
+  as $$ select (select exists (select 1)
+    order by 1 + 0, 'a'::text like 'b'::text, 'a'::text ilike 'b'::text, 1 between 0 and 2, 1 in (2))::text $$;
+create function soundness.sorted_by_column() returns table (v text) language sql
+  set search_path = pg_catalog
+  as $$ select (select exists (select 1) order by i.id)::text from soundness.items i $$;
 `
 
 let client: Client
@@ -165,7 +211,7 @@ beforeAll(async () => {
   await client.query(`set local search_path = ''`)
   supplementary = await querySupplementary(
     { query: async (sql, params) => (await client.query(sql, params)).rows },
-    ['soundness'],
+    ['soundness', 'soundness_ops'],
     []
   )
   await client.query(`set local search_path = soundness, public`)
@@ -205,7 +251,7 @@ async function responseInput(name: string): Promise<TraceInput> {
 function functionInput(name: string): TraceInput {
   const found = buildFunctionTraceInputs(supplementary, {
     searchPath: [],
-    exposedSchemas: ['soundness'],
+    exposedSchemas: ['soundness', 'soundness_ops'],
   }).find((f) => f.name === name)
   return found!.input
 }
@@ -523,5 +569,51 @@ describe('an implicit cast function of a user in the raw body of a CASE and a CO
     expect(
       await verdicts(expression('coalesce_same'), 'select * from soundness.coalesce_same(null)')
     ).toEqual({ m: 'nn' })
+  })
+})
+
+describe('an aggregate that skips NULL inputs over an argument a cast function of a user converts (c30a: F7)', () => {
+  // the output type is left out: the coercion to the declared type makes any value of an unknown type nullable, and so
+  // hides the verdict of the expression, which a change to the argument check alone would flip
+  const expression = (name: string): TraceInput => ({
+    ...functionInput(name),
+    outputTypes: undefined,
+  })
+
+  it('leaves `string_agg` of the converted argument nullable: the cast makes NULL of `no`, and the group has no input', async () => {
+    expect(await verdicts(expression('flag_agg'), 'select * from soundness.flag_agg()')).toEqual({
+      g: 'nn',
+      v: 'null!',
+    })
+  })
+
+  it('proves it over an argument that is text: nothing is converted', async () => {
+    expect(await verdicts(expression('text_agg'), 'select * from soundness.text_agg()')).toEqual({
+      g: 'nn',
+      v: 'nn',
+    })
+  })
+})
+
+describe('a sort that may be by a set an operator or a name in attribute notation returns (c30a: A1)', () => {
+  const sorted = async (name: string) =>
+    verdicts(functionInput(name), `select * from soundness.${name}()`)
+
+  it.each([
+    'sorted_by_operator',
+    'sorted_by_like',
+    'sorted_by_ilike',
+    'sorted_by_attribute',
+    'sorted_by_attribute_of_expression',
+  ])(
+    'does not prove the EXISTS of a subquery whose sort calls a function of a user: %s',
+    async (name) => {
+      expect(await sorted(name)).toEqual({ v: 'null!' })
+    }
+  )
+
+  it('proves it for the builtin operators of those kinds and for a column of the enclosing query', async () => {
+    expect(await sorted('sorted_by_builtins')).toEqual({ v: 'nn' })
+    expect(await sorted('sorted_by_column')).toEqual({ v: 'nn' })
   })
 })

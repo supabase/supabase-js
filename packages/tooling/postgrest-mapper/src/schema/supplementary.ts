@@ -1,5 +1,5 @@
 import { relationKey } from '../keys'
-import { OPERATOR_NAMES, TRUSTED_AGGREGATES } from '../tracer/trace'
+import { TRUSTED_AGGREGATES } from '../tracer/trace'
 import { SchemaAcquisitionError } from './errors'
 import { withReadOnlyTransaction } from './db'
 import { SUPPLEMENTARY_FORMAT } from './types'
@@ -266,12 +266,11 @@ select jsonb_build_object(
       and exists (select 1 from pg_inherits i where i.inhparent = c.oid)
   ), '[]'),
   -- the operators and aggregates outside pg_catalog that an unqualified use in a function body may resolve to instead of
-  -- the builtin one (mapper-only): the names the tracer proves something about, in any schema, since the path of a body
-  -- is only known per function
+  -- the builtin one (mapper-only), in any schema, since the path of a body is only known per function: every operator
+  -- (a user operator of any name is a function, and may return a set), and the aggregates the tracer proves something about
   'userOperators', coalesce((
     select jsonb_agg(jsonb_build_object('schema', n.nspname, 'name', o.oprname) order by n.nspname, o.oprname)
-    from (select distinct oprnamespace, oprname from pg_operator
-          where oprname in (${OPERATOR_NAMES.map((n) => `'${n}'`).join(', ')}) and oprnamespace <> 'pg_catalog'::regnamespace) o
+    from (select distinct oprnamespace, oprname from pg_operator where oprnamespace <> 'pg_catalog'::regnamespace) o
     join pg_namespace n on n.oid = o.oprnamespace
   ), '[]'),
   'userFunctions', coalesce((

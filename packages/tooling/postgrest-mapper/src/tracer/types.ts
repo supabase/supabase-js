@@ -149,9 +149,10 @@ export interface AggregateOverloads {
 
 /**
  * What an unqualified operator or aggregate of a function body may resolve to besides the builtin one along the search
- * path the body runs with. The names are those the tracer proves things about (`OPERATOR_NAMES`,
- * `TRUSTED_AGGREGATES`): a user operator whose arguments fit the operands exactly is preferred to the `pg_catalog` one,
- * and a user aggregate is preferred to a polymorphic builtin one, so either may return NULL for non-null operands.
+ * path the body runs with. The operators are all of them, the aggregates the ones the tracer proves things about
+ * (`TRUSTED_AGGREGATES`): a user operator whose arguments fit the operands exactly is preferred to the `pg_catalog` one,
+ * and a user aggregate is preferred to a polymorphic builtin one, so either may return NULL for non-null operands, and
+ * an operator is a function that may return a set.
  */
 export interface UserDefinitions {
   /** The path cannot be named (or reaches a schema the catalog does not list): any operator or aggregate may be one */

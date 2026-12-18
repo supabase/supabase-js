@@ -215,8 +215,8 @@ export interface Supplementary {
   implicitCasts: SupplementaryImplicitCast[]
   referencedRelations: SupplementaryRelation[]
   /**
-   * The operators outside `pg_catalog` named like one the tracer proves something about (mapper-only): an unqualified
-   * operator of a function body may resolve to one of them rather than the builtin operator.
+   * The operators outside `pg_catalog`, by schema and name (mapper-only): an unqualified operator of a function body may
+   * resolve to one of them rather than the builtin operator.
    */
   userOperators: SupplementaryName[]
   /** The functions and aggregates outside `pg_catalog` named like an aggregate the tracer proves something about (mapper-only) */

@@ -12301,6 +12301,184 @@ declare global {
             isSetofReturn: true
           }
         }
+        s72_coalesce_complementary: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_coalesce_complementary_arms: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_coalesce_same_arm: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_coalesce_same_row: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_except_then_join_all: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_except_then_join_filtered: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_exists_sorted_by_builtin: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_exists_sorted_by_operator: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_lateral_whole_row: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_name: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s72_pair'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_near: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s72_pair'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_null_users: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_plain_whole_row_all: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_plain_whole_row_matched: {
+          Args: Record<string, never>
+          Returns: SupabaseDatabase['public']['CompositeTypes']['s71_person'][]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s72_status_for_builtin: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+        }
+        s72_status_for_operator: {
+          Args: {
+            n: number | null
+          }
+          Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+        }
+        s72_value_users: {
+          Args: Record<string, never>
+          Returns: {
+            id: number | null
+            name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -12406,6 +12584,11 @@ declare global {
         s71_person: {
           id: number | null
           s71_label: string | null
+        }
+        s72_pair: {
+          id: number | null
+          s72_name: string | null
+          s72_near: string | null
         }
       }
     }

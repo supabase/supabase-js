@@ -16,7 +16,10 @@ import { createTempProject } from './support/project'
 // sorts or partitions by a set-returning function. Migration 71 (`s71_*`) is what a routine that returns a row type is
 // (a domain over one is one whole datum, and a whole datum that is NULL has NULL attributes), the rows a scalar subquery
 // is sure to return, the operand an inner USING column and an aggregate read through their conversion, the outer join a
-// column recovers through a cast, a CTE and a subquery, and the NULL an outer join after an EXCEPT makes.
+// column recovers through a cast, a CTE and a subquery, and the NULL an outer join after an EXCEPT makes. Migration 72
+// (`s72_*`) is the rows a user operator may take from a hidden sort, the outer join a refusal stands for and the one a
+// proof needs, a column of an enclosing query, the NULLs of two VALUES columns and two UNION arms that no row has together,
+// a record of declared columns over one composite, and a domain chain of any length.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -132,6 +135,23 @@ const FUNCTIONS = [
   's71_coalesce_implicit',
   's71_case_same',
   's71_coalesce_same',
+  's72_exists_sorted_by_operator',
+  's72_status_for_operator',
+  's72_exists_sorted_by_builtin',
+  's72_status_for_builtin',
+  's72_except_then_join_filtered',
+  's72_except_then_join_all',
+  's72_lateral_whole_row',
+  's72_plain_whole_row_matched',
+  's72_plain_whole_row_all',
+  's72_coalesce_complementary',
+  's72_coalesce_complementary_arms',
+  's72_coalesce_same_row',
+  's72_coalesce_same_arm',
+  's72_null_users',
+  's72_value_users',
+  's72_name',
+  's72_near',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 /** The `user_status` enum, as a planned row prints it */
@@ -1026,5 +1046,141 @@ ${Object.entries(declared)
     expect(await value('s71_coalesce_implicit(null)')).toBeNull()
     expect(await value('s71_case_same(true)')).not.toBeNull()
     expect(await value('s71_coalesce_same(null)')).not.toBeNull()
+  }, 60_000)
+})
+
+describe('an operator, an outer join, a VALUES list and a whole row the tracer reads through (c30a: F1-F6)', () => {
+  const DST = "SupabaseDatabase['public']['Enums']['s70_dst']"
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 300_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+  const scalarOf = (fn: string): string => plannedScalar(plain.text, `f|public|${fn}|*`)
+
+  /** The result of declaring every field of each function in `declared` not nullable */
+  const declaring = (declared: Record<string, string[]>): Promise<GenerateDeclarationsResult> =>
+    run(`export type Overrides = {
+  functions: {
+${Object.entries(declared)
+  .map(([fn, fields]) => declare(fn, Object.fromEntries(fields.map((f) => [f, '']))))
+  .join('')}  }
+}
+`)
+  /** The `field: reason` of each declaration the run refused */
+  const refusals = (r: GenerateDeclarationsResult): string[] =>
+    conflicts(r)
+      .map((m) => /'returns\.fields\.(\w+)'.*\((.*)\)$/.exec(m)!.slice(1, 3).join(': '))
+      .sort()
+  /** The declarations are valid: not one is refused, and the run has no diagnostic */
+  const expectAccepted = async (fn: string, fields: string[]): Promise<void> => {
+    const accepted = await declaring({ [fn]: fields })
+    expect([fn, conflicts(accepted), accepted.diagnostics]).toEqual([fn, [], []])
+  }
+
+  async function value(call: string): Promise<unknown> {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      return (await client.query<{ v: unknown }>(`select public.${call} as v`)).rows[0]!.v
+    } finally {
+      await client.end()
+    }
+  }
+
+  it('F1: a user operator may return a set: a hidden sort by it can leave no row, as a builtin operator cannot', async () => {
+    // `1 ## 0` is `generate_series(1, 0)`: the sort has no row, and the scalar subquery and the function have none
+    expect(rowOf('s72_exists_sorted_by_operator')).toBe('id: number; name: string | null')
+    expect(scalarOf('s72_status_for_operator')).toBe(`${DST} | null`)
+    // the controls: a builtin operator in the same position
+    expect(rowOf('s72_exists_sorted_by_builtin')).toBe('id: number; name: string')
+    expect(scalarOf('s72_status_for_builtin')).toBe(DST)
+
+    const found = await nullsOf({
+      's72_exists_sorted_by_operator()': 'name',
+      's72_exists_sorted_by_builtin()': 'name',
+    })
+    expect(Object.values(found)).toEqual([true, false])
+    expect(await value('s72_status_for_operator(0)')).toBeNull()
+    expect(await value('s72_status_for_builtin(0)')).not.toBeNull()
+  }, 60_000)
+
+  it('F2: the outer join a refusal stands for is not the one a proof needs: a match removes its NULL, not the other join', async () => {
+    // `k` is not NULL in any row. The tracer cannot prove it (that needs the first join matched), and the declaration is
+    // valid: the filter on `j.n` says the second join matched, and the NULL it made is the one refusal there was
+    expect(rowOf('s72_except_then_join_filtered')).toBe('k: number | null')
+    await expectAccepted('s72_except_then_join_filtered', ['k'])
+    // the control, with no filter: the second join's NULL is there, and the declaration is refused
+    expect(rowOf('s72_except_then_join_all')).toBe('k: number | null')
+    expect(refusals(await declaring({ s72_except_then_join_all: ['k'] }))).toEqual([
+      'k: nullable side of a LEFT JOIN',
+    ])
+    const found = await nullsOf({
+      's72_except_then_join_filtered()': 'k',
+      's72_except_then_join_all()': 'k',
+    })
+    expect(Object.values(found)).toEqual([false, true])
+  }, 120_000)
+
+  it('F3: a column of an enclosing query read in a lateral subquery keeps no NULL of the join it came through', async () => {
+    // the filter says `r` matched, so the whole row `s.p` is a value and the declarations of its two fields are valid
+    expect(rowOf('s72_lateral_whole_row')).toBe('id: number | null; s71_label: string | null')
+    await expectAccepted('s72_lateral_whole_row', ['id', 's71_label'])
+    // the controls: the same row read without the subquery is recovered by the filter, and refused without it
+    await expectAccepted('s72_plain_whole_row_matched', ['id', 's71_label'])
+    expect(refusals(await declaring({ s72_plain_whole_row_all: ['id', 's71_label'] }))).toEqual([
+      'id: nullable side of a LEFT JOIN',
+      's71_label: nullable side of a LEFT JOIN',
+    ])
+    const found = await nullsOf({
+      's72_lateral_whole_row()': 'id',
+      's72_plain_whole_row_matched()': 'id',
+      's72_plain_whole_row_all()': 'id',
+    })
+    expect(Object.values(found)).toEqual([false, false, true])
+  }, 120_000)
+
+  it('F4: the NULLs of two VALUES columns and two UNION arms are one NULL only where one row has both', async () => {
+    // each row has a composite in one column: the COALESCE is never NULL, and its two fields are valid declarations
+    for (const fn of ['s72_coalesce_complementary', 's72_coalesce_complementary_arms'])
+      await expectAccepted(fn, ['id', 's71_label'])
+    // the controls: a row and an arm with both NULLs make the COALESCE NULL, whatever the other rows hold
+    for (const fn of ['s72_coalesce_same_row', 's72_coalesce_same_arm'])
+      expect([fn, refusals(await declaring({ [fn]: ['id', 's71_label'] }))]).toEqual([
+        fn,
+        ['id: NULL constant', 's71_label: NULL constant'],
+      ])
+    const found = await nullsOf({
+      's72_coalesce_complementary()': 'id',
+      's72_coalesce_complementary_arms()': 'id',
+      's72_coalesce_same_row()': 'id',
+      's72_coalesce_same_arm()': 'id',
+    })
+    expect(Object.values(found)).toEqual([false, false, true, true])
+  }, 180_000)
+
+  it("F5: a record of declared columns over one composite is one whole datum: its NULL is every column's", async () => {
+    // PostgreSQL expands the NULL composite to a row of two NULLs, and the declaration that says otherwise is refused. The
+    // attributes of a datum are not followed, so the plan keeps them nullable
+    expect(rowOf('s72_null_users')).toBe('id: number | null; name: string | null')
+    expect(refusals(await declaring({ s72_null_users: ['id', 'name'] }))).toEqual([
+      'id: NULL constant',
+      'name: NULL constant',
+    ])
+    // the control: the datum is a value, and the declarations are valid
+    expect(rowOf('s72_value_users')).toBe('id: number | null; name: string | null')
+    await expectAccepted('s72_value_users', ['id', 'name'])
+    const found = await nullsOf({ 's72_null_users()': 'name', 's72_value_users()': 'name' })
+    expect(Object.values(found)).toEqual([true, false])
+  }, 120_000)
+
+  it('F6: a domain chain is followed to its row however long it is: the name of the function is none of its attributes', async () => {
+    // the function is named as an attribute of the row, which is NULL in the body. Nine domains are one link more than the
+    // eight the printer followed; the control, with eight, always was one whole datum
+    const attributes = 'id: number | null; s72_name: string | null; s72_near: string | null'
+    expect(rowOf('s72_name')).toBe(attributes)
+    expect(rowOf('s72_near')).toBe(attributes)
+    const found = await nullsOf({ 's72_name()': 's72_name', 's72_near()': 's72_near' })
+    expect(Object.values(found)).toEqual([true, true])
   }, 60_000)
 })

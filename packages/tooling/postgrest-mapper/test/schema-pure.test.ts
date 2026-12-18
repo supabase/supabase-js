@@ -191,6 +191,8 @@ describe('catalog builders', () => {
       fn('pair_fn', 'composite', 'public.pair', null, 'select 1, 2', null),
       fn('table_fn', 'composite', 'record', [{ name: 'o', type: 'int' }], 'select 1', [''], 1),
       fn('plpgsql_fn', 'scalar', 'int', null, null, null, 0, 'plpgsql'),
+      // a named row type no catalog lists: its attributes are not known, and the function's own name is no column of it
+      fn('lost_fn', 'composite', 'public.lost', null, 'select 1', ['']),
     ],
   })
 
@@ -242,7 +244,7 @@ describe('catalog builders', () => {
     })
   })
 
-  test('only SQL functions with a body become trace inputs, with their output columns', () => {
+  test('only SQL functions with a body, and a result whose columns are known, become trace inputs', () => {
     const inputs = buildFunctionTraceInputs(supplementary)
     expect(inputs.map((i) => [i.name, i.input.columns, i.input.parameters])).toEqual([
       ['scalar_fn', ['scalar_fn'], ['a']],
