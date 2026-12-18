@@ -10,6 +10,7 @@ module Planner.PgType
   , parseTypeName
   , typeSpelling
   , sameTypeRef
+  , domainBases
   , isBuiltinType
   , hasBuiltinArray
   , isSqlTypeAlias
@@ -138,6 +139,18 @@ quoteIdentifier i
     plain = case T.uncons i of
       Just (c, rest) -> (c == '_' || isAsciiLower c) && T.all (\x -> x == '_' || x == '$' || isAsciiLower x || isDigit x) rest
       Nothing -> False
+
+-- | The base types of a domain, nearest first, down to the first type that is not a domain (the last one is the
+-- base PostgreSQL resolves to). @baseOf@ says what a type is a domain over; a chain of any length is followed. A
+-- chain that meets a type twice is not one PostgreSQL can build: it has no base, so the answer is 'Nothing' and
+-- a caller treats the type as unresolved rather than taking a point inside the cycle for a base.
+domainBases :: (QualifiedIdentifier -> Maybe Text) -> Text -> Maybe [Text]
+domainBases baseOf = go []
+  where
+    go seen t = case parseTypeName t of
+      Just qi
+        | Just base <- baseOf qi -> if qi `elem` seen then Nothing else (base :) <$> go (qi : seen) base
+      _ -> Just []
 
 -- | Whether two type spellings name the same type: the same user type however it is quoted, otherwise the same
 -- 'normalizeType'd spelling.

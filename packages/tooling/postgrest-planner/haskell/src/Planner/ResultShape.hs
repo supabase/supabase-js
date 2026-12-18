@@ -62,7 +62,7 @@ import PostgREST.SchemaCache.Relationship (Cardinality (..), Junction (..), Rela
 import PostgREST.SchemaCache.Routine (FuncVolatility (..), MediaHandler (..), PgType (..), RetType (..), Routine (..), RoutineParam (..), RoutineMap, funcReturnsSingleComposite)
 import PostgREST.SchemaCache.Table (Column (..), Table (..))
 
-import Planner.PgType (aggregateType, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
+import Planner.PgType (aggregateType, domainBases, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
 import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
 
 -- | @form@, @shape@, @rpc@, @filters@ and @degraded@ for a plan. Plans that return no rows of a relation
@@ -862,15 +862,12 @@ resolveCastType Ctx{cxTypes, cxSupp, cxSearchPath} raw = go (T.toLower (T.unword
 -- it mentions (columns, tables and routines), which is all there is without a catalog, and the catalog adds
 -- the composite types and the types of its functions. A domain over a domain has the base of the last one.
 knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier (Maybe Text)
-knownTypes sc supp = HM.map (fmap chase) known
+knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) known
   where
     known = HM.fromListWith (\new old -> old <|> new) entries
-    chase base = go (8 :: Int) base
-      where
-        go 0 b = b
-        go n b = case typeInfo known b of
-          Just (Just next) -> go (n - 1) next
-          _ -> b
+    -- The last base of the chain, however long it is. A chain that never ends has none: the domain is dropped, an
+    -- unknown type, so no cast of it keeps a value non-NULL.
+    chase base = last . (base :) <$> domainBases (join . (`HM.lookup` known)) base
     -- A type is known by the (schema, name) its spelling stands for, however the spelling quotes it. A
     -- spelling without a schema is a @pg_catalog@ type or not one this can place.
     ofSpelling t = [(qi, Nothing) | Just qi <- [parseTypeName (element t)]]

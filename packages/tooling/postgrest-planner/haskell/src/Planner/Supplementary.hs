@@ -27,7 +27,7 @@ module Planner.Supplementary
   , findFunction
   ) where
 
-import Control.Monad (unless)
+import Control.Monad (join, unless)
 import Data.Aeson (FromJSON (..), withObject, (.!=), (.:), (.:?))
 import qualified Data.Aeson as JSON
 import Data.Aeson.Types (Parser)
@@ -44,7 +44,7 @@ import PostgREST.SchemaCache.Identifiers (QualifiedIdentifier (..))
 import PostgREST.SchemaCache.Routine (Routine (..), RoutineParam (..))
 import PostgREST.SchemaCache.Table (Table (..))
 
-import Planner.PgType (normalizeType, parseTypeName, sameTypeRef)
+import Planner.PgType (domainBases, normalizeType, parseTypeName, sameTypeRef)
 
 data Supplementary = Supplementary
   { suppRelations :: HM.HashMap QualifiedIdentifier [(Text, Int)]
@@ -320,25 +320,26 @@ aggregateOverloaded supp searchPath name operand =
     candidates =
       [(sfSchema f, sfArgTypes f, sfDefaults f) | f <- suppFunctions supp, sfName f == name]
         <> [(ovSchema a, ovArgTypes a, ovDefaults a) | a <- suppAggregates supp, ovName a == name]
+    -- A type whose domain chain never ends is not resolved: the candidate may apply.
     applies arg = case operand of
       Nothing -> True
-      Just ops -> let ops' = concatMap (baseChain supp) ops in accepts ops' arg || maybe False (accepts ops') (T.stripSuffix "[]" arg)
+      Just ops -> case concat <$> traverse (baseChain supp) ops of
+        Nothing -> True
+        Just ops' -> accepts ops' arg || maybe False (accepts ops') (T.stripSuffix "[]" arg)
     accepts ops arg =
       polymorphic arg
-        || or [sameTypeRef o t || implicit o t | o <- ops, t <- baseChain supp arg]
+        || case baseChain supp arg of
+          Nothing -> True
+          Just ts -> or [sameTypeRef o t || implicit o t | o <- ops, t <- ts]
     implicit o t = case suppImplicitCasts supp of
       Nothing -> True
       Just casts -> or [True | (s, c) <- casts, sameTypeRef s o, sameTypeRef c t]
     polymorphic t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
 
--- | A type and the base types of the domains it is a domain over, nearest first.
-baseChain :: Supplementary -> Text -> [Text]
-baseChain supp = go (8 :: Int)
-  where
-    go 0 t = [t]
-    go n t = t : case parseTypeName t >>= (`HM.lookup` suppTypes supp) of
-      Just (Just base) -> go (n - 1) base
-      _ -> []
+-- | A type and the base types of the domains it is a domain over, nearest first, however long the chain; 'Nothing'
+-- for a chain that never ends (see 'domainBases').
+baseChain :: Supplementary -> Text -> Maybe [Text]
+baseChain supp t = (t :) <$> domainBases (join . (`HM.lookup` suppTypes supp)) t
 
 -- | The catalog entry of a routine of the schema cache: the overload of the same schema and name whose input
 -- argument types are the routine's. A name the catalog lists once matches whatever the spelling of its types.
