@@ -66,21 +66,16 @@ interface Col {
    */
   joinNull?: number[]
   /**
-   * The NULL of the column's own that `queryNull` held before an outer join made it the nullable side (a CASE's, a
-   * grouping set's, a set operation arm's), on a column that has `joinNull`. The join's NULL is on top of it: `queryNull`
-   * is the whole column's now, unconditional and with no sets to read, and a row where every one of the joins matched has
-   * this alone (`Facts.joins`), as the column was read before the join.
+   * The NULL of the column's own that `queryNull` held before an outer join made it the nullable side (a CASE's, a set
+   * operation arm's), on a column that has `joinNull`. The join's NULL is on top of it: `queryNull` is the whole column's
+   * now, unconditional, and a row where every one of the joins matched has this alone (`Facts.joins`), as the column was
+   * read before the join.
    */
-  own?: { queryNull: string; conditional?: true; omitted?: Omitted }
-  /**
-   * The outer joins a non-null value of this column says matched, for a column that no match recovers: a column of `*`
-   * that a grouping set leaves out was NULL-ed by the query, not by the join (`starColumn`). Numbered like `guarded`.
-   */
-  impliesMatch?: number[]
+  own?: { queryNull: string; conditional?: true }
   /**
    * Why the query itself makes this column NULL, set only on a nullable column: a NULL the data cannot take away (a NULL
-   * constant, a CASE with no ELSE, the nullable side of an outer join, a grouping set or a set operation arm that leaves
-   * it out), whatever the stored columns hold. A nullable stored column and the result of a function or operator that
+   * constant, a CASE with no ELSE, the nullable side of an outer join, a set operation arm that has one), whatever the
+   * stored columns hold. A nullable stored column and the result of a function or operator that
    * can return NULL for non-NULL input are the data's, and do not set it.
    */
   queryNull?: string
@@ -97,38 +92,19 @@ interface Col {
    */
   alwaysNull?: true
   /**
-   * The grouping sets of the SELECT this column is a column of that leave it out, where that SELECT has GROUPING SETS,
-   * ROLLUP or CUBE: what `queryNull` of the column says as a whole (NULL in the rows of a set that omits it) is this per
-   * set, and a COALESCE of columns of one SELECT reads it so (`coalesceNull`). Carried by what keeps the NULL of the
-   * column set by set (a pass-through, a cast that keeps NULL, a strict operator, a COALESCE); dropped by the rest (a
-   * set operation), where the columns of the sets stay no more than a conditional NULL. A CASE keeps the sets that leave
-   * out every one of its results (`caseOmission`), and one of a COALESCE or a CASE is read through the conversion to the
-   * type of the result (`throughCommon`), which a cast function that is called for NULL does not keep it across. The
-   * nullable side of an outer join keeps it in `own` while the join's NULL is on top, and a proof that the join matched
-   * gives it back. A verdict with no record is what was made after the sets (a CASE or an outer join in the SELECT that
-   * reads them or above it): its NULL is no NULL of any set.
+   * The SELECT with GROUPING SETS, ROLLUP or CUBE whose rows this column is read from (`Run.single` numbers it again for
+   * each range table entry): a column the SELECT makes, and one that reads such a column. A predicate that reads a column
+   * of the SELECT reads its sets (`groupNull`).
    */
-  omitted?: Omitted
-}
-
-/** The grouping sets of one SELECT that omit a column, and what the sets that keep it say of it */
-interface Omitted {
-  /** The SELECT the sets are those of, per use of it (`Run.single` numbers it again for each range table entry) */
-  select: number
-  /** The number of sets of the SELECT */
-  count: number
+  sets?: number
   /**
-   * The sets that leave the column out, as the bits of `Verdict.groupNull`: the column is NULL for certain in them. None
-   * (`0n`) is a column every set keeps, whose NULLs were made below the grouping (`belowGrouping`): `kept` is all it says,
-   * and what the sets that omit another column prove (`assume`) does not take it back.
+   * The column is NULL where a set of the SELECT `sets` leaves out a grouping item it reads (directly, or through a cast
+   * that keeps NULL and a strict operator), or where an outer join made below the grouping found no match: a NULL of the
+   * sets' rows, which a predicate over the SELECT may remove, so it is no more than a mark. It makes the declaration of the
+   * column non-null a conflict, and a predicate that reads the SELECT (`assume`), its own HAVING and a set operation take
+   * it away: no proof comes of it, only no refusal.
    */
-  sets: bigint
-  /**
-   * What the column is in the other sets: the NULLs of the expression it is (`queryNull`, `conditional`), which come
-   * from below the grouping. They are those of the sets `in` only, where a COALESCE of columns found them in some of
-   * the sets it keeps (`coalesceNull`): absent, every set outside `sets`. A set outside both has a value.
-   */
-  kept: { queryNull?: string; conditional?: true; in?: bigint }
+  groupNull?: true
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -212,7 +188,7 @@ interface Grouping {
     items: ReadonlyMap<string, GroupingItem>
     count: number
     unresolved: boolean
-    /** The SELECT the sets are those of (`Omitted.select`) */
+    /** The SELECT the sets are those of (`Col.sets`) */
     select: number
   }
   /** A plain GROUP BY on an input column: the query has no group without a row */
@@ -232,16 +208,8 @@ type Verdict = Pick<
   | 'conditional'
   | 'exact'
   | 'alwaysNull'
-  | 'omitted'
-> & {
-  /**
-   * The grouping sets (`Grouping.sets`: bit `i` for the `i`-th) in which the value is NULL for certain because a set
-   * leaves a grouping expression it reads out. A NULL in every set (`alwaysNull`) or only in some rows (an absent ELSE)
-   * has no bit. Never set on a column: `simple` turns it into `queryNull` where it is not empty, as the sets of one
-   * SELECT mean nothing to the query around it.
-   */
-  groupNull?: bigint
-}
+  | 'groupNull'
+>
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
@@ -252,24 +220,17 @@ const queryNull = (reason: string): Verdict => ({ nullable: true, reason, queryN
 /** A NULL in every row (`Col.alwaysNull`) */
 const alwaysNull = (reason: string): Verdict => ({ ...queryNull(reason), alwaysNull: true })
 /**
- * The NULLs the query makes of `v` (`queryNull`, `alwaysNull`, `groupNull`, and per set `omitted`), as the fields of a
- * verdict whose value is NULL where `v` is
+ * The NULLs the query makes of `v` (`queryNull`, `alwaysNull`, and the sets' `groupNull`), as the fields of a verdict whose
+ * value is NULL where `v` is
  */
 const nulls = (
   v: Verdict
-): Pick<Verdict, 'queryNull' | 'conditional' | 'alwaysNull' | 'groupNull' | 'omitted'> => ({
+): Pick<Verdict, 'queryNull' | 'conditional' | 'alwaysNull' | 'groupNull'> => ({
   ...(v.queryNull ? { queryNull: v.queryNull } : {}),
   ...(v.queryNull && v.conditional ? { conditional: true as const } : {}),
   ...(v.alwaysNull ? { alwaysNull: v.alwaysNull } : {}),
   ...(v.groupNull ? { groupNull: v.groupNull } : {}),
-  ...(v.omitted ? { omitted: v.omitted } : {}),
 })
-/** Every grouping set of the SELECT, as the bits of `Verdict.groupNull` */
-const everySet = (grouping: Grouping): bigint =>
-  grouping.sets ? (1n << BigInt(grouping.sets.count)) - 1n : 0n
-/** The sets of the SELECT in which `v` is NULL for certain: every one for a value that is NULL in every row */
-const nullSets = (v: Verdict, grouping: Grouping): bigint =>
-  v.alwaysNull ? everySet(grouping) : (v.groupNull ?? 0n)
 /**
  * A type as `format_type` spells it: its schema and name, its modifier (`''` for none, else `(10,2)`) and its array
  * dimensions. Two types are the same one when `sameExact`; `typeKey` is what a lookup of the type, whatever its
@@ -366,18 +327,21 @@ const BOOL = { type: 'bool', exact: { schema: 'pg_catalog', name: 'bool', modifi
 
 /**
  * What a boolean expression being true (or not true) leaves non-null in the row it was evaluated on: the columns that
- * carry these ids (`Col.id`), and the outer joins that matched (`Col.guarded`).
+ * carry these ids (`Col.id`), and the outer joins that matched (`Col.guarded`). `sets` are the SELECTs with grouping sets
+ * (`Col.sets`) it reads a column of, whatever it makes of it: the rows it leaves are some of theirs.
  */
 interface Facts {
   ids: Set<number>
   joins: Set<number>
+  sets: Set<number>
 }
 
-const noFacts = (): Facts => ({ ids: new Set(), joins: new Set() })
+const noFacts = (): Facts => ({ ids: new Set(), joins: new Set(), sets: new Set() })
 
 function addFacts(into: Facts, from: Facts): void {
   for (const id of from.ids) into.ids.add(id)
   for (const join of from.joins) into.joins.add(join)
+  for (const select of from.sets) into.sets.add(select)
 }
 
 /** The types `pg_catalog` ships, as the planner spells them (`isBuiltinType` of its `Planner/PgType.hs`). */
@@ -443,6 +407,27 @@ function joinTypes(a: string | undefined, b: string | undefined): string | undef
   if (a === UNKNOWN) return b
   const wider = Math.max(WIDENING.indexOf(a), WIDENING.indexOf(b))
   return WIDENING.includes(a) && WIDENING.includes(b) ? WIDENING[wider] : undefined
+}
+
+/**
+ * The exact type the arms `a` and `b` of a set operation are coerced to, which the next consumer reads: an arm of no type yet
+ * (an untyped literal or NULL) takes the other's, and arms of one type the modifier they agree on (`''` where they do not).
+ * Nothing is known of any other mix.
+ */
+function resolvedExact(
+  a: Pick<Col, 'type' | 'exact'>,
+  b: Pick<Col, 'type' | 'exact'>
+): { exact?: ExactType } {
+  const untyped = (c: Pick<Col, 'type' | 'exact'>): boolean =>
+    c.type === UNKNOWN && c.exact === undefined
+  const [x, y] = untyped(a)
+    ? [b.exact, b.exact]
+    : untyped(b)
+      ? [a.exact, a.exact]
+      : [a.exact, b.exact]
+  if (x === undefined || y === undefined || typeKey(x) !== typeKey(y)) return {}
+  const modifier = x.modifier === y.modifier && !untyped(a) && !untyped(b) ? x.modifier : ''
+  return { exact: { ...x, modifier } }
 }
 
 /** Types besides the numbers and the text types whose six comparison operators the tracer trusts */
@@ -858,41 +843,19 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
     : undefined
 }
 
-/** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`, `own`, `impliesMatch`) */
-const joinRecovery = (c: Col): Pick<Col, 'guarded' | 'joinNull' | 'own' | 'impliesMatch'> => ({
+/** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`, `own`) */
+const joinRecovery = (c: Col): Pick<Col, 'guarded' | 'joinNull' | 'own'> => ({
   ...(c.guarded ? { guarded: c.guarded } : {}),
   ...(c.joinNull ? { joinNull: c.joinNull } : {}),
   ...(c.own ? { own: c.own } : {}),
-  ...(c.impliesMatch ? { impliesMatch: c.impliesMatch } : {}),
 })
-
-/**
- * What a proof that an outer join matched recovers of the column `c` of a SELECT with the grouping sets `sets`, if any: all
- * of it for a column every set keeps, and for one a set leaves out no more than the proof its own value gives, as the
- * NULL of that set was made by the query, not by the join (`impliesMatch`)
- */
-function recovery(
-  c: Col,
-  sets: Grouping['sets']
-): Pick<Col, 'guarded' | 'joinNull' | 'own' | 'impliesMatch'> {
-  const kept =
-    sets === undefined ||
-    (c.id !== undefined && groupingMatch(sets, columnGroupingKey(c.id), true).kept)
-  return kept ? joinRecovery(c) : impliesMatch(c)
-}
-
-/** The outer joins a non-null value of the column `c` says matched (`Col.impliesMatch`), where no match recovers it */
-function impliesMatch(c: Col): Pick<Col, 'impliesMatch'> {
-  const matched = [...(c.guarded ?? []), ...(c.joinNull ?? []), ...(c.impliesMatch ?? [])]
-  return matched.length ? { impliesMatch: matched } : {}
-}
 
 /** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
 function nullify(scope: Scope, reason: string, join: number): Scope {
   // the join's NULL is no CASE's: a column that had only a CASE's has another now, and where no row matches every column
-  // of the entry is NULL, whatever set of a grouping it was in. The column's own NULL stays apart from the join's (`own`),
-  // for a proof that the join matched takes the join's alone and leaves the column what it was
-  const mark = ({ conditional, omitted, ...c }: Col): Col =>
+  // of the entry is NULL. The column's own NULL stays apart from the join's (`own`), for a proof that the join matched
+  // takes the join's alone and leaves the column what it was
+  const mark = ({ conditional, ...c }: Col): Col =>
     c.guarded
       ? { ...c, guarded: [...c.guarded, join] }
       : c.nullable
@@ -903,11 +866,7 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
             : {
                 ...c,
                 joinNull: [join],
-                own: {
-                  queryNull: c.queryNull,
-                  ...(conditional ? { conditional } : {}),
-                  ...(omitted ? { omitted } : {}),
-                },
+                own: { queryNull: c.queryNull, ...(conditional ? { conditional } : {}) },
               }
         : { ...c, nullable: true, reason, queryNull: reason, guarded: [join] }
   return {
@@ -920,69 +879,38 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
 /**
  * `scope` as the rows `facts` hold in see it (a WHERE, an inner join's ON, a CASE result, the right operand of AND or
  * OR): a column of `facts.ids` is non-null, and so is a column whose every outer join matched (`Col.guarded`), whatever
- * else it carries.
+ * else it carries. The sets of a SELECT with grouping sets that the condition reads a column of are some of the rows that
+ * remain, which the condition may have left only the sets that keep an item of: no column of that SELECT keeps the NULL
+ * its sets made (`Col.groupNull`), and none is proven non-null by it.
  */
 function assume(scope: Scope, facts: Facts): Scope {
-  if (facts.ids.size === 0 && facts.joins.size === 0) return scope
+  if (facts.ids.size === 0 && facts.joins.size === 0 && facts.sets.size === 0) return scope
   const known = (c: Col): boolean =>
     c.nullable &&
     ((c.id !== undefined && facts.ids.has(c.id)) ||
       (c.guarded !== undefined && c.guarded.every((j) => facts.joins.has(j))))
-  // A column of some grouping sets that the rows hold non-null has no row in the sets that leave it out: they are no sets
-  // of the rows that remain, for the other columns of that SELECT's sets too.
-  const gone = new Map<number, bigint>()
-  for (const c of [...scope.visible, ...scope.rels.flatMap((r) => r.cols ?? [])]) {
-    if (c.omitted && known(c)) {
-      gone.set(c.omitted.select, (gone.get(c.omitted.select) ?? 0n) | c.omitted.sets)
-    }
-  }
-  // the column, with the sets that are gone no longer its sets
-  const shrink = (c: Col): Col => {
-    const sets = c.omitted && gone.get(c.omitted.select)
-    if (!c.omitted || !sets) return c
-    // a set outside both what the column omits and what it keeps NULL in has a value there: the sets that are gone have
-    // no NULL of it
-    const everything = (1n << BigInt(c.omitted.count)) - 1n
-    const { kept } = c.omitted
-    const omitted: Omitted = {
-      ...c.omitted,
-      sets: c.omitted.sets & ~sets,
-      kept: kept.queryNull
-        ? { ...kept, in: (kept.in ?? everything & ~c.omitted.sets) & ~sets }
-        : kept,
-    }
-    if (omitted.sets) return { ...c, omitted }
-    // no set is left that leaves it out: the NULLs it has from below the grouping are what the query makes of it
-    const { queryNull: _queryNull, conditional: _conditional, ...rest } = c
-    return {
-      ...rest,
-      omitted,
-      ...(kept.queryNull ? { queryNull: kept.queryNull } : {}),
-      ...(kept.queryNull && kept.conditional ? { conditional: true as const } : {}),
-    }
-  }
   const prove = (c: Col): Col => {
     if (!c.nullable) return c
-    if (!known(c)) {
-      // the data's own NULLs stay, the outer joins' do not
-      if (c.joinNull === undefined || !c.joinNull.every((j) => facts.joins.has(j))) {
-        return shrink(c)
-      }
-      const { joinNull: _joinNull, queryNull: _queryNull, omitted: _omitted, own, ...rest } = c
-      return own ? { ...rest, ...own } : rest
+    if (known(c)) {
+      const {
+        reason: _reason,
+        guarded: _guarded,
+        joinNull: _joinNull,
+        own: _own,
+        queryNull: _queryNull,
+        conditional: _conditional,
+        alwaysNull: _alwaysNull,
+        groupNull: _groupNull,
+        ...rest
+      } = c
+      return { ...rest, nullable: false }
     }
-    const {
-      reason: _reason,
-      guarded: _guarded,
-      joinNull: _joinNull,
-      own: _own,
-      queryNull: _queryNull,
-      conditional: _conditional,
-      alwaysNull: _alwaysNull,
-      omitted: _omitted,
-      ...rest
-    } = c
-    return { ...rest, nullable: false }
+    const { groupNull, ...unmarked } = c
+    const col = groupNull && c.sets !== undefined && facts.sets.has(c.sets) ? unmarked : c
+    // the data's own NULLs stay, the outer joins' do not
+    if (col.joinNull === undefined || !col.joinNull.every((j) => facts.joins.has(j))) return col
+    const { joinNull: _joinNull, queryNull: _queryNull, own, ...rest } = col
+    return own ? { ...rest, ...own } : rest
   }
   return {
     rels: scope.rels.map((r) => ({ ...r, cols: r.cols && r.cols.map(prove) })),
@@ -1207,12 +1135,12 @@ class Run {
   /**
    * `arm`, an arm of a set operation, as the column of the operation has it: with what it says of its NULLs where it
    * reaches the common type (`reachesCommon`), without it where a conversion may map its NULL to a value, which is no
-   * NULL of the column and nor is the NULL of the join that a proof of a match recovers. What a grouping set leaves out
-   * (`Col.omitted`) is the column's in no operation: it is a fact about the rows of those sets, which a set operation
-   * may drop or repeat, and the sets are those of one SELECT. The column's own id is the range table entry's.
+   * NULL of the column and nor is the NULL of the join that a proof of a match recovers. The sets of a grouping are those
+   * of one SELECT, whose rows the operation may drop or repeat: what they made of the column is a NULL the query makes of
+   * the rows that have it (`Col.groupNull`). The column's own id is the range table entry's.
    */
   private reached(arm: Col, other: Col): Col {
-    const { omitted: _omitted, id: _id, ...col } = arm
+    const { sets: _sets, groupNull, id: _id, ...col } = arm
     if (!this.reachesCommon(arm, other)) {
       const {
         queryNull: _queryNull,
@@ -1221,16 +1149,15 @@ class Run {
         guarded: _guarded,
         joinNull: _joinNull,
         own: _own,
-        impliesMatch: _impliesMatch,
         source: _source,
         via: _via,
         ...converted
       } = col
       return converted
     }
-    if (!col.own) return col
-    const { omitted: _inOwn, ...own } = col.own
-    return { ...col, own }
+    return groupNull && col.queryNull === undefined
+      ? { ...col, queryNull: GROUPING_REASON, conditional: true }
+      : col
   }
 
   /**
@@ -1246,11 +1173,11 @@ class Run {
       const other = right[i]!
       // the arms are coerced to one type, which is only known when both arms agree on it (an untyped literal or NULL
       // takes the type of the other, and is `text` where neither has one), and to one modifier, which is the arms' when
-      // they agree on it
+      // they agree on it (`resolvedExact`)
       const type = joinTypes(arm.type, other.type)
       const typed = {
         ...(type === undefined ? {} : { type: settle(type) }),
-        ...(sameExact(arm.exact, other.exact) ? { exact: arm.exact } : {}),
+        ...resolvedExact(arm, other),
       }
       const [l, r] = [this.reached(arm, other), this.reached(other, arm)]
       const source = sameSource(l.source, r.source)
@@ -1299,12 +1226,15 @@ class Run {
         }
         default: {
           // a NULL the query makes is one of the rows of the left arm, which the right arm removes where it has the row
-          // too: a NULL in the right arm's column can be that row's, so only a column that cannot be NULL leaves it
-          const { type: _type, exact: _exact, queryNull, conditional, ...column } = l
+          // too: a NULL in the right arm's column can be that row's, so only a column that cannot be NULL leaves it (and
+          // the copy of the column's own that a proof of a match restores with it)
+          const { type: _type, exact: _exact, queryNull, conditional, own, ...column } = l
+          const keeps = queryNull !== undefined && !other.nullable
           return {
             ...column,
-            ...(queryNull && !other.nullable ? { queryNull } : {}),
-            ...(queryNull && !other.nullable && conditional ? { conditional } : {}),
+            ...(keeps ? { queryNull } : {}),
+            ...(keeps && conditional ? { conditional } : {}),
+            ...(keeps && own ? { own } : {}),
             ...typed,
           }
         }
@@ -1357,7 +1287,7 @@ class Run {
     // Only grouping sets change what a bare grouped column can be. Plain GROUP BY, DISTINCT, HAVING, ORDER BY and
     // LIMIT never turn a column's NULLs into non-NULLs or the reverse.
     const groupClause: Node[] = stmt.groupClause ?? []
-    // the columns this SELECT makes of its sets are the columns of one SELECT (`Col.omitted`)
+    // the columns this SELECT makes of its sets are the columns of one SELECT (`Col.sets`)
     const select = ++this.selectIds
     const sets = groupClause.some((n: Node) => n.GroupingSet)
       ? await this.groupingSets(stmt, scope, ctx, select)
@@ -1369,40 +1299,31 @@ class Run {
       const fields: Node[] | undefined = rt.val?.ColumnRef?.fields
       if (fields && fields[fields.length - 1]?.A_Star) {
         for (const c of this.star(fields, scope)) {
-          out.push(grouping.sets ? starColumn(c, grouping.sets, select) : c)
+          out.push(grouping.sets ? starColumn(c, grouping.sets) : c)
         }
         continue
       }
-      // the sets are those of this SELECT: to the query around it a NULL some set makes is the query's own, and no CASE's
-      const {
-        groupNull,
-        conditional,
-        omitted: inner,
-        ...verdict
-      } = await this.expr(rt.val, scope, ctx, grouping)
-      const omitted =
-        groupNull && sets
-          ? omission(select, sets.count, groupNull, verdict.queryNull, conditional)
-          : inner
-      // a column named as it is, as `*` gives it, keeps what lets a proof that an outer join matched recover it, and a
-      // column a set leaves out the proof its value gives
+      const verdict = await this.expr(rt.val, scope, ctx, grouping)
+      // a column named as it is, as `*` gives it, keeps what lets a proof that an outer join matched recover it
       const named = rt.val?.ColumnRef ? this.findColumn(scope, strings(fields)) : undefined
-      out.push({
+      const column: Col = {
         name: rt.name || figureColname(rt.val),
         ...verdict,
-        ...(typeof named === 'object' ? recovery(named, sets) : {}),
-        ...(conditional && !groupNull ? { conditional } : {}),
-        ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
-        // the sets' NULL is in their rows only, which what cannot read the sets (`omitted`) must not take for the rows of
-        // any other NULL: it is a conditional one, unless every set leaves the column out
-        ...(groupNull && sets && groupNull !== everySet(grouping)
-          ? { conditional: true as const }
-          : {}),
-        ...(omitted ? { omitted } : {}),
         ...(verdict.type === undefined ? {} : { type: arm ? verdict.type : settle(verdict.type) }),
-      })
+      }
+      if (sets) {
+        out.push(inSets(column, typeof named === 'object' ? named : undefined, select))
+      } else {
+        const [origin] = this.setsRead(rt.val, scope)
+        out.push({
+          ...column,
+          ...(typeof named === 'object' ? joinRecovery(named) : {}),
+          ...(origin === undefined ? {} : { sets: origin }),
+        })
+      }
     }
-    return out
+    // a HAVING keeps the sets it holds in, which may be the ones that keep every item the output reads
+    return sets && stmt.havingClause ? out.map(({ groupNull: _mark, ...c }) => c) : out
   }
 
   /**
@@ -1549,21 +1470,19 @@ class Run {
     }
     // the columns of one SELECT's grouping sets stay the columns of one SELECT in this entry, and of no other use of it
     const selects = new Map<number, number>()
-    const reselect = (o: Omitted): Omitted => {
-      let fresh = selects.get(o.select)
-      if (fresh === undefined) selects.set(o.select, (fresh = ++this.selectIds))
-      return { ...o, select: fresh }
+    const reselect = (select: number): number => {
+      let fresh = selects.get(select)
+      if (fresh === undefined) selects.set(select, (fresh = ++this.selectIds))
+      return fresh
     }
     const stamped =
       cols &&
       cols.map((c) => ({
         ...c,
         id: ++this.columnIds,
-        ...(c.omitted ? { omitted: reselect(c.omitted) } : {}),
-        ...(c.own?.omitted ? { own: { ...c.own, omitted: reselect(c.own.omitted) } } : {}),
+        ...(c.sets !== undefined ? { sets: reselect(c.sets) } : {}),
         ...(c.guarded ? { guarded: c.guarded.map(renumber) } : {}),
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
-        ...(c.impliesMatch ? { impliesMatch: c.impliesMatch.map(renumber) } : {}),
       }))
     return {
       rels: [{ alias, schema, plain, cols: stamped }],
@@ -1772,8 +1691,9 @@ class Run {
         reason: 'unresolved USING column',
       }
       // both sides are coerced to one type and modifier, which is theirs only where they agree
-      if (kept.exact === undefined || sameExact(l?.exact, r?.exact)) return kept
-      const { exact: _exact, ...merged } = kept
+      // and a column PostgreSQL converts is not the one it came from (no identity)
+      if (sameExact(l?.exact, r?.exact)) return kept
+      const { exact: _exact, id: _id, ...merged } = kept
       return merged
     })
     const usingSet = new Set(using)
@@ -1900,8 +1820,7 @@ class Run {
     const match = groupingMatch(sets, grouped, kind !== 'FuncCall')
     if (match.kept) {
       // an item every set keeps was evaluated below the grouping: its NULLs are those of the rows it groups, in every set
-      const verdict = await this.evaluate(node, scope, ctx, here)
-      return belowGrouping(verdict, sets)
+      return this.evaluate(node, scope, ctx, here)
     }
     if (sets.items.has(grouped.key)) {
       const verdict = await this.evaluate(node, scope, ctx, here)
@@ -1909,7 +1828,7 @@ class Run {
         ...verdict,
         nullable: true,
         reason: verdict.reason ?? GROUPING_REASON,
-        ...(match.nullIn ? { groupNull: match.nullIn } : {}),
+        ...(match.nullIn ? { groupNull: true as const } : {}),
       }
     }
     // The operands still see the sets: an omitted item inside the expression gives it its NULL, a certain one where the
@@ -1982,8 +1901,6 @@ class Run {
       case 'CoalesceExpr': {
         let reason = 'COALESCE without a non-null argument'
         let proven = false
-        // COALESCE is NULL in the sets where all its arguments are
-        let groupNull = everySet(grouping)
         // the arguments that are not NULL in every row: an argument that is leaves the others to decide
         const live: Verdict[] = []
         const verdicts: Verdict[] = []
@@ -1994,18 +1911,24 @@ class Run {
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
           if (!v.alwaysNull) live.push(v)
-          groupNull &= nullSets(v, grouping)
         }
         const typed = commonTyped(this.catalog, verdicts)
         if (proven) return { nullable: false, ...typed }
-        const own = coalesceNull(live, read[0]!)
+        // The NULL the query makes is the one every argument that can be NULL has: of two that are a CASE condition's one
+        // can have a value where the other has not (two CASE without an ELSE), which an outer join's or a constant's NULL
+        // has not, so those make no NULL of the COALESCE. A single argument's NULLs are the COALESCE's, a condition's
+        // included. What a grouping set makes of a column (`groupNull`) is no argument's NULL the result keeps: the other
+        // arguments, or the CASE over the columns, may have a value in that set.
+        const reason0 = (live[0] ?? read[0]!).queryNull
+        const sure =
+          reason0 && live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
         return {
           ...nullable(reason),
-          ...(own ? { queryNull: own.queryNull } : {}),
-          ...(own?.conditional ? { conditional: true as const } : {}),
-          ...(own?.omitted ? { omitted: own.omitted } : {}),
+          ...(sure ? { queryNull: reason0 } : {}),
+          ...(sure && live.length === 1 && live[0]!.conditional
+            ? { conditional: true as const }
+            : {}),
           ...(live.length === 0 ? { alwaysNull: true as const } : {}),
-          ...(groupNull ? { groupNull } : {}),
           ...typed,
         }
       }
@@ -2071,9 +1994,7 @@ class Run {
         // An absent ELSE is a NULL the query makes, of no type of its own: the branches still give the result its type
         let bad: Verdict | undefined = n.defresult ? undefined : queryNull('CASE without an ELSE')
         let own: string | undefined = bad?.queryNull
-        // the sets in which every result is NULL (the absent ELSE is NULL in all of them), and whether every one is NULL
-        // in every row
-        let groupNull = everySet(grouping)
+        // whether every result is NULL in every row
         let always = true
         // whether every NULL a result has is the CASE's: a NULL result is only where its condition holds
         let conditional = true
@@ -2099,32 +2020,15 @@ class Run {
         )
         // each result as the CASE reads it, through the conversion to the type of the result
         const results = written.map((v) => this.throughCommon(v, written))
+        // what a grouping set makes of a column (`groupNull`) is no result's NULL the CASE keeps: which result a row picks
+        // is a condition's
         for (const v of results) {
-          // which rows of which set a CASE picks a result of is no more than a condition's: the NULL a column of the sets
-          // has in some of them says nothing of the rows this result is read in (one of no sets does)
-          const claims = v.omitted === undefined || v.omitted.sets === 0n
           if (v.nullable) {
             bad ??= v
-            if (claims) own ??= v.queryNull
+            own ??= v.queryNull
           }
-          if (v.queryNull && !v.alwaysNull && claims) conditional &&= v.conditional === true
-          groupNull &= nullSets(v, grouping)
+          if (v.queryNull && !v.alwaysNull) conditional &&= v.conditional === true
           always &&= v.alwaysNull === true
-        }
-        // the sets of one SELECT that leave out every result are NULL for the CASE, whichever result a row picks
-        const omitted = bad ? caseOmission(results) : undefined
-        if (omitted) {
-          return {
-            ...nullable(bad!.reason ?? 'CASE branch is nullable'),
-            queryNull: own ?? GROUPING_REASON,
-            ...(omitted.sets !== (1n << BigInt(omitted.count)) - 1n
-              ? { conditional: true as const }
-              : {}),
-            ...(always ? { alwaysNull: true as const } : {}),
-            ...(groupNull ? { groupNull } : {}),
-            omitted,
-            ...typed,
-          }
         }
         return bad
           ? {
@@ -2132,7 +2036,6 @@ class Run {
               ...(own ? { queryNull: own } : {}),
               ...(own && conditional ? { conditional: true as const } : {}),
               ...(always ? { alwaysNull: true as const } : {}),
-              ...(groupNull ? { groupNull } : {}),
               ...typed,
             }
           : { nullable: false, ...typed }
@@ -2204,9 +2107,6 @@ class Run {
       // and the result is NULL in the sets of any of its operands
       const own = type === undefined ? undefined : verdicts.find((v) => v.queryNull)?.queryNull
       const conditional = verdicts.every((v) => !v.queryNull || v.conditional)
-      const groupNull =
-        type === undefined ? 0n : verdicts.reduce((sets, v) => sets | nullSets(v, grouping), 0n)
-      const omitted = type === undefined ? undefined : strictOmission(verdicts)
       return {
         ...nullable(bad.reason ?? `operand of ${op} is nullable`),
         ...(own ? { queryNull: own } : {}),
@@ -2214,8 +2114,9 @@ class Run {
         ...(type !== undefined && verdicts.some((v) => v.alwaysNull)
           ? { alwaysNull: true as const }
           : {}),
-        ...(groupNull ? { groupNull } : {}),
-        ...(omitted ? { omitted } : {}),
+        ...(type !== undefined && verdicts.some((v) => v.groupNull)
+          ? { groupNull: true as const }
+          : {}),
         ...typed,
       }
     }
@@ -2225,22 +2126,21 @@ class Run {
   }
 
   /**
-   * `v`, an input of a COALESCE or a CASE of the inputs `all`, as the result reads it. The NULL a grouping set makes of it
-   * (`groupNull`, `omitted`, and the `queryNull` they say) is a NULL of the result only where the conversion to the type
-   * of the result keeps NULL. That type is one of the inputs', so every other input's type is one `v` may be converted to
-   * (`reachesCommon`). A conversion that does not (a cast function that is called for NULL) gives the NULL of the set a
-   * value, so the input says nothing of the sets: it has no NULL the query made.
+   * `v`, an input of a COALESCE or a CASE of the inputs `all`, as the result reads it. The NULL it has (`queryNull`,
+   * `alwaysNull`, `groupNull`) is a NULL of the result only where the conversion to the type of the result keeps NULL. That
+   * type is one of the inputs', so every other input's type is one `v` may be converted to (`reachesCommon`). A conversion
+   * that does not (a cast function that is called for NULL) gives the NULL a value, so the input has no NULL the query made.
    */
   private throughCommon(v: Verdict, all: readonly Verdict[]): Verdict {
-    if (!v.omitted && !v.groupNull) return v
+    if (!v.queryNull && !v.alwaysNull && !v.groupNull) return v
     const arm = { name: '', ...v }
     if (all.every((other) => other === v || this.reachesCommon(arm, { name: '', ...other })))
       return v
     const {
-      omitted: _omitted,
-      groupNull: _groupNull,
       queryNull: _queryNull,
-      conditional: _c,
+      conditional: _conditional,
+      alwaysNull: _alwaysNull,
+      groupNull: _groupNull,
       ...rest
     } = v
     return rest
@@ -2320,6 +2220,7 @@ class Run {
    */
   private async nonNullWhenTrue(condition: Node, scope: Scope, ctx: Ctx): Promise<Facts> {
     const facts = noFacts()
+    this.setsRead(condition, scope, facts.sets)
     const reject = (operand: Node): void => this.nonNullColumn(operand, scope, facts)
     for (const conjunct of conjuncts(condition)) {
       if (conjunct.NullTest?.nulltesttype === 'IS_NOT_NULL') reject(conjunct.NullTest.arg)
@@ -2349,6 +2250,7 @@ class Run {
    */
   private notTrueFacts(condition: Node, scope: Scope): Facts {
     const facts = noFacts()
+    this.setsRead(condition, scope, facts.sets)
     const visit = (node: Node): void => {
       if (node?.NullTest?.nulltesttype === 'IS_NULL')
         this.nonNullColumn(node.NullTest.arg, scope, facts)
@@ -2356,6 +2258,29 @@ class Run {
     }
     visit(condition)
     return facts
+  }
+
+  /**
+   * The SELECTs with grouping sets (`Col.sets`) whose columns `node` reads, added to `into`: whatever the expression does
+   * of them, the rows it holds in are some of the rows of their sets
+   */
+  private setsRead(node: Node, scope: Scope, into = new Set<number>()): Set<number> {
+    if (node === null || typeof node !== 'object') return into
+    if (Array.isArray(node)) {
+      for (const item of node) this.setsRead(item, scope, into)
+      return into
+    }
+    const ref = node.ColumnRef
+    if (ref) {
+      const fields: unknown[] = (ref.fields ?? []).map((f: Node) => f.String?.sval)
+      if (fields.length > 0 && fields.every((f) => typeof f === 'string')) {
+        const found = this.findColumn(scope, fields as string[])
+        if (typeof found === 'object' && found.sets !== undefined) into.add(found.sets)
+      }
+      return into
+    }
+    for (const value of Object.values(node)) this.setsRead(value, scope, into)
+    return into
   }
 
   /** Adds to `facts` the bare column `operand` names: it is non-null, and so is every outer join it guards */
@@ -2366,12 +2291,7 @@ class Run {
     if (typeof found !== 'object' || found.id === undefined) return
     facts.ids.add(found.id)
     // a non-null value of an outer join's nullable column, a stored nullable one included, says the join matched
-    const matched = [
-      ...(found.guarded ?? []),
-      ...(found.joinNull ?? []),
-      ...(found.impliesMatch ?? []),
-    ]
-    for (const join of matched) facts.joins.add(join)
+    for (const join of [...(found.guarded ?? []), ...(found.joinNull ?? [])]) facts.joins.add(join)
   }
 
   /** Whether the call `count(...)` may be a function other than the builtin aggregate (see `aggregateOverloaded`). */
@@ -2415,7 +2335,7 @@ class Run {
           queryNull: found.queryNull,
           conditional: found.conditional,
           alwaysNull: found.alwaysNull,
-          omitted: found.omitted,
+          groupNull: found.groupNull,
         }
       }
       // A single name that is a range table entry is a whole-row reference.
@@ -2462,9 +2382,25 @@ class Run {
         return items
       }
       if (v.TypeCast) {
-        const { arg, typeName } = v.TypeCast
-        if (uncast) return walk(arg, true)
+        const { typeName } = v.TypeCast
+        if (uncast) return walk(v.TypeCast.arg, true)
         const target = castExact(typeName, ctx)
+        // `x::t::t(m)` is `x::t(m)`: PostgreSQL converts to `t` and then to its modifier, whichever way it is spelled, so a
+        // cast to the unmodified type of the target before a modifier is no difference. Not where `x` has a modifier of `t`
+        // already: the cast to `t` takes it off, and that is a conversion of its own.
+        let arg: Node = v.TypeCast.arg
+        while (target !== undefined && target.modifier !== '' && arg?.TypeCast) {
+          const inner = castExact(arg.TypeCast.typeName, ctx)
+          if (inner === undefined || inner.modifier !== '' || typeKey(inner) !== typeKey(target))
+            break
+          const inside = (await this.expr(arg.TypeCast.arg, scope, ctx, NO_GROUPING)).exact
+          if (
+            inside === undefined ||
+            (typeKey(inside) === typeKey(target) && inside.modifier !== '')
+          )
+            break
+          arg = arg.TypeCast.arg
+        }
         const operand = (await this.expr(arg, scope, ctx, NO_GROUPING)).exact
         if (sameExact(target, operand)) return walk(arg, false)
         return {
@@ -2671,194 +2607,43 @@ function columnGroupingKey(id: number | undefined): GroupingKey {
 }
 
 /**
- * A column of `*` in a query with grouping sets: a bare column, which a grouping expression of every set keeps, and which
- * is NULL, by the query, in the rows of a set that leaves it out
+ * `c`, an output of the SELECT `select` that has grouping sets, as a column of its sets (`Col.sets`). `from` is the column
+ * it names as it is, when it names one: the NULL a join made below the grouping, which `from` carries, is one the sets
+ * keep and PostgreSQL gives no way to tell from the sets' own, so it is a mark like theirs (`Col.groupNull`): a predicate
+ * that reads a column of the sets removes it, and the NULL the column has of its own stays what it was.
  */
-function starColumn(c: Col, sets: NonNullable<Grouping['sets']>, select: number): Col {
-  const match = c.id === undefined ? undefined : groupingMatch(sets, columnGroupingKey(c.id), true)
-  if (match?.kept) return belowGrouping(c, sets)
-  // a join that matched no longer recovers the column in the rows of a set that leaves it out, but a non-null value of it
-  // still says the join matched
+function inSets(c: Col, from: Col | undefined, select: number): Col {
+  if (!from || (from.guarded === undefined && from.joinNull === undefined)) {
+    return { ...c, sets: select }
+  }
   const {
+    queryNull: _queryNull,
+    conditional: _conditional,
     guarded: _guarded,
     joinNull: _joinNull,
     own: _own,
-    conditional,
-    omitted: inner,
-    impliesMatch: _impliesMatch,
     ...rest
   } = c
-  const omitted = match?.nullIn
-    ? omission(select, sets.count, match.nullIn, c.queryNull, conditional)
-    : inner
-  return {
-    ...rest,
-    // the NULL a set makes is no CASE's
-    ...(conditional && !match?.nullIn ? { conditional } : {}),
-    ...impliesMatch(c),
-    nullable: true,
-    reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
-    ...(match?.nullIn ? { queryNull: GROUPING_REASON } : {}),
-    // a conditional NULL to what cannot read the sets, unless every set leaves the column out (`simple`)
-    ...(match?.nullIn && match.nullIn !== everySet({ sets, nonEmpty: false })
-      ? { conditional: true as const }
-      : {}),
-    ...(omitted ? { omitted } : {}),
-  }
+  return { ...rest, ...from.own, groupNull: true as const, sets: select }
 }
 
 /**
- * The NULL a COALESCE makes of its arguments `live` (those that are not NULL in every row; `first` is the first argument,
- * which decides when none is): the query's own where every argument that can be NULL has one that is. Of two of them
- * that are a CASE condition's one can have a value where the other has not (two CASE without an ELSE), which an outer
- * join's or a constant's NULL has not, so those make no NULL of the COALESCE. A single argument's NULLs are the
- * COALESCE's, a condition's included, and the result is then conditional.
- *
- * Arguments that are columns of one SELECT's grouping sets (`Col.omitted`) are read set by set, as the rows of one set
- * are all they say: a set that omits an argument has NULL for it, and one that keeps it has what it keeps, from below
- * the grouping (`Omitted.kept`, in the sets `kept.in` says). The NULL is the query's where some set leaves no argument
- * that can have a value, or none that two of them could cover. The sets that leave none are the ones the result omits
- * (`Verdict.omitted`), so a COALESCE of it reads them in turn. An argument that is the NULL of what is made after the
- * grouping (a CASE over the columns of the sets, an outer join of the SELECT, a verdict with no record) is no NULL of a
- * set: it is a value there, so it never makes the argument the lone one of a set, whose NULL the result keeps
- * (`Omitted.kept`), and a set it stands in is not one the result leaves out.
+ * A column of `*` in a query with grouping sets: a bare column, which a grouping expression of every set keeps, and which
+ * is NULL, by the query, in the rows of a set that leaves it out
  */
-function coalesceNull(
-  live: readonly Verdict[],
-  first: Verdict
-): { queryNull: string; conditional: boolean; omitted?: Omitted } | undefined {
-  const origin = live.find((v) => v.omitted)?.omitted
-  if (!origin || live.some((v) => v.omitted && v.omitted.select !== origin.select)) {
-    const reason = (live[0] ?? first).queryNull
-    return reason && live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
-      ? { queryNull: reason, conditional: live.length === 1 && live[0]!.conditional === true }
-      : undefined
-  }
-  const everything = (1n << BigInt(origin.count)) - 1n
-  // the sets in which the result is NULL for certain, and the ones in which it is the NULL of the one argument that can
-  // have a value there
-  let certain = 0n
-  let sure: string | undefined
-  let lone: string | undefined
-  let loneSets = 0n
-  for (let set = 0; set < origin.count; set++) {
-    // what each argument is in this set: nothing where it is left out, and where it is kept the NULL it has from below
-    // the grouping there (`Omitted.kept`) or a value. An argument of no sets was made after them (a CASE over the columns
-    // of the sets, an outer join): what it makes NULL is no NULL of the set, and a value may stand where it has none, so it
-    // is a value here, whatever the query says of its NULLs.
-    const bit = 1n << BigInt(set)
-    const facts = live.flatMap((v): { queryNull?: string; conditional?: true }[] => {
-      if (!v.omitted) return [{}]
-      if (v.omitted.sets & bit) return []
-      const { kept } = v.omitted
-      return [kept.in === undefined || kept.in & bit ? kept : {}]
-    })
-    if (facts.every((f) => f.queryNull && !f.conditional)) {
-      certain |= bit
-      sure ??= facts[0]?.queryNull ?? GROUPING_REASON
-    } else if (facts.length === 1 && facts[0]!.queryNull) {
-      lone ??= facts[0]!.queryNull
-      loneSets |= bit
-    }
-  }
-  const kept: Omitted['kept'] = lone
-    ? {
-        queryNull: lone,
-        conditional: true,
-        ...(loneSets === (everything & ~certain) ? {} : { in: loneSets }),
-      }
-    : {}
-  const omitted: Omitted = { select: origin.select, count: origin.count, sets: certain, kept }
-  // an unconditional NULL is every row's: one a set makes is in that set's rows only
-  if (sure) return { queryNull: sure, conditional: certain !== everything, omitted }
-  return lone ? { queryNull: lone, conditional: true, omitted } : undefined
-}
-
-/**
- * What an expression that is NULL wherever an operand is (a strict operator, a cast that keeps NULL) is of the grouping
- * sets of one SELECT, from its operands: NULL in the sets that leave one of them out, and in the others where one of
- * them is, from below the grouping (`Omitted.kept`, in the sets it says). A NULL made after the sets (an operand that is
- * no column of them, a CASE's) is no NULL of any set. Operands of several SELECTs (a join of two grouped CTEs, a
- * self-join) cannot be read set by set together: the expression has no sets, and its NULL stays the conditional one the
- * columns have.
- */
-function strictOmission(verdicts: readonly Verdict[]): Omitted | undefined {
-  const origin = verdicts.find((v) => v.omitted)?.omitted
-  if (!origin || verdicts.some((v) => v.omitted && v.omitted.select !== origin.select)) {
-    return undefined
-  }
-  const everything = (1n << BigInt(origin.count)) - 1n
-  let sets = 0n
-  // the sets in which an operand has an unconditional NULL, and those where it has a conditional one
-  let sure = 0n
-  let maybe = 0n
-  let reason: string | undefined
-  let conditionalReason: string | undefined
-  for (const v of verdicts) {
-    // an operand that is no column of the sets was made after them: its NULL is no set's
-    if (!v.omitted) continue
-    sets |= v.omitted.sets
-    const fact = v.omitted.kept
-    if (!fact.queryNull) continue
-    const bits = v.omitted.kept.in ?? everything & ~v.omitted.sets
-    if (fact.conditional) {
-      maybe |= bits
-      conditionalReason ??= fact.queryNull
-    } else {
-      sure |= bits
-      reason ??= fact.queryNull
-    }
-  }
-  const reach = (sure | maybe) & ~sets
-  // an unconditional NULL outranks a conditional one only where every set that has one has an unconditional one
-  const kept: Omitted['kept'] = reach
-    ? {
-        queryNull: reason ?? conditionalReason!,
-        ...((sure & reach) === reach ? {} : { conditional: true as const }),
-        ...(reach === (everything & ~sets) ? {} : { in: reach }),
-      }
-    : {}
-  return { select: origin.select, count: origin.count, sets, kept }
-}
-
-/**
- * The sets of one SELECT that leave out every result of a CASE (`results`, the implicit ELSE and the results that are NULL
- * in every row aside): the CASE is NULL in them whichever result a row picks. Results of several SELECTs, or one that is
- * no column of the sets, leave no set to name, and the sets that are no result's are not the CASE's. A result that every
- * set keeps (`Omitted.sets` of none) leaves no set out either.
- */
-function caseOmission(results: readonly Verdict[]): Omitted | undefined {
-  const live = results.filter((v) => !v.alwaysNull)
-  const origin = live.find((v) => v.omitted)?.omitted
-  if (!origin || live.some((v) => v.omitted?.select !== origin.select)) return undefined
-  const sets = live.reduce((common, v) => common & v.omitted!.sets, origin.sets)
-  return sets === 0n ? undefined : { select: origin.select, count: origin.count, sets, kept: {} }
-}
-
-/**
- * The sets of the SELECT `select` that leave a column out (`nullIn`), and what the column is in the others. One that was a
- * column of another SELECT's sets has those of this one only: the rest of it is what its NULLs say.
- */
-function omission(
-  select: number,
-  count: number,
-  nullIn: bigint,
-  queryNull: string | undefined,
-  conditional: true | undefined
-): Omitted {
-  const kept = queryNull ? { queryNull, ...(conditional ? { conditional } : {}) } : {}
-  return { select, count, sets: nullIn, kept }
-}
-
-/**
- * `v`, the value of an item every set of the SELECT keeps, as a column of its sets: its NULLs were made below the grouping,
- * in every set that keeps it (an `Omitted` of no sets). That is what tells them from a NULL made after the sets, which no
- * set made, and which the omission of another column of the sets does not make the NULL of the rows it is read in.
- */
-function belowGrouping<V extends Verdict | Col>(v: V, sets: NonNullable<Grouping['sets']>): V {
-  return v.queryNull && !v.omitted
-    ? { ...v, omitted: omission(sets.select, sets.count, 0n, v.queryNull, v.conditional) }
-    : v
+function starColumn(c: Col, sets: NonNullable<Grouping['sets']>): Col {
+  const match = c.id === undefined ? undefined : groupingMatch(sets, columnGroupingKey(c.id), true)
+  if (match?.kept) return inSets(c, c, sets.select)
+  return inSets(
+    {
+      ...c,
+      nullable: true,
+      reason: c.reason ?? (match?.possible ? GROUPING_REASON : GROUPING_UNKNOWN),
+      ...(match?.nullIn ? { groupNull: true as const } : {}),
+    },
+    c,
+    sets.select
+  )
 }
 
 /** Whether two trees of `groupingKey` are one expression, differ, or may be either where the tracer cannot read a cast */
@@ -2999,8 +2784,7 @@ function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
  * with an unresolved column, or one that `compareTrees` cannot tell from the expression, which differs from it by casts
  * only where a cast the tracer cannot read stands. What is not known never shows two expressions to differ.
  *  - `kept`: the expression is an item of every set, so a grouping set never replaces it by NULL
- *  - `nullIn`: the sets in which it is NULL for certain, as the bits of `Verdict.groupNull`: it is an item the set leaves
- *    out and no item of the set may be it
+ *  - `nullIn`: some set makes it NULL for certain: it is an item the set leaves out and no item of the set may be it
  *  - `possible`: it may be an item that some set leaves out, one that differs from it by casts only included: the
  *    tracer proves no non-null value on a cast it reads, only a certain NULL
  */
@@ -3008,10 +2792,10 @@ function groupingMatch(
   sets: NonNullable<Grouping['sets']>,
   expression: GroupingKey,
   mayBeUnresolved: boolean
-): { kept: boolean; nullIn: bigint; possible: boolean } {
+): { kept: boolean; nullIn: boolean; possible: boolean } {
   const all = (1n << BigInt(sets.count)) - 1n
   const own = sets.items.get(expression.key)
-  if (own?.present === all) return { kept: true, nullIn: 0n, possible: false }
+  if (own?.present === all) return { kept: true, nullIn: false, possible: false }
   // the sets that keep an item that may be the expression, and so keep it
   let unknown = 0n
   let possible = own !== undefined
@@ -3028,7 +2812,11 @@ function groupingMatch(
       if (compareTrees(item.tree, expression.tree) !== 'different') unknown |= item.present
     }
   }
-  return { kept: false, nullIn: own ? all & ~own.present & ~unknown : 0n, possible }
+  return {
+    kept: false,
+    nullIn: own !== undefined && (all & ~own.present & ~unknown) !== 0n,
+    possible,
+  }
 }
 
 function fallback(input: TraceInput, error: string): TraceResult {
@@ -3143,7 +2931,7 @@ export async function proveRoutineResult(
     if (column.nullable || strict) {
       return {
         ...blocked(column.reason ?? 'not proven non-null'),
-        ...(column.queryNull ? { queryNull: column.queryNull } : {}),
+        ...exposedNull(column),
       }
     }
     const target = select.valuesLists?.length
@@ -3220,6 +3008,12 @@ function toTraced(c: Col): TracedColumn {
     ...(c.source ? { source: c.source } : {}),
     ...(c.via ? { via: c.via } : {}),
     ...(c.nullable ? { reason: c.reason ?? 'not proven non-null' } : {}),
-    ...(c.nullable && c.queryNull ? { queryNull: c.queryNull } : {}),
+    ...(c.nullable ? exposedNull(c) : {}),
   }
+}
+
+/** The NULL the query makes of `c` as a declaration meets it: a mark of the sets of a grouping is one (`Col.groupNull`) */
+const exposedNull = (c: Col): { queryNull?: string } => {
+  const reason = c.queryNull ?? (c.groupNull ? GROUPING_REASON : undefined)
+  return reason ? { queryNull: reason } : {}
 }
