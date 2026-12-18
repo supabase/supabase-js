@@ -264,41 +264,59 @@ export function catalogTypeFacts(types: readonly SupplementaryType[]): {
 const BARE_SCHEMA = 'pg_catalog'
 
 /**
+ * The links of a domain chain, however long it is: `start`, then the type each domain of the chain is defined over
+ * (`baseOf`, `undefined` for a type that is no domain), to the first that is none. A type met twice ends it (PostgreSQL
+ * has no domain cycle). The one traversal of a chain for everything that reads one: the printer's classification, the
+ * tracer's base types and the overload candidates of an aggregate.
+ */
+export function domainChain<T>(
+  start: T,
+  keyOf: (type: T) => string,
+  baseOf: (type: T) => T | undefined
+): T[] {
+  const chain = [start]
+  const seen = new Set([keyOf(start)])
+  for (let current = start; ; ) {
+    const next = baseOf(current)
+    if (next === undefined || seen.has(keyOf(next))) return chain
+    seen.add(keyOf(next))
+    chain.push(next)
+    current = next
+  }
+}
+
+const keyOfType = (type: NormalizedType): string =>
+  relationKey(type.schema ?? BARE_SCHEMA, type.name)
+
+/** The links of the domain chain of `type` the context knows: a domain over an array ends it, the array being a value of its own. */
+function chainOf(type: NormalizedType, ctx: TypeContext): NormalizedType[] {
+  return domainChain(type, keyOfType, (t) => {
+    const base = t.dims === 0 ? ctx.domains.get(keyOfType(t)) : undefined
+    return base === undefined ? undefined : normalizeType(base)
+  })
+}
+
+/**
  * Whether no value of a type is NULL: it is a domain declared NOT NULL, or one over such a domain. An array of a domain
  * is a value of its own, which can be NULL whatever its elements are.
  */
 export function excludesNull(type: string, ctx: TypeContext): boolean {
-  let current = normalizeType(type)
-  const seen = new Set<string>()
-  while (current.dims === 0) {
-    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
-    if (ctx.notNullDomains?.has(key)) return true
-    const next = ctx.domains.get(key)
-    // a chain ends in its base type, however long; a cycle (which PostgreSQL does not allow) in no type
-    if (next === undefined || seen.has(key)) return false
-    seen.add(key)
-    current = normalizeType(next)
-  }
-  return false
+  return chainOf(normalizeType(type), ctx).some(
+    (link) => link.dims === 0 && ctx.notNullDomains?.has(keyOfType(link)) === true
+  )
 }
 
 /**
  * Follows a domain to the type it is defined over (and the array dimensions it adds), however long the chain: it ends
- * at a type that is no domain, or at one it has been through (a cycle, which PostgreSQL does not allow).
+ * at a type that is no domain.
  */
 function resolveDomain(type: NormalizedType, ctx: TypeContext): NormalizedType {
-  let current = type
-  let dims = 0
-  const seen = new Set<string>()
-  for (;;) {
-    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
-    const next = ctx.domains.get(key)
-    if (next === undefined || seen.has(key)) break
-    seen.add(key)
-    current = normalizeType(next)
-    dims += current.dims
-  }
-  return { ...current, dims }
+  const links = domainChain(type, keyOfType, (t) => {
+    const base = ctx.domains.get(keyOfType(t))
+    return base === undefined ? undefined : normalizeType(base)
+  })
+  const dims = links.slice(1).reduce((sum, link) => sum + link.dims, 0)
+  return { ...links[links.length - 1]!, dims }
 }
 
 /** The extension types the mapping knows, by the schema Supabase installs the extension in */

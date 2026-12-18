@@ -1,5 +1,5 @@
 import { relationKey } from '../keys'
-import { normalizeType } from '../printer/pg-types'
+import { domainChain, normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
 import type { RoutineOverload } from '../schema/routines'
 import type {
@@ -1015,18 +1015,21 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
  * that no list of the catalog has (`CatalogIndex.listed`), which may be a domain.
  */
 function baseType(index: CatalogIndex, type: ExactType): ExactType | undefined {
-  for (let depth = 0; depth < 8; depth++) {
-    if (type.schema === 'pg_catalog') return type
-    const base = index.domains.get(typeKey(type))
-    if (base === null) return undefined
-    if (base === undefined) {
-      return index.listed === undefined || index.listed.has(typeKey({ ...type, dims: 0 }))
-        ? type
-        : undefined
-    }
-    type = base
-  }
-  return undefined
+  // a domain the catalog lists with a base it does not read ends the chain unread
+  let unread = false
+  const chain = domainChain(type, typeKey, (t) => {
+    if (t.schema === 'pg_catalog') return undefined
+    const base = index.domains.get(typeKey(t))
+    if (base === null) unread = true
+    return base ?? undefined
+  })
+  const last = chain[chain.length - 1]!
+  if (unread || (last.schema !== 'pg_catalog' && index.domains.has(typeKey(last)))) return undefined
+  if (last.schema === 'pg_catalog') return last
+  // a type no list of the catalog has may be a domain it does not tell of
+  return index.listed === undefined || index.listed.has(typeKey({ ...last, dims: 0 }))
+    ? last
+    : undefined
 }
 
 /**

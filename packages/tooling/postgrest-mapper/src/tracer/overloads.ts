@@ -1,4 +1,4 @@
-import { normalizeType, type NormalizedType } from '../printer/pg-types'
+import { domainChain, normalizeType, type NormalizedType } from '../printer/pg-types'
 import type { AggregateOverloads } from './types'
 
 /** Whether two type spellings name the same type: the planner's `sameTypeRef`, on the normalised spellings. */
@@ -6,21 +6,19 @@ function sameType(a: NormalizedType, b: NormalizedType): boolean {
   return a.schema === b.schema && a.name === b.name && a.dims === b.dims
 }
 
-/** A type and the base types of the domains it is a domain over, nearest first (the planner's `baseChain`). */
+/** A type and the base types of the domains it is a domain over, nearest first, however long the chain (the planner's `baseChain`). */
 function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] {
-  const chain: NormalizedType[] = []
-  let current = normalizeType(type)
-  for (let depth = 0; depth < 8; depth++) {
-    chain.push(current)
-    const at = current
-    const domain =
-      at.schema === undefined || at.dims > 0
-        ? undefined
-        : overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
-    if (!domain) break
-    current = normalizeType(domain.base)
-  }
-  return chain
+  return domainChain(
+    normalizeType(type),
+    (t) => JSON.stringify([t.schema, t.name, t.dims]),
+    (at) => {
+      const domain =
+        at.schema === undefined || at.dims > 0
+          ? undefined
+          : overloads.domains.find((d) => d.schema === at.schema && d.name === at.name)
+      return domain && normalizeType(domain.base)
+    }
+  )
 }
 
 /** `anyelement`, `anyarray`, `"any"`, `record`: an argument of a pseudo type takes whatever it is given. */

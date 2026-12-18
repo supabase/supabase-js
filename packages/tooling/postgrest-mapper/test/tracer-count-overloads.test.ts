@@ -31,10 +31,18 @@ const body = (sql: string, searchPath: string | null): SupplementaryFunction => 
   searchPath,
 })
 
+/** Twelve domains over `text`, each over the one before: `public.d12` is twelve links from its base type */
+const CHAIN = Array.from({ length: 12 }, (_, i) => ({
+  schema: 'public',
+  name: `d${i + 1}`,
+  kind: 'd' as const,
+  base: i === 0 ? 'text' : `public.d${i}`,
+}))
+
 const supplementary = (extra: Partial<Supplementary>): Supplementary =>
   catalog({
     schemas: ['public', 'extra'],
-    types: [{ schema: 'public', name: 'amount', kind: 'd', base: 'integer' }],
+    types: [{ schema: 'public', name: 'amount', kind: 'd', base: 'integer' }, ...CHAIN],
     implicitCasts: [
       { source: 'integer', target: 'bigint' },
       { source: 'smallint', target: 'integer' },
@@ -45,6 +53,9 @@ const supplementary = (extra: Partial<Supplementary>): Supplementary =>
         column('s', 'smallint', 2),
         column('a', 'public.amount', 3),
         column('x', 'text', 4),
+        column('c3', 'public.d3', 5),
+        column('c9', 'public.d9', 6),
+        column('c12', 'public.d12', 7),
       ]),
     ],
     ...extra,
@@ -104,6 +115,21 @@ describe('count in a function body', () => {
     expect(await proven('s', [countFn('extra', 'bigint')])).toBe(true) // smallint has no cast to bigint listed
     expect(await proven('x', [countFn('extra', 'anyelement')])).toBe(false)
     expect(await proven('x', [countFn('extra', 'anyarray')])).toBe(false)
+  })
+
+  test('reads a domain chain of any length as its base type: nine links are as many as three', async () => {
+    // the candidate takes text, which every operand is a domain over: the chain does not hide it
+    for (const operand of ['c3', 'c9', 'c12']) {
+      expect([operand, await proven(operand, [countFn('extra', 'text')])]).toEqual([operand, false])
+    }
+    // the controls: a candidate of another type takes none of them, and none is a candidate without one
+    for (const operand of ['c3', 'c9', 'c12']) {
+      expect([operand, await proven(operand, [countFn('extra', 'integer')])]).toEqual([
+        operand,
+        true,
+      ])
+      expect([operand, await proven(operand, [])]).toEqual([operand, true])
+    }
   })
 
   test('is proven when no candidate takes the operand', async () => {

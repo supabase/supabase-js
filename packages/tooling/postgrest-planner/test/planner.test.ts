@@ -2490,6 +2490,54 @@ describe('postgrest-planner', () => {
       })
     })
 
+    /**
+     * The wide catalog where the only function named count of the path takes `public.chain_<links>`, the last of `links`
+     * domains over `bigint` (`public.chain_<n>` is over `public.chain_<n-1>`)
+     */
+    const chained = (links: number): string => {
+      const supp = JSON.parse(wideCatalog())
+      for (let n = 1; n <= links; n++) {
+        supp.types.push({
+          schema: 'public',
+          name: `chain_${n}`,
+          kind: 'd',
+          base: n === 1 ? 'bigint' : `public.chain_${n - 1}`,
+          element: null,
+        })
+      }
+      supp.functions = supp.functions.filter((f: { name: string }) => f.name !== 'count')
+      supp.functions.push({
+        schema: 'personal',
+        name: 'count',
+        returns: { kind: 'scalar', type: 'bigint', setof: false },
+        argTypes: [`public.chain_${links}`],
+        defaults: 0,
+        outColumns: null,
+        volatility: 'i',
+      })
+      return JSON.stringify(supp)
+    }
+    const COUNT_OF_BIGINT = '/cast_cases?select=x:n::bigint.count()'
+    const UNRESOLVED = { types: [[null, null, true]], degraded: ['aggregate:count'] }
+
+    it('follows the domain chain of the argument of a function an aggregate may call to its base type', () => {
+      // a bigint converts to a domain over bigint, whatever the chain is: personal.count(chain) is a candidate of the
+      // operand, and the builtin count(any) is not necessarily the one called
+      for (const links of [1, 3, 8]) {
+        expect(typed('personal', COUNT_OF_BIGINT, chained(links))).toEqual(UNRESOLVED)
+      }
+      // the control: a path without the function
+      expect(typed('public,extensions', COUNT_OF_BIGINT, chained(3)).degraded).toEqual([])
+    })
+
+    // The planner follows a chain through nine types (`baseChain` of Supplementary.hs): a domain over a longer chain
+    // never reaches the base type the operand has, so the aggregate is typed as the builtin, a non-null int8, although
+    // personal.count(chain_9) is the function PostgreSQL calls. The mapper's tracer follows any length
+    // (`tracer-count-overloads.test.ts`); this marks the planner as the one left, to be fixed with a rebuild of it.
+    it.failing('follows a domain chain of any length: nine links are as many as eight', () => {
+      expect(typed('personal', COUNT_OF_BIGINT, chained(9))).toEqual(UNRESOLVED)
+    })
+
     it('does not type an aggregate that a user aggregate of the search path shares its name with', () => {
       // agg_a.count(public.user_status) is an aggregate, which the functions of the catalog leave out: PostgreSQL
       // prefers it to the builtin count(any) for `status.count()`, and its result is a nullable text
