@@ -1186,3 +1186,7 @@ features:
 supporting_symbols:
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
+  # Memoized request promise for any PostgREST builder; no matrix feature yet.
+  - PostgrestBuilder.execute
+  - PostgrestFilterBuilder.execute
+  - PostgrestTransformBuilder.execute
