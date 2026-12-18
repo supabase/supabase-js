@@ -4184,8 +4184,20 @@ export default class GoTrueClient {
    * Safe to use without an async function as callback.
    *
    * @param callback A callback function to be invoked when an auth event happens.
+   * @param options.emitInitialSession Set to `false` to skip the `INITIAL_SESSION` event for this callback.
    */
-  onAuthStateChange(callback: (event: AuthChangeEvent, session: Session | null) => void): {
+  onAuthStateChange(
+    callback: (event: AuthChangeEvent, session: Session | null) => void,
+    options?: {
+      /**
+       * Set to `false` to skip the `INITIAL_SESSION` event for this callback.
+       * The session is then not loaded when the callback is registered.
+       *
+       * @default true
+       */
+      emitInitialSession?: boolean
+    }
+  ): {
     data: { subscription: Subscription }
   }
 
@@ -4204,7 +4216,18 @@ export default class GoTrueClient {
    * refresh from a `TOKEN_REFRESHED` event. Prefer the sync overload, or move
    * refresh-triggering work outside the callback.
    */
-  onAuthStateChange(callback: (event: AuthChangeEvent, session: Session | null) => Promise<void>): {
+  onAuthStateChange(
+    callback: (event: AuthChangeEvent, session: Session | null) => Promise<void>,
+    options?: {
+      /**
+       * Set to `false` to skip the `INITIAL_SESSION` event for this callback.
+       * The session is then not loaded when the callback is registered.
+       *
+       * @default true
+       */
+      emitInitialSession?: boolean
+    }
+  ): {
     data: { subscription: Subscription }
   }
 
@@ -4220,6 +4243,7 @@ export default class GoTrueClient {
    * - Emitted events:
    *   - `INITIAL_SESSION`
    *     - Emitted right after the Supabase client is constructed and the initial session from storage is loaded.
+   *     - Emitting it loads the session: it reads storage and the clock, and it refreshes the session when the access token is about to expire. Pass `{ emitInitialSession: false }` as the second argument to register a callback without that load. The callback then only receives later events. This is meant for server code that listens for `TOKEN_REFRESHED` or `SIGNED_OUT` to write the session back, and that must not start a refresh before it reads the session itself.
    *   - `SIGNED_IN`
    *     - Emitted each time a user session is confirmed or re-established, including on user sign in and when refocusing a tab.
    *     - Avoid making assumptions as to when this event is fired, this may occur even when the user is already signed in. Instead, check the user object attached to the event to see if a new user has signed in and update your application's UI.
@@ -4386,7 +4410,19 @@ export default class GoTrueClient {
    * ```
    */
   onAuthStateChange(
-    callback: (event: AuthChangeEvent, session: Session | null) => void | Promise<void>
+    callback: (event: AuthChangeEvent, session: Session | null) => void | Promise<void>,
+    options?: {
+      /**
+       * Whether to emit `INITIAL_SESSION` to this callback after it is
+       * registered. Emitting it loads the session, which reads storage and
+       * the clock and refreshes the session when the access token is about to
+       * expire. Set to `false` to register the callback without that load;
+       * it then only receives later events.
+       *
+       * @default true
+       */
+      emitInitialSession?: boolean
+    }
   ): {
     data: { subscription: Subscription }
   } {
@@ -4404,6 +4440,14 @@ export default class GoTrueClient {
     this._debug('#onAuthStateChange()', 'registered callback with id', id)
 
     this.stateChangeEmitters.set(id, subscription)
+
+    if (options?.emitInitialSession === false) {
+      // The caller only wants later events. Do not load the session here:
+      // that would read storage and the clock, and could start a refresh,
+      // before the caller has asked for anything.
+      return { data: { subscription } }
+    }
+
     ;(async () => {
       await this.initializePromise
 

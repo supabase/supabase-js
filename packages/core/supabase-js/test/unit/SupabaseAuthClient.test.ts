@@ -129,3 +129,114 @@ test('createClient with auth.experimental.recoveryCodes enables the MFA recovery
   expect(url).toBe('https://example.supabase.com/auth/v1/factors/recovery-codes')
   expect(params.method).toBe('GET')
 })
+
+describe('session load when the client is constructed', () => {
+  const STORAGE_KEY = 'sb-example-auth-token'
+
+  const createSession = (expiresIn: number, accessToken: string) => ({
+    access_token: accessToken,
+    refresh_token: 'refresh-token',
+    token_type: 'bearer',
+    expires_in: expiresIn,
+    expires_at: Math.floor(Date.now() / 1000) + expiresIn,
+    user: { id: 'user-id', aud: 'authenticated', app_metadata: {}, user_metadata: {} },
+  })
+
+  // Lets the unawaited work the constructor starts run to completion
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  const setup = (expiresIn: number, auth: { skipAutoInitialize?: boolean }) => {
+    const stored = JSON.stringify(createSession(expiresIn, 'stored-access-token'))
+    const getItem = jest.fn((key: string) => (key === STORAGE_KEY ? stored : null))
+    const setItem = jest.fn()
+    const fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && String(input).includes('/auth/v1/token')) {
+        return new Response(JSON.stringify(createSession(3600, 'refreshed-access-token')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response('{}', { status: 202, headers: { 'content-type': 'application/json' } })
+    })
+    // The listener SupabaseClient registers to pass new tokens on to Realtime
+    const handleTokenChanged = jest.spyOn(
+      SupabaseClient.prototype as unknown as { _handleTokenChanged: (...args: unknown[]) => void },
+      '_handleTokenChanged'
+    )
+
+    const client = new SupabaseClient('https://example.supabase.com', 'supabaseKey', {
+      auth: {
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storage: { getItem, setItem, removeItem: jest.fn() },
+        ...auth,
+      },
+      global: { fetch: fetch as unknown as typeof globalThis.fetch },
+    })
+
+    return { client, getItem, setItem, fetch, handleTokenChanged }
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  test('by default the stored session is loaded and passed on as INITIAL_SESSION', async () => {
+    const { getItem, handleTokenChanged } = setup(3600, {})
+    await settle()
+
+    expect(getItem).toHaveBeenCalledWith(STORAGE_KEY)
+    expect(handleTokenChanged).toHaveBeenCalledWith(
+      'INITIAL_SESSION',
+      'CLIENT',
+      'stored-access-token'
+    )
+  })
+
+  test('with skipAutoInitialize, constructing the client does not load the session', async () => {
+    const { getItem, setItem, fetch, handleTokenChanged } = setup(3600, {
+      skipAutoInitialize: true,
+    })
+    await settle()
+
+    expect(getItem).not.toHaveBeenCalled()
+    expect(setItem).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(handleTokenChanged).not.toHaveBeenCalled()
+  })
+
+  test('with skipAutoInitialize, constructing the client does not refresh an expiring session', async () => {
+    const { getItem, setItem, fetch } = setup(30, { skipAutoInitialize: true })
+    await settle()
+
+    expect(getItem).not.toHaveBeenCalled()
+    expect(setItem).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('with skipAutoInitialize, a later refresh still reaches the token listener', async () => {
+    const { client, fetch, handleTokenChanged } = setup(30, { skipAutoInitialize: true })
+    await settle()
+
+    const { data } = await client.auth.getSession()
+
+    expect(data.session?.access_token).toBe('refreshed-access-token')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(handleTokenChanged).toHaveBeenCalledWith(
+      'TOKEN_REFRESHED',
+      'CLIENT',
+      'refreshed-access-token'
+    )
+  })
+
+  test('with skipAutoInitialize, a Realtime HTTP broadcast still carries the session token', async () => {
+    const { client, fetch } = setup(3600, { skipAutoInitialize: true })
+
+    await client.channel('room').httpSend('event', { hello: 'world' })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]
+    expect(String(url)).toContain('/realtime/v1/api/broadcast')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer stored-access-token')
+  })
+})
