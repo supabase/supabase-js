@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createGenerator, generateDeclarations, type AcquiredSchema } from '../src'
 import { acquireFromStack, plannerWasmPath } from './support/acquired'
@@ -399,6 +399,47 @@ describe('rpc entries and operands of a project', () => {
     } finally {
       await g2.close()
     }
+  }, 180_000)
+
+  it('traces again an entry that an older generator revision stored, and stores it under the current one', async () => {
+    const p = await project({ 'src/app.ts': APP })
+    const options = { ...p.options, defaultSchema: 'public' }
+    const generate = async () => {
+      const counted = countingDeps()
+      const g = createGenerator(counted.deps)
+      try {
+        const result = await g.generate({
+          configFileName: p.configFileName,
+          options: options as never,
+        })
+        return { result, calls: counted.calls }
+      } finally {
+        await g.close()
+      }
+    }
+    const directory = join(p.dir, 'node_modules', '.cache', 'postgrest-mapper')
+    const read = () => {
+      const file = join(directory, readdirSync(directory)[0]!)
+      return { file, stored: JSON.parse(readFileSync(file, 'utf8')) as { generator: unknown } }
+    }
+
+    const miss = await generate()
+    expect(miss.result.cache).toBe('miss')
+    const current = read().stored.generator
+
+    // the control: the entry as stored is served
+    expect((await generate()).result.cache).toBe('hit')
+
+    // the revision that wrote an entry is part of its validity: another one finds it stale, whatever the number is
+    const { file, stored } = read()
+    const older = typeof current === 'number' ? current - 1 : `${String(current)}-older`
+    writeFileSync(file, JSON.stringify({ ...stored, generator: older }))
+    const retraced = await generate()
+    expect(retraced.result.cache).toBe('miss')
+    expect(retraced.calls.loads).toBeGreaterThan(0)
+    expect(retraced.result.text).toBe(miss.result.text)
+    expect(read().stored.generator).toBe(current)
+    expect((await generate()).result.cache).toBe('hit')
   }, 180_000)
 })
 
