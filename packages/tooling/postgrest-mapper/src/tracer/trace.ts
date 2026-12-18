@@ -645,9 +645,23 @@ function conjuncts(node: Node): Node[] {
 /** A type nothing has decided becomes `text` where a query returns it (PostgreSQL 10 and later). */
 const settle = (type: string): string => (type === UNKNOWN ? 'text' : type)
 
-/** The `type` field of a column whose catalog type is `type`: present when it is a `pg_catalog` type. */
+/**
+ * Whether a catalog spelling is an interval with fields (`interval day`). `normalizeType` reads it as `interval` to match
+ * an overload, but the fields are a modifier PostgreSQL applies on assignment (`interval day` clears the time): a value
+ * converted to it is not the one of plain `interval`.
+ */
+const fieldedInterval = (type: string): boolean => {
+  const { schema, name } = normalizeType(type)
+  return schema === undefined && name === 'interval' && /^ *interval +[a-z]/i.test(type)
+}
+
+/**
+ * The `type` field of a column whose catalog type is `type`: present when it is a `pg_catalog` type. A spelling the tracer
+ * does not read for an exact type (`exactOf`) gives no type either, so that no conversion from it is read from the type
+ * alone (`builtinType` still reads it, to tell a cast that keeps a value non-null).
+ */
 function typeOf(type: string | undefined): { type?: string } {
-  const builtin = builtinType(type)
+  const builtin = type !== undefined && fieldedInterval(type) ? undefined : builtinType(type)
   return builtin === undefined ? {} : { type: builtin }
 }
 
@@ -683,12 +697,9 @@ function exactOf(type: string | undefined): ExactType | undefined {
   if (type === undefined) return undefined
   const { schema, name, dims } = normalizeType(type)
   if (schema === undefined && !BUILTIN_TYPES.has(name)) return undefined
-  // `normalizeType` reads `interval day` as `interval` to match an overload, but the fields are a modifier PostgreSQL
-  // applies on assignment (`interval day` clears the time): a value converted to it is not the one of plain `interval`.
   // The type stays unread, so that no provenance or conditional NULL crosses the conversion (a precision loss: a domain
-  // or cast over a field-qualified interval is unread too, and `castMayApply` treats it as any type)
-  if (schema === undefined && name === 'interval' && /^ *interval +[a-z]/i.test(type))
-    return undefined
+  // or cast over a field-qualified interval is unread too, and `castMayApply` treats it as any type). `typeOf` agrees
+  if (fieldedInterval(type)) return undefined
   // a quoted name may hold anything, a modifier is what stays in parentheses outside quotes
   const groups = type.replace(/"(?:[^"]|"")*"/g, '').match(/\([^()]*\)/g) ?? []
   const pair = groups.length === 1 ? /^\(\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/.exec(groups[0]!) : null
@@ -1328,8 +1339,11 @@ class Run {
     const read = (cols: Col[]) =>
       cols.map(({ id: _id, ...col }, i) => cross(this.catalog, col, common[i]!.exact))
     const [lefts, rights] = [read(left), read(right)]
-    // an arm has the NULLs of the query in one row where it makes the NULL of every column that either arm does
-    const made = (i: number) => [lefts[i]!, rights[i]!].some((c) => c.queryNull || c.alwaysNull)
+    // an arm has the NULLs of the query in one row where it makes the NULL of every column that either arm does. A column
+    // counts by what its arms made before the conversion: where the conversion lost its NULLs (`cross`) the arm cannot
+    // be said to have them in one row, and its other columns' NULLs stay conditional (a refusal missed, never a valid
+    // declaration refused). A precision loss, accepted
+    const made = (i: number) => [left[i]!, right[i]!].some((c) => c.queryNull || c.alwaysNull)
     const nulls = (cols: Verdict[]) => cols.every((c, i) => !made(i) || nullInRow(c))
     const together = nulls(lefts) || nulls(rights)
     return left.map((arm, i): Col => {
@@ -1407,16 +1421,27 @@ class Run {
     const width = rows[0].length
     if (rows.some((row) => row.length !== width))
       throw new Unsupported('VALUES rows differ in width')
-    const columns: { column: ReturnType<typeof commonTyped>; read: Verdict[] }[] = []
+    const columns: {
+      column: ReturnType<typeof commonTyped>
+      verdicts: Verdict[]
+      read: Verdict[]
+    }[] = []
     for (let i = 0; i < width; i++) {
       const verdicts: Verdict[] = []
       for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
       // the rows are coerced to one type and modifier (`commonExact`), and each row is read through that conversion
       const column = commonTyped(this.catalog, verdicts)
-      columns.push({ column, read: verdicts.map((v) => cross(this.catalog, v, column.exact)) })
+      columns.push({
+        column,
+        verdicts,
+        read: verdicts.map((v) => cross(this.catalog, v, column.exact)),
+      })
     }
-    // the NULL of a column is in its row: the NULLs of two columns are one NULL only where a row has both
-    const made = columns.filter(({ read }) => read.some((v) => v.queryNull || v.alwaysNull))
+    // the NULL of a column is in its row: the NULLs of two columns are one NULL only where a row has both. A column counts
+    // by the NULLs its rows made before the conversion: where it lost them (`cross`) no row of it is a NULL row, and the
+    // NULLs of the other columns stay conditional (a refusal missed, never a valid declaration refused). A precision
+    // loss, accepted
+    const made = columns.filter(({ verdicts }) => verdicts.some((v) => v.queryNull || v.alwaysNull))
     const nullRow = rows.some((_, r) => made.every(({ read }) => nullInRow(read[r]!)))
     return columns.map(({ column, read }, i): Col => {
       const bad = read.find((v) => v.nullable)
@@ -1634,7 +1659,7 @@ class Run {
       const rs = node.RangeSubselect
       const alias: string = rs.alias?.aliasname ?? ''
       const sub = rs.subquery?.SelectStmt
-      if (!sub) return this.single(alias, null)
+      if (!sub) return this.single(alias, null, undefined, undefined, true)
       const subCtx = rs.lateral ? { ...ctx, outer: [acc, ...ctx.outer] } : ctx
       // the columns a LIMIT, OFFSET or FETCH exports leave out the rows that made them NULL (`selected`)
       const cols = this.selected(sub, await this.select(sub, subCtx))
@@ -1653,7 +1678,8 @@ class Run {
       const names = strings(rf.alias?.colnames)
       const defined = (rf.coldeflist ?? []).map((n: Node) => n.ColumnDef?.colname ?? '')
       const columns = names.length ? names : defined
-      // Lateral and set-returning functions: whatever they return is nullable.
+      // Lateral and set-returning functions: whatever they return is nullable, and they may return no row (`generate_series(1,
+      // 0)`): limited, as a relation the catalog does not list is
       return this.single(
         alias,
         columns.length
@@ -1662,10 +1688,20 @@ class Run {
               nullable: true,
               reason: 'column of a function in FROM',
             }))
-          : null
+          : null,
+        undefined,
+        undefined,
+        true
       )
     }
-    return this.single(node[Object.keys(node)[0]]?.alias?.aliasname ?? '', null)
+    // any other item the tracer does not read (a table function such as XMLTABLE) may have no row either
+    return this.single(
+      node[Object.keys(node)[0]]?.alias?.aliasname ?? '',
+      null,
+      undefined,
+      undefined,
+      true
+    )
   }
 
   private single(
@@ -1709,7 +1745,7 @@ class Run {
     let cols: Col[] | null = null
     let schema = schemaName
     let plain = false
-    let limited = false
+    let limited: boolean
     const cte = schemaName ? undefined : ctx.ctes.get(relname)
     if (cte) {
       cols = await this.cte(cte).catch((e) => {
@@ -1727,6 +1763,10 @@ class Run {
         cols = await this.relationCols(found, ctx)
         limited =
           found.kind === 'view' && this.limitedViews.has(relationKey(found.schema, found.name))
+      } else {
+        // a relation the catalog does not list (a private view no exposed relation reads) may have no row, as a CTE the
+        // tracer cannot read may not: what a projection over it makes of NULL is withheld. A precision loss, accepted
+        limited = true
       }
     }
     return this.single(
@@ -2572,9 +2612,11 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // told: where the datum is NULL, the row the caller reads has every attribute NULL. So is one expression of a
     // function of two or more declared columns (OUT, `RETURNS TABLE`): PostgreSQL accepts the body only where that is a
     // composite or a `record`, and the columns are its attributes.
-    // Only a NULL that no CASE condition, and no LIMIT or OFFSET of the query, can leave out of the rows returned is told
-    // (`SELECT NULL LIMIT 0` returns no row, and `CASE WHEN true THEN row END` no NULL one): a refusal missed where the
-    // NULL is in a row the query selects out, never a valid declaration refused. A precision loss, accepted.
+    // Only a NULL that is positively in a row returned is told: a datum that is NULL whatever the data holds (`alwaysNull`)
+    // of a query that returns its row for any data (`rowGuarantee`). `SELECT NULL LIMIT 0` and `SELECT NULL WHERE false`
+    // return no row, and a CASE or a VALUES list may make a NULL the rows returned do not have: a refusal missed where the
+    // NULL is in a row the query selects out or makes conditionally, never a valid declaration refused. A precision loss,
+    // accepted.
     if (
       cols.length === 1 &&
       (body?.mode === 'whole' ||
@@ -2589,7 +2631,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
           .map((name) => ({
             name,
             ...nullable('the value is one whole row: its attributes are not followed'),
-            ...(run.limited(select) || datum.conditional ? {} : nulls(datum)),
+            ...(datum.alwaysNull && run.rowGuarantee(select) !== undefined ? nulls(datum) : {}),
           }))
           .map(toTraced),
       }

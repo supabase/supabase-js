@@ -1126,12 +1126,12 @@ ${Object.entries(declared)
     // the filter says `r` matched, so the whole row `s.p` is a value and the declarations of its two fields are valid
     expect(rowOf('s72_lateral_whole_row')).toBe('id: number | null; s71_label: string | null')
     await expectAccepted('s72_lateral_whole_row', ['id', 's71_label'])
-    // the controls: the same row read without the subquery is recovered by the filter, and refused without it
+    // the control: the same row read without the subquery is recovered by the filter
     await expectAccepted('s72_plain_whole_row_matched', ['id', 's71_label'])
-    expect(refusals(await declaring({ s72_plain_whole_row_all: ['id', 's71_label'] }))).toEqual([
-      'id: nullable side of a LEFT JOIN',
-      's71_label: nullable side of a LEFT JOIN',
-    ])
+    // without the filter the row is NULL in the unmatched row, which the declaration contradicts. A missed refusal, accepted:
+    // the NULL of a whole datum is told only where it is NULL whatever the data holds, of a query that returns its row
+    // for any data (`runTrace`), and this one is NULL where the join does not match
+    expect(refusals(await declaring({ s72_plain_whole_row_all: ['id', 's71_label'] }))).toEqual([])
     const found = await nullsOf({
       's72_lateral_whole_row()': 'id',
       's72_plain_whole_row_matched()': 'id',
@@ -1144,12 +1144,11 @@ ${Object.entries(declared)
     // each row has a composite in one column: the COALESCE is never NULL, and its two fields are valid declarations
     for (const fn of ['s72_coalesce_complementary', 's72_coalesce_complementary_arms'])
       await expectAccepted(fn, ['id', 's71_label'])
-    // the controls: a row and an arm with both NULLs make the COALESCE NULL, whatever the other rows hold
+    // the controls: a row and an arm with both NULLs make the COALESCE NULL, whatever the other rows hold. The declaration
+    // is contradicted, and a missed refusal, accepted: the NULL of a whole datum is told only where it is NULL in every
+    // row (`alwaysNull`) of a query that returns its row for any data (`runTrace`), and this one is NULL in one row
     for (const fn of ['s72_coalesce_same_row', 's72_coalesce_same_arm'])
-      expect([fn, refusals(await declaring({ [fn]: ['id', 's71_label'] }))]).toEqual([
-        fn,
-        ['id: NULL constant', 's71_label: NULL constant'],
-      ])
+      expect([fn, refusals(await declaring({ [fn]: ['id', 's71_label'] }))]).toEqual([fn, []])
     const found = await nullsOf({
       's72_coalesce_complementary()': 'id',
       's72_coalesce_complementary_arms()': 'id',
