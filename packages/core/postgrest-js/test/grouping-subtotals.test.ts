@@ -807,3 +807,122 @@ describe('what a NULL made after the grouping is, and the sets a nested COALESCE
     expect(nulls(unmatched, 'label')).toHaveLength(1)
   })
 })
+
+// The rows of migration 00000000000062_grouping_nulls_after_the_sets.sql: a NULL an outer join makes after the sets is no
+// NULL of a set, a filter that proves a column of the sets non-NULL leaves no set that omits it, a CASE and a COALESCE
+// keep the NULL of a set only across a conversion that keeps NULL, a NULL a CASE made below the grouping stays one in a
+// key every set keeps, and a named projection of a matched LEFT JOIN keeps the columns the sets keep. `s62_items` has
+// three rows (ids 10170-10172, the second without a status and a name), so the counts are fixed.
+describe('the NULLs of the sets, read after the grouping (migration 62)', () => {
+  type UserStatus = SupabaseDatabase['public']['Enums']['user_status']
+  const nulls = <T>(rows: T[], field: keyof T) => rows.filter((row) => row[field] === null)
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+
+  test('F2: the NULL an outer join makes after the sets is a value of the grand total row, where a NULL fallback is not', async () => {
+    expectType<TypeEqual<Fns['s62_join_after_sets_value']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const value = read(await postgrest.rpc('s62_join_after_sets_value'))
+    expect(value.map((row) => row.k).sort()).toEqual([0, 1, 1, 2])
+    // the control: a NULL fallback leaves the grand total row NULL
+    expectType<TypeEqual<Fns['s62_join_after_sets_null']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const none = read(await postgrest.rpc('s62_join_after_sets_null'))
+    expect(none).toHaveLength(4)
+    expect(nulls(none, 'k')).toHaveLength(1)
+  })
+
+  test('F3: a filter that proves the status leaves no grand total row, which is the one that has no identifier', async () => {
+    expectType<TypeEqual<Fns['s62_where_status_case']['Returns'][number]['k'], number | null>>(true)
+    const byCase = read(await postgrest.rpc('s62_where_status_case'))
+    expect(byCase.map((row) => row.k).sort()).toEqual([1, 2])
+    expectType<TypeEqual<Fns['s62_where_status_coalesce']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const byCoalesce = read(await postgrest.rpc('s62_where_status_coalesce'))
+    expect(byCoalesce.map((row) => row.k).sort()).toEqual([10170, 10172])
+    // the controls: a filter that keeps the grand total, and none
+    expectType<TypeEqual<Fns['s62_where_status_null']['Returns'][number]['k'], number | null>>(true)
+    const missing = read(await postgrest.rpc('s62_where_status_null'))
+    expect(missing).toHaveLength(2)
+    expect(nulls(missing, 'k')).toHaveLength(1)
+    expectType<TypeEqual<Fns['s62_where_none']['Returns'][number]['k'], number | null>>(true)
+    const all = read(await postgrest.rpc('s62_where_none'))
+    expect(all).toHaveLength(4)
+    expect(nulls(all, 'k')).toHaveLength(1)
+  })
+
+  test('F5: a cast function that is called for NULL gives the grand total row a value in a CASE and a COALESCE', async () => {
+    expectType<TypeEqual<Fns['s62_case_converted_arm']['Returns'][number]['k'], UserStatus | null>>(
+      true
+    )
+    const byCase = read(await postgrest.rpc('s62_case_converted_arm'))
+    expect(byCase.map((row) => row.k).sort()).toEqual(['OFFLINE', 'ONLINE', 'ONLINE'])
+    expectType<
+      TypeEqual<Fns['s62_coalesce_converted_arm']['Returns'][number]['k'], UserStatus | null>
+    >(true)
+    const byCoalesce = read(await postgrest.rpc('s62_coalesce_converted_arm'))
+    expect(byCoalesce).toEqual([{ k: 'ONLINE' }, { k: 'ONLINE' }, { k: 'ONLINE' }])
+    // the controls: arguments of one type convert nothing, and the grand total row is NULL
+    expectType<TypeEqual<Fns['s62_case_same_type_arm']['Returns'][number]['k'], UserStatus | null>>(
+      true
+    )
+    const sameCase = read(await postgrest.rpc('s62_case_same_type_arm'))
+    expect(sameCase).toHaveLength(3)
+    expect(nulls(sameCase, 'k')).toHaveLength(1)
+    expectType<
+      TypeEqual<Fns['s62_coalesce_same_type_arm']['Returns'][number]['k'], UserStatus | null>
+    >(true)
+    const sameCoalesce = read(await postgrest.rpc('s62_coalesce_same_type_arm'))
+    expect(sameCoalesce).toHaveLength(3)
+    expect(nulls(sameCoalesce, 'k')).toHaveLength(1)
+  })
+
+  test('F6: the NULL a CASE made below the grouping is NULL in the subtotal row of its group, which has no `c`', async () => {
+    expectType<TypeEqual<Fns['s62_case_key_kept']['Returns'][number]['k'], string | null>>(true)
+    const kept = read(await postgrest.rpc('s62_case_key_kept'))
+    expect(kept).toHaveLength(5)
+    expect(nulls(kept, 'k')).toHaveLength(1)
+    expectType<TypeEqual<Fns['s62_case_key_kept_star']['Returns'][number]['k'], string | null>>(
+      true
+    )
+    const star = read(await postgrest.rpc('s62_case_key_kept_star'))
+    expect(star).toHaveLength(5)
+    expect(nulls(star, 'k')).toHaveLength(1)
+    // the controls: a stored column of the key has no NULL of the query, and a value next to the NULL group is one in every row
+    expectType<TypeEqual<Fns['s62_case_key_stored']['Returns'][number]['k'], string | null>>(true)
+    const stored = read(await postgrest.rpc('s62_case_key_stored'))
+    expect(stored).toHaveLength(6)
+    expect(nulls(stored, 'k')).toHaveLength(0)
+    expectType<TypeEqual<Fns['s62_case_key_fallback']['Returns'][number]['k'], string>>(true)
+    const fallback = read(await postgrest.rpc('s62_case_key_fallback'))
+    expect(fallback).toHaveLength(5)
+    expect(nulls(fallback, 'k')).toHaveLength(0)
+  })
+
+  test('F7: a named projection of a matched LEFT JOIN keeps the columns every set keeps, and no more', async () => {
+    expectType<TypeEqual<Fns['s62_named_keys_kept']['Returns'][number]['k'], number>>(true)
+    const keys = read(await postgrest.rpc('s62_named_keys_kept'))
+    expect(keys.map((row) => row.k).sort()).toEqual([1, 1, 2, 2])
+    expectType<TypeEqual<Fns['s62_named_rollup_kept']['Returns'][number]['k'], number>>(true)
+    const rollup = read(await postgrest.rpc('s62_named_rollup_kept'))
+    expect(rollup.map((row) => row.k).sort()).toEqual([1, 2])
+    // the controls: no filter says the join matched, and the match gives no value to the column a set omits
+    expectType<TypeEqual<Fns['s62_named_keys_unmatched']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const unmatched = read(await postgrest.rpc('s62_named_keys_unmatched'))
+    expect(unmatched).toHaveLength(6)
+    expect(nulls(unmatched, 'k')).toHaveLength(2)
+    expectType<TypeEqual<Fns['s62_named_rollup_omitted']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const omitted = read(await postgrest.rpc('s62_named_rollup_omitted'))
+    expect(omitted).toHaveLength(4)
+    expect(nulls(omitted, 'k')).toHaveLength(2)
+  })
+})
