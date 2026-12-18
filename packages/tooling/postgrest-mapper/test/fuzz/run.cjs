@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm fuzz --family grouping|conversions|joins|exotic|embeds|all --seed <n> --cases <n>
+// pnpm fuzz --family grouping|conversions|joins|exotic|embeds|routines|all --seed <n> --cases <n>
 // pnpm fuzz --replay <findings.jsonl> [--replay-seeds <n>,<n>]
 //
 // Environment: FUZZ_DB_URL (default postgres://postgres:postgres@127.0.0.1:54399/postgres), FUZZ_REST_CONTAINER (the
@@ -22,10 +22,10 @@ if (
   !Number.isInteger(seed) ||
   !Number.isInteger(cases) ||
   cases < 1 ||
-  !['grouping', 'conversions', 'joins', 'exotic', 'embeds', 'all'].includes(family)
+  !['grouping', 'conversions', 'joins', 'exotic', 'embeds', 'routines', 'all'].includes(family)
 ) {
   console.error(
-    'usage: pnpm fuzz --family grouping|conversions|joins|exotic|embeds|all --seed <n> --cases <n> | --replay <jsonl>'
+    'usage: pnpm fuzz --family grouping|conversions|joins|exotic|embeds|routines|all --seed <n> --cases <n> | --replay <jsonl>'
   )
   process.exit(2)
 }
@@ -38,12 +38,14 @@ const result = spawnSync(
     join(__dirname, 'jest.config.js'),
     '--silent=false',
     '--runInBand',
-    // the embeds family has a file of its own; `all` runs both files, one after the other
+    // the embeds and routines families have a file of their own; `all` runs the three files, one after the other
     family === 'embeds'
       ? 'embeds\\.fuzz'
-      : family === 'all'
-        ? 'nullability\\.fuzz|embeds\\.fuzz'
-        : 'nullability\\.fuzz',
+      : family === 'routines'
+        ? 'routines\\.fuzz'
+        : family === 'all'
+          ? 'nullability\\.fuzz|embeds\\.fuzz|routines\\.fuzz'
+          : 'nullability\\.fuzz',
   ],
   {
     cwd: root,
