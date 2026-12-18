@@ -27,7 +27,7 @@ export default abstract class PostgrestBuilder<
   protected fetch: Fetch
   protected isMaybeSingle: boolean
   protected shouldStripNulls: boolean
-  protected urlLengthLimit: number
+  readonly urlLengthLimit: number
 
   // Retry configuration - enabled by default
   protected retryEnabled: boolean = true
@@ -87,6 +87,15 @@ export default abstract class PostgrestBuilder<
     } else {
       this.fetch = fetch
     }
+  }
+
+  /**
+   * Returns a copy of the URL that this builder will request when executed.
+   * Useful for inspecting the serialized query string or checking URL length
+   * against `urlLengthLimit` before sending the request.
+   */
+  toURL(): URL {
+    return new URL(this.url.toString())
   }
 
   /**

@@ -360,6 +360,10 @@ features:
     status: implemented
     symbols:
       - PostgrestClientOptions
+    supporting_symbols:
+      - PostgrestBuilder.toURL
+      - PostgrestBuilder.urlLengthLimit
+      - SupabaseClient.urlLengthLimit
   database.configuration.access_token:
     status: partially_implemented
     note: A per-request token is set with `setHeader('Authorization', 'Bearer <token>')`, which overrides the client's session token. No raw-token or callback parameter, no user-scoped derived client, and no renewal on 401.
