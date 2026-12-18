@@ -101,8 +101,9 @@ interface Col {
    * ROLLUP or CUBE: what `queryNull` of the column says as a whole (NULL in the rows of a set that omits it) is this per
    * set, and a COALESCE of columns of one SELECT reads it so (`coalesceNull`). Carried by what keeps the NULL of the
    * column set by set (a pass-through, a cast that keeps NULL, a strict operator, a COALESCE); dropped by the rest (a
-   * CASE, a set operation), where the columns of the sets stay no more than a conditional NULL. The nullable side of an
-   * outer join keeps it in `own` while the join's NULL is on top, and a proof that the join matched gives it back.
+   * set operation), where the columns of the sets stay no more than a conditional NULL. A CASE keeps the sets that leave
+   * out every one of its results (`caseOmission`). The nullable side of an outer join keeps it in `own` while the join's
+   * NULL is on top, and a proof that the join matched gives it back.
    */
   omitted?: Omitted
 }
@@ -115,8 +116,12 @@ interface Omitted {
   count: number
   /** The sets that leave the column out, as the bits of `Verdict.groupNull`: the column is NULL for certain in them */
   sets: bigint
-  /** What the column is in the other sets: the NULLs of the expression it is (`queryNull`, `conditional`) */
-  kept: { queryNull?: string; conditional?: true }
+  /**
+   * What the column is in the other sets: the NULLs of the expression it is (`queryNull`, `conditional`), which come
+   * from below the grouping. They are those of the sets `in` only, where a COALESCE of columns found them in some of
+   * the sets it keeps (`coalesceNull`): absent, every set outside `sets`. A set outside both has a value.
+   */
+  kept: { queryNull?: string; conditional?: true; in?: bigint }
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -164,6 +169,8 @@ interface Ctx {
   predicatesUnenforced: boolean
   /** Set for a raw function body only: a view it selects from is read from `pg_get_viewdef` text, which qualifies every name */
   userDefinitions?: UserDefinitions
+  /** `CatalogIndex.arrays`: what a cast target naming the array type of a user type, `_name`, is the array of */
+  arrays: ReadonlyMap<string, ExactType>
 }
 
 /** What `Run.groupingKey` makes of an expression */
@@ -698,7 +705,9 @@ interface TargetType {
  * name, none the tracer reads where `pg_catalog` owns the name and it is neither a builtin type nor an array of one. A
  * catalog without a function's path (a view's definition qualifies every name) has no schema to search. A schema the
  * catalog does not list entirely may define the name, and a name nothing lists that is no built-in one may be a type of
- * any schema: `undefined`. An array is one type whatever rank is written: `int8[][]` is `int8[]`.
+ * any schema: `undefined`. An array is one type whatever rank is written: `int8[][]` is `int8[]`. The array type of a
+ * user type the catalog links to its element (`CatalogIndex.arrays`) is the array of that element, as `array_agg` types
+ * its result: `_tag` is `tag[]`.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -716,9 +725,13 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
       ? element
       : undefined
   }
+  const userType = (schema: string, name: string): TargetType => {
+    const element = dims === 0 ? ctx.arrays.get(typeKey({ schema, name, dims })) : undefined
+    return element ?? { schema, name, dims }
+  }
   if (names.length === 2) {
     const [schema, name] = names as [string, string]
-    if (schema !== 'pg_catalog' || !name.startsWith('_')) return { schema, name, dims }
+    if (schema !== 'pg_catalog' || !name.startsWith('_')) return userType(schema, name)
     const element = elementOf(name)
     return element === undefined || dims > 0 ? undefined : { schema, name: element, dims: 1 }
   }
@@ -729,7 +742,7 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const owned = BUILTIN_TYPES.has(name) || (defined?.catalogTypes.includes(name) ?? false)
   const path = [...(defined?.types ?? []), ...(owned ? [] : (defined?.typesAfter ?? []))]
   for (const searched of path) {
-    if (searched.names.includes(name)) return { schema: searched.schema, name, dims }
+    if (searched.names.includes(name)) return userType(searched.schema, name)
     if (!searched.complete) return undefined
   }
   if (BUILTIN_TYPES.has(name)) return { schema: 'pg_catalog', name, dims }
@@ -824,6 +837,14 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
     ? a
     : undefined
 }
+
+/** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`, `own`, `impliesMatch`) */
+const joinRecovery = (c: Col): Pick<Col, 'guarded' | 'joinNull' | 'own' | 'impliesMatch'> => ({
+  ...(c.guarded ? { guarded: c.guarded } : {}),
+  ...(c.joinNull ? { joinNull: c.joinNull } : {}),
+  ...(c.own ? { own: c.own } : {}),
+  ...(c.impliesMatch ? { impliesMatch: c.impliesMatch } : {}),
+})
 
 /** `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended */
 function nullify(scope: Scope, reason: string, join: number): Scope {
@@ -964,6 +985,8 @@ export interface CatalogIndex {
   listed: ReadonlySet<string> | undefined
   /** The casts that are a function with a user type on a side, by `castKey` */
   functionCasts: ReadonlySet<string>
+  /** The array type of each user type the catalog links to its element, by `typeKey` of the array type: the element's array */
+  arrays: ReadonlyMap<string, ExactType>
 }
 
 const indexCache = new WeakMap<TraceCatalog, CatalogIndex>()
@@ -993,6 +1016,14 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
         (catalog.functionCasts ?? []).flatMap((c): string[] => {
           const [source, target] = [exactOf(c.source), exactOf(c.target)]
           return source === undefined || target === undefined ? [] : [castKey(source, target)]
+        })
+      ),
+      arrays: new Map(
+        (catalog.arrayTypes ?? []).flatMap((a): [string, ExactType][] => {
+          const element = exactOf(a.element)
+          return element === undefined || element.dims !== 0
+            ? []
+            : [[typeKey({ schema: a.schema, name: a.name, dims: 0 }), { ...element, dims: 1 }]]
         })
       ),
     }
@@ -1077,6 +1108,21 @@ class Run {
     return this.simple(stmt, inner)
   }
 
+  /**
+   * Whether a NULL of the arm `arm` of a set operation is a NULL of the type the arms are coerced to, with `other` the
+   * arm it meets. The common type is one of theirs, so the NULL is kept where the arm has it as it is (an untyped NULL
+   * or literal takes the type of the other), or where its conversion to the type of the other keeps NULL
+   * (`preservesNull`).
+   */
+  private reachesCommon(arm: Col, other: Col): boolean {
+    const untyped = (c: Col): boolean => c.type === UNKNOWN && c.exact === undefined
+    if (untyped(arm) || untyped(other)) return true
+    const exactOf = (c: Col): ExactType | undefined => c.exact ?? exactOfType(c.type).exact
+    const [from, to] = [exactOf(arm), exactOf(other)]
+    if (from !== undefined && to !== undefined && typeKey(from) === typeKey(to)) return true
+    return this.preservesNull(arm, to, undefined)
+  }
+
   /** UNION: every arm must prove it. INTERSECT: any arm may. EXCEPT: the left arm decides. */
   private setOperation(op: string, left: Col[], right: Col[]): Col[] {
     if (left.length !== right.length) {
@@ -1116,12 +1162,22 @@ class Run {
           const source = sameSource(l.source, r.source)
           const via = sameSource(l.via, r.via)
           const isNullable = l.nullable && r.nullable
+          // an arm's NULLs are the common type's only where it reaches that type as it is or through a conversion that
+          // keeps NULL: one that may be called for NULL can map it to a value
+          const [lReaches, rReaches] = [this.reachesCommon(l, r), this.reachesCommon(r, l)]
           // a column that one arm has NULL in every row is NULL in every row that survives, whatever the other arm says
           // of it: that outranks a NULL that is only a CASE's
-          const sure = isNullable && (l.alwaysNull === true || r.alwaysNull === true)
+          const lSure = l.alwaysNull === true && lReaches
+          const sure = isNullable && (lSure || (r.alwaysNull === true && rReaches))
           // else a row is NULL only where both arms have it, and the NULLs of the rows are among those of each arm, so
           // those of either arm being a condition's are enough
-          const own = sure ? (l.alwaysNull ? l.queryNull : r.queryNull) : l.queryNull && r.queryNull
+          const own = sure
+            ? lSure
+              ? l.queryNull
+              : r.queryNull
+            : lReaches && rReaches
+              ? l.queryNull && r.queryNull
+              : undefined
           return {
             name: l.name,
             nullable: isNullable,
@@ -1216,9 +1272,13 @@ class Run {
         groupNull && sets
           ? omission(select, sets.count, groupNull, verdict.queryNull, conditional)
           : inner
+      // a column named as it is, as `*` gives it, keeps what lets a proof that an outer join matched recover it
+      const named =
+        rt.val?.ColumnRef && !grouping.sets ? this.findColumn(scope, strings(fields)) : undefined
       out.push({
         name: rt.name || figureColname(rt.val),
         ...verdict,
+        ...(typeof named === 'object' ? joinRecovery(named) : {}),
         ...(conditional && !groupNull ? { conditional } : {}),
         ...(verdict.queryNull === undefined && groupNull ? { queryNull: GROUPING_REASON } : {}),
         // the sets' NULL is in their rows only, which what cannot read the sets (`omitted`) must not take for the rows of
@@ -1507,6 +1567,7 @@ class Run {
         params: [],
         viewStack: [...ctx.viewStack, key],
         predicatesUnenforced: rel.predicatesUnenforced === true,
+        arrays: ctx.arrays,
       })
       if (cols.length !== rel.columns.length) {
         throw new Unsupported(
@@ -1929,6 +1990,21 @@ class Run {
           n.defresult ? [results.at(-1)!, ...results.slice(0, -1)] : results,
           !n.defresult
         )
+        // the sets of one SELECT that leave out every result are NULL for the CASE, whichever result a row picks
+        const omitted = bad ? caseOmission(results) : undefined
+        if (omitted) {
+          return {
+            ...nullable(bad!.reason ?? 'CASE branch is nullable'),
+            queryNull: own ?? GROUPING_REASON,
+            ...(omitted.sets !== (1n << BigInt(omitted.count)) - 1n
+              ? { conditional: true as const }
+              : {}),
+            ...(always ? { alwaysNull: true as const } : {}),
+            ...(groupNull ? { groupNull } : {}),
+            omitted,
+            ...typed,
+          }
+        }
         return bad
           ? {
               ...nullable(bad.reason ?? 'CASE branch is nullable'),
@@ -2036,7 +2112,11 @@ class Run {
    * base type, which a type the tracer cannot follow down to one that is none (`baseType`) keeps nothing of. A cast
    * whose side is not known keeps nothing.
    */
-  private preservesNull(operand: Verdict, target: ExactType | undefined, arg: Node): boolean {
+  private preservesNull(
+    operand: Pick<Verdict, 'exact' | 'type'>,
+    target: ExactType | undefined,
+    arg: Node
+  ): boolean {
     if (arg?.A_Const?.isnull) return true
     const source =
       operand.exact ??
@@ -2270,8 +2350,8 @@ class Run {
       for (const [name, value] of Object.entries(v)) {
         if (name !== 'location') copy[name] = await walk(value, uncast)
       }
-      // the type an operator or a function results in is part of what the expression is
-      if (!uncast && (v.A_Expr || v.FuncCall)) {
+      // the type an operator, a function, a COALESCE or a CASE results in is part of what the expression is
+      if (!uncast && (v.A_Expr || v.FuncCall || v.CoalesceExpr || v.CaseExpr)) {
         const result = (await this.expr(v, scope, ctx, NO_GROUPING)).exact
         if (result !== undefined) (copy as { [RESULT]?: ExactType })[RESULT] = result
       }
@@ -2482,9 +2562,12 @@ function starColumn(c: Col, sets: NonNullable<Grouping['sets']>, select: number)
  * COALESCE's, a condition's included, and the result is then conditional.
  *
  * Arguments that are columns of one SELECT's grouping sets (`Col.omitted`) are read set by set, as the rows of one set
- * are all they say: a set that omits an argument has NULL for it, and one that keeps it has what it keeps. The NULL is
- * the query's where some set leaves no argument that can have a value, or none that two of them could cover. The sets
- * that leave none are the ones the result omits (`Verdict.omitted`), so a COALESCE of it reads them in turn.
+ * are all they say: a set that omits an argument has NULL for it, and one that keeps it has what it keeps, from below
+ * the grouping (`Omitted.kept`, in the sets `kept.in` says). The NULL is the query's where some set leaves no argument
+ * that can have a value, or none that two of them could cover. The sets that leave none are the ones the result omits
+ * (`Verdict.omitted`), so a COALESCE of it reads them in turn. An argument that is the NULL of what is made after the
+ * grouping (a CASE over the columns of the sets) is no NULL of a set: it never makes the argument the lone one of a
+ * set, whose NULL the result keeps (`Omitted.kept`).
  */
 function coalesceNull(
   live: readonly Verdict[],
@@ -2497,27 +2580,42 @@ function coalesceNull(
       ? { queryNull: reason, conditional: live.length === 1 && live[0]!.conditional === true }
       : undefined
   }
-  // the sets in which the result is NULL for certain, and what it is in the others (the NULL of the one argument that
-  // can have a value, when that is so in each of them)
+  const everything = (1n << BigInt(origin.count)) - 1n
+  // the sets in which the result is NULL for certain, and the ones in which it is the NULL of the one argument that can
+  // have a value there
   let certain = 0n
   let sure: string | undefined
   let lone: string | undefined
-  let alone = true
+  let loneSets = 0n
   for (let set = 0; set < origin.count; set++) {
-    // what each argument is in this set: nothing where it is left out, what the sets that keep it say where it is not
+    // what each argument is in this set: nothing where it is left out, and where it is kept the NULL it has from below
+    // the grouping there (`Omitted.kept`) or a value. An argument of no sets is the NULL of what is made after them (a
+    // CASE over the columns of the sets): that is no NULL of the set, which the CASE decides for itself.
     const bit = 1n << BigInt(set)
-    const facts = live.flatMap((v) =>
-      v.omitted ? (v.omitted.sets & bit ? [] : [v.omitted.kept]) : [v]
+    const facts = live.flatMap(
+      (v): { queryNull?: string; conditional?: true; below: boolean }[] => {
+        if (!v.omitted) return [{ ...nulls(v), below: false }]
+        if (v.omitted.sets & bit) return []
+        const { kept } = v.omitted
+        return [{ ...(kept.in === undefined || kept.in & bit ? kept : {}), below: true }]
+      }
     )
     if (facts.every((f) => f.queryNull && !f.conditional)) {
       certain |= bit
       sure ??= facts[0]?.queryNull ?? GROUPING_REASON
-    } else if (facts.length === 1 && facts[0]!.queryNull) lone ??= facts[0]!.queryNull
-    else alone = false
+    } else if (facts.length === 1 && facts[0]!.queryNull && facts[0]!.below) {
+      lone ??= facts[0]!.queryNull
+      loneSets |= bit
+    }
   }
-  const kept = lone && alone ? { queryNull: lone, conditional: true as const } : {}
+  const kept: Omitted['kept'] = lone
+    ? {
+        queryNull: lone,
+        conditional: true,
+        ...(loneSets === (everything & ~certain) ? {} : { in: loneSets }),
+      }
+    : {}
   const omitted: Omitted = { select: origin.select, count: origin.count, sets: certain, kept }
-  const everything = (1n << BigInt(origin.count)) - 1n
   // an unconditional NULL is every row's: one a set makes is in that set's rows only
   if (sure) return { queryNull: sure, conditional: certain !== everything, omitted }
   return lone ? { queryNull: lone, conditional: true, omitted } : undefined
@@ -2526,29 +2624,59 @@ function coalesceNull(
 /**
  * What an expression that is NULL wherever an operand is (a strict operator, a cast that keeps NULL) is of the grouping
  * sets of one SELECT, from its operands: NULL in the sets that leave one of them out, and in the others where one of
- * them is. Operands of several SELECTs (a join of two grouped CTEs, a self-join) cannot be read set by set together: the
- * expression has no sets, and its NULL stays the conditional one the columns have.
+ * them is, from below the grouping (`Omitted.kept`, in the sets it says). A NULL made after the sets (an operand that is
+ * no column of them, a CASE's) is no NULL of any set. Operands of several SELECTs (a join of two grouped CTEs, a
+ * self-join) cannot be read set by set together: the expression has no sets, and its NULL stays the conditional one the
+ * columns have.
  */
 function strictOmission(verdicts: readonly Verdict[]): Omitted | undefined {
   const origin = verdicts.find((v) => v.omitted)?.omitted
   if (!origin || verdicts.some((v) => v.omitted && v.omitted.select !== origin.select)) {
     return undefined
   }
+  const everything = (1n << BigInt(origin.count)) - 1n
   let sets = 0n
-  let kept: Omitted['kept'] = {}
+  // the sets in which an operand has an unconditional NULL, and those where it has a conditional one
+  let sure = 0n
+  let maybe = 0n
+  let reason: string | undefined
+  let conditionalReason: string | undefined
   for (const v of verdicts) {
     if (v.omitted) sets |= v.omitted.sets
     const fact = v.omitted ? v.omitted.kept : v
-    if (!fact.queryNull) continue
-    // an unconditional NULL outranks a conditional one
-    if (!kept.queryNull || (kept.conditional && !fact.conditional)) {
-      kept = {
-        queryNull: fact.queryNull,
-        ...(fact.conditional ? { conditional: true as const } : {}),
-      }
+    if (!fact.queryNull || (!v.omitted && fact.conditional)) continue
+    const bits = v.omitted ? (v.omitted.kept.in ?? everything & ~v.omitted.sets) : everything
+    if (fact.conditional) {
+      maybe |= bits
+      conditionalReason ??= fact.queryNull
+    } else {
+      sure |= bits
+      reason ??= fact.queryNull
     }
   }
+  const reach = (sure | maybe) & ~sets
+  // an unconditional NULL outranks a conditional one only where every set that has one has an unconditional one
+  const kept: Omitted['kept'] = reach
+    ? {
+        queryNull: reason ?? conditionalReason!,
+        ...((sure & reach) === reach ? {} : { conditional: true as const }),
+        ...(reach === (everything & ~sets) ? {} : { in: reach }),
+      }
+    : {}
   return { select: origin.select, count: origin.count, sets, kept }
+}
+
+/**
+ * The sets of one SELECT that leave out every result of a CASE (`results`, the implicit ELSE and the results that are NULL
+ * in every row aside): the CASE is NULL in them whichever result a row picks. Results of several SELECTs, or one that is
+ * no column of the sets, leave no set to name, and the sets that are no result's are not the CASE's.
+ */
+function caseOmission(results: readonly Verdict[]): Omitted | undefined {
+  const live = results.filter((v) => !v.alwaysNull)
+  const origin = live.find((v) => v.omitted)?.omitted
+  if (!origin || live.some((v) => v.omitted?.select !== origin.select)) return undefined
+  const sets = live.reduce((common, v) => common & v.omitted!.sets, origin.sets)
+  return sets === 0n ? undefined : { select: origin.select, count: origin.count, sets, kept: {} }
 }
 
 /**
@@ -2669,8 +2797,10 @@ function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
     }
     if (!nested || direct === 'same') return direct
     const peeled: Likeness[] = []
-    if (x?.implicit) peeled.push(together(['unknown', compareTrees(x.arg, b, nested)]))
-    if (y?.implicit) peeled.push(together(['unknown', compareTrees(a, y.arg, nested)]))
+    // the relaxation is for the one conversion the operator or function inserts: what is left once it is removed is
+    // compared as written, so a second hop is a difference
+    if (x?.implicit) peeled.push(together(['unknown', compareTrees(x.arg, b, false)]))
+    if (y?.implicit) peeled.push(together(['unknown', compareTrees(a, y.arg, false)]))
     return [direct, ...peeled].every((l) => l === 'different') ? 'different' : 'unknown'
   }
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -2748,6 +2878,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       viewStack: [],
       predicatesUnenforced: input.predicatesUnenforced === true,
       userDefinitions: input.catalog.userDefinitions,
+      arrays: run.catalog.arrays,
     })
     if (cols.length !== input.columns.length) {
       return fallback(
@@ -2834,6 +2965,7 @@ export async function proveRoutineResult(
       viewStack: [],
       predicatesUnenforced: false,
       userDefinitions: catalog.userDefinitions,
+      arrays: run.catalog.arrays,
     })
     if (cols.length !== 1) return blocked(`the query returns ${cols.length} columns, expected 1`)
     const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
