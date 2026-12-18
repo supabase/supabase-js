@@ -156,6 +156,7 @@ let fullJoin: GenerateDeclarationsResult
 let fullJoinNullKey: GenerateDeclarationsResult
 let intersectA: GenerateDeclarationsResult
 let intersectCommonA: GenerateDeclarationsResult
+let unequalB: GenerateDeclarationsResult
 beforeAll(async () => {
   plain = await run('export type Overrides = {}\n')
   // the claim carries a value, so that the rows that read the stored column can be told from rows that do not
@@ -193,6 +194,7 @@ beforeAll(async () => {
   fullJoinNullKey = await run(field('public.s75_coalesce_full_join_nullable_key()', 'id'))
   intersectA = await run(field('public.s75_intersect_tuples()', 'a'))
   intersectCommonA = await run(field('public.s75_intersect_common_null_tuple()', 'a'))
+  unequalB = await run(field('public.s75_unequal_srfs()', 'b'))
 }, 900_000)
 
 /** The values of `column` in the rows of `select * from public.<fn>()`, with the number of rows */
@@ -496,5 +498,14 @@ describe('4.6: the rows a result is sure to have', () => {
     // precision loss the redesign should prove
     expect(rowOf(plain.text, 's75_unequal_srfs')).toBe('a: number | null; b: number | null')
     expect(rowOf(plain.text, 's75_equal_srfs')).toBe('a: number | null; b: number | null')
+  })
+
+  it('removes only the NULL of the declared field when one of two unequal set-returning functions is declared', async () => {
+    // the shorter function pads `a` with NULL in the last row; `b` comes from the longer one and is never NULL. A
+    // declaration of `b` alone is true and must leave `a` nullable, in the planned row and in `Returns`
+    expect((await rowsOf('s75_unequal_srfs()')).at(-1)).toEqual({ a: null, b: 3 })
+    expect(unequalB.diagnostics).toEqual([])
+    expect(rowOf(unequalB.text, 's75_unequal_srfs')).toBe('a: number | null; b: number')
+    expect(returnsOf(unequalB.text, 's75_unequal_srfs')).toBe('{ a: number | null b: number }[]')
   })
 })
