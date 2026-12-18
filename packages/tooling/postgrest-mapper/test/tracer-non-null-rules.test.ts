@@ -595,7 +595,7 @@ describe('NULLs the query makes (queryNull)', () => {
       { a: 'query', b: 'data' },
       [traced, over]
     )
-    // a trace the caller already has carries its marks
+    // a trace the caller already has says nothing of a LIMIT in the view, so the NULL the query makes is not told of
     const precomputed: CatalogRelation = {
       ...view('', [
         ['shown', 'text'],
@@ -606,7 +606,7 @@ describe('NULLs the query makes (queryNull)', () => {
         { nullable: true, reason: 'nullable column' },
       ],
     }
-    await checkQueryNull(`select shown as a, stored as b from v`, { a: 'query', b: 'data' }, [
+    await checkQueryNull(`select shown as a, stored as b from v`, { a: 'data', b: 'data' }, [
       precomputed,
     ])
     // a WHERE that rejects the NULL proves the column

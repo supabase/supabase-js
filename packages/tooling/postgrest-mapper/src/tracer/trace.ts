@@ -103,6 +103,11 @@ interface Rel {
    * the table, which a foreign key of several columns needs to name one row
    */
   plain?: boolean
+  /**
+   * The entry is a derived table, CTE or view whose rows a LIMIT, OFFSET or FETCH selects, or that reads such an entry: it
+   * may contribute no row, so a NULL a SELECT makes of it is no NULL of that SELECT's rows (`Run.simple`)
+   */
+  limited?: true
   cols: Col[] | null
 }
 
@@ -1030,9 +1035,9 @@ export interface CatalogIndex {
   listed: ReadonlySet<string> | undefined
   /**
    * The casts that are a function with a user type on a side, by `typeKey` of each side. A side the tracer cannot read is
-   * open (`undefined`): the cast is taken to be from, or to, any type
+   * open (`undefined`): the cast is taken to be from, or to, any type. `undefined` itself: not acquired
    */
-  functionCasts: readonly IndexedCast[]
+  functionCasts: readonly IndexedCast[] | undefined
   /** Every cast with a user type on a side, whatever its method (`functionCasts` are some of them). `undefined`: not acquired */
   casts: readonly IndexedCast[] | undefined
   /** The operators `=` outside `pg_catalog` by `typeKey` of each side, `undefined` for one that may be any type. Absent: not acquired */
@@ -1076,7 +1081,7 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
         new Set(
           catalog.listedTypes.map((t) => typeKey({ schema: t.schema, name: t.name, dims: 0 }))
         ),
-      functionCasts: indexed(catalog.casts?.filter((c) => c.method === 'f')),
+      functionCasts: catalog.casts && indexed(catalog.casts.filter((c) => c.method === 'f')),
       casts: catalog.casts && indexed(catalog.casts),
       userEqualities:
         catalog.userEqualities &&
@@ -1147,8 +1152,10 @@ function castMayApply(
   index: CatalogIndex,
   source: ExactType | undefined,
   target: ExactType | undefined,
-  casts: readonly IndexedCast[] = index.functionCasts
+  casts: readonly IndexedCast[] | undefined = index.functionCasts
 ): boolean {
+  // casts not acquired: none is known not to exist
+  if (casts === undefined) return true
   const [s, t] = [source && typeKey(source), target && typeKey(target)]
   return casts.some(
     (c) =>
@@ -1219,6 +1226,10 @@ function cross<T extends Verdict>(index: CatalogIndex, v: T, to: ExactType | und
 class Run {
   /** Traced views, shared by every reference within one `trace` call. */
   private readonly views = new Map<string, Promise<Col[]>>()
+  /** The views whose rows may be fewer than their query says (`Rel.limited`), by key: known once `relationCols` has read them */
+  private readonly limitedViews = new Set<string>()
+  /** The SELECTs whose own selection or whose input leaves out rows (`Run.limited`) */
+  private readonly limitedStmts = new WeakSet<Node>()
   private columnIds = 0
   private joinIds = 0
   /** What each SELECT (or VALUES) the run read guarantees about its rows; see `rowGuarantee` */
@@ -1288,6 +1299,11 @@ class Run {
    */
   private selected(stmt: Node, cols: Col[]): Col[] {
     return stmt.limitCount || stmt.limitOffset ? cols.map(withoutNulls) : cols
+  }
+
+  /** Whether the rows of `stmt` are a selection, or come from an input that is one: it may return none of its rows */
+  private limited(stmt: Node): boolean {
+    return !!(stmt.limitCount || stmt.limitOffset) || this.limitedStmts.has(stmt)
   }
 
   /**
@@ -1455,7 +1471,12 @@ class Run {
           : {}),
       })
     }
-    return boundary ? out.map(opaque) : out
+    const cols = boundary ? out.map(opaque) : out
+    // a SELECT over an input that may contribute no row makes NULLs in no row it returns: what it makes of the columns of
+    // the query is no NULL of the result (a refusal missed, never a value proven)
+    if (!scope.rels.some((r) => r.limited)) return cols
+    this.limitedStmts.add(stmt)
+    return cols.map(withoutNulls)
   }
 
   /**
@@ -1608,7 +1629,13 @@ class Run {
       const subCtx = rs.lateral ? { ...ctx, outer: [acc, ...ctx.outer] } : ctx
       // the columns a LIMIT, OFFSET or FETCH exports leave out the rows that made them NULL (`selected`)
       const cols = this.selected(sub, await this.select(sub, subCtx))
-      return this.single(alias, rename(cols, strings(rs.alias?.colnames)))
+      return this.single(
+        alias,
+        rename(cols, strings(rs.alias?.colnames)),
+        undefined,
+        undefined,
+        this.limited(sub)
+      )
     }
     if (node.RangeFunction) {
       const rf = node.RangeFunction
@@ -1632,7 +1659,13 @@ class Run {
     return this.single(node[Object.keys(node)[0]]?.alias?.aliasname ?? '', null)
   }
 
-  private single(alias: string, cols: Col[] | null, schema?: string, plain?: boolean): Scope {
+  private single(
+    alias: string,
+    cols: Col[] | null,
+    schema?: string,
+    plain?: boolean,
+    limited?: boolean
+  ): Scope {
     // the outer joins inside the entry are renumbered: they match per row of this entry alone, so a column of another
     // use of the same CTE or view must not recover through them
     const joins = new Map<number, number>()
@@ -1650,7 +1683,9 @@ class Run {
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
       }))
     return {
-      rels: [{ alias, schema, plain, cols: stamped }],
+      rels: [
+        { alias, schema, plain, ...(limited ? { limited: true as const } : {}), cols: stamped },
+      ],
       visible: stamped ?? [],
       open: cols === null,
     }
@@ -1665,25 +1700,30 @@ class Run {
     let cols: Col[] | null = null
     let schema = schemaName
     let plain = false
+    let limited = false
     const cte = schemaName ? undefined : ctx.ctes.get(relname)
     if (cte) {
       cols = await this.cte(cte).catch((e) => {
         if (e instanceof Unsupported) return null
         throw e
       })
+      limited = cols !== null && !!cte.query?.SelectStmt && this.limited(cte.query.SelectStmt)
     } else {
       const found = this.findRelation(schemaName, relname)
       if (found) {
         schema = found.schema
         plain = found.kind === 'table'
         cols = await this.relationCols(found, ctx)
+        limited =
+          found.kind === 'view' && this.limitedViews.has(relationKey(found.schema, found.name))
       }
     }
     return this.single(
       alias ?? relname,
       cols && rename(cols, colAliases),
       alias ? undefined : schema,
-      plain
+      plain,
+      limited
     )
   }
 
@@ -1718,6 +1758,8 @@ class Run {
           }))
         const traced = Array.isArray(rel.traced) ? rel.traced : rel.traced?.columns
         if (traced && traced.length === rel.columns.length) {
+          // a trace the caller already has does not say whether its query selects rows: the NULLs it made are withheld
+          this.limitedViews.add(key)
           return through(
             rel.columns.map((c, i) => ({
               name: c.name,
@@ -1726,9 +1768,6 @@ class Run {
                 ? { reason: traced[i].reason ?? 'nullable in the traced view' }
                 : {}),
               ...(traced[i].source ? { source: traced[i].source } : {}),
-              ...(traced[i].nullable && traced[i].queryNull
-                ? { queryNull: traced[i].queryNull }
-                : {}),
               ...declared(c.type),
             }))
           )
@@ -1757,7 +1796,7 @@ class Run {
 
   private async traceView(rel: CatalogRelation, key: string, ctx: Ctx): Promise<Col[]> {
     try {
-      const cols = await this.statement(rel.definition as string, {
+      const { select, cols: read } = await this.body(rel.definition as string, {
         ctes: new Map(),
         outer: [],
         params: [],
@@ -1766,6 +1805,9 @@ class Run {
         arrays: ctx.arrays,
         listed: ctx.listed,
       })
+      // the columns the view exports leave out what its LIMIT, OFFSET or FETCH removes, as a derived table's do
+      if (this.limited(select)) this.limitedViews.add(key)
+      const cols = this.selected(select, read)
       if (cols.length !== rel.columns.length) {
         throw new Unsupported(
           `the definition returns ${cols.length} columns, the catalog lists ${rel.columns.length}`
@@ -1891,7 +1933,13 @@ class Run {
     }
     if (join.alias?.aliasname) {
       const cols = rename(result.visible, strings(join.alias.colnames))
-      result = this.single(join.alias.aliasname, result.open ? null : cols)
+      result = this.single(
+        join.alias.aliasname,
+        result.open ? null : cols,
+        undefined,
+        undefined,
+        result.rels.some((r) => r.limited)
+      )
     }
     return result
   }
@@ -2538,6 +2586,10 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // type or a cast to it can apply: what the tracer follows of the value is then not what the attributes hold
     const whole =
       composite !== undefined && cols.length === 1 && mayBeWhole(run.catalog, cols[0]!, composite)
+    // the expression is the row type itself, no conversion: where it is NULL the row the caller reads is NULL in its
+    // attribute, which the query makes (a conversion may make a value of a NULL, and tells none)
+    const identity =
+      whole && crossing(run.catalog, cols[0]!, exactOf(composite!)).identity ? nulls(cols[0]!) : {}
     return {
       adaptation: whole ? 'whole' : 'positional',
       columns: (whole
@@ -2546,6 +2598,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
             ...nullable(
               'the value may be the whole row, or be converted to it: its attributes are not followed'
             ),
+            ...identity,
           }))
         : declared
       ).map(toTraced),
