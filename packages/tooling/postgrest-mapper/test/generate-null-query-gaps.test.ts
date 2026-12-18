@@ -8,7 +8,8 @@ import { createTempProject } from './support/project'
 // NULL of a set operation arm, of a VALUES row and of the unmatched side of a LEFT JOIN; a stored nullable column of a
 // LEFT JOIN's table that a WHERE rejects NULL for proves the join matched. The functions are those of the migrations
 // `s31_*` to `s61_*` that grouping sets do not touch, and those of migration 68 (`s68_*`): GROUPING SETS, ROLLUP and CUBE
-// are an opaque boundary, and a USING column of two types is the value of a conversion.
+// are an opaque boundary, a USING column of two types is the value of a conversion, a parameter has its declared type, and
+// a value of a type the tracer does not read is still converted to the output type.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -52,6 +53,11 @@ const FUNCTIONS = [
   's68_plain_case_without_else',
   's68_using_converted_marker',
   's68_using_same_type_marker',
+  's68_values_null_and_int_param',
+  's68_values_null_and_user_params',
+  's68_case_param_to_status',
+  's68_call_case_to_status',
+  's68_call_case_to_marker',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -82,8 +88,8 @@ const conflicts = (r: GenerateDeclarationsResult): string[] =>
     .filter((d) => d.code === DiagnosticCode.OverridesConflict)
     .map((d) => String(d.messageText))
 
-const declare = (fn: string, fields: Record<string, string>): string =>
-  `    'public.${fn}()': { returns: { fields: { ${Object.keys(fields)
+const declare = (fn: string, fields: Record<string, string>, args = ''): string =>
+  `    'public.${fn}(${args})': { returns: { fields: { ${Object.keys(fields)
     .map((f) => `${f}: { nullable: false }`)
     .join(', ')} } }, reason: 'r' },\n`
 
@@ -289,17 +295,23 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
   })
 
   // the functions whose rows have a NULL in the field, and those whose rows have none
-  const refused = [
-    ['s52_coalesce_two_joins', { label: '' }],
-    ['s54_coalesce_one_case', { label: '' }],
-    ['s54_union_null_arm', { label: '' }],
-    ['s54_values_null_row', { label: '' }],
-    ['s57_intersect_always_null', { label: '' }],
-    ['s59_intersect_text_null', { k: '' }],
-    ['s61_except_converting_marker', { k: '' }],
-    ['s61_intersect_untyped_null', { k: '' }],
-  ] as const
-  const kept = [
+  // the declaration of a function with arguments names them (`args`)
+  const refused: readonly (readonly [fn: string, fields: Record<string, string>, args?: string])[] =
+    [
+      ['s52_coalesce_two_joins', { label: '' }],
+      ['s54_coalesce_one_case', { label: '' }],
+      ['s54_union_null_arm', { label: '' }],
+      ['s54_values_null_row', { label: '' }],
+      ['s57_intersect_always_null', { label: '' }],
+      ['s59_intersect_text_null', { k: '' }],
+      ['s61_except_converting_marker', { k: '' }],
+      ['s61_intersect_untyped_null', { k: '' }],
+      // c26a: I. A NULL row of the type of the parameters, and a value of an unread type converted to the type it has
+      ['s68_values_null_and_int_param', { k: '' }, 'integer'],
+      ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
+      ['s68_call_case_to_marker', { k: '' }],
+    ]
+  const kept: typeof refused = [
     ['s52_coalesce_join_and_case', { label: '' }],
     ['s54_coalesce_nested_cases', { label: '' }],
     ['s54_union_conditional_cases', { label: '' }],
@@ -309,24 +321,27 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     ['s59_view_projection_matched', { label: '' }],
     ['s61_array_identity_cast_covered', { k: '' }],
     ['s61_intersect_untyped_value', { k: '' }],
-  ] as const
+    // c26a: I. The conversion to `user_status` is a function called for NULL, of a parameter and of an unread value
+    ['s68_case_param_to_status', { k: '' }, 'public.bytea'],
+    ['s68_call_case_to_status', { k: '' }],
+  ]
 
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+${refused.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
     const messages = conflicts(result)
     expect(messages).toHaveLength(refused.length)
-    for (const [fn] of refused)
-      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
+    for (const [fn, , args = ''] of refused)
+      expect(messages.filter((m) => m.includes(`'public.${fn}(${args})'`))).toHaveLength(1)
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+${kept.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
     expectNarrowed(

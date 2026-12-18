@@ -247,6 +247,11 @@ export interface TraceInput {
    * resolves to a parameter, an expression of unknown nullability. `$1`-style references always do.
    */
   parameters?: string[]
+  /**
+   * The declared type of each parameter as `format_type` prints it (types outside `pg_catalog` schema qualified), aligned
+   * with `parameters`: a parameter is of unknown nullability but of a known type, which a conversion of it needs.
+   */
+  parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */

@@ -362,6 +362,7 @@ export function buildFunctionTraceInputs(
         outputTypes: outputs.map((c) => c.type),
         catalog,
         parameters: fn.argNames ?? fn.argTypes.map(() => ''),
+        parameterTypes: fn.argTypes,
         functionName: fn.name,
       },
     })

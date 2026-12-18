@@ -195,9 +195,9 @@ const typeKey = (t: Pick<ExactType, 'schema' | 'name' | 'dims'>): string =>
   JSON.stringify([t.schema, t.name, t.dims])
 const sameExact = (a: ExactType | undefined, b: ExactType | undefined): boolean =>
   a !== undefined && b !== undefined && typeKey(a) === typeKey(b) && a.modifier === b.modifier
-/** The key of the cast from one type to another, whatever their modifiers */
-const castKey = (from: ExactType, to: ExactType): string =>
-  JSON.stringify([typeKey(from), typeKey(to)])
+/** The key of the cast from one type to another, whatever their modifiers: `undefined` is a type of any kind */
+const castKey = (from: ExactType | undefined, to: ExactType | undefined): string =>
+  JSON.stringify([from && typeKey(from), to && typeKey(to)])
 /** The exact type of a value of the built-in type `type` that has no modifier: a constant, the result of an operator */
 const exactOfType = (type: string | undefined): { exact?: ExactType } => {
   if (type === undefined || type === UNKNOWN) return {}
@@ -918,7 +918,7 @@ export interface CatalogIndex {
    * the catalog does not tell of. `undefined`: the catalog does not say, and every type is taken to be listed.
    */
   listed: ReadonlySet<string> | undefined
-  /** The casts that are a function with a user type on a side, by `castKey` */
+  /** The casts that are a function with a user type on a side, by `castKey`, and with either side or both left open */
   functionCasts: ReadonlySet<string>
   /** The array type of each user type the catalog links to its element, by `typeKey` of the array type: the element's array */
   arrays: ReadonlyMap<string, ExactType>
@@ -950,7 +950,14 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
       functionCasts: new Set(
         (catalog.functionCasts ?? []).flatMap((c): string[] => {
           const [source, target] = [exactOf(c.source), exactOf(c.target)]
-          return source === undefined || target === undefined ? [] : [castKey(source, target)]
+          return source === undefined || target === undefined
+            ? []
+            : [
+                castKey(source, target),
+                castKey(source, undefined),
+                castKey(undefined, target),
+                castKey(undefined, undefined),
+              ]
         })
       ),
       arrays: new Map(
@@ -1003,7 +1010,9 @@ function withoutNulls<T extends Verdict>(v: T): T {
  * (both keep NULL) or a cast function, which may be called for NULL: one that `CatalogIndex.functionCasts` lists, for
  * these two types as a whole, is not followed. An array converts its elements (a NULL array stays NULL) unless such a
  * function is the cast of the arrays. The cast of a domain is that of its base type, which a type the tracer cannot
- * follow down to one that is none (`baseType`) keeps nothing of. A cast whose side is not known keeps nothing.
+ * follow down to one that is none (`baseType`) keeps nothing of. A side the tracer knows nothing of is any type: the cast
+ * keeps NULL where no function of the catalog is a cast to (from) the other side, or to (from) any type when neither is
+ * known.
  */
 function preservesNull(
   index: CatalogIndex,
@@ -1015,13 +1024,12 @@ function preservesNull(
   const source =
     operand.exact ??
     (operand.type === undefined ? undefined : exactOfType(settle(operand.type)).exact)
-  if (source === undefined || target === undefined) return false
   // PostgreSQL removes a cast to the type the value has
   if (sameExact(source, target)) return true
-  const from = baseType(index, source)
-  const to = baseType(index, target)
-  if (from === undefined || to === undefined) return false
-  if (from.schema === 'pg_catalog' && to.schema === 'pg_catalog') return true
+  const from = source && baseType(index, source)
+  const to = target && baseType(index, target)
+  if ((source && !from) || (target && !to)) return false
+  if (from?.schema === 'pg_catalog' && to?.schema === 'pg_catalog') return true
   return !index.functionCasts.has(castKey(from, to))
 }
 
@@ -1861,7 +1869,7 @@ class Run {
       case 'ParamRef':
         return {
           ...nullable('function parameter'),
-          ...typeOf(ctx.paramTypes?.positional[(n.number ?? 0) - 1]),
+          ...declared(ctx.paramTypes?.positional[(n.number ?? 0) - 1]),
         }
       case 'SubLink':
         // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
@@ -2163,7 +2171,7 @@ class Run {
     if (!param) return nullable('unresolved column reference')
     return {
       ...nullable('function parameter'),
-      ...typeOf(ctx.paramTypes?.named.get(fields[fields.length - 1])),
+      ...declared(ctx.paramTypes?.named.get(fields[fields.length - 1])),
     }
   }
 
@@ -2202,6 +2210,14 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       ctes: new Map(),
       outer: [],
       params: (input.parameters ?? []).filter((p) => p !== ''),
+      paramTypes: input.parameterTypes && {
+        named: new Map(
+          (input.parameters ?? []).flatMap((p, i): [string, string][] =>
+            p === '' ? [] : [[p, input.parameterTypes![i]!]]
+          )
+        ),
+        positional: input.parameterTypes,
+      },
       functionName: input.functionName,
       viewStack: [],
       predicatesUnenforced: input.predicatesUnenforced === true,
@@ -2350,10 +2366,10 @@ function coerceToOutput(col: Col, declared: string | undefined, catalog: Catalog
   const origin = builtinType(from)
   if (target !== undefined && origin !== undefined && castKeepsNonNull(origin, target)) return rest
   if (col.nullable) {
-    // a conversion that is called for NULL (a cast function) gives it a value: the NULL the query made is no longer one
-    const known = col.exact ?? exactOf(from)
+    // a conversion that is called for NULL (a cast function) gives it a value: the NULL the query made is no longer one,
+    // whatever the type the value is when the tracer does not know it
     const to = exactOf(declared)
-    return known !== undefined && to !== undefined && !preservesNull(catalog, { exact: known }, to)
+    return to !== undefined && !preservesNull(catalog, { exact: col.exact ?? exactOf(from) }, to)
       ? withoutNulls(rest)
       : rest
   }
