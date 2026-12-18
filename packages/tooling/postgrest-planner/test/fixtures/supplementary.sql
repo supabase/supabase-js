@@ -37,6 +37,42 @@ overload_targets(oid) as (
   from overload_targets ot
   join pg_type t on t.oid = ot.oid
   where t.typtype = 'd' or (t.typcategory = 'A' and t.typelem <> 0)
+),
+exposed as (
+  select oid from pg_namespace where nspname = any ((select exposed from s)::text[])
+),
+-- the functions of the exposed schemas that functions lists (an extension's members are left out)
+exposed_functions as (
+  select p.oid, p.prorettype, p.proargtypes, p.proallargtypes
+  from pg_proc p
+  where p.prokind = 'f' and p.pronamespace in (select oid from exposed)
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+),
+-- the types an exposed relation, composite type or function names: a column, an attribute, an argument or a result, and
+-- the domains of the covered schemas, which a body may cast to whether an exposed object names them or not
+type_roots(oid) as (
+  select a.atttypid
+  from pg_attribute a join pg_class c on c.oid = a.attrelid
+  where c.relnamespace in (select oid from exposed) and c.relkind in ('r', 'v', 'm', 'p', 'f', 'c')
+    and a.attnum > 0 and not a.attisdropped
+  union
+  select t.oid from pg_type t join pg_namespace n on n.oid = t.typnamespace
+  where t.typtype = 'd' and n.nspname = any ((select covered from s)::text[])
+  union
+  select f.prorettype from exposed_functions f
+  union
+  select unnest(coalesce(f.proargtypes::oid[], '{}')) from exposed_functions f
+  union
+  select unnest(f.proallargtypes) from exposed_functions f
+),
+-- those types and the ones they are made of, transitively: the base type of a domain, the element type of an array
+reachable_types(oid) as (
+  select oid from type_roots
+  union
+  select case when t.typtype = 'd' then t.typbasetype else t.typelem end
+  from reachable_types r
+  join pg_type t on t.oid = r.oid
+  where t.typtype = 'd' or (t.typcategory = 'A' and t.typelem <> 0)
 )
 select jsonb_pretty(jsonb_build_object(
   'format', 1,
@@ -180,5 +216,31 @@ select jsonb_pretty(jsonb_build_object(
     ) order by format_type(c.castsource, null), format_type(c.casttarget, null), c.oid)
     from pg_cast c
     where c.castcontext = 'i' and c.casttarget in (select oid from overload_targets)
+  ), '[]'),
+  -- the enums the exposed schemas refer to from outside them: a column, an argument or a result of an exposed relation
+  -- or function, directly, as an array element or through a domain. Without these two sections a domain chain that
+  -- leaves the covered schemas is not followed to its end
+  'referencedEnums', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'schema', n.nspname, 'name', t.typname,
+      'labels', (select coalesce(jsonb_agg(e.enumlabel order by e.enumsortorder), '[]') from pg_enum e where e.enumtypid = t.oid)
+    ) order by n.nspname, t.typname)
+    from pg_type t join pg_namespace n on n.oid = t.typnamespace
+    where t.typtype = 'e' and t.oid in (select oid from reachable_types)
+      and t.typnamespace not in (select oid from exposed) and n.nspname <> 'pg_catalog'
+  ), '[]'),
+  -- the types the reachable ones are made of: what types lists for the covered schemas, for the reachable ones outside
+  -- them, of every kind but an enum (referencedEnums)
+  'referencedTypes', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'schema', n.nspname, 'name', t.typname, 'kind', t.typtype,
+      'base', case when t.typtype = 'd' then format_type(t.typbasetype, t.typtypmod) end,
+      'notNull', t.typnotnull,
+      'element', case when el.oid is not null then format_type(el.oid, null) end
+    ) order by n.nspname, t.typname)
+    from pg_type t join pg_namespace n on n.oid = t.typnamespace
+    left join pg_type el on el.typarray = t.oid
+    where t.oid in (select oid from reachable_types) and t.typtype in ('b', 'c', 'd', 'm', 'r')
+      and n.nspname <> all ((select covered from s)::text[]) and n.nspname <> 'pg_catalog'
   ), '[]')
 ));

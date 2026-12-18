@@ -2346,6 +2346,38 @@ describe('postgrest-planner', () => {
       ])
     })
 
+    it('stops at a type of a covered schema whose base the catalog cannot tell', () => {
+      // cast_c.text is a domain over private.mid, which `private` (a schema the catalog does not cover) holds, over
+      // time: `ts::text` on the path cast_c,pg_catalog is a cast to that domain, whose conversion returns NULL for
+      // 'infinity' (date.c, timestamp_time). With `private.mid` described the domain is found and nullable.
+      const supp = JSON.parse(wideCatalog())
+      supp.types.push({
+        schema: 'cast_c',
+        name: 'text',
+        kind: 'd',
+        base: 'private.mid',
+        element: null,
+      })
+      const url = '/cast_cases?select=x:ts::text'
+      const unresolved = { types: [[null, null, true]], degraded: ['cast-type:text'] }
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual(unresolved)
+      // the same when the catalog lists nothing outside the covered schemas
+      supp.referencedTypes = []
+      supp.referencedEnums = []
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual(unresolved)
+      // the controls: the chain described, and a path that reaches pg_catalog first
+      supp.referencedTypes = [
+        { schema: 'private', name: 'mid', kind: 'd', base: 'time', element: null },
+      ]
+      expect(typed('cast_c,pg_catalog', url, JSON.stringify(supp))).toEqual({
+        types: [['cast_c.text', 'time', true]],
+        degraded: [],
+      })
+      expect(typed('pg_catalog,cast_c', url, JSON.stringify(supp)).types).toEqual([
+        ['text', null, false],
+      ])
+    })
+
     it('picks the computed field of the first schema of the search path, extra search path schemas included', () => {
       const field = (extraSearchPath: string, supplementary?: string) => {
         const { fields } = shapeOf(extraSearchPath, '/cast_cases?select=label', supplementary)
@@ -2754,34 +2786,68 @@ describe('postgrest-planner', () => {
 
     it('leaves a chain unresolved when a link is described by neither types nor referencedTypes', () => {
       // `private.mid` is in no list: public.outer_d may be over a domain over the enum, so the cast and the aggregate
-      // are not typed as those of a chain that ends there
+      // are not typed as those of a chain that ends there. The column of the type `private.mid` itself is the same:
+      // the dump names the type, which does not say that it is no domain.
       const absent = { types: [] }
-      expect(
-        typedOver(
-          'public,extensions',
-          '/cast_cases?select=v::text',
-          crossSchema('public.cast_mood', absent)
-        )
-      ).toEqual({ types: [['text', null, true]], degraded: [] })
-      expect(
-        typedOver('arr_a', '/cast_cases?select=v.count()', crossSchema('public.cast_mood', absent))
-      ).toEqual(UNRESOLVED)
-      // a candidate of the path is what the aggregate cannot be sure of: without one it is the builtin
-      expect(
-        typedOver(
-          'public,extensions',
-          '/cast_cases?select=v.count()',
-          crossSchema('public.cast_mood', absent)
-        )
-      ).toEqual({ types: [['int8', null, false]], degraded: [] })
-      // the same for a link past the one listed: private.mid is over private.next, which neither list has
-      expect(
-        typedOver(
-          'public,extensions',
-          '/cast_cases?select=v::text',
-          crossSchema('private.next', {})
-        )
-      ).toEqual({ types: [['text', null, true]], degraded: [] })
+      for (const column of ['public.outer_d', 'private.mid'] as const) {
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+        expect(
+          typedOver(
+            'arr_a',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual(UNRESOLVED)
+        // a candidate of the path is what the aggregate cannot be sure of: without one it is the builtin
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', absent, column)
+          )
+        ).toEqual({ types: [['int8', null, false]], degraded: [] })
+        // the same for a link past the one listed: private.mid is over private.next, which neither list has
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('private.next', {}, column)
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+      }
+    })
+
+    it('leaves a chain that leaves the covered schemas unresolved when the catalog has neither referenced section', () => {
+      // a snapshot taken before referencedTypes and referencedEnums existed: nothing outside the covered schemas is
+      // described, so no chain that leaves them is known to end where the dump says
+      for (const column of ['public.outer_d', 'private.mid'] as const) {
+        const edit = (supp: object) => {
+          delete (supp as Record<string, unknown>).referencedTypes
+          delete (supp as Record<string, unknown>).referencedEnums
+        }
+        expect(
+          typedOver(
+            'public,extensions',
+            '/cast_cases?select=v::text',
+            crossSchema('public.cast_mood', {}, column),
+            edit
+          )
+        ).toEqual({ types: [['text', null, true]], degraded: [] })
+        expect(
+          typedOver(
+            'arr_a',
+            '/cast_cases?select=v.count()',
+            crossSchema('public.cast_mood', {}, column),
+            edit
+          )
+        ).toEqual(UNRESOLVED)
+      }
     })
 
     it('ends a chain at an enum outside the covered schemas that referencedEnums lists', () => {

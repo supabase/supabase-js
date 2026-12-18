@@ -37,10 +37,11 @@ import Data.Aeson.Types (Pair)
 import Data.Either (isRight)
 import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
+import qualified Data.HashSet as HS
 import Data.List (find, nub, sort)
 import Data.Maybe (fromMaybe, isJust, isNothing, listToMaybe, maybeToList)
 import Control.Applicative ((<|>))
-import Control.Monad (guard, join)
+import Control.Monad (guard)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Tree (Tree (..))
@@ -157,7 +158,7 @@ data Ctx = Ctx
   , cxSupp :: Maybe Supplementary
   , cxRows :: Maybe Rows
   -- ^ Set for the root of an RPC plan: where its columns come from. Embeds resolve against their tables.
-  , cxTypes :: HM.HashMap QualifiedIdentifier (Maybe Text)
+  , cxTypes :: HM.HashMap QualifiedIdentifier TypeInfo
   -- ^ The user types the schema dump and the catalog know, with the base type of each domain (see 'knownTypes').
   , cxSearchPath :: [Text]
   -- ^ The search path of the request: its schema, then @db-extra-search-path@ (upstream @PreQuery.hs@).
@@ -594,6 +595,8 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
         . maybe id applyRepresentation (cfTransform cf)
         . applyJsonPath (cfToJson cf) (cfJsonPath cf)
         $ start
+    -- A reference PostgreSQL rejects as ambiguous stays the refusal whatever is applied to it: the request fails, so
+    -- no cast, JSON path, representation or aggregate gives it a type.
     final
       | ambiguousAttr ctx (cfName cf) = start
       | otherwise = applyCast ctx aggCast' (maybe inner (`aggregate` inner) agg)
@@ -674,8 +677,7 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
   Just (AttrRows attrs) -> case [e | (n, e) <- attrs, n == name] of
     [e] -> (e, [])
     [] -> bad ("no attribute " <> name <> " in the rows of the function") []
-    -- several @OUT@ columns share the name (@OUT integer, OUT column1 text@): PostgreSQL rejects the reference as
-    -- ambiguous (@parse_relation.c@, @scanRTEForColumn@), a star still lists them all
+    -- several @OUT@ columns share the name (see 'ambiguousAttr')
     _ -> bad ("several attributes of the rows of the function are named " <> name <> ": the reference is ambiguous") []
   Just (NoRows reason) -> bad reason []
   _ -> case HM.lookup rel cxTables of
@@ -703,7 +705,7 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
             | otherwise ->
                 ( Expr
                     (Just (normalizeType srType))
-                    (join (typeInfo cxTypes (normalizeType srType))) -- the base type of a domain the catalog knows
+                    (domainBase cxTypes (normalizeType srType)) -- the base type of a domain the catalog knows
                     True
                     ( object
                         [ "kind" .= str "computed"
@@ -718,6 +720,9 @@ baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleF
     noField = "no column or computed field " <> name <> " on " <> qualified rel
     bad reason notes = (unresolvedExpr reason, notes)
 
+-- | Whether several @OUT@ columns of the rows of the function share the name (@OUT integer, OUT column1 text@):
+-- PostgreSQL rejects a reference to it as ambiguous (@parse_relation.c@, @scanRTEForColumn@), a star still lists them
+-- all.
 ambiguousAttr :: Ctx -> Text -> Bool
 ambiguousAttr Ctx{cxRows = Just (AttrRows attrs)} name = length [() | (n, _) <- attrs, n == name] > 1
 ambiguousAttr _ _ = False
@@ -770,6 +775,7 @@ applyCast _ Nothing e = e
 applyCast ctx (Just c) e = case resolveCastType ctx c of
   CastUnknown -> unresolvedExpr ("no type named " <> c <> " is known to the catalog")
   CastUncovered -> unresolvedExpr ("the catalog does not cover every schema of the search path, so the type named " <> c <> " cannot be told")
+  CastUnresolved -> unresolvedExpr ("the type named " <> c <> " exists, but the catalog does not tell what it is")
   CastFound ty base ->
     Expr (Just ty) base (eNullable e || not (maybe False (\from -> castKeepsNonNull ctx from ty) (eType e))) (object ["kind" .= str "cast", "of" .= eProv e, "to" .= ty]) (eRows e)
 
@@ -812,9 +818,9 @@ castKeepsNonNull Ctx{cxTypes, cxSupp} from to
       | Just element <- T.stripSuffix "[]" t = map (<> "[]") <$> sources element
       | isBuiltinType t = Just [t]
       | otherwise = case typeInfo cxTypes t of
-          Just (Just base) -> Just [t, base]
-          Just Nothing -> Just [t]
-          Nothing -> Nothing
+          Just (DomainOver base) -> Just [t, base]
+          Just PlainType -> Just [t]
+          _ -> Nothing
 
 -- | What a cast name stands for.
 data CastType
@@ -824,6 +830,8 @@ data CastType
   -- ^ No type of that name on the search path (every schema of which the catalog covers).
   | CastUncovered
   -- ^ A schema of the search path the catalog does not cover comes before any type of that name.
+  | CastUnresolved
+  -- ^ The first type of that name on the search path is one the catalog cannot tell what it is.
 
 isCastFound :: CastType -> Bool
 isCastFound = \case
@@ -862,27 +870,52 @@ resolveCastType Ctx{cxTypes, cxSupp, cxSearchPath} raw = go (T.toLower (T.unword
           -- An array type is a type of its own, named by @pg_type@ (@_name@ unless that was taken): it is found
           -- at the schema that has it, like any other name, and a domain named @_d@ in a later schema does not win.
           | Just element <- cxSupp >>= HM.lookup (QualifiedIdentifier s name) . suppArrays = CastFound (element <> "[]") Nothing
-          | Just base <- HM.lookup (QualifiedIdentifier s name) cxTypes = CastFound (typeSpelling (QualifiedIdentifier s name)) base
+          | Just info <- HM.lookup (QualifiedIdentifier s name) cxTypes = case info of
+              PlainType -> CastFound (typeSpelling (QualifiedIdentifier s name)) Nothing
+              DomainOver base -> CastFound (typeSpelling (QualifiedIdentifier s name)) (Just base)
+              OpenType -> CastUnresolved
           | covered s = walk rest
           | otherwise = CastUncovered
 
--- | The user types known by @schema.name@ (element type of arrays), with the base type of the ones that are
--- domains. The supplementary catalog enumerates every type of the schemas it covers; the schema dump adds what
--- it mentions (columns, tables and routines), which is all there is without a catalog, and the catalog adds
--- the composite types and the types of its functions. A domain over a domain has the base of the last one.
-knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier (Maybe Text)
-knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) (HM.mapWithKey described known)
+-- | What 'knownTypes' says of a type name.
+data TypeInfo
+  = PlainType
+  -- ^ A type that is no domain.
+  | DomainOver Text
+  -- ^ A domain, with the last base of its chain.
+  | OpenType
+  -- ^ The name exists, but what it is cannot be told: the catalog does not describe it, or the chain of the domain
+  -- cannot be followed to its end. It still takes the name from a later schema of the search path.
+
+-- | The user types known by @schema.name@ (element type of arrays), with what each is. The supplementary catalog
+-- enumerates every type of the schemas it covers; the schema dump adds what it mentions (columns, tables and
+-- routines), and the catalog adds the composite types and the types of its functions. A domain over a domain has the
+-- base of the last one.
+knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier TypeInfo
+knownTypes sc supp = HM.mapWithKey resolve known
   where
     known = HM.fromListWith (\new old -> old <|> new) entries
     -- What the catalog says of a type: for a domain over a type outside @pg_catalog@ the dump reports the domain's own
     -- name as its type, so a column of one reads as no domain without it.
     link qi = supp >>= (`chainLink` qi)
-    described qi base = base <|> join (link qi)
-    -- The last base of the chain, however long it is. A chain that cannot be followed to its end has none: it never
-    -- ends, or it reaches a type the catalog does not describe (a domain of a schema it does not cover, which it
-    -- would list were it reachable from an exposed relation or function). The domain is dropped, an unknown type, so no
-    -- cast of it keeps a value non-NULL.
-    chase base = last . (base :) <$> domainBases link base
+    -- A name the dump mentions without a base is no certain non-domain: only a table or a composite is, and a type the
+    -- catalog confirms. Any other is open, whether the catalog does not describe it or describes a chain that cannot
+    -- be followed to its end (it never ends, or it reaches a type the catalog does not describe: a domain of a schema it
+    -- does not cover, which it would list were it reachable from an exposed relation or function). An open type has
+    -- no known base, so no cast of it keeps a value non-NULL, and it still hides the types of that name in later
+    -- schemas.
+    resolve qi base
+      | qi `HS.member` plain = PlainType
+      | Just b <- base = chased b
+      | otherwise = case link qi of
+          Nothing -> OpenType
+          Just Nothing -> PlainType
+          Just (Just b) -> chased b
+    chased b = maybe OpenType (DomainOver . last . (b :)) (domainBases link b)
+    plain =
+      HS.fromList $
+        HM.keys (dbTables sc)
+          <> [qi | Just s <- [supp], qi <- HM.keys (suppComposites s) <> HM.keys (suppRelations s)]
     -- A type is known by the (schema, name) its spelling stands for, however the spelling quotes it. A
     -- spelling without a schema is a @pg_catalog@ type or not one this can place.
     ofSpelling t = [(qi, Nothing) | Just qi <- [parseTypeName (element t)]]
@@ -894,9 +927,8 @@ knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) (HM.
           , let (nominal, base) = peel (normalizeType (colNominalType col)) (normalizeType (colType col))
           , Just qi <- [parseTypeName nominal]
           ]
-        , [(qi, Nothing) | qi <- HM.keys (dbTables sc)]
+        , [(qi, Nothing) | qi <- HS.toList plain]
         , concat [ofSpelling t | rs <- HM.elems (dbRoutines sc), r <- rs, t <- routineTypes r]
-        , [(qi, Nothing) | Just s <- [supp], qi <- HM.keys (suppComposites s) <> HM.keys (suppRelations s)]
         , concat [ofSpelling (normalizeType t) | Just s <- [supp], attrs <- HM.elems (suppComposites s), (_, t) <- attrs]
         , concat [ofSpelling (normalizeType t) | Just s <- [supp], f <- suppFunctions s, t <- sfArgTypes f <> [srType (sfReturns f)] <> maybe [] (map snd) (sfOutColumns f)]
         ]
@@ -922,10 +954,15 @@ knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) (HM.
         | "_" `T.isPrefixOf` name -> []
         | otherwise -> [typeSpelling qi]
 
--- | What 'knownTypes' holds for a type spelling: 'Nothing' for a type it does not know, else the base type of
--- the domain (none for any other type).
-typeInfo :: HM.HashMap QualifiedIdentifier (Maybe Text) -> Text -> Maybe (Maybe Text)
+-- | What 'knownTypes' holds for a type spelling: 'Nothing' for a type it does not know.
+typeInfo :: HM.HashMap QualifiedIdentifier TypeInfo -> Text -> Maybe TypeInfo
 typeInfo types spelling = parseTypeName spelling >>= (`HM.lookup` types)
+
+-- | The base type of a domain 'knownTypes' resolves.
+domainBase :: HM.HashMap QualifiedIdentifier TypeInfo -> Text -> Maybe Text
+domainBase types spelling = case typeInfo types spelling of
+  Just (DomainOver base) -> Just base
+  _ -> Nothing
 
 -- | @count@ is @int8@ and never null; every other aggregate is null over an empty group. An input type the
 -- aggregate does not exist for (@min@ of a @uuid@) is unresolved: Postgres refuses the request.
@@ -990,7 +1027,7 @@ rpcRows Ctx{cxTables, cxSupp, cxTypes} proc = case pdReturnType proc of
       guard (isRecord qi || srKind (sfReturns f) == "scalar")
       Just cols
     -- Neither an @OUT@ column nor an attribute carries a constraint, and a function can return anything.
-    attribute prov t = let ty = normalizeType t in Expr (Just ty) (join (typeInfo cxTypes ty)) True prov True
+    attribute prov t = let ty = normalizeType t in Expr (Just ty) (domainBase cxTypes ty) True prov True
 
 -- | @provolatile@ of the function. The dump carries it (it is what upstream picks the transaction mode from).
 routineVolatility :: Routine -> Text
