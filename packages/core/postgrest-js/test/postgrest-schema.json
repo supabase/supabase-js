@@ -17537,6 +17537,370 @@
         "volatility": "s"
       },
       {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_coalesce_full_join",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_coalesce_full_join()",
+        "source": "\n  SELECT coalesce(l.id, r.id)\n  FROM (VALUES (1), (2)) l(id)\n  FULL JOIN (VALUES (2), (3)) r(id) ON l.id = r.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_coalesce_full_join_nullable_key",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_coalesce_full_join_nullable_key()",
+        "source": "\n  SELECT coalesce(l.id, r.id)\n  FROM (VALUES (1), (NULL::pg_catalog.int4)) l(id)\n  FULL JOIN (VALUES (2)) r(id) ON l.id = r.id\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_cte_one_alias",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id_a",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_cte_one_alias()",
+        "source": "\n  WITH j AS (\n    SELECT r.id, l.n\n    FROM (VALUES (1), (2)) l(n)\n    LEFT JOIN (VALUES (1)) r(id) ON r.id = l.n\n  )\n  SELECT a.id\n  FROM j a CROSS JOIN j b\n  WHERE a.id IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_cte_two_aliases",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "id_a",
+            "type": "integer"
+          },
+          {
+            "name": "id_b",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_cte_two_aliases()",
+        "source": "\n  WITH j AS (\n    SELECT r.id, l.n\n    FROM (VALUES (1), (2)) l(n)\n    LEFT JOIN (VALUES (1)) r(id) ON r.id = l.n\n  )\n  SELECT a.id, b.id\n  FROM j a CROSS JOIN j b\n  WHERE a.id IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_equal_srfs",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "a",
+            "type": "integer"
+          },
+          {
+            "name": "b",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_equal_srfs()",
+        "source": "\n  SELECT pg_catalog.generate_series(1, 3), pg_catalog.generate_series(4, 6)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_intersect_common_null_tuple",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "a",
+            "type": "integer"
+          },
+          {
+            "name": "b",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_intersect_common_null_tuple()",
+        "source": "\n  SELECT x.a, x.b FROM (VALUES (NULL::pg_catalog.int4, 1), (7, 0)) x(a, b)\n  INTERSECT\n  SELECT y.a, y.b FROM (VALUES (NULL::pg_catalog.int4, 1), (8, 0)) y(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_intersect_tuples",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "a",
+            "type": "integer"
+          },
+          {
+            "name": "b",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_intersect_tuples()",
+        "source": "\n  SELECT x.a, x.b FROM (VALUES (NULL::pg_catalog.int4, 1), (7, 0)) x(a, b)\n  INTERSECT\n  SELECT y.a, y.b FROM (VALUES (NULL::pg_catalog.int4, 2), (7, 0)) y(a, b)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_lateral_whole_row_all",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s71_person"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_lateral_whole_row_all()",
+        "source": "\n  SELECT s.p\n  FROM (VALUES (1), (2)) l(n)\n  LEFT JOIN (VALUES (1, '(1,Ada)'::public.s71_person)) r(id, p) ON r.id = l.n\n  CROSS JOIN LATERAL (SELECT r.p) s\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_scalar_empty",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_scalar_empty()",
+        "source": "\n  SELECT v.x FROM (VALUES (1)) v(x) WHERE v.x > 1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_setof_all_rows",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_setof_all_rows()",
+        "source": "\n  SELECT v.x FROM (VALUES (1), (NULL::pg_catalog.int4)) v(x) ORDER BY v.x NULLS LAST\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_setof_empty",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_setof_empty()",
+        "source": "\n  SELECT v.x FROM (VALUES (1)) v(x) WHERE v.x > 1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_subquery_no_row",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "n",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_subquery_no_row()",
+        "source": "\n  SELECT (SELECT v.x FROM (VALUES (1)) v(x) WHERE v.x > 1)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_subquery_two_rows",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "n",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_subquery_two_rows()",
+        "source": "\n  SELECT (SELECT v.x FROM (VALUES (1), (2)) v(x))\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s75_unequal_srfs",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "a",
+            "type": "integer"
+          },
+          {
+            "name": "b",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s75_unequal_srfs()",
+        "source": "\n  SELECT pg_catalog.generate_series(1, 2), pg_catalog.generate_series(1, 3)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
         "argModes": [
           "in"
         ],
@@ -54215,6 +54579,37 @@
       ],
       [
         {
+          "qiName": "s75_equal_srfs",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_equal_srfs",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "proof_count_messages",
           "qiSchema": "public"
         },
@@ -57412,6 +57807,37 @@
       ],
       [
         {
+          "qiName": "s75_subquery_no_row",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_subquery_no_row",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s57_grouped_complementary_third",
           "qiSchema": "public"
         },
@@ -57634,6 +58060,37 @@
                 "tag": "Scalar"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_subquery_two_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_subquery_two_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -60922,6 +61379,37 @@
       ],
       [
         {
+          "qiName": "s75_intersect_tuples",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_intersect_tuples",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s46_star_scale_change",
           "qiSchema": "public"
         },
@@ -60938,6 +61426,37 @@
                 "contents": [
                   {
                     "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_coalesce_full_join_nullable_key",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_coalesce_full_join_nullable_key",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -64019,6 +64538,37 @@
       ],
       [
         {
+          "qiName": "s75_lateral_whole_row_all",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_lateral_whole_row_all",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s71_person",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s26_label_rows",
           "qiSchema": "public"
         },
@@ -65282,6 +65832,37 @@
       ],
       [
         {
+          "qiName": "s75_coalesce_full_join",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_coalesce_full_join",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "graphql",
           "qiSchema": "graphql_public"
         },
@@ -65349,6 +65930,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s71_cast_may_null_finite",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_intersect_common_null_tuple",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_intersect_common_null_tuple",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -65799,6 +66411,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s68_rollup_not_null",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_unequal_srfs",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_unequal_srfs",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -66390,6 +67033,34 @@
                   false
                 ],
                 "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_setof_all_rows",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_setof_all_rows",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
               },
               "tag": "SetOf"
             },
@@ -67030,6 +67701,65 @@
       ],
       [
         {
+          "qiName": "s75_cte_one_alias",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_cte_one_alias",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_scalar_empty",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_scalar_empty",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_coalesce_text_first",
           "qiSchema": "public"
         },
@@ -67040,6 +67770,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s54_coalesce_text_first",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_cte_two_aliases",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_cte_two_aliases",
             "pdParams": [],
             "pdReturnType": {
               "contents": {
@@ -70234,6 +70995,34 @@
             },
             "pdSchema": "public",
             "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s75_setof_empty",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s75_setof_empty",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],

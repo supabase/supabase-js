@@ -1,6 +1,6 @@
 {
   "generator": 53,
-  "schemaInputFingerprint": "6f7c1b631077322215935f1575fd517c7f183dbd837c3a3ff30c8aef4f82ede8",
+  "schemaInputFingerprint": "7acf2d2b2f494f9bc17f7b32bb25b7157b0bf72834c6fb08e6d685ceaf23f3c1",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1566,6 +1566,10 @@
       {
         "routine": "public.s72_status_for_builtin(integer)",
         "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s75_setof_empty()",
+        "basis": "non-null expression; every element is the value of a returned row"
       }
     ]
   },
@@ -1925,7 +1929,7 @@
   ],
   "coverage": {
     "relations": 286,
-    "proofs": 384,
+    "proofs": 385,
     "claims": 22,
     "redundant": 0,
     "applications": 81,
