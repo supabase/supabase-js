@@ -2684,6 +2684,75 @@ declare global {
           FactColumns: 'id' | 'name' | 'secret' | 'visible'
           Relationships: []
         }
+        s61_items: {
+          Row: {
+            id: number
+            account_id: number
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name: string | null
+          }
+          Insert: {
+            id: number
+            account_id: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name?: string | null
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name?: string | null
+          }
+          FactColumns: 'account_id' | 'id' | 'name' | 'status'
+          Relationships: []
+        }
+        s62_items: {
+          Row: {
+            id: number
+            account_id: number
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name: string | null
+            note: string | null
+          }
+          Insert: {
+            id: number
+            account_id: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name?: string | null
+            note?: string | null
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+            name?: string | null
+            note?: string | null
+          }
+          FactColumns: 'account_id' | 'id' | 'name' | 'note' | 'status'
+          Relationships: []
+        }
+        s63_items: {
+          Row: {
+            id: number
+            name: string
+            visible: boolean
+            secret: string | null
+          }
+          Insert: {
+            id: number
+            name: string
+            visible?: boolean
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+            visible?: boolean
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret' | 'visible'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -5742,6 +5811,145 @@ declare global {
             id?: number | null
             name?: string | null
             secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_cond_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_cond_insert: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_cond_trigger: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_cond_update: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_outer_cond_both: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_outer_cond_insert: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
+        s63_outer_cond_trigger: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'insert'
+          Insert: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          Update: {
+            id?: number
+            name?: string
           }
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
@@ -10201,6 +10409,369 @@ declare global {
             isSetofReturn: true
           }
         }
+        s61_array_identity_cast: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_array_identity_cast_covered: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_except_converting_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_except_grand_total: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_except_grand_total_case: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_except_grand_total_remains: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_except_matching_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_function_cast_path_differs: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_function_cast_path_supplied: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_intersect_untyped_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_intersect_untyped_value: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s61_unlisted_array_name: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_converted_arm: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_key_fallback: {
+          Args: Record<string, never>
+          Returns: {
+            k: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_key_kept: {
+          Args: Record<string, never>
+          Returns: {
+            k: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_key_kept_star: {
+          Args: Record<string, never>
+          Returns: {
+            k: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_key_stored: {
+          Args: Record<string, never>
+          Returns: {
+            k: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_case_same_type_arm: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_coalesce_converted_arm: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_coalesce_same_type_arm: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_join_after_sets_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_join_after_sets_value: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_named_keys_kept: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_named_keys_unmatched: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_named_rollup_kept: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_named_rollup_omitted: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_where_none: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_where_status_case: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_where_status_coalesce: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s62_where_status_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -13075,6 +13646,12 @@ declare global {
       embeds: {}
     }
     'r|public|s60_items|id, name, secret': {
+      row: PgrstObject<{ id: number; name: string; secret: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; name: 'name'; secret: 'secret' }
+      embeds: {}
+    }
+    'r|public|s63_items|id, name, secret': {
       row: PgrstObject<{ id: number; name: string; secret: string | null }>
       base: 'inherit'
       sources: { id: 'id'; name: 'name'; secret: 'secret' }
