@@ -141,16 +141,23 @@ quoteIdentifier i
       Nothing -> False
 
 -- | The base types of a domain, nearest first, down to the first type that is not a domain (the last one is the
--- base PostgreSQL resolves to). @baseOf@ says what a type is a domain over; a chain of any length is followed. A
--- chain that meets a type twice is not one PostgreSQL can build: it has no base, so the answer is 'Nothing' and
--- a caller treats the type as unresolved rather than taking a point inside the cycle for a base.
-domainBases :: (QualifiedIdentifier -> Maybe Text) -> Text -> Maybe [Text]
-domainBases baseOf = go []
+-- base PostgreSQL resolves to). @linkOf@ says what a type is: 'Nothing' for one the catalog does not describe, a
+-- type it confirms is no domain, or the type it is a domain over. A chain of any length is followed. A spelling
+-- that names no schema type (a @pg_catalog@ type, an array) ends the chain. The answer is 'Nothing' for a chain
+-- that cannot be followed to its end, and a caller treats the type as unresolved: one that meets a type twice
+-- (PostgreSQL cannot build it, so a point inside the cycle is no base), and one that reaches a type the catalog
+-- does not describe (its own links are unknown, so it is not known to end there).
+domainBases :: (QualifiedIdentifier -> Maybe (Maybe Text)) -> Text -> Maybe [Text]
+domainBases linkOf = go []
   where
     go seen t = case parseTypeName t of
-      Just qi
-        | Just base <- baseOf qi -> if qi `elem` seen then Nothing else (base :) <$> go (qi : seen) base
-      _ -> Just []
+      Nothing -> Just []
+      Just qi -> case linkOf qi of
+        Nothing -> Nothing
+        Just Nothing -> Just []
+        Just (Just base)
+          | qi `elem` seen -> Nothing
+          | otherwise -> (base :) <$> go (qi : seen) base
 
 -- | Whether two type spellings name the same type: the same user type however it is quoted, otherwise the same
 -- 'normalizeType'd spelling.

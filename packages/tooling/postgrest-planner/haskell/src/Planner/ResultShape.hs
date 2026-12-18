@@ -63,7 +63,7 @@ import PostgREST.SchemaCache.Routine (FuncVolatility (..), MediaHandler (..), Pg
 import PostgREST.SchemaCache.Table (Column (..), Table (..))
 
 import Planner.PgType (aggregateType, domainBases, hasBuiltinArray, isBuiltinType, isSqlTypeAlias, normalizeType, parseTypeName, sameTypeRef, typeSpelling)
-import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
+import Planner.Supplementary (Lookup (..), SuppFunction (..), SuppReturn (..), Supplementary (..), aggregateOverloaded, chainLink, covers, findComputedField, findFunction, findRoutine, foreignKeyValidated, isInheritanceParent, isPlainView, orderColumns)
 
 -- | @form@, @shape@, @rpc@, @filters@ and @degraded@ for a plan. Plans that return no rows of a relation
 -- (inspection, relation/routine info, mutations without a representation, scalar RPCs) have @shape: null@.
@@ -669,9 +669,12 @@ legacyCount Ctx{cxTables, cxSupp, cxRows, cxSearchPath} rel CoercibleField{cfNam
 -- of an RPC plan reads its columns from the rows of the function.
 baseExpr :: Ctx -> QualifiedIdentifier -> CoercibleField -> (Expr, [Text])
 baseExpr ctx@Ctx{cxTables, cxSupp, cxRows, cxSearchPath, cxTypes} rel CoercibleField{cfName = name} = case cxRows of
-  Just (AttrRows attrs) -> case lookup name attrs of
-    Just e -> (e, [])
-    Nothing -> bad ("no attribute " <> name <> " in the rows of the function") []
+  Just (AttrRows attrs) -> case [e | (n, e) <- attrs, n == name] of
+    [e] -> (e, [])
+    [] -> bad ("no attribute " <> name <> " in the rows of the function") []
+    -- several @OUT@ columns share the name (@OUT integer, OUT column1 text@): PostgreSQL rejects the reference as
+    -- ambiguous (@parse_relation.c@, @scanRTEForColumn@), a star still lists them all
+    _ -> bad ("several attributes of the rows of the function are named " <> name <> ": the reference is ambiguous") []
   Just (NoRows reason) -> bad reason []
   _ -> case HM.lookup rel cxTables of
     Nothing -> bad ("unknown relation " <> qualified rel) []
@@ -862,12 +865,18 @@ resolveCastType Ctx{cxTypes, cxSupp, cxSearchPath} raw = go (T.toLower (T.unword
 -- it mentions (columns, tables and routines), which is all there is without a catalog, and the catalog adds
 -- the composite types and the types of its functions. A domain over a domain has the base of the last one.
 knownTypes :: SchemaCache -> Maybe Supplementary -> HM.HashMap QualifiedIdentifier (Maybe Text)
-knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) known
+knownTypes sc supp = HM.mapMaybe (maybe (Just Nothing) (fmap Just . chase)) (HM.mapWithKey described known)
   where
     known = HM.fromListWith (\new old -> old <|> new) entries
-    -- The last base of the chain, however long it is. A chain that never ends has none: the domain is dropped, an
-    -- unknown type, so no cast of it keeps a value non-NULL.
-    chase base = last . (base :) <$> domainBases (join . (`HM.lookup` known)) base
+    -- What the catalog says of a type: for a domain over a type outside @pg_catalog@ the dump reports the domain's own
+    -- name as its type, so a column of one reads as no domain without it.
+    link qi = supp >>= (`chainLink` qi)
+    described qi base = base <|> join (link qi)
+    -- The last base of the chain, however long it is. A chain that cannot be followed to its end has none: it never
+    -- ends, or it reaches a type the catalog does not describe (a domain of a schema it does not cover, which it
+    -- would list were it reachable from an exposed relation or function). The domain is dropped, an unknown type, so no
+    -- cast of it keeps a value non-NULL.
+    chase base = last . (base :) <$> domainBases link base
     -- A type is known by the (schema, name) its spelling stands for, however the spelling quotes it. A
     -- spelling without a schema is a @pg_catalog@ type or not one this can place.
     ofSpelling t = [(qi, Nothing) | Just qi <- [parseTypeName (element t)]]

@@ -25,9 +25,11 @@ module Planner.Supplementary
   , aggregateOverloaded
   , findRoutine
   , findFunction
+  , chainLink
   ) where
 
-import Control.Monad (join, unless)
+import Control.Applicative ((<|>))
+import Control.Monad (unless)
 import Data.Aeson (FromJSON (..), withObject, (.!=), (.:), (.:?))
 import qualified Data.Aeson as JSON
 import Data.Aeson.Types (Parser)
@@ -68,6 +70,10 @@ data Supplementary = Supplementary
   -- schema outside this list may hold a function or a type the catalog does not mention.
   , suppTypes :: HM.HashMap QualifiedIdentifier (Maybe Text)
   -- ^ The user types of those schemas (arrays excluded) with the base type of each domain.
+  , suppReferenced :: HM.HashMap QualifiedIdentifier (Maybe Text)
+  -- ^ The domains and enums outside those schemas that the types of an exposed relation or function are made of
+  -- (@referencedTypes@, @referencedEnums@), with the base type of each domain. They are read to follow a domain chain
+  -- that leaves the covered schemas, and for nothing else: a type of this map is not on the search path for it.
   , suppArrays :: HM.HashMap QualifiedIdentifier Text
   -- ^ The array types of those schemas, by their own @pg_type@ name (@_name@, or what Postgres made of it when
   -- that name was taken): the 'normalizeType'd element type. A name is never read as an array by its spelling.
@@ -128,6 +134,8 @@ instance FromJSON Supplementary where
     pathFns <- o .:? "searchPathFunctions" .!= []
     schemas <- o .:? "schemas" .!= []
     types <- o .:? "types" .!= []
+    referencedTypes <- o .:? "referencedTypes" .!= []
+    referencedEnums <- o .:? "referencedEnums" .!= []
     casts <- o .:? "casts" :: Parser (Maybe [CastItem])
     aggregates <- o .:? "aggregates" .!= []
     implicitCasts <- o .:? "implicitCasts" :: Parser (Maybe [ImplicitCastItem])
@@ -141,6 +149,10 @@ instance FromJSON Supplementary where
         , suppFunctions = fns <> pathFns
         , suppSchemas = schemas
         , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- types]
+        , suppReferenced =
+            HM.fromList $
+              [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- referencedTypes]
+                <> [(QualifiedIdentifier s n, Nothing) | NameItem s n <- referencedEnums]
         , suppArrays = HM.fromList [(QualifiedIdentifier s n, normalizeType el) | TypeItem s n _ (Just el) <- types]
         , suppAggregates = [Overload s n as d | AggregateItem s n as d <- aggregates]
         , suppImplicitCasts = fmap (\items -> [(normalizeType src, normalizeType tgt) | ImplicitCastItem src tgt <- items]) implicitCasts
@@ -336,10 +348,17 @@ aggregateOverloaded supp searchPath name operand =
       Just casts -> or [True | (s, c) <- casts, sameTypeRef s o, sameTypeRef c t]
     polymorphic t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
 
+-- | What the catalog says a type is, to follow a domain chain: 'Nothing' for a type it does not describe, 'Just'
+-- 'Nothing' for one it confirms is no domain, else the type it is a domain over. The types of the covered schemas
+-- are all listed; of the others the catalog describes those an exposed relation or function is made of, which is the
+-- link a chain from a covered domain can leave through.
+chainLink :: Supplementary -> QualifiedIdentifier -> Maybe (Maybe Text)
+chainLink supp qi = HM.lookup qi (suppTypes supp) <|> HM.lookup qi (suppReferenced supp)
+
 -- | A type and the base types of the domains it is a domain over, nearest first, however long the chain; 'Nothing'
--- for a chain that never ends (see 'domainBases').
+-- for a chain that cannot be followed to its end (see 'domainBases').
 baseChain :: Supplementary -> Text -> Maybe [Text]
-baseChain supp t = (t :) <$> domainBases (join . (`HM.lookup` suppTypes supp)) t
+baseChain supp t = (t :) <$> domainBases (chainLink supp) t
 
 -- | The catalog entry of a routine of the schema cache: the overload of the same schema and name whose input
 -- argument types are the routine's. A name the catalog lists once matches whatever the spelling of its types.
