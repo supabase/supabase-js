@@ -11211,6 +11211,19 @@ declare global {
             isSetofReturn: true
           }
         }
+        s67_srf_projection_over_sets: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            i: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null

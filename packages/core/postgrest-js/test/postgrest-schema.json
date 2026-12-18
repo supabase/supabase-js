@@ -1,5 +1,5 @@
 {
-  "format": 13,
+  "format": 14,
   "postgrest": {
     "release": "16.8"
   },
@@ -14332,6 +14332,36 @@
         "searchPath": "\"\"",
         "signature": "public.s66_values_converted_null()",
         "source": "\n  SELECT v.k FROM (VALUES (NULL::public.bytea), ('OFFLINE'::public.user_status)) v(k)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s67_srf_projection_over_sets",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          },
+          {
+            "name": "i",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s67_srf_projection_over_sets()",
+        "source": "\n  WITH g AS MATERIALIZED (SELECT id FROM public.s62_items GROUP BY ROLLUP (id))\n  SELECT id AS k, generate_series(1, (id IS NOT NULL)::integer) AS i FROM g\n",
         "strict": false,
         "volatility": "s"
       },
@@ -57619,6 +57649,37 @@
             "pdHasVariadic": false,
             "pdIsoLvl": null,
             "pdName": "s48_typmod_repeated",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s67_srf_projection_over_sets",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s67_srf_projection_over_sets",
             "pdParams": [],
             "pdReturnType": {
               "contents": {

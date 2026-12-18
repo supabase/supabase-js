@@ -13550,6 +13550,29 @@
             "volatility": "s"
         },
         {
+            "name": "s67_srf_projection_over_sets",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "i",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
