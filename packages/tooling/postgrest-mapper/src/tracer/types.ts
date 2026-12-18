@@ -260,9 +260,15 @@ export interface TraceInput {
    * function returns a named composite type, and `outputTypes` are those of the attributes). PostgreSQL first converts
    * a body that selects one expression to that type as a whole, by a cast to it if there is one, and only then reads
    * the result as the attributes: where a cast function of a user can be that conversion, an attribute is nullable.
-   * Absent for a view and for a function that returns `record` or a scalar.
+   * Absent for a view, for a function that returns `record` or a scalar, and where the attributes are not known.
    */
   returnedComposite?: string
+  /**
+   * The function returns a domain over `returnedComposite`'s row type: its body is one expression, converted to the
+   * domain as a whole, and the attributes are what the caller expands that value into. The value is never read as the
+   * attributes one by one, whatever their number.
+   */
+  returnedWhole?: boolean
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
   predicatesUnenforced?: boolean
 }

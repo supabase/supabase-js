@@ -133,6 +133,21 @@ create function soundness.ids_step(int[], int) returns int[] language sql immuta
 create aggregate soundness.array_agg(int) (sfunc = soundness.ids_step, stype = int[]);
 create function soundness.grouped_ids() returns table (label varchar, ids int[]) language sql
   set search_path = soundness as 'select label, array_agg(id) as ids from soundness.items group by label';
+
+-- F12: an implicit cast function of a user that returns NULL for a value that is not, kept in the raw body of a CASE and
+-- of a COALESCE (the body of a view spells such a conversion out, a function's does not)
+create type soundness.shade as enum ('light', 'dark');
+create function soundness.shade_to_mood(soundness.shade) returns soundness.mood language sql immutable
+  as $$ select case $1 when 'light' then 'happy'::soundness.mood end $$;
+create cast (soundness.shade as soundness.mood) with function soundness.shade_to_mood(soundness.shade) as implicit;
+create function soundness.case_implicit(boolean) returns table (m soundness.mood) language sql
+  as $$ select case when $1 then 'dark'::soundness.shade else 'happy'::soundness.mood end $$;
+create function soundness.coalesce_implicit(soundness.mood) returns table (m soundness.mood) language sql
+  as $$ select coalesce($1, 'dark'::soundness.shade) $$;
+create function soundness.case_same(boolean) returns table (m soundness.mood) language sql
+  as $$ select case when $1 then 'sad'::soundness.mood else 'happy'::soundness.mood end $$;
+create function soundness.coalesce_same(soundness.mood) returns table (m soundness.mood) language sql
+  as $$ select coalesce($1, 'sad'::soundness.mood) $$;
 `
 
 let client: Client
@@ -473,5 +488,40 @@ describe('a cast of a type the tracer cannot read (F6)', () => {
     expect(
       (await client.query({ text: 'select * from soundness.xid8_moods()', rowMode: 'array' })).rows
     ).toEqual([['happy']])
+  })
+})
+
+describe('an implicit cast function of a user in the raw body of a CASE and a COALESCE (F12)', () => {
+  /**
+   * The verdict of the expression itself: a function's output is coerced to its declared type afterwards, which proves a
+   * column nullable whenever the type of the value is not known, and so hides what the expression made of its inputs.
+   */
+  const expression = (name: string): TraceInput => ({
+    ...functionInput(name),
+    outputTypes: undefined,
+  })
+
+  it('reads a branch through the conversion to the type of the CASE: the cast function may return NULL', async () => {
+    expect(
+      await verdicts(expression('case_implicit'), 'select * from soundness.case_implicit(true)')
+    ).toEqual({ m: 'null!' })
+  })
+
+  it('reads an argument through the conversion to the type of the COALESCE: the cast function may return NULL', async () => {
+    expect(
+      await verdicts(
+        expression('coalesce_implicit'),
+        'select * from soundness.coalesce_implicit(null)'
+      )
+    ).toEqual({ m: 'null!' })
+  })
+
+  it('proves the same expression over values of one type', async () => {
+    expect(
+      await verdicts(expression('case_same'), 'select * from soundness.case_same(true)')
+    ).toEqual({ m: 'nn' })
+    expect(
+      await verdicts(expression('coalesce_same'), 'select * from soundness.coalesce_same(null)')
+    ).toEqual({ m: 'nn' })
   })
 })

@@ -1,6 +1,6 @@
 {
   "generator": 52,
-  "schemaInputFingerprint": "36e1288a2ff17e23dceb999892c3dc422148c1bb1bbd988d8266b0c1f6ce4be3",
+  "schemaInputFingerprint": "da745b61cf15ff8f8b19ea9af667b0b0ebf0fe83be82be20a399d71e1b4a6bff",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1554,6 +1554,14 @@
       {
         "routine": "public.s70_status_windowed_plain(integer)",
         "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s71_case_same(boolean)",
+        "basis": "every CASE branch, the ELSE included, is non-null; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s71_coalesce_same(public.s70_dst)",
+        "basis": "COALESCE has a non-null argument; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -1913,7 +1921,7 @@
   ],
   "coverage": {
     "relations": 283,
-    "proofs": 381,
+    "proofs": 383,
     "claims": 22,
     "redundant": 0,
     "applications": 81,

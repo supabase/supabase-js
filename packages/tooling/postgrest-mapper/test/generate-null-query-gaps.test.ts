@@ -13,7 +13,10 @@ import { createTempProject } from './support/project'
 // array have the type they have in a UNION. Migration 69 (`s69_*`) is the conversion rules: what a value keeps when it
 // crosses a type conversion, and what a USING column of two types is. Migration 70 (`s70_*`) is the NULL-ness a conversion
 // that may call a cast function keeps, a routine output that is a composite type, and the row guarantee of a query that
-// sorts or partitions by a set-returning function.
+// sorts or partitions by a set-returning function. Migration 71 (`s71_*`) is what a routine that returns a row type is
+// (a domain over one is one whole datum, and a whole datum that is NULL has NULL attributes), the rows a scalar subquery
+// is sure to return, the operand an inner USING column and an aggregate read through their conversion, the outer join a
+// column recovers through a cast, a CTE and a subquery, and the NULL an outer join after an EXCEPT makes.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -101,6 +104,34 @@ const FUNCTIONS = [
   's70_status_ordered',
   's70_count_ordered',
   's70_status_windowed_plain',
+  's71_label',
+  's71_label_of_composite',
+  's71_null_box',
+  's71_null_domain_box',
+  's71_case_box',
+  's71_exists_sorted_by_srf',
+  's71_exists_distinct_on_srf',
+  's71_exists_windowed_by_srf',
+  's71_exists_sorted',
+  's71_exists_plain',
+  's71_bool_and_converted',
+  's71_string_agg_converted',
+  's71_bool_and_plain',
+  's71_string_agg_plain',
+  's71_using_right_null',
+  's71_using_both_non_null',
+  's71_using_left_null',
+  's71_cast_after_join',
+  's71_cast_after_join_subquery',
+  's71_cast_after_join_all',
+  's71_cast_may_null',
+  's71_cast_may_null_finite',
+  's71_except_then_join',
+  's71_except_then_join_matched',
+  's71_case_implicit',
+  's71_coalesce_implicit',
+  's71_case_same',
+  's71_coalesce_same',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 /** The `user_status` enum, as a planned row prints it */
@@ -155,6 +186,23 @@ function fieldsOf(row: string): Record<string, string> {
       return [field.slice(0, colon), field.slice(colon + 2)]
     })
   )
+}
+
+/** Whether `field` of a row of the function is NULL, per function; each has a row, and its rows decide */
+async function nullsOf(calls: Record<string, string>): Promise<Record<string, boolean>> {
+  const client = new Client({ connectionString: await stackDbUrl() })
+  await client.connect()
+  try {
+    const found: Record<string, boolean> = {}
+    for (const [call, field] of Object.entries(calls)) {
+      const { rows } = await client.query<Record<string, unknown>>(`select * from public.${call}`)
+      expect([call, rows.length > 0]).toEqual([call, true])
+      found[call] = rows.some((row) => row[field] === null)
+    }
+    return found
+  } finally {
+    await client.end()
+  }
 }
 
 /**
@@ -617,23 +665,6 @@ describe('a value that a cast function may convert, and the output of a routine 
   const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
   const scalarOf = (fn: string): string => plannedScalar(plain.text, `f|public|${fn}|*`)
 
-  /** Whether `field` of a row of the function is NULL, per function; each has a row, and its rows decide */
-  async function nullsOf(calls: Record<string, string>): Promise<Record<string, boolean>> {
-    const client = new Client({ connectionString: await stackDbUrl() })
-    await client.connect()
-    try {
-      const found: Record<string, boolean> = {}
-      for (const [call, field] of Object.entries(calls)) {
-        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${call}`)
-        expect([call, rows.length > 0]).toEqual([call, true])
-        found[call] = rows.some((row) => row[field] === null)
-      }
-      return found
-    } finally {
-      await client.end()
-    }
-  }
-
   it('F2: a view whose arm a cast function converts is nullable where it meets it, and not where nothing converts', async () => {
     // `bad` of `s70_src` is NULL in `s70_dst`: the view of a UNION, VALUES, CASE, COALESCE, INTERSECT, EXCEPT or a
     // USING column of two types has the NULL its conversion makes, and the tracer must not call the literal non-null
@@ -794,5 +825,206 @@ ${declare('s70_boxed_status', { k: '' })}  }
     } finally {
       await client.end()
     }
+  }, 60_000)
+})
+
+describe('a whole row, an implicit conversion and an outer join the tracer reads through (c29a: F1-F7, F12)', () => {
+  const DST = "SupabaseDatabase['public']['Enums']['s70_dst']"
+  let plain: GenerateDeclarationsResult
+  let refused: GenerateDeclarationsResult
+  let kept: GenerateDeclarationsResult
+  // every declaration of a field that the query makes NULL, and every one of a field that it does not
+  const REFUSED: Record<string, string[]> = {
+    s71_null_box: ['id', 'name'],
+    s71_null_domain_box: ['id', 's71_label'],
+    s71_case_box: ['id', 'name'],
+    s71_cast_after_join_all: ['v'],
+    s71_except_then_join: ['k'],
+  }
+  const KEPT: Record<string, string[]> = {
+    s71_cast_after_join: ['id', 'v'],
+    s71_cast_after_join_subquery: ['id', 'v'],
+    s71_cast_may_null_finite: ['t'],
+    s71_using_both_non_null: ['id'],
+    s71_using_left_null: ['id'],
+    s71_except_then_join_matched: ['k'],
+  }
+  const declarations = (declared: Record<string, string[]>): string =>
+    `export type Overrides = {
+  functions: {
+${Object.entries(declared)
+  .map(([fn, fields]) => declare(fn, Object.fromEntries(fields.map((f) => [f, '']))))
+  .join('')}  }
+}
+`
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+    refused = await run(declarations(REFUSED))
+    kept = await run(declarations(KEPT))
+  }, 900_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+  const scalarOf = (fn: string): string => plannedScalar(plain.text, `f|public|${fn}|*`)
+  /** The `field: reason` of each declaration the run refused */
+  const refusals = (r: GenerateDeclarationsResult): string[] =>
+    conflicts(r)
+      .map((m) => /'returns\.fields\.(\w+)'.*\((.*)\)$/.exec(m)!.slice(1, 3).join(': '))
+      .sort()
+
+  async function value(call: string): Promise<unknown> {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      return (await client.query<{ v: unknown }>(`select public.${call} as v`)).rows[0]!.v
+    } finally {
+      await client.end()
+    }
+  }
+
+  it('F1: a domain over a row type is one whole datum: the name of the function is none of its attributes', async () => {
+    // the body is one whole row, `{ id: 1, s71_label: null }`, and the function is named as the second attribute. It has
+    // no proof of any attribute, and the rows of the composite itself are read attribute by attribute
+    expect(rowOf('s71_label')).toBe('id: number | null; s71_label: string | null')
+    expect(rowOf('s71_label_of_composite')).toBe('id: number; s71_label: string')
+    expect(
+      await nullsOf({ 's71_label()': 's71_label', 's71_label_of_composite()': 's71_label' })
+    ).toEqual({ 's71_label()': true, 's71_label_of_composite()': false })
+  }, 60_000)
+
+  it('F6: a whole datum that is NULL, or that the query makes NULL, gives every attribute the NULL: refused', async () => {
+    // the body is NULL, a row type's or a domain's, or a CASE that never has a row: PostgreSQL expands it to a row of NULLs
+    for (const fn of ['s71_null_box', 's71_null_domain_box', 's71_case_box'])
+      expect([fn, rowOf(fn)]).toEqual([
+        fn,
+        fn === 's71_null_domain_box'
+          ? 'id: number | null; s71_label: string | null'
+          : 'id: number | null; name: string | null',
+      ])
+    expect(
+      refusals(refused).filter((m) =>
+        /^(id|name|s71_label): (NULL constant|CASE without an ELSE)$/.test(m)
+      )
+    ).toEqual([
+      'id: CASE without an ELSE',
+      'id: NULL constant',
+      'id: NULL constant',
+      'name: CASE without an ELSE',
+      'name: NULL constant',
+      's71_label: NULL constant',
+    ])
+    expect(
+      await nullsOf({
+        's71_null_box()': 'name',
+        's71_null_domain_box()': 's71_label',
+        's71_case_box()': 'id',
+      })
+    ).toEqual({ 's71_null_box()': true, 's71_null_domain_box()': true, 's71_case_box()': true })
+  }, 60_000)
+
+  it('F2: a scalar subquery that selects EXISTS has no row where its sort, DISTINCT ON or window has no row', async () => {
+    for (const fn of [
+      's71_exists_sorted_by_srf',
+      's71_exists_distinct_on_srf',
+      's71_exists_windowed_by_srf',
+    ])
+      expect([fn, rowOf(fn)]).toEqual([fn, 'id: number; name: string | null'])
+    // the controls: the sort names the one column, or nothing is hidden
+    for (const fn of ['s71_exists_sorted', 's71_exists_plain'])
+      expect([fn, rowOf(fn)]).toEqual([fn, 'id: number; name: string'])
+
+    const found = await nullsOf({
+      's71_exists_sorted_by_srf()': 'name',
+      's71_exists_distinct_on_srf()': 'name',
+      's71_exists_windowed_by_srf()': 'name',
+      's71_exists_sorted()': 'name',
+      's71_exists_plain()': 'name',
+    })
+    expect(Object.values(found)).toEqual([true, true, true, false, false])
+  }, 60_000)
+
+  it('F3: an aggregate that skips NULL inputs skips the NULL of the implicit cast that converts its argument', async () => {
+    // `no` of `s71_flag` is NULL as a boolean or as text: the group's only input is skipped, and the aggregate is NULL
+    expect(rowOf('s71_bool_and_converted')).toBe('g: number; v: string | null')
+    expect(rowOf('s71_string_agg_converted')).toBe('g: number; v: string | null')
+    // the controls: nothing is converted
+    expect(rowOf('s71_bool_and_plain')).toBe('g: number; v: string')
+    expect(rowOf('s71_string_agg_plain')).toBe('g: number; v: string')
+
+    const found = await nullsOf({
+      's71_bool_and_converted()': 'v',
+      's71_string_agg_converted()': 'v',
+      's71_bool_and_plain()': 'v',
+      's71_string_agg_plain()': 'v',
+    })
+    expect(Object.values(found)).toEqual([true, true, false, false])
+  }, 60_000)
+
+  it('F4: an inner USING column of two types is non-null only where both sides are', async () => {
+    // the operator is not STRICT and a NULL right key is the key 1: the row joins, and the right side's NULL is the column
+    expect(rowOf('s71_using_right_null')).toBe('id: number | null; name: string')
+    // the controls: both sides are not NULL, and a left join is its left side
+    expect(rowOf('s71_using_both_non_null')).toBe('id: number; name: string')
+    expect(rowOf('s71_using_left_null')).toBe('id: number; name: string')
+
+    const found = await nullsOf({
+      's71_using_right_null()': 'id',
+      's71_using_both_non_null()': 'id',
+      's71_using_left_null()': 'id',
+    })
+    expect(Object.values(found)).toEqual([true, false, false])
+  }, 60_000)
+
+  it('F5: a cast, a CTE and a subquery keep the outer join that recovers a column with the NULL it makes', async () => {
+    // the filter on `id` says the join matched, so the cast of the other column is its value too, however it is selected
+    expect(rowOf('s71_cast_after_join')).toBe('id: number; v: string')
+    expect(rowOf('s71_cast_after_join_subquery')).toBe('id: number; v: string')
+    // the control: no filter, so the NULL stays, and the declaration that removes it is refused
+    expect(rowOf('s71_cast_after_join_all')).toBe('id: number | null; v: string | null')
+    expect(refusals(refused).filter((m) => m.startsWith('v: '))).toEqual([
+      'v: nullable side of a LEFT JOIN',
+    ])
+    // the control: a cast that may return NULL for a value (`timestamptz` to `time` for infinity) recovers nothing
+    expect(rowOf('s71_cast_may_null')).toBe('id: number; t: string | null')
+    // the same cast of a finite value is a value: the plan keeps the NULL, and the declaration that removes it is valid
+    expect(rowOf('s71_cast_may_null_finite')).toBe('id: number; t: string | null')
+
+    // both columns of the filtered rows are declarable, and so is the one of the cast that may make a NULL when the data
+    // has none: the declarations are valid and not refused
+    expect(conflicts(kept)).toEqual([])
+    expect(kept.diagnostics).toEqual([])
+    const found = await nullsOf({
+      's71_cast_after_join()': 'v',
+      's71_cast_after_join_subquery()': 'v',
+      's71_cast_after_join_all()': 'v',
+      's71_cast_may_null()': 't',
+      's71_cast_may_null_finite()': 't',
+    })
+    expect(Object.values(found)).toEqual([false, false, true, true, false])
+  }, 60_000)
+
+  it('F7: an outer join after an EXCEPT makes its own NULL, and a filter on the column says both joins matched', async () => {
+    expect(rowOf('s71_except_then_join')).toBe('k: number | null')
+    expect(rowOf('s71_except_then_join_matched')).toBe('k: number')
+    expect(refusals(refused).filter((m) => m.startsWith('k: '))).toEqual([
+      'k: nullable side of a LEFT JOIN',
+    ])
+    const found = await nullsOf({
+      's71_except_then_join()': 'k',
+      's71_except_then_join_matched()': 'k',
+    })
+    expect(Object.values(found)).toEqual([true, false])
+  }, 60_000)
+
+  it('F12: a CASE and a COALESCE read an implicit conversion in their raw body: the cast function may return NULL', async () => {
+    // `bad` of `s70_src` is NULL as `s70_dst`, and the body has no cast to it: the branch and the argument are converted
+    expect(scalarOf('s71_case_implicit')).toBe(`${DST} | null`)
+    expect(scalarOf('s71_coalesce_implicit')).toBe(`${DST} | null`)
+    // the controls: nothing converts
+    expect(scalarOf('s71_case_same')).toBe(DST)
+    expect(scalarOf('s71_coalesce_same')).toBe(DST)
+
+    expect(await value('s71_case_implicit(true)')).toBeNull()
+    expect(await value('s71_coalesce_implicit(null)')).toBeNull()
+    expect(await value('s71_case_same(true)')).not.toBeNull()
+    expect(await value('s71_coalesce_same(null)')).not.toBeNull()
   }, 60_000)
 })
