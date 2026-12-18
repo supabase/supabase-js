@@ -81,6 +81,13 @@ test('createClient should accept auth.lockAcquireTimeout and wire it to auth cli
   expect((supa.auth as unknown as { lockAcquireTimeout: number }).lockAcquireTimeout).toBe(30_000)
 })
 
+test('createClient should accept auth.clockOffsetMs and wire it to auth client', () => {
+  const supa = new SupabaseClient('https://example.supabase.com', 'supabaseKey', {
+    auth: { clockOffsetMs: 3_600_000 },
+  })
+  expect((supa.auth as unknown as { clockOffsetMs: number }).clockOffsetMs).toBe(3_600_000)
+})
+
 test('createClient should accept auth.skipAutoInitialize and wire it to auth client', async () => {
   const initializeSpy = jest.spyOn(GoTrueClient.prototype, 'initialize')
   try {
