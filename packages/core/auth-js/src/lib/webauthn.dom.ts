@@ -536,7 +536,7 @@ export type PublicKeyCredentialJSON = RegistrationResponseJSON | AuthenticationR
  */
 export interface PublicKeyCredentialFuture<
   T extends PublicKeyCredentialJSON = PublicKeyCredentialJSON,
-> extends PublicKeyCredential {
+> extends Omit<PublicKeyCredential, 'toJSON'> {
   /**
    * The type of the credential (always "public-key").
    * @see {@link https://w3c.github.io/webauthn/#dom-credential-type W3C - type}
