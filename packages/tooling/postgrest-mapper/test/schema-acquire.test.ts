@@ -307,6 +307,23 @@ describe('schema acquisition from the supabase-local stack', () => {
     })
   })
 
+  // Migration 65: a view that refuses a statement itself does not rewrite it to the view below, so the INSTEAD OF trigger
+  // there takes nothing of it (the statement never reaches it). The control is the same forwarding view without the rule
+  test('a trigger below a view that refuses the statement does not take it', () => {
+    const named = (name: string) => schema.supplementary.relations.find((r) => r.name === name)
+    expect(named('s65_outer_update_refused')).toMatchObject({
+      updatable: { insert: true, update: false, delete: true },
+      insteadRules: NO_RULES,
+      insteadTriggers: { insert: false, update: false },
+      insteadTriggersBelow: { insert: false, update: false },
+      insteadRulesBelow: NO_RULES,
+    })
+    expect(named('s60_outer_update_trigger')).toMatchObject({
+      updatable: { insert: true, update: true, delete: true },
+      insteadTriggersBelow: { insert: false, update: true },
+    })
+  })
+
   // Migration 58: the relations a predicate reads are never written, so the view inherits the kind of interception the
   // write reaches (the one the walk through the view's single relation finds) and no other
   test('a view inherits the trigger or the rule its write reaches, not the one a predicate reads', () => {

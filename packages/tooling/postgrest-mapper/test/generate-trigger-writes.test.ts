@@ -1474,3 +1474,26 @@ supabase.from('s63_outer_cond_both').insert({ id: 1, name: 'n', secret: 's' })
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// A statement a view refuses itself never reaches the view below: PostgreSQL stops at the refusal, so an INSTEAD OF trigger
+// there takes nothing of it. `s65_outer_update_refused` forwards the view of migration 24 (an INSTEAD OF UPDATE trigger,
+// `secret` computed) and has a conditional UPDATE rule of its own: its UPDATE is refused and the trigger is out of reach, so
+// the UPDATE is not offered and neither is the computed column. Its INSERT is the database's own. The control is the same
+// forwarding view without the rule, whose UPDATE the trigger takes.
+describe('a view that refuses a statement above a view whose trigger would take it', () => {
+  const APP = `
+// @ts-expect-error the UPDATE is refused by the view itself, whichever column the trigger below would take
+supabase.from('s65_outer_update_refused').update({ secret: 's' }).eq('id', 1)
+// @ts-expect-error the same for a column the database could write
+supabase.from('s65_outer_update_refused').update({ name: 'n' }).eq('id', 1)
+// the INSERT is the database's own, and it cannot write a computed column
+supabase.from('s65_outer_update_refused').insert({ id: 1, name: 'n' })
+// @ts-expect-error no rule and no trigger takes the INSERT, and \`secret\` is computed
+supabase.from('s65_outer_update_refused').insert({ id: 1, name: 'n', secret: 's' })
+// the control: without the rule the trigger below takes the UPDATE and receives the computed column
+supabase.from('s60_outer_update_trigger').update({ secret: 's' }).eq('id', 1)
+`
+  it('is not offered the UPDATE, the computed column included', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
