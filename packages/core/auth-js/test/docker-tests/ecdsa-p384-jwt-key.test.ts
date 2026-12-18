@@ -6,7 +6,7 @@
  * Run with: npx nx test:docker auth-js
  */
 
-import { ecdsaP384JWTKeyClient } from './clients'
+import { ecdsaP384JWTKeyClient, DOCKER_URLS } from './clients'
 import { mockUserCredentials } from '../lib/utils'
 import { decodeJWT } from '../../src/lib/helpers'
 
