@@ -1,5 +1,6 @@
 import { PostgrestClient } from '../../src/index'
 import { UnionToTuple } from '../../src/select-query-parser/types'
+import { SelectQueryError } from '../../src/select-query-parser/utils'
 import { expectType, TypeEqual } from '../types'
 
 // A computed relationship requires searching the incoming foreign keys before
@@ -63,3 +64,23 @@ expectType<TypeEqual<UnionToTuple<never>, []>>(true)
 expectType<TypeEqual<UnionToTuple<'only'>, ['only']>>(true)
 expectType<TypeEqual<UnionToTuple<ChildName>['length'], 60>>(true)
 expectType<TypeEqual<UnionToTuple<ChildName>[number], ChildName>>(true)
+
+// An embed name that matches none of the 60 incoming foreign keys resolves to an error. Only
+// the relationships that can match the name are converted into a tuple, so this stays cheap on
+// tables that many other tables reference.
+const unknownEmbedQuery = postgrest.from('items').select('id, child_4O(id)')
+type UnknownEmbedResult = Exclude<Awaited<typeof unknownEmbedQuery>['data'], null>
+expectType<
+  TypeEqual<
+    UnknownEmbedResult,
+    {
+      id: number
+      child_4O: SelectQueryError<'could not find the relation between items and child_4O'>
+    }[]
+  >
+>(true)
+
+// Embedding by foreign key name still finds the incoming relationship.
+const fkNameQuery = postgrest.from('items').select('id, child_42_item_id_fkey(id)')
+type FkNameResult = Exclude<Awaited<typeof fkNameQuery>['data'], null>
+expectType<TypeEqual<FkNameResult, { id: number; child_42_item_id_fkey: { id: number }[] }[]>>(true)
