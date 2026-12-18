@@ -137,6 +137,17 @@ describe('decodeJWT', () => {
     )
   })
 
+  it('should reject a JWT whose header or payload is not valid JSON', () => {
+    const notJson = 'bm90IGpzb24' // base64url('not json')
+    const emptyObject = 'e30' // base64url('{}')
+    expect(() => decodeJWT(`${emptyObject}.${notJson}.c2ln`)).toThrow(
+      new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+    )
+    expect(() => decodeJWT(`${notJson}.${emptyObject}.c2ln`)).toThrow(
+      new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+    )
+  })
+
   it('should decode JWT successfully', () => {
     expect(
       decodeJWT(

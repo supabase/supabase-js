@@ -203,10 +203,17 @@ export function decodeJWT(token: string): {
       throw new AuthInvalidJwtError('JWT not in base64url format')
     }
   }
+  let header: JwtHeader
+  let payload: JwtPayload
+  try {
+    header = JSON.parse(stringFromBase64URL(parts[0]))
+    payload = JSON.parse(stringFromBase64URL(parts[1]))
+  } catch {
+    throw new AuthInvalidJwtError('JWT header or payload is not valid JSON')
+  }
   const data = {
-    // using base64url lib
-    header: JSON.parse(stringFromBase64URL(parts[0])),
-    payload: JSON.parse(stringFromBase64URL(parts[1])),
+    header,
+    payload,
     signature: base64UrlToUint8Array(parts[2]),
     raw: {
       header: parts[0],
