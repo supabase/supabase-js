@@ -2615,6 +2615,28 @@ declare global {
           FactColumns: 'id' | 'note'
           Relationships: []
         }
+        s57_items: {
+          Row: {
+            id: number
+            account_id: number
+            tag: string | null
+            status: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Insert: {
+            id: number
+            account_id: number
+            tag?: string | null
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            tag?: string | null
+            status?: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }
+          FactColumns: 'account_id' | 'id' | 'status' | 'tag'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -9258,6 +9280,393 @@ declare global {
             isSetofReturn: true
           }
         }
+        s57_arith_other_result: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_arith_same_result: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_agg_domain: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_agg_domain_base: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_name_of_void: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_name_owned: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_other_type: {
+          Args: Record<string, never>
+          Returns: {
+            k: number[] | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_array_two_spellings: {
+          Args: Record<string, never>
+          Returns: {
+            k: number[] | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_function_other_hop: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_function_stacked_cast: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_case: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_cast: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_cast_empty_set: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_complementary_third: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_complementary_third_star: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_disjoint_sets: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_empty_set: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_left_join_matched: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_left_join_matched_count: {
+          Args: Record<string, never>
+          Returns: {
+            total: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_left_join_matched_lone: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_nested_coalesce: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_operator: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_self_join: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_grouped_union: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_intersect_always_null: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_intersect_conditional_arms: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_pg_prefixed_domain: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_pg_prefixed_domain_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_string_agg_builtin_bytea: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_string_agg_text: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s57_string_agg_user_bytea: {
+          Args: Record<string, never>
+          Returns: {
+            missing: boolean | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
         set_users_offline: {
           Args: {
             name_param: string | null
@@ -9347,6 +9756,7 @@ declare global {
         }
       }
       Enums: {
+        bytea: 'a' | 'b'
         cast_mood: 'ok' | 'bad'
         s34_color: 'red' | 'green'
         user_status: 'ONLINE' | 'OFFLINE'
@@ -10968,6 +11378,347 @@ declare global {
           form: 'rows'
           row: PgrstObject<{ label: string | null; n: number }>
           source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_arith_other_result|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_arith_same_result|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_agg_domain_base|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_agg_domain|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_name_of_void|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_name_owned|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_other_type|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number[] | null; n: number }>
+          source: { row: PgrstObject<{ k: number[] | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_array_two_spellings|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number[] | null; n: number }>
+          source: { row: PgrstObject<{ k: number[] | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_function_other_hop|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_function_stacked_cast|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null; n: number }>
+          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_case|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_cast_empty_set|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_cast|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_complementary_third_star|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_complementary_third|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_disjoint_sets|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_empty_set|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_left_join_matched_count|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ total: number }>
+          source: { row: PgrstObject<{ total: number }>; sources: { total: 'total' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_left_join_matched_lone|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_left_join_matched|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_nested_coalesce|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_operator|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_self_join|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_grouped_union|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_intersect_always_null|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_intersect_conditional_arms|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ label: string | null }>
+          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
+        },
+      ]
+    }
+    'f|public|s57_pg_prefixed_domain_rollup|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_pg_prefixed_domain|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_string_agg_builtin_bytea|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_string_agg_text|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean; n: number }>
+          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s57_string_agg_user_bytea|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ missing: boolean | null; n: number }>
+          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
         },
       ]
     }
