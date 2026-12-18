@@ -22,7 +22,7 @@ if (
   !Number.isInteger(seed) ||
   !Number.isInteger(cases) ||
   cases < 1 ||
-  !['grouping'].includes(family)
+  !['grouping', 'conversions', 'joins', 'embeds', 'all'].includes(family)
 ) {
   console.error(
     'usage: pnpm fuzz --family grouping|conversions|joins|embeds|all --seed <n> --cases <n> | --replay <jsonl>'
