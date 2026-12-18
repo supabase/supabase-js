@@ -198,6 +198,16 @@
       },
       {
         "method": "f",
+        "source": "public.s70_dst",
+        "target": "public.s70_box"
+      },
+      {
+        "method": "f",
+        "source": "public.s70_src",
+        "target": "public.s70_dst"
+      },
+      {
+        "method": "f",
         "source": "public.user_status",
         "target": "boolean"
       },
@@ -727,6 +737,22 @@
           "green"
         ],
         "name": "s34_color",
+        "schema": "public"
+      },
+      {
+        "labels": [
+          "ONLINE",
+          "OFFLINE"
+        ],
+        "name": "s70_dst",
+        "schema": "public"
+      },
+      {
+        "labels": [
+          "ok",
+          "bad"
+        ],
+        "name": "s70_src",
         "schema": "public"
       },
       {
@@ -15146,6 +15172,839 @@
         "source": " SELECT '{ONLINE}'::public.user_status[] ",
         "strict": false,
         "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s70_dst"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_box_of",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": false,
+          "type": "public.s70_box"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_box_of(public.s70_dst)",
+        "source": "\n  SELECT ROW(NULL::public.s70_dst)::public.s70_box\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_boxed_name",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "name",
+            "type": "public.out_domain_users"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.out_domain_users"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_boxed_name()",
+        "source": "\n  SELECT '(1,)'::public.out_domain_users\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_boxed_row",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "boxed",
+            "type": "public.out_domain_users"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.out_domain_users"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_boxed_row()",
+        "source": "\n  SELECT '(1,)'::public.out_domain_users\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_boxed_status",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s70_box"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_boxed_status()",
+        "source": "\n  SELECT 'OFFLINE'::public.s70_dst\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_count_for",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_count_for(integer)",
+        "source": "\n  SELECT count(*) ORDER BY generate_series(1, $1)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_count_ordered",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_count_ordered(integer)",
+        "source": "\n  SELECT count(*) ORDER BY 1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s70_src"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_dst_of_src",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_dst_of_src(public.s70_src)",
+        "source": "\n  SELECT CASE $1 WHEN 'ok' THEN 'ONLINE'::public.s70_dst END\n",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_except_recovered_marker",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "bigint"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "bigint"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_except_recovered_marker()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.rid, r.marker\n    FROM (VALUES (1), (2)) l(n)\n    LEFT JOIN (VALUES (1, 1)) r(rid, marker) ON r.rid = l.n\n    EXCEPT\n    SELECT 0, 0::bigint\n  )\n  SELECT marker AS k FROM j WHERE rid IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_except_recovered_rid",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "integer"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_except_recovered_rid()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.rid, r.marker\n    FROM (VALUES (1), (2)) l(n)\n    LEFT JOIN (VALUES (1, 1)) r(rid, marker) ON r.rid = l.n\n    EXCEPT\n    SELECT 0, 0::bigint\n  )\n  SELECT rid AS k FROM j WHERE marker IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_except_user_cast_marker",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_except_user_cast_marker()",
+        "source": "\n  WITH j AS MATERIALIZED (\n    SELECT r.rid, r.marker\n    FROM (VALUES (1), (2)) l(n)\n    LEFT JOIN (VALUES (1, 'ok'::public.s70_src)) r(rid, marker) ON r.rid = l.n\n    EXCEPT\n    SELECT 0, 'OFFLINE'::public.s70_dst\n  )\n  SELECT marker AS k FROM j WHERE rid IS NOT NULL\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_int_for",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "integer"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_int_for(integer)",
+        "source": "\n  SELECT 1 ORDER BY generate_series(1, $1)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_plain_boxed_status",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.s70_plain_box"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_plain_boxed_status()",
+        "source": "\n  SELECT 'OFFLINE'::public.s70_dst\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_case",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          },
+          {
+            "name": "kept",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_case()",
+        "source": " SELECT k, kept FROM public.s70_case_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_coalesce",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          },
+          {
+            "name": "kept",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_coalesce()",
+        "source": " SELECT k, kept FROM public.s70_coalesce_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_except",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_except()",
+        "source": " SELECT k FROM public.s70_except_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_except_same",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_except_same()",
+        "source": " SELECT k FROM public.s70_except_same ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_intersect",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_intersect()",
+        "source": " SELECT k FROM public.s70_intersect_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_intersect_same",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_intersect_same()",
+        "source": " SELECT k FROM public.s70_intersect_same ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_statuses",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_statuses()",
+        "source": " SELECT k FROM public.s70_statuses ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_statuses_same",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_statuses_same()",
+        "source": " SELECT k FROM public.s70_statuses_same ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_using",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_using()",
+        "source": " SELECT k FROM public.s70_using_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_using_same",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "scalar",
+          "setof": true,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_using_same()",
+        "source": " SELECT k FROM public.s70_using_same ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_read_values",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "k",
+            "type": "public.s70_dst"
+          },
+          {
+            "name": "kept",
+            "type": "public.s70_dst"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "record"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_read_values()",
+        "source": " SELECT k, kept FROM public.s70_values_view ",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": null,
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_rows_of_composite",
+        "nullDefaults": [],
+        "outColumns": null,
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.out_domain_users"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_rows_of_composite()",
+        "source": "\n  SELECT 1, 'a'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in",
+          "in"
+        ],
+        "argNames": null,
+        "argTypes": [
+          "public.s70_src",
+          "public.s70_dst"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_src_eq_dst",
+        "nullDefaults": [
+          false,
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "boolean"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_src_eq_dst(public.s70_src,public.s70_dst)",
+        "source": " SELECT false ",
+        "strict": false,
+        "volatility": "i"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_status_for",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_status_for(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst ORDER BY generate_series(1, $1)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_status_for_distinct",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_status_for_distinct(integer)",
+        "source": "\n  SELECT DISTINCT ON (generate_series(1, $1)) 'ONLINE'::public.s70_dst\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_status_ordered",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_status_ordered(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst ORDER BY 1\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_status_windowed",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_status_windowed(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst WINDOW w AS (PARTITION BY generate_series(1, $1))\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [
+          "in"
+        ],
+        "argNames": [
+          "n"
+        ],
+        "argTypes": [
+          "integer"
+        ],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_status_windowed_plain",
+        "nullDefaults": [
+          false
+        ],
+        "outColumns": null,
+        "returns": {
+          "kind": "scalar",
+          "setof": false,
+          "type": "public.s70_dst"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_status_windowed_plain(integer)",
+        "source": "\n  SELECT 'ONLINE'::public.s70_dst WINDOW w AS (PARTITION BY $1)\n",
+        "strict": false,
+        "volatility": "s"
+      },
+      {
+        "argModes": [],
+        "argNames": [],
+        "argTypes": [],
+        "defaults": 0,
+        "language": "sql",
+        "name": "s70_table_of_composite",
+        "nullDefaults": [],
+        "outColumns": [
+          {
+            "name": "boxed",
+            "type": "public.out_domain_users"
+          }
+        ],
+        "returns": {
+          "kind": "composite",
+          "setof": true,
+          "type": "public.out_domain_users"
+        },
+        "schema": "public",
+        "searchPath": "\"\"",
+        "signature": "public.s70_table_of_composite()",
+        "source": "\n  SELECT 1, 'a'::pg_catalog.text\n",
+        "strict": false,
+        "volatility": "s"
       },
       {
         "argModes": [
@@ -32757,6 +33616,621 @@
             "generated": null,
             "hasDefault": false,
             "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s70_box",
+        "rowSecurity": false,
+        "rowType": "public.s70_box",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "kept",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_case_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_case_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT\n        CASE\n            WHEN (n > 0) THEN ('bad'::public.s70_src)::public.s70_dst\n            ELSE 'ONLINE'::public.s70_dst\n        END AS k,\n        CASE\n            WHEN (n > 0) THEN 'OFFLINE'::public.s70_dst\n            ELSE 'ONLINE'::public.s70_dst\n        END AS kept\n   FROM ( VALUES (1), (0)) o(n);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "kept",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_coalesce_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_coalesce_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT COALESCE(p, ('bad'::public.s70_src)::public.s70_dst) AS k,\n    COALESCE(p, 'ONLINE'::public.s70_dst) AS kept\n   FROM ( VALUES (NULL::public.s70_dst)) o(p);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_except_same",
+        "rowSecurity": false,
+        "rowType": "public.s70_except_same",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'OFFLINE'::public.s70_dst AS k\nEXCEPT\n SELECT 'ONLINE'::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_except_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_except_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'bad'::public.s70_src AS k\nEXCEPT\n SELECT 'ONLINE'::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_intersect_same",
+        "rowSecurity": false,
+        "rowType": "public.s70_intersect_same",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'ONLINE'::public.s70_dst AS k\nINTERSECT\n SELECT 'ONLINE'::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_intersect_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_intersect_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'bad'::public.s70_src AS k\nINTERSECT\n SELECT NULL::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": true
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "r",
+        "name": "s70_plain_box",
+        "rowSecurity": false,
+        "rowType": "public.s70_plain_box",
+        "schema": "public",
+        "updatable": {
+          "delete": true,
+          "insert": true,
+          "update": true
+        },
+        "viewDefinition": null
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_statuses",
+        "rowSecurity": false,
+        "rowType": "public.s70_statuses",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'bad'::public.s70_src AS k\nUNION ALL\n SELECT 'ONLINE'::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_statuses_same",
+        "rowSecurity": false,
+        "rowType": "public.s70_statuses_same",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT 'ONLINE'::public.s70_dst AS k\nUNION ALL\n SELECT 'OFFLINE'::public.s70_dst AS k;"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_using_same",
+        "rowSecurity": false,
+        "rowType": "public.s70_using_same",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT a.k\n   FROM (( VALUES ('ONLINE'::public.s70_dst)) a(k)\n     LEFT JOIN ( VALUES ('OFFLINE'::public.s70_dst)) b(k) USING (k));"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_using_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_using_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT k\n   FROM (( VALUES ('bad'::public.s70_src)) a(k)\n     LEFT JOIN ( VALUES ('ONLINE'::public.s70_dst)) b(k) USING (k));"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "k",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          },
+          {
+            "attnum": 2,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
+            "name": "kept",
+            "notNull": false,
+            "type": "public.s70_dst",
+            "updatable": false
+          }
+        ],
+        "enforcedKeys": [],
+        "insteadRules": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadRulesBelow": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggers": {
+          "insert": false,
+          "update": false
+        },
+        "insteadTriggersBelow": {
+          "insert": false,
+          "update": false
+        },
+        "kind": "v",
+        "name": "s70_values_view",
+        "rowSecurity": false,
+        "rowType": "public.s70_values_view",
+        "schema": "public",
+        "updatable": {
+          "delete": false,
+          "insert": false,
+          "update": false
+        },
+        "viewDefinition": " SELECT k,\n    kept\n   FROM ( VALUES ('bad'::public.s70_src,'OFFLINE'::public.s70_dst), ('ONLINE'::public.s70_dst,'ONLINE'::public.s70_dst)) v(k, kept);"
+      },
+      {
+        "checkOption": null,
+        "columns": [
+          {
+            "attnum": 1,
+            "generated": null,
+            "hasDefault": false,
+            "identity": null,
             "name": "id",
             "notNull": true,
             "type": "integer",
@@ -37248,6 +38722,126 @@
       },
       {
         "base": null,
+        "element": "public.s70_box",
+        "kind": "b",
+        "name": "_s70_box",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_case_view",
+        "kind": "b",
+        "name": "_s70_case_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_coalesce_view",
+        "kind": "b",
+        "name": "_s70_coalesce_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_dst",
+        "kind": "b",
+        "name": "_s70_dst",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_except_same",
+        "kind": "b",
+        "name": "_s70_except_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_except_view",
+        "kind": "b",
+        "name": "_s70_except_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_intersect_same",
+        "kind": "b",
+        "name": "_s70_intersect_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_intersect_view",
+        "kind": "b",
+        "name": "_s70_intersect_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_plain_box",
+        "kind": "b",
+        "name": "_s70_plain_box",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_src",
+        "kind": "b",
+        "name": "_s70_src",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_statuses",
+        "kind": "b",
+        "name": "_s70_statuses",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_statuses_same",
+        "kind": "b",
+        "name": "_s70_statuses_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_using_same",
+        "kind": "b",
+        "name": "_s70_using_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_using_view",
+        "kind": "b",
+        "name": "_s70_using_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": "public.s70_values_view",
+        "kind": "b",
+        "name": "_s70_values_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
         "element": "public.shops",
         "kind": "b",
         "name": "_shops",
@@ -39595,6 +41189,126 @@
         "element": null,
         "kind": "c",
         "name": "s69_notes",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_box",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_case_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_coalesce_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "e",
+        "name": "s70_dst",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_except_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_except_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_intersect_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_intersect_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_plain_box",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "e",
+        "name": "s70_src",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_statuses",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_statuses_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_using_same",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_using_view",
+        "notNull": false,
+        "schema": "public"
+      },
+      {
+        "base": null,
+        "element": null,
+        "kind": "c",
+        "name": "s70_values_view",
         "notNull": false,
         "schema": "public"
       },
@@ -49871,6 +51585,42 @@
       ],
       [
         {
+          "qiName": "s70_count_for",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_count_for",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s57_intersect_always_null",
           "qiSchema": "public"
         },
@@ -50472,6 +52222,37 @@
                   {
                     "qiName": "int8",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_rows_of_composite",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_rows_of_composite",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "out_domain_users",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -52017,6 +53798,37 @@
       ],
       [
         {
+          "qiName": "s70_boxed_status",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_boxed_status",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_box",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s61_intersect_untyped_value",
           "qiSchema": "public"
         },
@@ -52513,6 +54325,37 @@
                 "tag": "Composite"
               },
               "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_read_using_same",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_using_same",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -53896,6 +55739,37 @@
       ],
       [
         {
+          "qiName": "s70_plain_boxed_status",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_plain_boxed_status",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_plain_box",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "computed_child",
           "qiSchema": "public"
         },
@@ -54495,6 +56369,37 @@
       ],
       [
         {
+          "qiName": "s70_read_except",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_except",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s34_strict_open_default",
           "qiSchema": "public"
         },
@@ -54812,6 +56717,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_status_ordered",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_status_ordered",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -55703,6 +57644,37 @@
       ],
       [
         {
+          "qiName": "s70_read_except_same",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_except_same",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s48_computed_enum_explicit",
           "qiSchema": "public"
         },
@@ -56232,6 +58204,37 @@
       ],
       [
         {
+          "qiName": "s70_boxed_row",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_boxed_row",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "out_domain_users",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s62_where_status_null",
           "qiSchema": "public"
         },
@@ -56599,6 +58602,37 @@
                   {
                     "qiName": "record",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_read_intersect",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_intersect",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -57020,6 +59054,37 @@
       ],
       [
         {
+          "qiName": "s70_read_intersect_same",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_intersect_same",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s68_case_under_rollup",
           "qiSchema": "public"
         },
@@ -57082,6 +59147,42 @@
             },
             "pdSchema": "personal",
             "pdVolatility": "Immutable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_status_for",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_status_for",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
           }
         ]
       ],
@@ -57759,6 +59860,37 @@
       ],
       [
         {
+          "qiName": "s70_boxed_name",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_boxed_name",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "out_domain_users",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s24_base_arg",
           "qiSchema": "public"
         },
@@ -57873,6 +60005,37 @@
                 "contents": [
                   {
                     "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_read_values",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_values",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -58360,6 +60523,37 @@
       ],
       [
         {
+          "qiName": "s70_read_case",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_case",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s66_order_by_over_sets",
           "qiSchema": "public"
         },
@@ -58778,6 +60972,37 @@
                   {
                     "qiName": "record",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_read_statuses",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_statuses",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -60704,6 +62929,37 @@
       ],
       [
         {
+          "qiName": "s70_read_coalesce",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_coalesce",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "record",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s24_strict_double",
           "qiSchema": "public"
         },
@@ -61238,6 +63494,37 @@
       ],
       [
         {
+          "qiName": "s70_except_recovered_marker",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_except_recovered_marker",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int8",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s54_values_conditional_cases",
           "qiSchema": "public"
         },
@@ -61255,6 +63542,73 @@
                   {
                     "qiName": "text",
                     "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_count_ordered",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_count_ordered",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int8",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_read_statuses_same",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_statuses_same",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
                   },
                   false
                 ],
@@ -61393,6 +63747,42 @@
       ],
       [
         {
+          "qiName": "s70_status_for_distinct",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_status_for_distinct",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s27_g",
           "qiSchema": "public"
         },
@@ -61417,6 +63807,37 @@
                 "contents": [
                   {
                     "qiName": "s27_items",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_table_of_composite",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_table_of_composite",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "out_domain_users",
                     "qiSchema": "public"
                   },
                   false
@@ -62312,6 +64733,42 @@
       ],
       [
         {
+          "qiName": "s70_int_for",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_int_for",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "int4",
+                  "qiSchema": "pg_catalog"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "polymorphic_function_with_unnamed_xml",
           "qiSchema": "public"
         },
@@ -62415,6 +64872,68 @@
       ],
       [
         {
+          "qiName": "s70_read_using",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_read_using",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_except_user_cast_marker",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_except_user_cast_marker",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "s70_dst",
+                    "qiSchema": "public"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
           "qiName": "s37_class_row",
           "qiSchema": "public"
         },
@@ -62500,6 +65019,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_status_windowed",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_status_windowed",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -62641,6 +65196,42 @@
                 "tag": "Composite"
               },
               "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_status_windowed_plain",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_status_windowed_plain",
+            "pdParams": [
+              {
+                "ppName": "n",
+                "ppReq": true,
+                "ppType": "integer",
+                "ppTypeMaxLength": "integer",
+                "ppVar": false
+              }
+            ],
+            "pdReturnType": {
+              "contents": {
+                "contents": {
+                  "qiName": "s70_dst",
+                  "qiSchema": "public"
+                },
+                "tag": "Scalar"
+              },
+              "tag": "Single"
             },
             "pdSchema": "public",
             "pdVolatility": "Stable"
@@ -63732,6 +66323,37 @@
                 "contents": [
                   {
                     "qiName": "text",
+                    "qiSchema": "pg_catalog"
+                  },
+                  false
+                ],
+                "tag": "Composite"
+              },
+              "tag": "SetOf"
+            },
+            "pdSchema": "public",
+            "pdVolatility": "Stable"
+          }
+        ]
+      ],
+      [
+        {
+          "qiName": "s70_except_recovered_rid",
+          "qiSchema": "public"
+        },
+        [
+          {
+            "pdDescription": null,
+            "pdFuncSettings": [],
+            "pdHasVariadic": false,
+            "pdIsoLvl": null,
+            "pdName": "s70_except_recovered_rid",
+            "pdParams": [],
+            "pdReturnType": {
+              "contents": {
+                "contents": [
+                  {
+                    "qiName": "int4",
                     "qiSchema": "pg_catalog"
                   },
                   false
@@ -65253,6 +67875,37 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_statuses_same",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_statuses_same",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [
@@ -67350,6 +70003,37 @@
       ],
       [
         {
+          "qiName": "s70_intersect_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_intersect_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s24_items",
           "qiSchema": "public"
         },
@@ -67496,6 +70180,50 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_case_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            },
+            "kept": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "kept",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_case_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [
@@ -68715,6 +71443,50 @@
       ],
       [
         {
+          "qiName": "s70_coalesce_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            },
+            "kept": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "kept",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_coalesce_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s18_plans",
           "qiSchema": "public"
         },
@@ -69639,6 +72411,37 @@
       ],
       [
         {
+          "qiName": "s70_box",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s70_box",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
           "qiName": "s47_local_over_local",
           "qiSchema": "public"
         },
@@ -70112,6 +72915,50 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_values_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            },
+            "kept": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "kept",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_values_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [
@@ -71710,6 +74557,37 @@
       ],
       [
         {
+          "qiName": "s70_statuses",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_statuses",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "vo_orgs_view",
           "qiSchema": "public"
         },
@@ -72064,6 +74942,37 @@
       ],
       [
         {
+          "qiName": "s70_intersect_same",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_intersect_same",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s40_nested_things",
           "qiSchema": "public"
         },
@@ -72380,6 +75289,37 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_except_same",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_except_same",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [
@@ -73566,6 +76506,37 @@
       ],
       [
         {
+          "qiName": "s70_using_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_using_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "fc_projects",
           "qiSchema": "public"
         },
@@ -73976,6 +76947,37 @@
           "tableInsertable": true,
           "tableIsView": false,
           "tableName": "inh_archived_projects",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_plain_box",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": true,
+          "tableDescription": null,
+          "tableInsertable": true,
+          "tableIsView": false,
+          "tableName": "s70_plain_box",
           "tablePKCols": [],
           "tableSchema": "public",
           "tableUpdatable": true
@@ -76230,6 +79232,37 @@
       ],
       [
         {
+          "qiName": "s70_except_view",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_except_view",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
+        }
+      ],
+      [
+        {
           "qiName": "s28_outer_outer_things",
           "qiSchema": "public"
         },
@@ -76999,6 +80032,37 @@
           ],
           "tableSchema": "public",
           "tableUpdatable": true
+        }
+      ],
+      [
+        {
+          "qiName": "s70_using_same",
+          "qiSchema": "public"
+        },
+        {
+          "tableColumns": {
+            "k": {
+              "colDefault": null,
+              "colDescription": null,
+              "colEnum": [
+                "ONLINE",
+                "OFFLINE"
+              ],
+              "colMaxLen": null,
+              "colName": "k",
+              "colNominalType": "public.s70_dst",
+              "colNullable": true,
+              "colType": "public.s70_dst"
+            }
+          },
+          "tableDeletable": false,
+          "tableDescription": null,
+          "tableInsertable": false,
+          "tableIsView": true,
+          "tableName": "s70_using_same",
+          "tablePKCols": [],
+          "tableSchema": "public",
+          "tableUpdatable": false
         }
       ],
       [

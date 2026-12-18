@@ -207,9 +207,10 @@ export interface TraceCatalog {
   userDefinitions?: UserDefinitions
   /**
    * The casts that are a function (`pg_cast.castmethod = 'f'`) with a type outside `pg_catalog` on a side, as
-   * `format_type` spells their types. A value converted by one of them is NULL only where the function says so: the
-   * function may be one that is called for NULL. Absent: none is known to exist. Every other cast of a user type is
-   * a binary coercion or an I/O conversion, both of which keep NULL.
+   * `format_type` spells their types. A value converted by one of them is NULL only where the function says so: it may
+   * return NULL for a value that is not, or be called for NULL. The catalog does not say where the function lives, so
+   * every such cast counts as one of a user. Absent: none is known to exist. Every other cast of a user type is a binary
+   * coercion or an I/O conversion, both of which keep NULL.
    */
   functionCasts?: { source: string; target: string }[]
   /**
@@ -254,6 +255,14 @@ export interface TraceInput {
   parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
+  /**
+   * The row type a function returns, as `format_type` prints it, where `columns` are the attributes of that type (the
+   * function returns a named composite type, and `outputTypes` are those of the attributes). PostgreSQL first converts
+   * a body that selects one expression to that type as a whole, by a cast to it if there is one, and only then reads
+   * the result as the attributes: where a cast function of a user can be that conversion, an attribute is nullable.
+   * Absent for a view and for a function that returns `record` or a scalar.
+   */
+  returnedComposite?: string
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
   predicatesUnenforced?: boolean
 }

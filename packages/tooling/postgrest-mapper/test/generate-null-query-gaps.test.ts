@@ -11,7 +11,9 @@ import { createTempProject } from './support/project'
 // are an opaque boundary, a USING column of two types is the value of a conversion, a parameter has its declared type,
 // a value of a type the tracer does not read is still converted to the output type, and a settled literal and a numeric
 // array have the type they have in a UNION. Migration 69 (`s69_*`) is the conversion rules: what a value keeps when it
-// crosses a type conversion, and what a USING column of two types is.
+// crosses a type conversion, and what a USING column of two types is. Migration 70 (`s70_*`) is the NULL-ness a conversion
+// that may call a cast function keeps, a routine output that is a composite type, and the row guarantee of a query that
+// sorts or partitions by a set-returning function.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -71,6 +73,34 @@ const FUNCTIONS = [
   's69_values_user_types',
   's69_union_user_types',
   's69_union_array_widening_non_null',
+  's70_read_statuses',
+  's70_read_statuses_same',
+  's70_read_values',
+  's70_read_case',
+  's70_read_coalesce',
+  's70_read_intersect',
+  's70_read_intersect_same',
+  's70_read_except',
+  's70_read_except_same',
+  's70_read_using',
+  's70_read_using_same',
+  's70_except_recovered_marker',
+  's70_except_recovered_rid',
+  's70_except_user_cast_marker',
+  's70_boxed_name',
+  's70_boxed_row',
+  's70_rows_of_composite',
+  's70_table_of_composite',
+  's70_boxed_status',
+  's70_plain_boxed_status',
+  's70_status_for',
+  's70_int_for',
+  's70_count_for',
+  's70_status_for_distinct',
+  's70_status_windowed',
+  's70_status_ordered',
+  's70_count_ordered',
+  's70_status_windowed_plain',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 /** The `user_status` enum, as a planned row prints it */
@@ -94,6 +124,15 @@ function plannedRow(text: string, key: string): string {
   const start = text.indexOf(`'${key}': {`)
   expect(start).toBeGreaterThanOrEqual(0)
   return /row: PgrstObject<\{ (.*?) \}>/.exec(
+    text.slice(start, text.indexOf('\n    }', start))
+  )![1]!
+}
+
+/** The scalar a planned call of the routine `key` returns, as printed */
+function plannedScalar(text: string, key: string): string {
+  const start = text.indexOf(`'${key}': {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  return /form: 'single-scalar'\s+row: (.*)\n/.exec(
     text.slice(start, text.indexOf('\n    }', start))
   )![1]!
 }
@@ -563,6 +602,195 @@ ${Object.keys(misses)
         expect([fn, await hasNull(fn, 'k')]).toEqual([fn, false])
       for (const fn of ['s69_values_user_types', 's69_union_user_types', 's68_call_case_to_marker'])
         expect([fn, await hasNull(fn, 'k')]).toEqual([fn, true])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
+})
+
+describe('a value that a cast function may convert, and the output of a routine (c28a: F1-F6)', () => {
+  const DST = "SupabaseDatabase['public']['Enums']['s70_dst']"
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+  const scalarOf = (fn: string): string => plannedScalar(plain.text, `f|public|${fn}|*`)
+
+  /** Whether `field` of a row of the function is NULL, per function; each has a row, and its rows decide */
+  async function nullsOf(calls: Record<string, string>): Promise<Record<string, boolean>> {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const found: Record<string, boolean> = {}
+      for (const [call, field] of Object.entries(calls)) {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${call}`)
+        expect([call, rows.length > 0]).toEqual([call, true])
+        found[call] = rows.some((row) => row[field] === null)
+      }
+      return found
+    } finally {
+      await client.end()
+    }
+  }
+
+  it('F2: a view whose arm a cast function converts is nullable where it meets it, and not where nothing converts', async () => {
+    // `bad` of `s70_src` is NULL in `s70_dst`: the view of a UNION, VALUES, CASE, COALESCE, INTERSECT, EXCEPT or a
+    // USING column of two types has the NULL its conversion makes, and the tracer must not call the literal non-null
+    expect(rowOf('s70_read_statuses')).toBe(`k: ${DST} | null`)
+    expect(rowOf('s70_read_values')).toBe(`k: ${DST} | null; kept: ${DST}`)
+    expect(rowOf('s70_read_case')).toBe(`k: ${DST} | null; kept: ${DST}`)
+    expect(rowOf('s70_read_coalesce')).toBe(`k: ${DST} | null; kept: ${DST}`)
+    expect(rowOf('s70_read_intersect')).toBe(`k: ${DST} | null`)
+    expect(rowOf('s70_read_except')).toBe(`k: ${DST} | null`)
+    expect(rowOf('s70_read_using')).toBe(`k: ${DST} | null`)
+    // the controls: nothing converts, so each keeps what it proves
+    for (const fn of [
+      's70_read_statuses_same',
+      's70_read_intersect_same',
+      's70_read_except_same',
+      's70_read_using_same',
+    ])
+      expect([fn, rowOf(fn)]).toEqual([fn, `k: ${DST}`])
+
+    expect(
+      await nullsOf({
+        's70_read_statuses()': 'k',
+        's70_read_values()': 'k',
+        's70_read_case()': 'k',
+        's70_read_coalesce()': 'k',
+        's70_read_intersect()': 'k',
+        's70_read_except()': 'k',
+        's70_read_using()': 'k',
+      })
+    ).toEqual({
+      's70_read_statuses()': true,
+      's70_read_values()': true,
+      's70_read_case()': true,
+      's70_read_coalesce()': true,
+      's70_read_intersect()': true,
+      's70_read_except()': true,
+      's70_read_using()': true,
+    })
+    const nullFree = await nullsOf({
+      's70_read_statuses_same()': 'k',
+      's70_read_values()': 'kept',
+      's70_read_case()': 'kept',
+      's70_read_coalesce()': 'kept',
+      's70_read_intersect_same()': 'k',
+      's70_read_except_same()': 'k',
+      's70_read_using_same()': 'k',
+    })
+    expect(Object.values(nullFree)).toEqual(Object.values(nullFree).map(() => false))
+  }, 60_000)
+
+  it('F2: a declaration over the NULL of a cast function is a miss the tracer does not tell of: accepted, and applied', async () => {
+    const misses = [
+      's70_read_statuses',
+      's70_read_values',
+      's70_read_case',
+      's70_read_coalesce',
+      's70_read_intersect',
+      's70_read_except',
+      's70_read_using',
+    ]
+    const kept = await run(`export type Overrides = {
+  functions: {
+${misses.map((fn) => declare(fn, { k: '' })).join('')}  }
+}
+`)
+    expectNarrowed(plain, kept, Object.fromEntries(misses.map((fn) => [fn, { k: DST }])))
+  }, 360_000)
+
+  it('F5: an EXCEPT that widens an integer keeps the join its marker recovers, and a cast function drops both', async () => {
+    // `int` to `bigint` keeps NULL and a value, so a filter on the one proves the join matched for the other
+    expect(rowOf('s70_except_recovered_marker')).toBe('k: number')
+    expect(rowOf('s70_except_recovered_rid')).toBe('k: number')
+    // a cast function converts the marker: nothing proves the value, and no refusal is left that nothing can qualify
+    expect(rowOf('s70_except_user_cast_marker')).toBe(`k: ${DST} | null`)
+
+    const kept = await run(`export type Overrides = {
+  functions: {
+${['s70_except_recovered_marker', 's70_except_recovered_rid']
+  .map((fn) => declare(fn, { k: '' }))
+  .join('')}${declare('s70_except_user_cast_marker', { k: '' })}  }
+}
+`)
+    // the declarations over the first two are redundant, and all three are valid: the only row of each is not NULL
+    expect(conflicts(kept)).toEqual([])
+    expectNarrowed(plain, kept, { s70_except_user_cast_marker: { k: DST } })
+    const found = await nullsOf({
+      's70_except_recovered_marker()': 'k',
+      's70_except_recovered_rid()': 'k',
+      's70_except_user_cast_marker()': 'k',
+    })
+    expect(Object.values(found)).toEqual([false, false, false])
+  }, 360_000)
+
+  it('F1: a composite OUT column is the composite: a proof of the whole row is none of its attributes', async () => {
+    // the body is one whole row of a type of two attributes: `{ id: 1, name: null }`, whatever the output is named
+    expect(rowOf('s70_boxed_name')).toBe('id: number | null; name: string | null')
+    expect(rowOf('s70_boxed_row')).toBe('id: number | null; name: string | null')
+    // the controls: a body that names each attribute is traced attribute by attribute, however the output is declared
+    expect(rowOf('s70_rows_of_composite')).toBe('id: number; name: string')
+    expect(rowOf('s70_table_of_composite')).toBe('id: number; name: string')
+
+    const found = await nullsOf({
+      's70_boxed_name()': 'name',
+      's70_boxed_row()': 'name',
+      's70_rows_of_composite()': 'name',
+      's70_table_of_composite()': 'name',
+    })
+    expect(Object.values(found)).toEqual([true, true, false, false])
+  }, 60_000)
+
+  it('F3: a cast to the composite a function returns may convert the one expression of its body first', async () => {
+    // `s70_dst` to `s70_box` is an assignment cast through a function that returns the row `(NULL)`, so `k` is NULL
+    expect(rowOf('s70_boxed_status')).toBe(`k: ${DST} | null`)
+    // the control: no such cast, so the expression is the attribute
+    expect(rowOf('s70_plain_boxed_status')).toBe(`k: ${DST}`)
+    const kept = await run(`export type Overrides = {
+  functions: {
+${declare('s70_boxed_status', { k: '' })}  }
+}
+`)
+    expectNarrowed(plain, kept, { s70_boxed_status: { k: DST } })
+    expect(await nullsOf({ 's70_boxed_status()': 'k', 's70_plain_boxed_status()': 'k' })).toEqual({
+      's70_boxed_status()': true,
+      's70_plain_boxed_status()': false,
+    })
+  }, 360_000)
+
+  it('F4: a set-returning function that sorts, selects distinct or partitions by has no row for an empty set', async () => {
+    expect(scalarOf('s70_status_for')).toBe(`${DST} | null`)
+    expect(scalarOf('s70_status_for_distinct')).toBe(`${DST} | null`)
+    expect(scalarOf('s70_int_for')).toBe('number | null')
+    expect(scalarOf('s70_count_for')).toBe('number | null')
+    expect(scalarOf('s70_status_windowed')).toBe(`${DST} | null`)
+    // the controls: the sort names the one column, or the window partitions by a parameter
+    expect(scalarOf('s70_status_ordered')).toBe(DST)
+    expect(scalarOf('s70_count_ordered')).toBe('number')
+    expect(scalarOf('s70_status_windowed_plain')).toBe(DST)
+
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const value = async (call: string): Promise<unknown> =>
+        (await client.query<{ v: unknown }>(`select public.${call} as v`)).rows[0]!.v
+      for (const call of [
+        's70_status_for(0)',
+        's70_status_for_distinct(0)',
+        's70_int_for(0)',
+        's70_count_for(0)',
+        's70_status_windowed(0)',
+      ])
+        expect([call, await value(call)]).toEqual([call, null])
+      for (const call of [
+        's70_status_ordered(0)',
+        's70_count_ordered(0)',
+        's70_status_windowed_plain(0)',
+      ])
+        expect([call, (await value(call)) !== null]).toEqual([call, true])
     } finally {
       await client.end()
     }

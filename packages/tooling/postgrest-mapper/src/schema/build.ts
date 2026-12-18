@@ -8,6 +8,7 @@ import type {
   TraceInput,
   UserDefinitions,
 } from '../tracer/types'
+import { outColumnRows } from './routines'
 import type {
   Supplementary,
   SupplementaryFunction,
@@ -327,10 +328,12 @@ export function buildFunctionTraceInputs(
       fn.returns.kind === 'composite' && returned.schema !== undefined && returned.dims === 0
         ? relationKey(returned.schema, returned.name)
         : undefined
-    const outputs = fn.outColumns ??
-      (returnedKey !== undefined ? rowTypes.get(returnedKey) : undefined) ?? [
-        { name: fn.name, type: fn.returns.type },
-      ]
+    // the columns of the rows the caller reads, as the printer reads them (`outColumnRows`): the OUT columns of a function
+    // that returns `record` or one scalar, else the attributes of the row type it returns. A function with one OUT
+    // column of a row type returns that type's rows, so that column names no attribute of them.
+    const rowType = returnedKey !== undefined ? rowTypes.get(returnedKey) : undefined
+    const columns = outColumnRows(fn)
+    const outputs = columns ?? rowType ?? [{ name: fn.name, type: fn.returns.type }]
     // the schemas the body resolves a function name in, whole: any of them may hold an overload of `count`
     let functionPath = [fn.schema, ...base]
     if (fn.searchPath != null) {
@@ -364,6 +367,9 @@ export function buildFunctionTraceInputs(
         parameters: fn.argNames ?? fn.argTypes.map(() => ''),
         parameterTypes: fn.argTypes,
         functionName: fn.name,
+        ...(columns === undefined && rowType !== undefined
+          ? { returnedComposite: fn.returns.type }
+          : {}),
       },
     })
   }

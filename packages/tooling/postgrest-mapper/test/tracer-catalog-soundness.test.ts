@@ -120,6 +120,14 @@ create cast (soundness.mood as boolean) with function soundness.mood_to_bool(sou
 create function soundness.decisions() returns table (conjunction boolean, negation boolean) language sql
   as 'select state and true as conjunction, not state as negation from soundness.items';
 
+-- F6: a function cast from a type the tracer cannot read (the catalog spells it xid8, which is not one of its built-in
+-- names) to a user type. It is called for NULL and returns a value for it
+create function soundness.xid8_to_mood(xid8) returns soundness.mood language sql immutable
+  as 'select ''happy''::soundness.mood';
+create cast (xid8 as soundness.mood) with function soundness.xid8_to_mood(xid8) as assignment;
+create function soundness.xid8_moods() returns table (m soundness.mood) language sql
+  as 'select (null::pg_catalog.xid8)::soundness.mood';
+
 -- F9: an aggregate of the schema that wins over the builtin array_agg for an int operand
 create function soundness.ids_step(int[], int) returns int[] language sql immutable as 'select null::int[]';
 create aggregate soundness.array_agg(int) (sfunc = soundness.ids_step, stype = int[]);
@@ -449,5 +457,21 @@ describe('a user definition that wins over a builtin in a function body (F7, F8,
     expect(
       await verdicts(functionInput('decisions'), 'select * from soundness.decisions()')
     ).toEqual({ conjunction: 'null!', negation: 'null!' })
+  })
+})
+
+describe('a cast of a type the tracer cannot read (F6)', () => {
+  it('may be a cast function called for NULL: the NULL of a query is none the result has', async () => {
+    const traced = await tracer.trace(functionInput('xid8_moods'))
+    expect(traced.error).toBeUndefined()
+    // the cast is listed with an endpoint of no known type, which stands for the type the SQL spells `pg_catalog.xid8`
+    expect(catalog.functionCasts).toContainEqual({ source: 'xid8', target: 'soundness.mood' })
+    // the value of NULL is `happy`: the column is nullable (the tracer cannot follow the cast), without the NULL the
+    // query makes, which a declaration that says it is never NULL is no contradiction of
+    expect(traced.columns[0]).toMatchObject({ nullable: true })
+    expect(traced.columns[0]!.queryNull).toBeUndefined()
+    expect(
+      (await client.query({ text: 'select * from soundness.xid8_moods()', rowMode: 'array' })).rows
+    ).toEqual([['happy']])
   })
 })

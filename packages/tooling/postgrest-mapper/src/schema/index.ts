@@ -4,7 +4,7 @@ export { ExecTimeoutError, SchemaAcquisitionError } from './errors'
 export type { SchemaErrorCode } from './errors'
 export { nodeExec } from './exec'
 export { schemaFingerprint, schemaInputFingerprint } from './fingerprint'
-export { routineOverload, routineOverloads } from './routines'
+export { outColumnRows, routineOverload, routineOverloads } from './routines'
 export type { RoutineArg, RoutineOverload } from './routines'
 export {
   configEnvName,
