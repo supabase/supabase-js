@@ -1,5 +1,6 @@
 import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
+import { BUILTIN_TYPES } from './builtin-types'
 import { aggregateOverloaded } from './overloads'
 import type { RoutineOutput, RoutineOverload } from '../schema/routines'
 import type {
@@ -293,18 +294,6 @@ function addFacts(into: Facts, from: Facts): void {
   for (const id of from.ids) into.ids.add(id)
   for (const join of from.joins) into.joins.add(join)
 }
-
-/** The types `pg_catalog` ships, as the planner spells them (`isBuiltinType` of its `Planner/PgType.hs`). */
-const BUILTIN_TYPES = new Set([
-  'bool', 'bytea', 'char', 'name', 'int8', 'int2', 'int4', 'text', 'oid', 'tid', 'xid', 'cid', 'json', 'xml', 'jsonb',
-  'jsonpath', 'float4', 'float8', 'money', 'macaddr', 'macaddr8', 'inet', 'cidr', 'bpchar', 'varchar', 'date', 'time',
-  'timestamp', 'timestamptz', 'interval', 'timetz', 'bit', 'varbit', 'numeric', 'uuid', 'pg_lsn', 'tsvector', 'tsquery',
-  'gtsvector', 'txid_snapshot', 'pg_snapshot', 'point', 'lseg', 'path', 'box', 'polygon', 'line', 'circle',
-  'int2vector', 'oidvector', 'record', 'void', 'regproc', 'regprocedure', 'regoper', 'regoperator', 'regclass',
-  'regtype', 'regrole', 'regnamespace', 'regconfig', 'regdictionary', 'regcollation', 'int4range', 'numrange',
-  'tsrange', 'tstzrange', 'daterange', 'int8range', 'int4multirange', 'nummultirange', 'tsmultirange',
-  'tstzmultirange', 'datemultirange', 'int8multirange',
-]) // prettier-ignore
 
 /** What a string literal or a NULL is until another operand decides: the type `unknown`. */
 const UNKNOWN = 'unknown'
@@ -1276,7 +1265,18 @@ class Run {
     if (op !== 'SETOP_NONE') {
       const left = await this.select(stmt.larg, inner, true)
       const right = await this.select(stmt.rarg, inner, true)
-      return this.selected(stmt, this.setOperation(op, left, right))
+      // a set operation with an arm that selects, or is fed by one that does, may leave out rows its query says: a derived
+      // table, a CTE or a view made of it is limited
+      const limited = this.limited(stmt.larg) || this.limited(stmt.rarg)
+      if (limited) this.limitedStmts.add(stmt)
+      const cols = this.setOperation(op, left, right)
+      // a row of an intersection is one of every arm, and an arm that selects may leave out the row that is the NULL the
+      // other made (the other arm's `alwaysNull` outranks the limited one's nullable column): no NULL is left to refuse
+      // with. The arms of a UNION, and the left arm of an EXCEPT, keep their own evidence: their rows are returned
+      return this.selected(
+        stmt,
+        limited && op === 'SETOP_INTERSECT' ? cols.map(withoutNulls) : cols
+      )
     }
     if (stmt.valuesLists?.length) {
       const guarantee = await this.guaranteesRow(stmt, EMPTY, inner)
@@ -1473,7 +1473,10 @@ class Run {
     }
     const cols = boundary ? out.map(opaque) : out
     // a SELECT over an input that may contribute no row makes NULLs in no row it returns: what it makes of the columns of
-    // the query is no NULL of the result (a refusal missed, never a value proven)
+    // the query is no NULL of the result (a refusal missed, never a value proven). A precision loss, accepted: it
+    // withholds the refusal for an input a LIMIT leaves a row (`SELECT NULL FROM (SELECT 1 LIMIT 1) q`), for an ungrouped
+    // aggregate that returns its row whatever the input, and for every view the caller traced itself; a query that knew
+    // which rows an input keeps could recover them
     if (!scope.rels.some((r) => r.limited)) return cols
     this.limitedStmts.add(stmt)
     return cols.map(withoutNulls)
@@ -2586,10 +2589,9 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // type or a cast to it can apply: what the tracer follows of the value is then not what the attributes hold
     const whole =
       composite !== undefined && cols.length === 1 && mayBeWhole(run.catalog, cols[0]!, composite)
-    // the expression is the row type itself, no conversion: where it is NULL the row the caller reads is NULL in its
-    // attribute, which the query makes (a conversion may make a value of a NULL, and tells none)
-    const identity =
-      whole && crossing(run.catalog, cols[0]!, exactOf(composite!)).identity ? nulls(cols[0]!) : {}
+    // No NULL of the query is told of the attribute. A datum of the row type that is NULL is a row NULL in it, but the datum
+    // is the expression, and it may be no row returned (a CASE leaves it out, a LIMIT removes its row): a refusal of the
+    // declaration that the attribute is never NULL would then refuse a valid one. A missed refusal, documented.
     return {
       adaptation: whole ? 'whole' : 'positional',
       columns: (whole
@@ -2598,7 +2600,6 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
             ...nullable(
               'the value may be the whole row, or be converted to it: its attributes are not followed'
             ),
-            ...identity,
           }))
         : declared
       ).map(toTraced),
