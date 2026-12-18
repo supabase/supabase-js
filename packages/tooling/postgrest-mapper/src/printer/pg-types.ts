@@ -269,23 +269,32 @@ const BARE_SCHEMA = 'pg_catalog'
  */
 export function excludesNull(type: string, ctx: TypeContext): boolean {
   let current = normalizeType(type)
-  for (let i = 0; i < 8 && current.dims === 0; i++) {
+  const seen = new Set<string>()
+  while (current.dims === 0) {
     const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
     if (ctx.notNullDomains?.has(key)) return true
     const next = ctx.domains.get(key)
-    if (next === undefined) return false
+    // a chain ends in its base type, however long; a cycle (which PostgreSQL does not allow) in no type
+    if (next === undefined || seen.has(key)) return false
+    seen.add(key)
     current = normalizeType(next)
   }
   return false
 }
 
-/** Follows a domain to the type it is defined over (and the array dimensions it adds). Guards against a cycle. */
+/**
+ * Follows a domain to the type it is defined over (and the array dimensions it adds), however long the chain: it ends
+ * at a type that is no domain, or at one it has been through (a cycle, which PostgreSQL does not allow).
+ */
 function resolveDomain(type: NormalizedType, ctx: TypeContext): NormalizedType {
   let current = type
   let dims = 0
-  for (let i = 0; i < 8; i++) {
-    const next = ctx.domains.get(relationKey(current.schema ?? BARE_SCHEMA, current.name))
-    if (next === undefined) break
+  const seen = new Set<string>()
+  for (;;) {
+    const key = relationKey(current.schema ?? BARE_SCHEMA, current.name)
+    const next = ctx.domains.get(key)
+    if (next === undefined || seen.has(key)) break
+    seen.add(key)
     current = normalizeType(next)
     dims += current.dims
   }

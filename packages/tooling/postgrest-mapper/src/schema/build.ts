@@ -335,13 +335,14 @@ export function buildFunctionTraceInputs(
     // the columns of the rows the caller reads, as the printer reads them (`routineShape`): the OUT columns of a function
     // that returns `record` or one scalar, else the attributes of the row type it returns (a domain over one included:
     // its result is one whole datum, `returnedWhole`). A function with one OUT column of a row type returns that type's
-    // rows, so that column names no attribute of them: the function's own name is a column only where the attributes
-    // are not known.
+    // rows, so that column names no attribute of them: the function's own name is a column of a scalar or of a `record`.
     const rows = routineShape(fn)
     const attributes =
       rows.shape === 'row'
         ? attributesOf(rows.type, rowContext, supplementary.composites)
         : undefined
+    // a named row type whose attributes are not known has no column to follow: the function's own name is not one
+    if (rows.shape === 'row' && attributes === undefined) continue
     const outputs =
       rows.shape === 'columns'
         ? rows.columns

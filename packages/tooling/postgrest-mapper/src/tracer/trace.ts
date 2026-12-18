@@ -369,8 +369,6 @@ const ORDERED = [
 ]
 const ARITHMETIC = ['+', '-', '*', '/']
 const COMPARISONS = ['=', '<>', '<', '<=', '>', '>=']
-/** Every operator `operatorType` proves something about: the names a user operator of a function's search path can shadow */
-export const OPERATOR_NAMES = [...ARITHMETIC, ...COMPARISONS, '||']
 
 /**
  * The operators the tracer proves non-null over non-null operands. Strictness alone is no proof (a strict function
@@ -445,6 +443,35 @@ function operatorName(expr: Node): string | undefined {
   return names.length === 1 || (names.length === 2 && names[0] === 'pg_catalog')
     ? names[names.length - 1]
     : undefined
+}
+
+/**
+ * The A_Expr kinds that cannot call an operator that returns a set. PostgreSQL refuses one under `ANY`, `ALL`, `IS [NOT]
+ * DISTINCT FROM` and `NULLIF`, and in `IN` and `BETWEEN`, whose comparisons are coerced to a boolean or are the arguments
+ * of AND and OR (`parse_oper.c`, `parse_coerce.c`). Only an operator, `LIKE`, `ILIKE` and `SIMILAR TO` can.
+ */
+const SET_FREE_KINDS = [
+  'AEXPR_OP_ANY',
+  'AEXPR_OP_ALL',
+  'AEXPR_DISTINCT',
+  'AEXPR_NOT_DISTINCT',
+  'AEXPR_NULLIF',
+  'AEXPR_IN',
+  'AEXPR_BETWEEN',
+  'AEXPR_NOT_BETWEEN',
+  'AEXPR_BETWEEN_SYM',
+  'AEXPR_NOT_BETWEEN_SYM',
+]
+
+/**
+ * Whether the operator of an A_Expr is a `pg_catalog` one, which returns one value: the operator of a user is a function,
+ * and may return a set. `LIKE` and `ILIKE` name theirs `~~` and `~~*`.
+ */
+function onlyBuiltinOperators(ctx: Ctx, expr: Node): boolean {
+  if (SET_FREE_KINDS.includes(expr.kind)) return true
+  const names = strings(expr.name)
+  if (names.length === 2) return names[0] === 'pg_catalog'
+  return names.length === 1 && !mayBeShadowed(ctx, 'operators', names, names[0]!)
 }
 
 /**
@@ -772,6 +799,13 @@ const joinRecovery = (
   ...(c.own ? { own: c.own } : {}),
 })
 
+/**
+ * Whether the query makes `v` NULL in the row it is read in, whatever the data holds: a constant's or an arm's NULL, and no
+ * CASE's (`conditional`). The NULLs of two columns are one NULL of a row only where one row has both.
+ */
+const nullInRow = (v: Pick<Col, 'queryNull' | 'conditional' | 'alwaysNull'>): boolean =>
+  v.alwaysNull === true || (v.queryNull !== undefined && v.conditional !== true)
+
 /** The reason of a column of a SELECT with GROUPING SETS, ROLLUP or CUBE (`Run.simple`) */
 const GROUPING_BOUNDARY = 'output of a SELECT with GROUPING SETS, ROLLUP or CUBE'
 
@@ -798,7 +832,16 @@ function nullify(scope: Scope, reason: string, join: number): Scope {
   // takes the join's alone and leaves the column what it was
   const mark = ({ conditional, ...c }: Col): Col =>
     c.guarded
-      ? { ...c, queryNull: c.queryNull ?? reason, guarded: [...c.guarded, join] }
+      ? // a column that lost its NULL (an EXCEPT removes the row) has this join's, which a match of this join alone removes:
+        // the joins the proof needs stay the ones it did
+        c.queryNull === undefined
+        ? {
+            ...c,
+            queryNull: reason,
+            joinNull: [...(c.joinNull ?? []), join],
+            guarded: [...c.guarded, join],
+          }
+        : { ...c, guarded: [...c.guarded, join] }
       : c.nullable
         ? c.queryNull === undefined
           ? { ...c, queryNull: reason, joinNull: [join] }
@@ -1144,15 +1187,21 @@ class Run {
     if (left.length !== right.length) {
       throw new Unsupported('the arms of a set operation have different column counts')
     }
+    // the arms are coerced to one type and modifier (`commonExact`: an untyped literal or NULL takes the type of the
+    // other, and is `text` where neither has one)
+    const common = left.map((arm, i) => commonTyped(this.catalog, [arm, right[i]!]))
+    // the column's own id is the range table entry's
+    const read = (cols: Col[]) =>
+      cols.map(({ id: _id, ...col }, i) => cross(this.catalog, col, common[i]!.exact))
+    const [lefts, rights] = [read(left), read(right)]
+    // an arm has the NULLs of the query in one row where it makes the NULL of every column that either arm does
+    const made = (i: number) => [lefts[i]!, rights[i]!].some((c) => c.queryNull || c.alwaysNull)
+    const nulls = (cols: Verdict[]) => cols.every((c, i) => !made(i) || nullInRow(c))
+    const together = nulls(lefts) || nulls(rights)
     return left.map((arm, i): Col => {
-      const other = right[i]!
-      // the arms are coerced to one type and modifier (`commonExact`: an untyped literal or NULL takes the type of the
-      // other, and is `text` where neither has one)
-      const { type, ...common } = commonTyped(this.catalog, [arm, other])
-      const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...common }
-      // the column's own id is the range table entry's
-      const read = ({ id: _id, ...col }: Col) => cross(this.catalog, col, common.exact)
-      const [l, r] = [read(arm), read(other)]
+      const { type, ...shared } = common[i]!
+      const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...shared }
+      const [l, r] = [lefts[i]!, rights[i]!]
       const source = sameSource(l.source, r.source)
       const via = sameSource(l.via, r.via)
       switch (op) {
@@ -1160,14 +1209,18 @@ class Run {
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           const own = l.queryNull ?? r.queryNull
-          // the NULLs the query makes are a CASE's condition's where the arms that make any have them so
-          const conditional = (!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)
+          // the NULLs the query makes are a CASE's condition's where the arms that make any have them so, and where no
+          // arm has them in one row: the NULLs of two columns are one NULL only where one row of the union has both
+          const conditional =
+            ((!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)) || !together
           return {
             name: arm.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(own ? { queryNull: own } : {}),
-            ...(own && conditional ? { conditional: true as const } : {}),
+            ...(own && !(l.alwaysNull && r.alwaysNull) && conditional
+              ? { conditional: true as const }
+              : {}),
             ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
@@ -1220,30 +1273,35 @@ class Run {
     const width = rows[0].length
     if (rows.some((row) => row.length !== width))
       throw new Unsupported('VALUES rows differ in width')
-    const cols: Col[] = []
+    const columns: { column: ReturnType<typeof commonTyped>; read: Verdict[] }[] = []
     for (let i = 0; i < width; i++) {
       const verdicts: Verdict[] = []
       for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
       // the rows are coerced to one type and modifier (`commonExact`), and each row is read through that conversion
       const column = commonTyped(this.catalog, verdicts)
-      const read = verdicts.map((v) => cross(this.catalog, v, column.exact))
+      columns.push({ column, read: verdicts.map((v) => cross(this.catalog, v, column.exact)) })
+    }
+    // the NULL of a column is in its row: the NULLs of two columns are one NULL only where a row has both
+    const made = columns.filter(({ read }) => read.some((v) => v.queryNull || v.alwaysNull))
+    const nullRow = rows.some((_, r) => made.every(({ read }) => nullInRow(read[r]!)))
+    return columns.map(({ column, read }, i): Col => {
       const bad = read.find((v) => v.nullable)
       const own = read.find((v) => v.queryNull)?.queryNull
+      const alwaysNull = read.every((v) => v.alwaysNull)
       const { type, ...common } = column
       const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...common }
-      cols.push({
+      return {
         name: `column${i + 1}`,
         nullable: !!bad,
         ...(bad ? { reason: bad.reason } : {}),
         ...(own ? { queryNull: own } : {}),
-        ...(own && read.every((v) => !v.queryNull || v.conditional)
+        ...(own && !alwaysNull && (!nullRow || read.every((v) => !v.queryNull || v.conditional))
           ? { conditional: true as const }
           : {}),
-        ...(read.every((v) => v.alwaysNull) ? { alwaysNull: true as const } : {}),
+        ...(alwaysNull ? { alwaysNull: true as const } : {}),
         ...typed,
-      })
-    }
-    return cols
+      }
+    })
   }
 
   private async simple(stmt: Node, ctx: Ctx, arm: boolean): Promise<Col[]> {
@@ -1295,7 +1353,8 @@ class Run {
    * (one row), or it is an ungrouped aggregate query (an aggregate in the target list: one row even over an empty
    * input), or it is a VALUES list. A function call that is no builtin aggregate in the target list, the sort, DISTINCT
    * ON or a window (which can be set-returning, or a window function) gives no guarantee: a set-returning function
-   * there can return no row, and then no row is left.
+   * there can return no row, and then no row is left. So does anything else that calls a function of a user: an
+   * operator of any kind that is no `pg_catalog` one, and a name in functional notation (`rel.f`, `(expr).f`).
    */
   private async guaranteesRow(stmt: Node, scope: Scope, ctx: Ctx): Promise<string | undefined> {
     if ((stmt.op ?? 'SETOP_NONE') !== 'SETOP_NONE' || stmt.limitCount || stmt.limitOffset)
@@ -1327,7 +1386,7 @@ class Run {
    * Whether a scalar subquery yields exactly one row whose only value is an EXISTS, which is true or false: it returns a
    * row (`guaranteesRow`) and has no FROM to multiply it, so the subquery is never NULL.
    */
-  private async selectsOnlyExists(subselect: Node, ctx: Ctx): Promise<boolean> {
+  private async selectsOnlyExists(subselect: Node, scope: Scope, ctx: Ctx): Promise<boolean> {
     const s = subselect?.SelectStmt
     return (
       s !== undefined &&
@@ -1335,35 +1394,67 @@ class Run {
       !s.valuesLists?.length &&
       s.targetList?.length === 1 &&
       s.targetList[0].ResTarget?.val?.SubLink?.subLinkType === 'EXISTS_SUBLINK' &&
-      (await this.guaranteesRow(s, EMPTY, ctx)) !== undefined
+      // the enclosing query is the scope of the names its sort and window read
+      (await this.guaranteesRow(s, EMPTY, { ...ctx, outer: [scope, ...ctx.outer] })) !== undefined
     )
   }
 
   /**
    * Counts the builtin aggregates of a target expression and notes any other function call, which could be set
-   * returning. A subquery is its own query level: only its test expression belongs to this one. The arguments of an
-   * aggregate cannot call a set-returning function.
+   * returning: a call of one, an operator of a user (any A_Expr kind), a name in functional notation. A subquery is its
+   * own query level: only its test expression belongs to this one. The arguments of an aggregate cannot call a
+   * set-returning function.
    */
   private async scanForAggregates(
     node: Node,
     scope: Scope,
     ctx: Ctx,
-    found: { aggregates: number; other: boolean }
+    found: { aggregates: number; other: boolean },
+    inCase = false
   ): Promise<void> {
     if (node === null || typeof node !== 'object' || found.other) return
     if (Array.isArray(node)) {
-      for (const item of node) await this.scanForAggregates(item, scope, ctx, found)
+      for (const item of node) await this.scanForAggregates(item, scope, ctx, found, inCase)
       return
     }
     if ('SubLink' in node) {
-      return this.scanForAggregates(node.SubLink.testexpr, scope, ctx, found)
+      return this.scanForAggregates(node.SubLink.testexpr, scope, ctx, found, inCase)
     }
     if ('FuncCall' in node) {
       if (await this.isBuiltinAggregate(node.FuncCall, scope, ctx)) found.aggregates++
       else found.other = true
       return
     }
-    for (const value of Object.values(node)) await this.scanForAggregates(value, scope, ctx, found)
+    // PostgreSQL refuses a set-returning call anywhere in a CASE or a COALESCE (`parse_expr.c`): what is spelled there
+    // is not one, whatever it resolves to
+    if (
+      !inCase &&
+      (('A_Expr' in node && !onlyBuiltinOperators(ctx, node.A_Expr)) ||
+        ('ColumnRef' in node && this.mayCallFunction(node.ColumnRef, scope, ctx)) ||
+        ('A_Indirection' in node && node.A_Indirection.indirection?.some((i: Node) => i.String)))
+    ) {
+      found.other = true
+      return
+    }
+    const inside = inCase || 'CaseExpr' in node || 'CoalesceExpr' in node
+    for (const value of Object.values(node))
+      await this.scanForAggregates(value, scope, ctx, found, inside)
+  }
+
+  /**
+   * Whether a qualified name is a call of a function in functional notation (`rel.f` is `f(rel)`): it names no column
+   * of the query or of an enclosing one, and is no `function.parameter`. `rel.*` is no call.
+   */
+  private mayCallFunction(ref: Node, scope: Scope, ctx: Ctx): boolean {
+    const fields: unknown[] = (ref.fields ?? []).map((f: Node) => f.String?.sval)
+    if (fields.length < 2 || fields.some((f) => typeof f !== 'string')) return false
+    const names = fields as string[]
+    if (names.length === 2 && ctx.functionName === names[0] && ctx.params.includes(names[1]!))
+      return false
+    return [scope, ...ctx.outer].every((candidate) => {
+      const found = this.findColumn(candidate, names)
+      return found === undefined || found === 'open'
+    })
   }
 
   /** Whether `call` is `count` or one of `TRUSTED_AGGREGATES` and no function of the search path may stand in for it */
@@ -1922,7 +2013,10 @@ class Run {
       case 'SubLink':
         // EXISTS is true or false, never NULL. A scalar subquery that selects only one yields it in its single row.
         if (n.subLinkType === 'EXISTS_SUBLINK') return { nullable: false, ...BOOL }
-        if (n.subLinkType === 'EXPR_SUBLINK' && (await this.selectsOnlyExists(n.subselect, ctx))) {
+        if (
+          n.subLinkType === 'EXPR_SUBLINK' &&
+          (await this.selectsOnlyExists(n.subselect, scope, ctx))
+        ) {
           return { nullable: false, ...BOOL }
         }
         return nullable('subquery')
@@ -2188,6 +2282,10 @@ class Run {
       if (found === 'open') return nullable('column of a relation with unknown columns')
       if (found === 'ambiguous') return nullable('ambiguous column reference')
       if (found) {
+        // the join ids are those of this scope: an outer scope's are no fact of this query's conditions. So the NULL an
+        // outer join of an enclosing query makes of the column is left behind: nothing here could say the join matched
+        const outerJoin =
+          candidate !== scope && (found.guarded !== undefined || found.joinNull !== undefined)
         return {
           nullable: found.nullable,
           reason: found.reason,
@@ -2195,10 +2293,8 @@ class Run {
           via: found.via,
           type: found.type,
           exact: found.exact,
-          queryNull: found.queryNull,
-          conditional: found.conditional,
+          ...(outerJoin ? {} : { queryNull: found.queryNull, conditional: found.conditional }),
           alwaysNull: found.alwaysNull,
-          // the join ids are those of this scope: an outer scope's are no fact of this query's conditions
           ...(candidate === scope ? joinRecovery(found) : {}),
         }
       }
@@ -2271,13 +2367,19 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // One selected expression of a function that returns a row type is one whole datum where it is that type or converts
     // to it, which is the only reading of a domain over one and of an expression when the attributes are not one: the
     // attributes are not followed, so none is proven or has a source. The NULLs the query makes of the datum are still
-    // told: where the datum is NULL, the row the caller reads has every attribute NULL.
+    // told: where the datum is NULL, the row the caller reads has every attribute NULL. So is one expression of a
+    // function of two or more declared columns (OUT, `RETURNS TABLE`): PostgreSQL accepts the body only where that is a
+    // composite or a `record`, and the columns are its attributes.
     if (
-      input.returnedComposite !== undefined &&
       cols.length === 1 &&
-      (input.returnedWhole === true || input.columns.length !== 1)
+      (input.returnedComposite !== undefined
+        ? input.returnedWhole === true || input.columns.length !== 1
+        : input.outputTypes !== undefined && input.columns.length > 1)
     ) {
-      const datum = cross(run.catalog, cols[0]!, exactOf(input.returnedComposite))
+      const datum =
+        input.returnedComposite !== undefined
+          ? cross(run.catalog, cols[0]!, exactOf(input.returnedComposite))
+          : cols[0]!
       return {
         columns: input.columns
           .map((name) => ({
