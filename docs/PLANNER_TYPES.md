@@ -519,8 +519,11 @@ The tracer proves a column non-null only where the database promises it, so some
   when it selects one expression per attribute; a single expression for a domain over a row type, or for a row type of
   several attributes, is one whole datum: it proves no attribute and gives none a provenance, but a NULL of the whole
   datum, a constant `NULL::row` or one the query makes (where the conversion to the row type keeps it), is the NULL of
-  every attribute, so a declaration that removes it is refused. A single expression in its body is first converted to
-  the whole row type, so a cast function of a user to that type makes every attribute nullable. An aggregate that skips
+  every attribute, so a declaration that removes it is refused where the NULL is established: a datum that is `NULL`
+  whatever the data holds, of a query that returns its row for any data (the guarantee above). Any other NULL of a
+  whole datum (a `CASE`, an outer join or a `VALUES` list that makes it in some rows, a `WHERE`, `LIMIT` or `OFFSET` that may
+  leave it out) is not
+  told, a conservative omission. A single expression in its body is first converted to the whole row type, so a cast function of a user to that type makes every attribute nullable. An aggregate that skips
   NULL inputs, an inner `USING` merge of two types and a `CASE` or `COALESCE` in a raw body read their operands after the
   implicit conversion PostgreSQL applies; an operand that a cast function of a user may convert proves nothing.
 
