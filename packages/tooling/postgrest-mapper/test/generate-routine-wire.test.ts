@@ -49,6 +49,13 @@ async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   }
 }
 
+/** The printed entry of the call of `name` that selects `select` */
+function entryOf(text: string, name: string, select: string): string {
+  const start = text.indexOf(`'f|public|${name}|${select}': {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  return text.slice(start, text.indexOf('\n    }', start))
+}
+
 /** The row the planned call of `name` returns, as printed: `column1: string | null`. `select` is what the call selects */
 function rowOf(text: string, name: string, select = '*'): string {
   const start = text.indexOf(`'f|public|${name}|${select}': {`)
@@ -149,12 +156,12 @@ describe('two columns with one name', () => {
     expect(await values('s78_unnamed_second')).toEqual([[null, 'ok']])
   })
 
-  it('prints a column the planner reaches by the name alone as nothing but what the planner says of it', () => {
-    // `select('column1')` finds the first column of the name, which is no column the response presents: neither the proof
-    // of the later one nor the declaration meant for it applies, whatever the planner says of the type
-    const projected = /^column1: (?:number \| null|string \| null)$/
-    expect(rowOf(plain.text, 's78_collide', 'column1')).toMatch(projected)
-    expect(rowOf(accepted.text, 's78_collide', 'column1')).toMatch(projected)
+  it('refuses a column the name alone reaches when several columns share it, as PostgreSQL does', () => {
+    // `select('column1')` reads `pgrst_call.column1`, which PostgreSQL rejects as ambiguous (42702): the call is an
+    // error, so neither the proof of the later column nor the declaration meant for it applies to it
+    const refused = /error: "[^"]*column1[^"]*ambiguous[^"]*"/
+    expect(entryOf(plain.text, 's78_collide', 'column1')).toMatch(refused)
+    expect(entryOf(accepted.text, 's78_collide', 'column1')).toMatch(refused)
     // the call that selects the columns presents the later one, as it did
     expect(rowOf(accepted.text, 's78_collide')).toBe('column1: string')
   })
