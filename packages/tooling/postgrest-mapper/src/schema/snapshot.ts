@@ -41,8 +41,9 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * rule for it is conditional, with no unconditional rule and no INSTEAD OF trigger beside it, is no view that statement
  * can write. A snapshot of format 12 counts that rule as a taker of the statement, and would give the view the columns an
  * interception receives, a computed one included, for a statement that fails whatever it carries.
+ * Format 14: format 13 can keep a lower trigger for a statement the view itself refuses (`insteadTriggersBelow`).
  */
-export const SNAPSHOT_FORMAT = 13
+export const SNAPSHOT_FORMAT = 14
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no
