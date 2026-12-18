@@ -232,6 +232,41 @@ describe('SupabaseClient', () => {
 
       expect(requestFetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
     })
+
+    test('rpc() should use a per-call fetch with auth headers', async () => {
+      const clientFetch = jest.fn().mockResolvedValue(
+        new Response(JSON.stringify(null), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      const requestFetch = jest.fn().mockResolvedValue(
+        new Response(JSON.stringify(null), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+
+      const client = createClient(URL, KEY, { global: { fetch: clientFetch } })
+
+      await client.rpc('hello', {}, { fetch: requestFetch })
+
+      expect(requestFetch).toHaveBeenCalledTimes(1)
+      expect(clientFetch).not.toHaveBeenCalled()
+      const calledHeaders = requestFetch.mock.calls[0][1]?.headers
+      const headers = calledHeaders instanceof Headers ? calledHeaders : new Headers(calledHeaders)
+      expect(headers.get('apikey')).toBe(KEY)
+    })
+
+    test('rpc() should forward per-call retry and urlLengthLimit options', () => {
+      const client = createClient(URL, KEY)
+
+      const builder = client.rpc('hello', {}, { get: true, retry: false, urlLengthLimit: 10 })
+      // @ts-expect-error retryEnabled is protected
+      expect(builder.retryEnabled).toBe(false)
+      // @ts-expect-error urlLengthLimit is protected
+      expect(builder.urlLengthLimit).toBe(10)
+    })
   })
 
   describe('Custom Headers', () => {
