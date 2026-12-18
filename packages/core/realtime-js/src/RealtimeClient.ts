@@ -540,12 +540,34 @@ export default class RealtimeClient {
   }
 
   /**
-   * Returns true if the current access token was explicitly set via setAuth(token),
-   * false if it was obtained via the accessToken callback.
+   * Returns true if the current access token was explicitly set via `setAuth(token)`
+   * and no `accessToken` callback is configured.
+   *
+   * While this returns true, the client keeps the token as set and does not refresh it
+   * on connect, heartbeat, or subscribe. Returns false when no token was set explicitly
+   * or when an `accessToken` callback is configured, since the callback is then the
+   * source of truth.
+   *
+   * Use it to avoid overwriting a token the application set on purpose when refreshing
+   * Realtime auth on your own schedule.
+   *
+   * @example Refresh auth without overwriting a manual token
+   * if (!client.realtime.isManualToken()) {
+   *   await client.realtime.setAuth()
+   * }
+   *
+   * @category Realtime
+   */
+  isManualToken(): boolean {
+    return this._manuallySetToken
+  }
+
+  /**
+   * @deprecated Use `isManualToken()` instead.
    * @internal
    */
   _isManualToken(): boolean {
-    return this._manuallySetToken
+    return this.isManualToken()
   }
 
   /**
@@ -705,7 +727,7 @@ export default class RealtimeClient {
    */
   private _setAuthSafely(context = 'general'): void {
     // Only refresh auth if using callback-based tokens
-    if (!this._isManualToken()) {
+    if (!this.isManualToken()) {
       this.setAuth().catch((e) => {
         this.log('error', `Error setting auth in ${context}`, e)
       })

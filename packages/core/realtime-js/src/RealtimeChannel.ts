@@ -479,7 +479,7 @@ export default class RealtimeChannel {
         .subscribe(joinTimeout)
         .receive('ok', async ({ postgres_changes }: PostgresChangesFilters) => {
           // Only refresh auth if using callback-based tokens
-          if (!this.socket._isManualToken()) {
+          if (!this.socket.isManualToken()) {
             this.socket.setAuth()
           }
           if (postgres_changes === undefined) {
