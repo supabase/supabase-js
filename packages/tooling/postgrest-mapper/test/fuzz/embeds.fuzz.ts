@@ -1,0 +1,477 @@
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import fc = require('fast-check')
+import { Client } from 'pg'
+import { acquireSchema, createGenerator } from '../../src'
+import { generateFrom } from '../../src/generate/generate'
+import { plannerWasmPath } from '../support/acquired'
+import { createTempProject } from '../support/project'
+import { execIn, say } from './harness'
+import { PATH_SQL } from './render'
+import {
+  buildUniverse,
+  condition,
+  grants,
+  item,
+  itArb,
+  uspecArb,
+  type Col,
+  type Ctx,
+  type It,
+  type USpec,
+} from './typed'
+
+/**
+ * The embeds family: `RETURNS SETOF c` where `c` has two foreign keys to `p` (`a`, NOT NULL, and `b`, nullable), called
+ * as `supabase.rpc('f').select('*, p!a(*), q:p!b(*)')`. The body is a tree of set operations over arms that read `c`
+ * (alone or joined to `p`), `VALUES` or nothing, with expressions of the numeric group. A composite type does not
+ * enforce the NOT NULL of its columns, so the function can return a NULL `a`, or a key that no `p` row has, and the
+ * embed is then null. The oracle is the embed PostgREST makes (a left join of the row to `p` on the key, which was
+ * checked by hand against a PostgREST server: NULL and unknown keys both give `"p": null`):
+ *
+ *  - hard-embed: an embed the mapper types non-null is null for some row;
+ *  - hard-field: a column of `c` the mapper types non-null is NULL for some row.
+ *
+ * Embeds typed nullable that never are null are only counted. Run with `pnpm fuzz --family embeds`.
+ */
+
+const SEED = Number(process.env['FUZZ_SEED'] ?? 1)
+const CASES = Number(process.env['FUZZ_CASES'] ?? 100)
+const FAMILY = process.env['FUZZ_FAMILY'] ?? 'embeds'
+const DB_URL = process.env['FUZZ_DB_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54399/postgres'
+const REST = process.env['FUZZ_REST_CONTAINER'] ?? 'pg-fuzz-rest'
+const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
+const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
+const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
+const SELECT = '*, p!a(*), q:p!b(*)'
+
+interface PredSpec {
+  c: number
+  op: number
+  v: number
+}
+type Arm =
+  | { k: 'sel'; join: number; items: It[]; where: PredSpec | null }
+  | { k: 'values'; rows: It[][] }
+  | { k: 'bare'; items: It[] }
+interface EFill {
+  p: number[]
+  c: { a: number; b: number | null }[]
+}
+interface Spec {
+  u: USpec
+  path: number
+  arms: Arm[]
+  ops: number[]
+  wrap: { k: number; where: PredSpec | null }
+  vol: number
+  fills: [EFill, EFill, EFill]
+}
+
+const OPS = ['UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT', 'INTERSECT ALL', 'EXCEPT ALL'] as const
+const JOINS = ['', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'FULL JOIN'] as const
+
+const predArb: fc.Arbitrary<PredSpec> = fc.record({ c: fc.nat(5), op: fc.nat(11), v: fc.nat(5) })
+const items3 = fc.array(itArb, { minLength: 3, maxLength: 3 })
+const armArb: fc.Arbitrary<Arm> = fc.oneof(
+  {
+    arbitrary: fc.record({
+      k: fc.constant('sel' as const),
+      join: fc.nat(4),
+      items: items3,
+      where: fc.option(predArb, { nil: null, freq: 3 }),
+    }),
+    weight: 6,
+  },
+  {
+    arbitrary: fc.record({
+      k: fc.constant('values' as const),
+      rows: fc.array(items3, { minLength: 1, maxLength: 3 }),
+    }),
+    weight: 2,
+  },
+  { arbitrary: fc.record({ k: fc.constant('bare' as const), items: items3 }), weight: 2 }
+)
+const fillArb: fc.Arbitrary<EFill> = fc.record({
+  p: fc.subarray([1, 2, 3, 4], { minLength: 1 }),
+  c: fc.array(fc.record({ a: fc.nat(3), b: fc.option(fc.nat(3), { nil: null }) }), {
+    maxLength: 4,
+  }),
+})
+const specArb: fc.Arbitrary<Spec> = fc.record({
+  u: uspecArb,
+  path: fc.nat(4),
+  arms: fc.array(armArb, { minLength: 1, maxLength: 3 }),
+  ops: fc.array(fc.nat(5), { minLength: 2, maxLength: 2 }),
+  wrap: fc.record({ k: fc.nat(3), where: fc.option(predArb, { nil: null }) }),
+  vol: fc.nat(2),
+  fills: fc.tuple(fillArb, fillArb, fillArb),
+})
+
+interface Rendered {
+  ddl: string[]
+  fills: string[][]
+  create: string
+  body: string
+  path: string
+}
+
+function render(spec: Spec, s: string): Rendered {
+  const u = buildUniverse(s, spec.u, () => undefined)
+  const int4 = u.types.find((t) => t.name === 'pg_catalog.int4')!
+  const hasPath = spec.path >= 1 && spec.path <= 3
+  const ctxOf = (cols: Col[]): Ctx => ({
+    u,
+    cols,
+    params: [],
+    mode: 'fn',
+    hasPath,
+    feat: () => undefined,
+  })
+  const list = (its: It[], cols: Col[]): string[] => its.map((it) => item(it, 'num', ctxOf(cols)))
+  const pred = (p: PredSpec, cols: Col[]): string =>
+    condition(cols[p.c % cols.length]!, p.op, p.v, ctxOf(cols))
+  const arm = (a: Arm): string => {
+    switch (a.k) {
+      case 'sel': {
+        const x = (n: string, nn: boolean): Col => ({ sql: `x.${n}`, ty: int4, nn })
+        const j = JOINS[a.join % JOINS.length]!
+        const outerX = j === 'RIGHT JOIN' || j === 'FULL JOIN'
+        const outerY = j === 'LEFT JOIN' || j === 'FULL JOIN'
+        const cols = [x('id', !outerX), x('a', !outerX), x('b', false)]
+        if (j) cols.push({ sql: 'y.id', ty: int4, nn: !outerY })
+        const from = j ? `${s}.c x ${j} ${s}.p y ON x.b = y.id` : `${s}.c x`
+        const where = a.where ? ` WHERE ${pred(a.where, cols)}` : ''
+        return `SELECT ${list(a.items, cols)
+          .map((e, i) => `${e} AS o${i}`)
+          .join(', ')} FROM ${from}${where}`
+      }
+      case 'bare':
+        return `SELECT ${list(a.items, [])
+          .map((e, i) => `${e} AS o${i}`)
+          .join(', ')}`
+      case 'values':
+        return `SELECT * FROM (VALUES ${a.rows.map((r) => `(${list(r, []).join(', ')})`).join(', ')}) AS v(o0, o1, o2)`
+    }
+  }
+  let tree = arm(spec.arms[0]!)
+  spec.arms.slice(1).forEach((a, i) => {
+    tree = `(${tree}) ${OPS[spec.ops[i]! % OPS.length]!} (${arm(a)})`
+  })
+  const w = spec.wrap
+  const wcols: Col[] = [0, 1, 2].map((i) => ({ sql: `w.o${i}`, ty: int4, nn: false }))
+  const wwhere = w.where ? ` WHERE ${pred(w.where, wcols)}` : ''
+  const body =
+    w.k % 4 === 1
+      ? `WITH w AS (${tree}) SELECT * FROM w${wwhere}`
+      : w.k % 4 === 2
+        ? `SELECT * FROM (${tree}) AS w${wwhere}`
+        : tree
+  const vol = ['STABLE', 'IMMUTABLE', 'VOLATILE'][spec.vol % 3]!
+  const path = PATH_SQL(spec.path, s)
+  const ints = 'pg_catalog.int4'
+  const fills = spec.fills.map((f) => {
+    const ids = f.p
+    const out = [
+      `TRUNCATE ${s}.c, ${s}.p`,
+      `INSERT INTO ${s}.p VALUES ${ids.map((i) => `(${i})`).join(', ')}`,
+    ]
+    if (f.c.length > 0) {
+      out.push(
+        `INSERT INTO ${s}.c VALUES ${f.c
+          .map(
+            (r, i) =>
+              `(${i + 1}, ${ids[r.a % ids.length]}, ${r.b === null ? 'NULL' : ids[r.b % ids.length]})`
+          )
+          .join(', ')}`
+      )
+    }
+    return out
+  })
+  return {
+    ddl: [
+      ...u.ddl,
+      `CREATE TABLE ${s}.p (id ${ints} PRIMARY KEY)`,
+      `CREATE TABLE ${s}.c (id ${ints} PRIMARY KEY, a ${ints} NOT NULL REFERENCES ${s}.p, b ${ints} REFERENCES ${s}.p)`,
+      ...grants(s),
+    ],
+    fills,
+    create: `CREATE FUNCTION ${s}.f() RETURNS SETOF ${s}.c LANGUAGE sql ${vol} SET search_path = ${path} AS $fz$ ${body} $fz$`,
+    body,
+    path,
+  }
+}
+
+type Kind = 'hard-embed' | 'hard-field'
+interface Finding {
+  kind: Kind
+  name: string
+  rows: unknown[][]
+  fill: number
+}
+interface Result {
+  status: 'ok' | 'generator-error' | 'mapper-issue'
+  error?: string
+  findings: Finding[]
+  r: Rendered
+  /** embeds typed nullable that were null in no fill */
+  overNullable: number
+  embeds: number
+}
+
+const normalize = (t: string): string =>
+  t
+    .replace(/fz\d+_\d+/g, 'S')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+let counter = 0
+
+async function runCase(
+  client: Client,
+  generator: ReturnType<typeof createGenerator>,
+  exec: ReturnType<typeof execIn>,
+  prefix: string,
+  spec: Spec
+): Promise<Result> {
+  const s = `${prefix}_${++counter}`
+  const r = render(spec, s)
+  const err = (stage: string, e: unknown): Result => {
+    const message = `${stage}: ${(e as Error).message}`
+    if (/ECONNREFUSED|Connection terminated|ECONNRESET/.test(message)) throw e
+    return {
+      status: 'generator-error',
+      error: message,
+      findings: [],
+      r,
+      overNullable: 0,
+      embeds: 0,
+    }
+  }
+  try {
+    await client.query(`SET statement_timeout = '8s'`)
+    for (const st of r.ddl) {
+      try {
+        await client.query(st)
+      } catch (e) {
+        return err(`ddl (${st.slice(0, 50)})`, e)
+      }
+    }
+    try {
+      await client.query(r.create)
+      await client.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ${s} TO anon`)
+    } catch (e) {
+      return err('function', e)
+    }
+    // per row: the columns, and whether the left join of the key to p finds a row (the embed is null if not)
+    const observed: { fill: number; rows: unknown[][] }[] = []
+    for (let i = 0; i < r.fills.length; i++) {
+      try {
+        for (const st of r.fills[i]!) await client.query(st)
+        const rows = (
+          await client.query({
+            text: `SELECT f.id, f.a, f.b, EXISTS (SELECT 1 FROM ${s}.p WHERE p.id = f.a), EXISTS (SELECT 1 FROM ${s}.p WHERE p.id = f.b) FROM ${s}.f() f`,
+            rowMode: 'array',
+          })
+        ).rows as unknown[][]
+        observed.push({ fill: i, rows })
+      } catch (e) {
+        return err(`fill ${i}`, e)
+      }
+    }
+    const acquired = await acquireSchema(
+      {
+        source: 'postgrest',
+        dbUrl: DB_URL,
+        config: { 'db-schemas': s, 'db-extra-search-path': 'extensions', 'db-anon-role': 'anon' },
+      },
+      { exec }
+    )
+    const project = await createTempProject(acquired, {
+      'src/app.ts': `supabase.rpc('f').select('${SELECT}')\n`,
+    })
+    let section = ''
+    try {
+      const result = await generateFrom(generator, {
+        configFileName: project.configFileName,
+        options: { ...project.options, defaultSchema: s, unplanned: 'error' },
+      })
+      for (const d of result.diagnostics) {
+        return {
+          status: 'mapper-issue',
+          error: String(d.messageText),
+          findings: [],
+          r,
+          overNullable: 0,
+          embeds: 0,
+        }
+      }
+      const start = result.text.indexOf(`'f|${s}|f|${SELECT}'`)
+      section = result.text.slice(start, result.text.indexOf('\n    }', start))
+      if (start < 0) {
+        return {
+          status: 'mapper-issue',
+          error: 'select not found',
+          findings: [],
+          r,
+          overNullable: 0,
+          embeds: 0,
+        }
+      }
+    } finally {
+      project.remove()
+    }
+    const row = /row: PgrstObject<\{ (.*?) \}>\n/.exec(section)?.[1] ?? ''
+    const nullable = (name: string): boolean | null => {
+      const m = new RegExp(`(?:^|; )${name}: (.*?)(?:; [a-z]+: |$)`).exec(row)
+      return m ? / \| null$/.test(m[1]!) : null
+    }
+    const findings: Finding[] = []
+    let overNullable = 0
+    let embeds = 0
+    const checks: { name: string; kind: Kind; isNull: (r: unknown[]) => boolean }[] = [
+      { name: 'id', kind: 'hard-field', isNull: (x) => x[0] === null },
+      { name: 'a', kind: 'hard-field', isNull: (x) => x[1] === null },
+      { name: 'b', kind: 'hard-field', isNull: (x) => x[2] === null },
+      { name: 'p', kind: 'hard-embed', isNull: (x) => x[3] === false },
+      { name: 'q', kind: 'hard-embed', isNull: (x) => x[4] === false },
+    ]
+    for (const c of checks) {
+      const typed = nullable(c.name)
+      if (typed === null) {
+        return {
+          status: 'mapper-issue',
+          error: `no ${c.name} in ${row}`,
+          findings: [],
+          r,
+          overNullable: 0,
+          embeds: 0,
+        }
+      }
+      const hit = observed.find((o) => o.rows.some(c.isNull))
+      if (c.kind === 'hard-embed') embeds++
+      if (!typed && hit)
+        findings.push({ kind: c.kind, name: c.name, rows: hit.rows, fill: hit.fill })
+      else if (typed && !hit && c.kind === 'hard-embed') overNullable++
+    }
+    return { status: 'ok', findings, r, overNullable, embeds }
+  } catch (e) {
+    return err('run', e)
+  } finally {
+    await client.query(`DROP SCHEMA IF EXISTS ${s} CASCADE`).catch(() => undefined)
+  }
+}
+
+describe('embeds fuzz', () => {
+  it(`embeds: seed ${SEED}, ${CASES} cases`, async () => {
+    if (FAMILY !== 'embeds') return
+    const prefix = `fze${SEED}`
+    const client = new Client({ connectionString: DB_URL })
+    await client.connect()
+    const generator = createGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+    const exec = execIn(REST)
+    const clean = async (): Promise<void> => {
+      const { rows } = await client.query(`select nspname from pg_namespace where nspname ~ $1`, [
+        `^${prefix}_\\d+$`,
+      ])
+      for (const x of rows) await client.query(`DROP SCHEMA "${x.nspname}" CASCADE`)
+    }
+    await clean()
+    mkdirSync(OUT, { recursive: true })
+    const started = Date.now()
+    const seen = new Set<string>()
+    const shrunk = new Map<string, number>()
+    const gen = new Map<string, number>()
+    const stats = { cases: 0, ok: 0, gen: 0, issues: 0, raw: 0, over: 0, embeds: 0 }
+    const unique: string[] = []
+    try {
+      for (let i = 0; i < CASES; i++) {
+        const caseSeed = (SEED * 1_000_003 + i) % 2_147_483_647
+        let first = true
+        let target: string | null = null
+        let evals = 0
+        const property = fc.asyncProperty(specArb, async (spec) => {
+          if (target !== null && ++evals > SHRINK_BUDGET) return true
+          const res = await runCase(client, generator, exec, prefix, spec)
+          if (first) {
+            first = false
+            stats.cases++
+            if (res.status === 'ok') {
+              stats.ok++
+              stats.over += res.overNullable
+              stats.embeds += res.embeds
+            } else if (res.status === 'generator-error') {
+              stats.gen++
+              const k = normalize(res.error ?? '').slice(0, 150)
+              gen.set(k, (gen.get(k) ?? 0) + 1)
+            } else {
+              stats.issues++
+              appendFileSync(
+                join(OUT, 'embeds-mapper-issues.jsonl'),
+                `${JSON.stringify({ seed: caseSeed, error: res.error, body: res.r.body })}\n`
+              )
+            }
+            const f = res.findings.find(
+              (x) => !seen.has(`${x.kind}|${x.name}|${normalize(res.r.body)}`)
+            )
+            stats.raw += res.findings.length
+            if (f && (shrunk.get(f.kind) ?? 0) < MAX_SHRINKS) {
+              target = `${f.kind}|${f.name}`
+              return false
+            }
+            return true
+          }
+          return !res.findings.some((x) => `${x.kind}|${x.name}` === target)
+        })
+        const out = await fc.check(property, { seed: caseSeed, numRuns: 1, endOnFailure: false })
+        if (out.failed && target !== null) {
+          const [kind, name] = (target as string).split('|') as [Kind, string]
+          shrunk.set(kind, (shrunk.get(kind) ?? 0) + 1)
+          const spec = out.counterexample![0] as Spec
+          const res = await runCase(client, generator, exec, `${prefix}`, spec)
+          const f = res.findings.find((x) => x.kind === kind && x.name === name)
+          if (f) {
+            seen.add(`${kind}|${name}|${normalize(res.r.body)}`)
+            const repro = [
+              ...res.r.ddl,
+              res.r.create,
+              ...res.r.fills[f.fill]!,
+              `SELECT f.*, EXISTS (SELECT 1 FROM S.p WHERE p.id = f.a) AS p_found, EXISTS (SELECT 1 FROM S.p WHERE p.id = f.b) AS q_found FROM S.f() f;`,
+            ]
+              .map((l) => l.replace(/fze\d+_\d+/g, 'S'))
+              .join(';\n')
+            unique.push(
+              `### ${kind} on \`${name}\` (seed ${caseSeed})\n\nThe mapper types \`${name}\` non-null; PostgREST's embed (left join of \`c\` to \`p\`) / the column is NULL in a row: ${JSON.stringify(f.rows)} (columns id, a, b, p found, q found).\n\n\`\`\`sql\n${repro};\n\`\`\`\n`
+            )
+            appendFileSync(
+              join(OUT, 'embeds.jsonl'),
+              `${JSON.stringify({ seed: caseSeed, kind, name, body: res.r.body, repro })}\n`
+            )
+          }
+        }
+        if ((i + 1) % 25 === 0)
+          say(`  embeds ${i + 1}/${CASES} cases, ${stats.gen} generator errors`)
+      }
+    } finally {
+      await clean()
+      await client.end()
+      await generator.close?.()
+    }
+    const secs = (Date.now() - started) / 1000
+    say(`\nembeds: seed ${SEED}, ${CASES} cases in ${secs.toFixed(1)}s`)
+    say(
+      `generator errors: ${stats.gen}/${stats.cases} (${((100 * stats.gen) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.issues}`
+    )
+    for (const [k, n] of gen) say(`  generator error ${n}x ${k}`)
+    say(
+      `embeds typed non-null or nullable: ${stats.embeds} evaluated; typed nullable but never null: ${stats.over}`
+    )
+    say(`findings (raw / unique shrunk): ${stats.raw} / ${unique.length}`)
+    writeFileSync(
+      join(OUT, 'embeds.md'),
+      `# embeds, seed ${SEED}, ${CASES} cases\n\n${unique.join('\n') || 'no findings\n'}`
+    )
+    say(`coverage line: cases ${stats.cases}, ok ${stats.ok}`)
+    say(`findings: ${OUT}/embeds.md`)
+  }, 86_400_000)
+})
