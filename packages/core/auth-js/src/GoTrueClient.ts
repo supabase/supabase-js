@@ -1,4 +1,5 @@
 import GoTrueAdminApi from './GoTrueAdminApi'
+import { authSnapshotChanged, createAuthSnapshot } from './lib/auth-snapshot'
 import {
   AUTO_REFRESH_TICK_DURATION_MS,
   AUTO_REFRESH_TICK_THRESHOLD,
@@ -92,6 +93,7 @@ import type {
   AuthOtpResponse,
   AuthResponse,
   AuthResponsePassword,
+  AuthSnapshot,
   AuthTokenResponse,
   AuthTokenResponsePassword,
   CallRefreshTokenResult,
@@ -196,6 +198,8 @@ import {
 
 polyfillGlobalThis() // Make "globalThis" available
 
+const LOADING_AUTH_SNAPSHOT: AuthSnapshot = Object.freeze({ status: 'loading' })
+
 const DEFAULT_OPTIONS: Omit<
   Required<GoTrueClientOptions>,
   'fetch' | 'storage' | 'userStorage' | 'lock'
@@ -299,6 +303,9 @@ export default class GoTrueClient {
   protected userStorage: SupportedStorage | null = null
   protected memoryStorage: { [key: string]: string } | null = null
   protected stateChangeEmitters: Map<string | symbol, Subscription> = new Map()
+  private authSnapshot: AuthSnapshot = LOADING_AUTH_SNAPSHOT
+  private readonly authSnapshotListeners = new Set<() => void>()
+  private pendingAuthSnapshot?: ReturnType<typeof createAuthSnapshot>
   protected autoRefreshTicker: ReturnType<typeof setInterval> | null = null
   protected autoRefreshTickTimeout: ReturnType<typeof setTimeout> | null = null
   protected visibilityChangedCallback: (() => Promise<any>) | null = null
@@ -649,14 +656,19 @@ export default class GoTrueClient {
       return await this._initialize()
     })()
 
-    const result = await this.initializePromise
+    let result: InitializeResult
+    try {
+      result = await this.initializePromise
+    } finally {
+      await this._initializeAuthSnapshot()
+    }
 
     // initializePromise is now resolved — flush queued notifications in order.
     // Callbacks can safely call getSession() / getUser() / signOut() etc.
     const queue = this._pendingInitNotifications ?? []
     this._pendingInitNotifications = null
     for (const n of queue) {
-      await this._notifyAllSubscribers(n.event, n.session, n.broadcast)
+      await this._dispatchAuthEvent(n.event, n.session, n.broadcast)
     }
 
     return result
@@ -4420,6 +4432,109 @@ export default class GoTrueClient {
     return { data: { subscription } }
   }
 
+  /**
+   * Subscribes to changes to the synchronous auth snapshot. The listener receives
+   * no arguments. Read the current value with {@link getSnapshot}.
+   *
+   * @param listener - Called after the snapshot changes.
+   * @returns A function that removes this subscription.
+   *
+   * @category Auth
+   *
+   * @example Subscribe to the current auth state
+   * ```ts
+   * const unsubscribe = supabase.auth.subscribe(() => {
+   *   console.log(supabase.auth.getSnapshot().status)
+   * })
+   *
+   * // Call during cleanup.
+   * unsubscribe()
+   * ```
+   */
+  subscribe = (listener: () => void): (() => void) => {
+    const subscription = () => listener()
+    this.authSnapshotListeners.add(subscription)
+    return () => {
+      this.authSnapshotListeners.delete(subscription)
+    }
+  }
+
+  /**
+   * Returns the cached auth snapshot synchronously. The snapshot is loading
+   * until the initial session is emitted. A session with an undecodable access
+   * token or without a nonempty JWT subject is represented as signed out in the
+   * store. Its session remains available through the other auth APIs.
+   *
+   * The reference remains stable while status, user ID, and claims other than
+   * the top-level `exp`, `iat`, `nbf`, and `jti` stay the same. Those four
+   * claims reflect the token at the time the snapshot last changed. The claims
+   * are decoded without verification and are suitable for rendering UI.
+   *
+   * @returns The current auth snapshot.
+   *
+   * @category Auth
+   *
+   * @example Read the snapshot with React
+   * ```ts
+   * import { useSyncExternalStore } from 'react'
+   *
+   * // Capture a loading snapshot when creating the client.
+   * const serverSnapshot = supabase.auth.getSnapshot()
+   * const getServerSnapshot = () => serverSnapshot
+   *
+   * function useAuthSnapshot() {
+   *   return useSyncExternalStore(
+   *     supabase.auth.subscribe,
+   *     supabase.auth.getSnapshot,
+   *     getServerSnapshot
+   *   )
+   * }
+   * ```
+   */
+  getSnapshot = (): AuthSnapshot => this.authSnapshot
+
+  private async _initializeAuthSnapshot(): Promise<void> {
+    if (this.authSnapshot.status !== 'loading') return
+
+    let storedSession: Session | null = null
+    if (this.pendingAuthSnapshot === undefined) {
+      // Some initialization paths produce no auth event, such as an OAuth
+      // redirect with a deferred SIGNED_IN event or a session close to expiry
+      // with auto-refresh off. Read the cache without initiating a refresh.
+      try {
+        const stored = await getItemAsync(this.storage, this.storageKey)
+        if (this._isValidSession(stored)) storedSession = stored
+      } catch (error) {
+        this._debug('#_initializeAuthSnapshot()', 'error reading session', error)
+      }
+    }
+    this._emitInitialAuthSnapshot(storedSession)
+  }
+
+  private _emitInitialAuthSnapshot(session: Session | null): void {
+    if (this.authSnapshot.status !== 'loading') return
+
+    // A session event received during startup is newer than an in-flight read.
+    const snapshot = this.pendingAuthSnapshot ?? createAuthSnapshot(session)
+    this.pendingAuthSnapshot = undefined
+    this._updateAuthSnapshot(snapshot)
+  }
+
+  private _updateAuthSnapshot(snapshot: ReturnType<typeof createAuthSnapshot>): void {
+    if (!authSnapshotChanged(this.authSnapshot, snapshot)) return
+
+    this.authSnapshot = snapshot
+    for (const subscription of Array.from(this.authSnapshotListeners)) {
+      if (this.authSnapshotListeners.has(subscription)) {
+        try {
+          subscription()
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    }
+  }
+
   private async _emitInitialSession(id: string | symbol): Promise<void> {
     return await this._useSession(async (result) => {
       try {
@@ -4429,9 +4544,11 @@ export default class GoTrueClient {
         } = result
         if (error) throw error
 
+        this._emitInitialAuthSnapshot(session)
         await this.stateChangeEmitters.get(id)?.callback('INITIAL_SESSION', session)
         this._debug('INITIAL_SESSION', 'callback id', id, 'session', session)
       } catch (err) {
+        this._emitInitialAuthSnapshot(null)
         await this.stateChangeEmitters.get(id)?.callback('INITIAL_SESSION', null)
         this._debug('INITIAL_SESSION', 'callback id', id, 'error', err)
         if (isAuthRefreshDiscardedError(err)) {
@@ -5236,6 +5353,13 @@ export default class GoTrueClient {
     session: Session | null,
     broadcast = true
   ) {
+    const snapshot = createAuthSnapshot(session)
+    if (this.authSnapshot.status === 'loading') {
+      this.pendingAuthSnapshot = snapshot
+    } else {
+      this._updateAuthSnapshot(snapshot)
+    }
+
     if (this._pendingInitNotifications !== null && broadcast) {
       // We're inside initialize() before initializePromise has resolved, and
       // this notification originates from the init chain (_recoverAndRefresh),
@@ -5250,6 +5374,14 @@ export default class GoTrueClient {
       return
     }
 
+    await this._dispatchAuthEvent(event, session, broadcast)
+  }
+
+  private async _dispatchAuthEvent(
+    event: AuthChangeEvent,
+    session: Session | null,
+    broadcast: boolean
+  ) {
     const debugName = `#_notifyAllSubscribers(${event})`
     this._debug(debugName, 'begin', session, `broadcast = ${broadcast}`)
 
@@ -5525,7 +5657,7 @@ export default class GoTrueClient {
   /**
    * Tears down the client's background work: stops the auto-refresh interval,
    * removes the `visibilitychange` listener, closes the cross-tab
-   * `BroadcastChannel`, and clears registered `onAuthStateChange` subscribers.
+   * `BroadcastChannel`, and clears auth event and snapshot subscribers.
    *
    * Call this from cleanup hooks when the client is being replaced before
    * its JS realm is destroyed. React Strict Mode and HMR are the common
@@ -5558,6 +5690,7 @@ export default class GoTrueClient {
     this.broadcastChannel?.close()
     this.broadcastChannel = null
     this.stateChangeEmitters.clear()
+    this.authSnapshotListeners.clear()
   }
 
   /**

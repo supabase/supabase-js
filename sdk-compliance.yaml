@@ -267,6 +267,9 @@ features:
     status: implemented
     symbols:
       - GoTrueClient.getSession
+      - GoTrueClient.getSnapshot
+    supporting_symbols:
+      - AuthSnapshot
   auth.session.get_user:
     status: implemented
     symbols:
@@ -289,6 +292,7 @@ features:
     status: implemented
     symbols:
       - GoTrueClient.onAuthStateChange
+      - GoTrueClient.subscribe
   auth.session.update_user:
     status: implemented
     symbols:
