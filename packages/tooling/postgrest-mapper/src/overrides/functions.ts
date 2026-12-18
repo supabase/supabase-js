@@ -2,14 +2,14 @@ import { DiagnosticCode } from '../content-mapper/options'
 import { derivedColumnType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import { classifyType, isJsonType, tsTypeOf, type TypeContext } from '../printer/pg-types'
-import { verdictOf } from '../printer/function-rows'
+import { evidenceOf, verdictOf } from '../printer/function-rows'
 import {
   requiresNullDefaults,
   resultRowType,
   type RoutineDescriptor,
   type RoutineDescriptors,
 } from '../printer/routines'
-import { signatureName, wireFieldsOf, type WireField } from '../schema/routines'
+import { presentedFields, signatureName, wireFieldsOf, type WireField } from '../schema/routines'
 import type { TracedFunction } from '../tracer'
 import {
   restates,
@@ -227,30 +227,18 @@ function validateReturns(
       )
       return undefined
     }
+    const presented = columns && presentedFields(columns)
     const fields = new Map<string, FieldClaim>()
     const seen = new Set<string>()
     for (const member of declared.fields) {
       if (seen.has(member.name)) continue // the reader reported the second one
       seen.add(member.name)
-      const column = columns?.find((c) => c.name === member.name)
+      // a name two columns share is one member on the wire, the later column: that is the one a declaration names
+      const column = presented?.find((c) => c.name === member.name)
       if (!column) {
         refuse(
           DiagnosticCode.OverridesUnknownMember,
-          `'${routine.signature.id}' has no output column '${member.name}' (${(columns ?? []).map((c) => `'${c.name}'`).join(', ')})`,
-          member.at
-        )
-        continue
-      }
-      if (column.ambiguous) {
-        // a declaration names a column, and the name does not tell which of these it is
-        refuse(
-          DiagnosticCode.OverridesUnknownMember,
-          `'${routine.signature.id}' has more than one output column '${member.name}' (columns ${(
-            columns ?? []
-          )
-            .filter((c) => c.name === member.name)
-            .map((c) => c.ordinal)
-            .join(' and ')}): a column is declared by its name, so neither can be`,
+          `'${routine.signature.id}' has no output column '${member.name}' (${(presented ?? []).map((c) => `'${c.name}'`).join(', ')})`,
           member.at
         )
         continue
@@ -383,9 +371,12 @@ function validateField(
     })
   }
   if (member.nullable) {
-    const traced = verdictOf(facts.traced.get(routine.signature.id), column)
-    // what the rows of a set prove of the field: a single composite can be a null one, whatever the trace says
-    const proven = routine.result.setof && traced?.nullable === false
+    const traced = facts.traced.get(routine.signature.id)
+    // what the rows of a set prove of the field, which a name two columns share has none of: a single composite can be a
+    // null one, whatever the trace says
+    const proven = routine.result.setof && verdictOf(traced, column)?.nullable === false
+    // what the query makes NULL is the presented column's own, found by its place on the wire
+    const queryNull = evidenceOf(traced, column)?.queryNull
     if (member.nullable.value === true) {
       if (proven) {
         refuse(
@@ -400,10 +391,10 @@ function validateField(
           member.nullable.at
         )
       }
-    } else if (traced?.queryNull !== undefined) {
+    } else if (queryNull !== undefined) {
       refuse(
         DiagnosticCode.OverridesConflict,
-        `'returns.fields.${member.name}': nullable: false contradicts the function's query, which makes '${member.name}' NULL whatever the data holds (${traced.queryNull})`,
+        `'returns.fields.${member.name}': nullable: false contradicts the function's query, which makes '${member.name}' NULL whatever the data holds (${queryNull})`,
         member.nullable.at
       )
     } else if (routine.result.setof) {

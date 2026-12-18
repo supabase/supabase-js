@@ -12,6 +12,12 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT NULL::pg_catalog.int4, 'ok'::pg_catalog.text
 $$;
 
+-- the control: the later column is the NULL one, so the name both have is the column the response presents and it is NULL
+CREATE FUNCTION public.s78_collide_late_null(OUT integer, OUT column1 pg_catalog.text) RETURNS SETOF record
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT 1, NULL::pg_catalog.text
+$$;
+
 -- the same with one row: a single composite can be a row of nulls whatever the body says
 CREATE FUNCTION public.s78_collide_single(OUT integer, OUT column1 pg_catalog.text) RETURNS record
 LANGUAGE sql STABLE SET search_path = '' AS $$

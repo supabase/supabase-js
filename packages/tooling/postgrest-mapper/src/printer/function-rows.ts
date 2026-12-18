@@ -65,18 +65,26 @@ export function routineRowsOf(
 }
 
 /**
- * What the trace of a body proved of a column of the rows, found by the column's ordinal and checked to be the column it
- * was traced as (`undefined` if it is not): the verdict is bound to the verified wire field, never to a name that
- * another column can have. A column that is `ambiguous` has no verdict: nothing proven under a name two columns share
- * is proven of either.
+ * What the trace of a body found of a column of the rows, by the column's ordinal and checked to be the column it was
+ * traced as (`undefined` if it is not): bound to the verified wire field, never to a name another column can have.
+ */
+export function evidenceOf(
+  traced: TracedFunction | undefined,
+  field: WireField
+): TracedColumn | undefined {
+  const found = traced?.columns[field.ordinal - 1]
+  return found?.ordinal === field.ordinal && found.name === field.name ? found.column : undefined
+}
+
+/**
+ * What the trace of a body proved of a column of the rows. A column that is `ambiguous` has no proof: nothing proven under
+ * a name two columns share is proven of either (what the query makes NULL stays evidence, `evidenceOf`).
  */
 export function verdictOf(
   traced: TracedFunction | undefined,
   field: WireField
 ): TracedColumn | undefined {
-  if (!traced || field.ambiguous) return undefined
-  const found = traced.columns[field.ordinal - 1]
-  return found?.ordinal === field.ordinal && found.name === field.name ? found.column : undefined
+  return field.ambiguous ? undefined : evidenceOf(traced, field)
 }
 
 /**

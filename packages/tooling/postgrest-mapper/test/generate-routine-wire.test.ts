@@ -23,6 +23,7 @@ const OVERRIDES = 'src/supabase.overrides.ts'
 const CALLS = [
   's78_collide',
   's78_collide_single',
+  's78_collide_late_null',
   's78_named',
   's78_unnamed_second',
   's78_private_rows',
@@ -94,18 +95,24 @@ ${Object.entries(fns)
 `
 
 let plain: GenerateDeclarationsResult
-let declared: GenerateDeclarationsResult
+let accepted: GenerateDeclarationsResult
+let refused: GenerateDeclarationsResult
 beforeAll(async () => {
   plain = await run('export type Overrides = {}\n')
-  declared = await run(
+  accepted = await run(
     declaring({
-      // two columns called `column1`: neither is told by its name
+      // two columns called `column1`: the response presents the later one, which is a text and never NULL
       's78_collide()': ['column1'],
-      's78_collide_single()': ['column1'],
       // the controls: a column that has no other of its name
       's78_named()': ['b'],
       's78_unnamed_second()': ['column2'],
       's78_exposed_rows()': ['id'],
+    })
+  )
+  refused = await run(
+    declaring({
+      // the later column is NULL: the query makes the one column the response presents NULL
+      's78_collide_late_null()': ['column1'],
       // the rows of a relation the planner cannot expand have no column to declare
       's78_private_rows()': ['id'],
     })
@@ -131,6 +138,7 @@ describe('two columns with one name', () => {
   it('returns NULL in the first column and a text in the second', async () => {
     expect(await values('s78_collide')).toEqual([[null, 'ok']])
     expect(await values('s78_collide_single')).toEqual([[null, 'ok']])
+    expect(await values('s78_collide_late_null')).toEqual([[1, null]])
     // the controls
     expect(await values('s78_named')).toEqual([[null, 'ok']])
     expect(await values('s78_unnamed_second')).toEqual([[null, 'ok']])
@@ -139,6 +147,7 @@ describe('two columns with one name', () => {
   it('claims no proof of either column in a call, `Returns` or the rows of a set', () => {
     expect(rowOf(plain.text, 's78_collide')).toBe('column1: string | null')
     expect(rowOf(plain.text, 's78_collide_single')).toBe('column1: string | null')
+    expect(rowOf(plain.text, 's78_collide_late_null')).toBe('column1: string | null')
     expect(returnsOf(plain.text, 's78_collide')).toBe('{ column1: string | null }[]')
     expect(returnsOf(plain.text, 's78_collide_single')).toBe('{ column1: string | null }')
   })
@@ -152,11 +161,22 @@ describe('two columns with one name', () => {
     )
   })
 
-  it('refuses a declaration of the name both have, and takes the controls', () => {
-    expect(messages(declared, DiagnosticCode.OverridesUnknownMember)).toEqual([
-      "'public.s78_collide()': 'public.s78_collide()' has more than one output column 'column1' (columns 1 and 2): a column is declared by its name, so neither can be",
-      "'public.s78_collide_single()': 'public.s78_collide_single()' has more than one output column 'column1' (columns 1 and 2): a column is declared by its name, so neither can be",
+  it('takes a declaration of the name both have for the column the response presents, and prints it non-null', () => {
+    expect(accepted.diagnostics).toEqual([])
+    expect(rowOf(accepted.text, 's78_collide')).toBe('column1: string')
+    expect(returnsOf(accepted.text, 's78_collide')).toBe('{ column1: string }[]')
+    // the controls, which a declaration of another function does not change
+    expect(rowOf(accepted.text, 's78_collide_single')).toBe('column1: string | null')
+    expect(rowOf(accepted.text, 's78_named')).toBe('a: number | null; b: string')
+  })
+
+  it('refuses it when the presented column is the one the query makes NULL', () => {
+    expect(messages(refused, DiagnosticCode.OverridesConflict)).toEqual([
+      expect.stringMatching(
+        /^'public\.s78_collide_late_null\(\)': 'returns\.fields\.column1': nullable: false contradicts the function's query, which makes 'column1' NULL/
+      ),
     ])
+    expect(rowOf(refused.text, 's78_collide_late_null')).toBe('column1: string | null')
   })
 })
 
@@ -175,7 +195,7 @@ describe('the rows of a relation the planner cannot expand', () => {
   })
 
   it('refuses a declaration of a column of it, and takes the control', () => {
-    expect(messages(declared, DiagnosticCode.OverridesResultForm)).toEqual([
+    expect(messages(refused, DiagnosticCode.OverridesResultForm)).toEqual([
       "'public.s78_private_rows()': the columns of 'view_origin_private.projects' are not known, so none can be declared",
     ])
   })
@@ -186,8 +206,8 @@ describe('the rows of a relation the planner cannot expand', () => {
     )
   })
 
-  it('has no diagnostic but the refusals above', () => {
-    expect(declared.diagnostics).toHaveLength(3)
+  it('has no diagnostic but the two refusals', () => {
+    expect(refused.diagnostics).toHaveLength(2)
   })
 })
 
