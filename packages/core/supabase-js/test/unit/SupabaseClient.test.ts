@@ -19,6 +19,30 @@ describe('SupabaseClient', () => {
     )
   })
 
+  test('it should allow auth.admin with accessToken, sending the token as Bearer', async () => {
+    const fetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ users: [], aud: 'authenticated' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+    const client = createClient(URL, KEY, {
+      accessToken: async () => 'exchanged-project-jwt',
+      global: { fetch },
+    })
+
+    expect(client.auth.admin).toBe(client.auth.admin)
+    const { error } = await client.auth.admin.listUsers()
+
+    expect(error).toBeNull()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]
+    expect(String(url)).toContain(`${URL}/auth/v1/admin/users`)
+    const headers = new Headers(init.headers)
+    expect(headers.get('Authorization')).toBe('Bearer exchanged-project-jwt')
+    expect(headers.get('apikey')).toBe(KEY)
+  })
+
   test('it should create the client connection', async () => {
     const supabase = createClient(URL, KEY)
     expect(supabase).toBeDefined()

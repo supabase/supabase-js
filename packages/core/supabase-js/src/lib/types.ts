@@ -277,9 +277,12 @@ export type SupabaseClientOptions<SchemaName> = {
    * function may be called concurrently and many times. Use memoization and
    * locking techniques if this is not supported by the SDKs.
    *
-   * When set, the `auth` namespace of the Supabase client cannot be used.
-   * Create another client if you wish to use Supabase Auth and third-party
-   * authentications concurrently in the same application.
+   * When set, the `auth` namespace of the Supabase client cannot be used,
+   * except `auth.admin`, which sends the returned token as the Bearer token.
+   * Auth admin accepts only tokens signed with the project's keys, such as
+   * those from `createTokenExchangeAccessToken`. Create another client if you
+   * wish to use Supabase Auth and third-party authentications concurrently in
+   * the same application.
    *
    * For Realtime: also called on connect and on every heartbeat
    * (`realtime.heartbeatIntervalMs`, default 25000ms). The token must stay valid
