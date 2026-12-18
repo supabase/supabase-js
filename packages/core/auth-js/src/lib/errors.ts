@@ -32,13 +32,21 @@ export class AuthError extends Error {
     this.code = code
   }
 
+  /**
+   * The JSON form of the error. It keeps the `__isAuthError` marker, so
+   * {@link isAuthError} and the other guards still recognize the error after
+   * it has been serialized and parsed again, for example when it crosses a
+   * React Server Components boundary or is read back from a cache or a queue.
+   */
   toJSON(): {
+    __isAuthError: true
     name: string
     message: string
     status: number | undefined
     code: ErrorCode | (string & {}) | undefined
   } {
     return {
+      __isAuthError: true,
       name: this.name,
       message: this.message,
       status: this.status,
@@ -47,6 +55,24 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * Checks whether a value is an auth error.
+ *
+ * The check is structural: it looks for the marker every {@link AuthError}
+ * carries, not for the class. That makes it work across bundles and realms,
+ * and for an error that was serialized with `JSON.stringify` (or by React
+ * Server Components) and parsed again. Such a copy is a plain object with
+ * `name`, `message`, `status` and `code`; it is not an `Error` instance.
+ *
+ * @example
+ * ```ts
+ * import { isAuthError } from '@supabase/auth-js'
+ *
+ * const { error } = await supabase.auth.getUser()
+ * const copy = JSON.parse(JSON.stringify(error))
+ * isAuthError(copy) // true
+ * ```
+ */
 export function isAuthError(error: unknown): error is AuthError {
   return typeof error === 'object' && error !== null && '__isAuthError' in error
 }
@@ -194,6 +220,7 @@ export class AuthImplicitGrantRedirectError extends CustomAuthError {
   }
 
   toJSON(): {
+    __isAuthError: true
     name: string
     message: string
     status: number | undefined
@@ -232,6 +259,7 @@ export class AuthPKCEGrantCodeExchangeError extends CustomAuthError {
   }
 
   toJSON(): {
+    __isAuthError: true
     name: string
     message: string
     status: number | undefined
@@ -357,6 +385,7 @@ export class AuthWeakPasswordError extends CustomAuthError {
   }
 
   toJSON(): {
+    __isAuthError: true
     name: string
     message: string
     status: number | undefined
