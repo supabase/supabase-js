@@ -650,10 +650,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.rename_table:
-    status: implemented
-    symbols:
-      - default.from
   storage.analytics.delete_table:
     status: implemented
     symbols:
@@ -670,8 +666,6 @@ features:
     status: implemented
     symbols:
       - default.from
-  storage.analytics.register_table:
-    status: not_implemented
   storage.analytics.table_exists:
     status: implemented
     symbols:
@@ -780,6 +774,7 @@ features:
     status: implemented
     symbols:
       - default.download
+      - default.asArrayBuffer
   storage.file_buckets.download_specific_version:
     status: implemented
     symbols:
