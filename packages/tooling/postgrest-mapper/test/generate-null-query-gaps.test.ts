@@ -1182,5 +1182,7 @@ ${Object.entries(declared)
     expect(rowOf('s72_near')).toBe(attributes)
     const found = await nullsOf({ 's72_name()': 's72_name', 's72_near()': 's72_near' })
     expect(Object.values(found)).toEqual([true, true])
-  }, 60_000)
+    // the control: `id` is an attribute of the row at either depth, and declaring it is valid
+    for (const fn of ['s72_name', 's72_near']) await expectAccepted(fn, ['id'])
+  }, 180_000)
 })

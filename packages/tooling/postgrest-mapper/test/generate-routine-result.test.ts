@@ -96,6 +96,12 @@ const CASES: Record<string, { declared: string; body: string; wire: string }> = 
     body: 'whole public.s72_d9',
     wire: 'row public.s72_d9 1:id:integer 2:s72_name:text 3:s72_near:text',
   },
+  // one domain fewer: the same
+  'public.s72_near()': {
+    declared: 'setof public.s72_d8 [composite, domain, out boxed public.s72_d8]',
+    body: 'whole public.s72_d8',
+    wire: 'row public.s72_d8 1:id:integer 2:s72_name:text 3:s72_near:text',
+  },
   // a row type: one column per attribute; the body of the function decides what it makes of them, not the descriptor
   'public.s74_owner_first_item(public.s74_owner)': {
     declared: 'public.s74_item [composite]',
@@ -197,12 +203,17 @@ const CALLS = [
   's74_boxed_items',
   's72_name',
   's72_near',
+  's72_null_users',
+  's72_value_users',
   's37_class_rows',
 ]
+// the functions of the computed relationships, called as the functions they are: their one argument is a row of the table
 const EMBEDS = ['s74_owner_items', 's74_owner_first_item', 's74_owner_nulls']
+const OWNER = "{ o: { id: 1, label: 'one' } }"
 const SOURCE = [
   "declare const supabase: import('@supabase/postgrest-js').PostgrestClient",
   ...CALLS.map((f) => `supabase.rpc('${f}')`),
+  ...EMBEDS.map((f) => `supabase.rpc('${f}', ${OWNER})`),
   ...EMBEDS.map((e) => `supabase.from('s74_owner').select('id, ${e}(id, tag)')`),
 ].join('\n')
 
@@ -244,6 +255,7 @@ export type NamedFields = Expect<
 >
 const near = supabase.rpc('s72_near')
 export type NearRows = Expect<Equal<Data<typeof near>, Pair[]>>
+export type NearReturns = Expect<Equal<Fns['s72_near']['Returns'], Pair[]>>
 
 // a domain chain is one datum however long it is, and what is selected is converted to the domain: nullable
 const chainValue = supabase.rpc('s74_chain_value')
@@ -302,6 +314,29 @@ export type Nulls = Expect<
   >
 >
 export type NullsReturns = Expect<Equal<Fns['s74_owner_nulls']['Returns'], Item[]>>
+
+// the same functions called directly say the same as the relationships: the rows of the table, traced attribute by
+// attribute, and one composite that can be a row of NULLs
+const ownerItems = supabase.rpc('s74_owner_items', ${OWNER})
+export type OwnerItemsRows = Expect<
+  Equal<Data<typeof ownerItems>, { id: number; owner_id: number; tag: string | null }[]>
+>
+const ownerFirst = supabase.rpc('s74_owner_first_item', ${OWNER})
+export type OwnerFirstRows = Expect<Equal<Data<typeof ownerFirst>, Item>>
+const ownerNulls = supabase.rpc('s74_owner_nulls', ${OWNER})
+export type OwnerNullsRows = Expect<Equal<Data<typeof ownerNulls>, Item[]>>
+
+// a record of declared columns over one composite: a NULL composite is a row of NULLs, a value says nothing of its attributes
+const nullUsers = supabase.rpc('s72_null_users')
+export type NullUsers = Expect<Equal<Data<typeof nullUsers>, { id: number | null; name: string | null }[]>>
+export type NullUsersReturns = Expect<
+  Equal<Fns['s72_null_users']['Returns'], { id: number | null; name: string | null }[]>
+>
+const valueUsers = supabase.rpc('s72_value_users')
+export type ValueUsers = Expect<Equal<Data<typeof valueUsers>, { id: number | null; name: string | null }[]>>
+export type ValueUsersReturns = Expect<
+  Equal<Fns['s72_value_users']['Returns'], { id: number | null; name: string | null }[]>
+>
 `
 
 let plain: GenerateDeclarationsResult
@@ -323,11 +358,11 @@ function rowIn(text: string, fn: string): Record<string, string> {
   return fieldsOf(row!)
 }
 
-/** The `Returns` of the function `name` in `SupabaseDatabase`, up to its `SetofOptions` */
-function returnsOf(name: string): string {
-  const start = plain.text.indexOf(`\n        ${name}: {`)
+/** The `Returns` of the function `name` in `SupabaseDatabase` of `text`, up to its `SetofOptions` */
+function returnsOf(name: string, text = plain.text): string {
+  const start = text.indexOf(`\n        ${name}: {`)
   expect(start).toBeGreaterThanOrEqual(0)
-  const entry = plain.text.slice(start, plain.text.indexOf('\n        }', start + 1))
+  const entry = text.slice(start, text.indexOf('\n        }', start + 1))
   const returns = /Returns: ([\s\S]*?)(?:\n {10}SetofOptions|$)/.exec(entry)?.[1]
   expect(returns).toBeDefined()
   return returns!
@@ -384,6 +419,12 @@ function fieldsOf(row: string): Record<string, string> {
   )
 }
 
+/** The fields of a printed `Returns` of one row or a set of rows: `{ id: number; name: string | null }[]` */
+function narrowed(returned: string): Record<string, string> {
+  const inner = /^\{\s*([\s\S]*?)\s*\}$/.exec(returned.replace(/\[\]$/, ''))?.[1] ?? ''
+  return fieldsOf(inner.replace(/\s*;?\s*\n\s*/g, '; '))
+}
+
 /** The printed type of `column` of the rows of the planned call of `fn` (the whole result where `column` is `''`) */
 function calledType(fn: string, column: string): string {
   const row = /row: (.*)\n/.exec(entryOf(plain.text, `f|public|${fn}|*`))?.[1]
@@ -418,8 +459,7 @@ const returns =
   () => {
     const text = returnsOf(fn).replace(/\[\]$/, '')
     if (column === '') return text.replace(/^\((.*)\)$/, '$1')
-    const inner = /^\{\s*([\s\S]*?)\s*\}$/.exec(text)?.[1] ?? ''
-    return fieldsOf(inner.replace(/\s*;?\s*\n\s*/g, '; '))[column]!
+    return narrowed(text)[column]!
   }
 
 // [what is read, where, the rows the function returns and the column, expected]
@@ -541,6 +581,38 @@ const NULLS: [string, (() => string)[], string, string, Expected][] = [
   ['s72_name.id', [calls('s72_name', 'id')], 's72_name()', 'id', 'null'],
   ['s72_name.s72_name', [calls('s72_name', 's72_name')], 's72_name()', 's72_name', 'null!'],
   ['s72_name.s72_near', [calls('s72_name', 's72_near')], 's72_name()', 's72_near', 'null!'],
+  // the same function with eight domains instead of nine: the attributes are those of the row type at either depth
+  ['s72_near.id', [calls('s72_near', 'id')], 's72_near()', 'id', 'null'],
+  ['s72_near.s72_name', [calls('s72_near', 's72_name')], 's72_near()', 's72_name', 'null!'],
+  // a record of declared columns over one composite: a NULL composite is a row of NULLs, a value says nothing of its attributes
+  [
+    's72_null_users.id',
+    [calls('s72_null_users', 'id'), returns('s72_null_users', 'id')],
+    's72_null_users()',
+    'id',
+    'null!',
+  ],
+  [
+    's72_null_users.name',
+    [calls('s72_null_users', 'name'), returns('s72_null_users', 'name')],
+    's72_null_users()',
+    'name',
+    'null!',
+  ],
+  [
+    's72_value_users.id',
+    [calls('s72_value_users', 'id'), returns('s72_value_users', 'id')],
+    's72_value_users()',
+    'id',
+    'null',
+  ],
+  [
+    's72_value_users.name',
+    [calls('s72_value_users', 'name'), returns('s72_value_users', 'name')],
+    's72_value_users()',
+    'name',
+    'null',
+  ],
 ]
 
 // the rows of a computed relationship are read from the embed, from `Returns` and from the rows the join returns
@@ -662,6 +734,7 @@ describe('a declaration over the result of a function is checked against the one
       declaring({
         // a member that is no column: the columns are the attributes, not the name of the OUT column
         's72_name()': ['boxed'],
+        's72_near()': ['boxed'],
         // a NULL whole datum, and a set of them: every attribute is NULL
         's74_boxed_item_null()': ['id'],
         's74_owner_nulls(public.s74_owner)': ['id'],
@@ -684,12 +757,13 @@ describe('a declaration over the result of a function is checked against the one
     )
     expect(messages(refused, DiagnosticCode.OverridesUnknownMember)).toEqual([
       "'public.s72_name()': 'public.s72_name()' has no output column 'boxed' ('id', 's72_name', 's72_near')",
+      "'public.s72_near()': 'public.s72_near()' has no output column 'boxed' ('id', 's72_name', 's72_near')",
     ])
     expect(messages(refused, DiagnosticCode.OverridesResultForm)).toEqual([
       "'public.s37_class_rows()': the columns of 'pg_class' are not known, so none can be declared",
     ])
     // each refusal is one, and the controls raise none
-    expect(refused.diagnostics).toHaveLength(5)
+    expect(refused.diagnostics).toHaveLength(6)
   }, 300_000)
 
   it('accepts what the rows can hold, keeps a claim a whole datum or a single row cannot back, and narrows a set', async () => {
@@ -700,6 +774,9 @@ describe('a declaration over the result of a function is checked against the one
         's74_deep_far()': ['v'],
         's74_boxed_item_value()': ['id', 'owner_id'],
         's74_owner_first_item(public.s74_owner)': ['id'],
+        // an attribute of the row type, at either depth of the domain chain over it
+        's72_name()': ['id'],
+        's72_near()': ['id'],
       })
     )
     expect(accepted.diagnostics).toEqual([])
@@ -721,5 +798,21 @@ describe('a declaration over the result of a function is checked against the one
     expect(first).toContain(
       's74_owner_first_item: PgrstObject<{ id: number | null; tag: string | null }>'
     )
+    // and so is the `Returns` of the accepted generation, which is what a consumer of the function reads
+    expect(returnsOf('s74_owner_first_item', accepted.text)).toBe(returnsOf('s74_owner_first_item'))
+    expect(returnsOf('s74_owner_first_item', accepted.text)).toContain('id: number | null')
+    expect(returnsOf('s74_boxed_item_value', accepted.text)).toBe(returnsOf('s74_boxed_item_value'))
+    // a declared attribute narrows the rows of the set: the call and the \`Returns\` of the accepted generation, at both depths
+    for (const fn of ['s72_name', 's72_near']) {
+      expect([fn, rowIn(plain.text, fn).id]).toEqual([fn, 'number | null'])
+      expect([fn, rowIn(accepted.text, fn)]).toEqual([
+        fn,
+        { id: 'number', s72_name: 'string | null', s72_near: 'string | null' },
+      ])
+      expect([fn, narrowed(returnsOf(fn, accepted.text))]).toEqual([
+        fn,
+        { id: 'number', s72_name: 'string | null', s72_near: 'string | null' },
+      ])
+    }
   }, 300_000)
 })
