@@ -258,6 +258,7 @@ describe('F2: a declaration about a stored column removes that column, not the N
   it('applies the claim where nothing but the stored column makes the NULL: its value, no NULL (control)', () => {
     expect(storedLabel.diagnostics).toEqual([])
     expect(rowOf(storedLabel.text, 's73_required_child_labels')).toBe(`label: ${STORED_VALUE}`)
+    expect(returnsOf(storedLabel.text, 's73_required_child_labels')).toBe(`{ label: ${STORED_VALUE} }[]`)
   })
 
   // asserted live, outside the marker below: a marker that fails on an absent or errored row stays green
@@ -266,10 +267,12 @@ describe('F2: a declaration about a stored column removes that column, not the N
     expect(planned(storedLabel.text, 's73_required_child_labels')).toBe(true)
   })
 
+  // the optional NULL is the nullable-key sibling's only: the required-key sibling's exact type is asserted in the control above
   it('gives both siblings the claimed value, in the RPC row and in Functions.Returns (what the marker needs)', () => {
+    const value = escapeRegExp(STORED_VALUE)
     for (const name of ['s73_child_labels', 's73_required_child_labels']) {
-      expect(rowOf(storedLabel.text, name)).toMatch(new RegExp(`^label: ${escapeRegExp(STORED_VALUE)}( \\| null)?$`))
-      expect(returnsOf(storedLabel.text, name)).toContain(STORED_VALUE)
+      expect(rowOf(storedLabel.text, name)).toMatch(new RegExp(`^label: ${value}( \\| null)?$`))
+      expect(returnsOf(storedLabel.text, name)).toMatch(new RegExp(`^\\{ label: ${value}( \\| null)? \\}\\[\\]$`))
     }
   })
 
