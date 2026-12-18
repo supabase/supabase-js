@@ -637,6 +637,8 @@ const { data } = await supabase
 ```
 
 A to-one embed in that response is proven like a read's: a `NOT NULL` column with a validated foreign key is non-null.
+At the root of a response an `INSTEAD OF` trigger or an `INSTEAD` rule answers, neither the proof nor a declaration
+applies: the key is the interception's, so the embed stays nullable.
 PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, so the one case
 it can miss is an embed of the written relation itself (a self-referential key, or a row the same statement inserts): that
 embed stays nullable (planner reason `write`). The same holds when the embed target or the written relation is a view,
