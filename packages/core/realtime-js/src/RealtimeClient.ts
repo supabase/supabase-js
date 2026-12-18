@@ -87,6 +87,9 @@ export type RealtimeClientOptions = {
    * expiry with no automatic resubscribe. So, plan for some call time and overhead,
    * i.e. if hearbeats happen every 25 seconds and your token is still valid for 27
    * seconds it's probably safer to refresh right now rather than risk a race condition.
+   *
+   * Return `null` when no user is signed in: the client clears the token it stored and
+   * sends the API key to the joined channels in its place.
    */
   accessToken?: () => Promise<string | null>
   disconnectOnEmptyChannelsAfterMs?: number
@@ -672,6 +675,10 @@ export default class RealtimeClient {
 
     if (this.accessTokenValue != tokenToSend) {
       this.accessTokenValue = tokenToSend
+      // The server ignores an `access_token` message whose value is null and keeps the token the
+      // channel has. So when the token is cleared, a joined channel gets the API key instead,
+      // which is what the server falls back to on a join without a token.
+      const tokenToPush = tokenToSend ?? this.apiKey
       this.channels.forEach((channel) => {
         const payload = {
           access_token: tokenToSend,
@@ -680,9 +687,9 @@ export default class RealtimeClient {
 
         channel.updateJoinPayload(payload)
 
-        if (channel.joinedOnce && channel.channelAdapter.isJoined()) {
+        if (tokenToPush && channel.joinedOnce && channel.channelAdapter.isJoined()) {
           channel.channelAdapter.push(CHANNEL_EVENTS.access_token, {
-            access_token: tokenToSend,
+            access_token: tokenToPush,
           })
         }
       })
