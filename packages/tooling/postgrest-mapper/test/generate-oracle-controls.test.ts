@@ -105,7 +105,7 @@ describe('F1: IS DISTINCT FROM calls the equality operator of the type', () => {
     expect(rowOf(plain.text, 's73_distinct_builtin')).toBe('differs: boolean')
   })
 
-  it.failing('F1: does not prove a user equality operator true or false', () => {
+  it('F1: does not prove a user equality operator true or false', () => {
     expect(rowOf(plain.text, 's73_distinct_user_equality')).toBe('differs: boolean | null')
   })
 })

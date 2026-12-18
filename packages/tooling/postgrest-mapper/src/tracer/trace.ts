@@ -436,6 +436,47 @@ function mayBeShadowed(
   )
 }
 
+/** The types whose `=` has the two of them for operands in `pg_catalog`: the exact match of an operator lookup */
+const EXACT_EQUALITY = new Set([
+  'bool', 'int2', 'int4', 'int8', 'float4', 'float8', 'numeric', 'text', 'bpchar', 'uuid', 'date', 'time', 'timetz',
+  'timestamp', 'timestamptz', 'interval', 'bytea', 'jsonb',
+]) // prettier-ignore
+
+/**
+ * Whether the `=` that `IS [NOT] DISTINCT FROM` calls for two values is a builtin one, which is true or false for any
+ * two values that are not NULL. Along the search path of a function body, that is where no operator `=` of the path's
+ * schemas may be chosen instead (`mayBeShadowed`), or where both operands are of one builtin type and `pg_catalog` is
+ * searched before every schema of the path: the operator lookup takes the first operator of the path whose operand types
+ * are exactly those, which is then the `pg_catalog` one. A view's text keeps no operator for it (`pg_get_viewdef` writes
+ * the keyword alone), so there both operands must be of a builtin type, or untyped: only a type of the application can
+ * have an operator of its own, and an untyped literal or NULL takes the type of the other operand.
+ */
+function builtinEquality(index: CatalogIndex, ctx: Ctx, operands: readonly Verdict[]): boolean {
+  const defined = ctx.userDefinitions
+  if (defined !== undefined) {
+    if (!mayBeShadowed(ctx, 'operators', ['='], '=')) return true
+    if (defined.unknownSchema || defined.types === null || defined.types.length > 0) return false
+    const types = new Set(
+      operands.flatMap((v) => {
+        if (v.exact !== undefined)
+          return v.exact.schema === 'pg_catalog' && v.exact.dims === 0 ? [v.exact.name] : ['']
+        return v.type === UNKNOWN ? [] : [v.type ?? '']
+      })
+    )
+    return types.size === 0 || (types.size === 1 && EXACT_EQUALITY.has([...types][0]!))
+  }
+  return operands.every((v) => {
+    if (v.exact === undefined) {
+      const name = v.type?.replace(/(\[\])+$/, '')
+      return (
+        v.type === UNKNOWN || (name !== undefined && name !== 'record' && BUILTIN_TYPES.has(name))
+      )
+    }
+    const base = baseType(index, v.exact)
+    return base?.schema === 'pg_catalog' && base.name !== 'record'
+  })
+}
+
 /** The name of a `pg_catalog` operator as an A_Expr writes it (`+`, or `OPERATOR(pg_catalog.+)`), `undefined` for another */
 function operatorName(expr: Node): string | undefined {
   if (expr?.kind !== 'AEXPR_OP') return undefined
@@ -1171,14 +1212,24 @@ class Run {
     if (op !== 'SETOP_NONE') {
       const left = await this.select(stmt.larg, inner, true)
       const right = await this.select(stmt.rarg, inner, true)
-      return this.setOperation(op, left, right)
+      return this.selected(stmt, this.setOperation(op, left, right))
     }
     if (stmt.valuesLists?.length) {
       const guarantee = await this.guaranteesRow(stmt, EMPTY, inner)
       if (guarantee) this.guarantees.set(stmt, guarantee)
-      return this.values(stmt, inner)
+      return this.selected(stmt, await this.values(stmt, inner))
     }
     return this.simple(stmt, inner, arm)
+  }
+
+  /**
+   * `cols`, the columns of a set operation or a VALUES list, as `stmt`'s own LIMIT, OFFSET or FETCH leaves them. The NULL
+   * a column has in the rows of one arm or one row is the query's only where that row is returned, and the selection may
+   * leave it out (the sort that goes with it can put it last): the column is as nullable as it was, and no NULL of the
+   * query is left to refuse a declaration with. `guaranteesRow` reads the same clauses.
+   */
+  private selected(stmt: Node, cols: Col[]): Col[] {
+    return stmt.limitCount || stmt.limitOffset ? cols.map(withoutNulls) : cols
   }
 
   /**
@@ -2103,13 +2154,25 @@ class Run {
         }
         return { nullable: false, ...BOOL }
       }
-      // `IS [NOT] NULL`, `IS [NOT] TRUE / FALSE / UNKNOWN` and `IS [NOT] DISTINCT FROM` answer true or false for any operand
+      // `IS [NOT] NULL` and `IS [NOT] TRUE / FALSE / UNKNOWN` answer true or false for any operand
       case 'NullTest':
       case 'BooleanTest':
         return { nullable: false, ...BOOL }
       case 'A_Expr':
         if (n.kind === 'AEXPR_DISTINCT' || n.kind === 'AEXPR_NOT_DISTINCT') {
-          return { nullable: false, ...BOOL }
+          // a NULL operand is decided without a call, but two that are not are compared by the equality operator, and
+          // the NULL it returns is the result's (execExprInterp.c, EEOP_DISTINCT). No evidence of a NULL: unknown
+          // is not one
+          const left = await this.expr(n.lexpr, scope, ctx, grouping)
+          const right = await this.expr(n.rexpr, scope, ctx, grouping)
+          return builtinEquality(this.catalog, ctx, [left, right])
+            ? { nullable: false, ...BOOL }
+            : {
+                ...nullable(
+                  'IS [NOT] DISTINCT FROM may call an equality operator that returns NULL'
+                ),
+                ...BOOL,
+              }
         }
         return this.operator(n, scope, ctx, grouping)
       default:
