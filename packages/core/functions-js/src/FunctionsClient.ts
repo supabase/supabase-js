@@ -92,7 +92,7 @@ export class FunctionsClient {
    *   for the signed-in user's JWT (or a custom auth token) — when there is no session, a
    *   new-format API key (`sb_publishable_…` / `sb_secret_…`) is not sent as a Bearer token.
    * - Invoke params generally match the [Fetch API](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API) spec.
-   * - When you pass in a body to your function, we automatically attach the Content-Type header for `Blob`, `ArrayBuffer`, `File`, `FormData` and `String`. If it doesn't match any of these types we assume the payload is `json`, serialize it and attach the `Content-Type` header as `application/json`. You can override this behavior by passing in a `Content-Type` header of your own.
+   * - When you pass in a body to your function, we automatically attach the Content-Type header for `Blob`, `ArrayBuffer`, `File`, `FormData`, `ReadableStream` and `String`. If it doesn't match any of these types we assume the payload is `json`, serialize it and attach the `Content-Type` header as `application/json`. You can override this behavior by passing in a `Content-Type` header of your own.
    * - Responses are automatically parsed as `json`, `blob` and `form-data` depending on the `Content-Type` header sent by your function. Responses are parsed as `text` by default.
    *
    * @example Basic invocation
@@ -223,11 +223,19 @@ export class FunctionsClient {
         url.searchParams.set('forceFunctionRegion', region)
       }
       let body: any
+      let duplex: 'half' | undefined
       // HTTP header names are case-insensitive, so detect a caller-supplied Content-Type
       // regardless of casing — otherwise the SDK injects a second, conflicting Content-Type.
       const hasContentTypeHeader =
         !!headers && Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')
-      if (functionArgs && !hasContentTypeHeader) {
+      if (typeof ReadableStream !== 'undefined' && functionArgs instanceof ReadableStream) {
+        // send the stream as-is; fetch needs `duplex: 'half'` for a streaming request body
+        if (!hasContentTypeHeader) {
+          _headers['Content-Type'] = 'application/octet-stream'
+        }
+        body = functionArgs
+        duplex = 'half'
+      } else if (functionArgs && !hasContentTypeHeader) {
         if (
           (typeof Blob !== 'undefined' && functionArgs instanceof Blob) ||
           functionArgs instanceof ArrayBuffer
@@ -290,6 +298,7 @@ export class FunctionsClient {
         headers: { ..._headers, ...this.headers, ...headers },
         body,
         signal: effectiveSignal,
+        ...(duplex ? { duplex } : {}),
       }).catch((fetchError) => {
         throw new FunctionsFetchError(fetchError)
       })
