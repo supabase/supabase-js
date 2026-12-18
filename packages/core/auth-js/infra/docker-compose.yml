@@ -164,7 +164,7 @@ services:
       timeout: 3s
       retries: 10
   ecdsa_p384_jwt_key: # Signup enabled, autoconfirm on
-    image: supabase/auth:v2.185.0
+    image: supabase/auth:v2.200.0
     ports:
       - '9995:9995'
     environment:
