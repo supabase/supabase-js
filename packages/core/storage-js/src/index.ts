@@ -14,6 +14,9 @@ export { default as VectorDataApi } from './packages/VectorDataApi'
 export { default as VectorIndexApi } from './packages/VectorIndexApi'
 export type { CreateIndexOptions } from './packages/VectorIndexApi'
 
+export { applyTransformOptsToQuery, publicObjectUrl } from './lib/common/publicObjectUrl'
+export type { PublicObjectUrlOptions } from './lib/common/publicObjectUrl'
+
 // Types and Errors
 export * from './lib/types'
 export * from './lib/common/errors'

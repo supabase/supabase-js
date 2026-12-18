@@ -818,6 +818,14 @@ features:
     status: implemented
     symbols:
       - default.getPublicUrl
+    supporting_symbols:
+      - publicObjectUrl
+      - applyTransformOptsToQuery
+      - PublicObjectUrlOptions
+      - PublicObjectUrlOptions.cacheNonce
+      - PublicObjectUrlOptions.download
+      - PublicObjectUrlOptions.transform
+      - PublicObjectUrlOptions.versionId
   storage.file_buckets.list_file_buckets:
     status: implemented
     symbols:
