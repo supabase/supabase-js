@@ -3454,10 +3454,10 @@ declare global {
         }
         s21_account_rollup: {
           Row: {
-            id: number
+            id: number | null
             secret: string | null
             name: string | null
-            n: number
+            n: number | null
           }
           FactColumns: 'id' | 'n' | 'name' | 'secret'
           Relationships: []
@@ -7668,7 +7668,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             flagged: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -7680,8 +7680,8 @@ declare global {
         s26_identity_rows: {
           Args: Record<string, never>
           Returns: {
-            id: number
-            n: number
+            id: number | null
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -7708,7 +7708,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             marker: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8118,9 +8118,9 @@ declare global {
         s31_star_kept: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             bio: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8132,10 +8132,10 @@ declare global {
         s31_star_ordinal: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             bio: string | null
             marker: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8149,7 +8149,7 @@ declare global {
           Returns: {
             id: number | null
             bio: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8438,7 +8438,7 @@ declare global {
         s42_grouped_identity_cast: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             amount: number | null
           }[]
           SetofOptions: {
@@ -8451,8 +8451,8 @@ declare global {
         s42_grouped_other_arithmetic: {
           Args: Record<string, never>
           Returns: {
-            id: number
-            amount: number
+            id: number | null
+            amount: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8464,7 +8464,7 @@ declare global {
         s42_grouped_same_spelling: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             amount: number | null
           }[]
           SetofOptions: {
@@ -8489,7 +8489,7 @@ declare global {
         s44_grouped_integer_spelling: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             ok: boolean | null
           }[]
           SetofOptions: {
@@ -8502,7 +8502,7 @@ declare global {
         s44_grouped_meaningful_cast: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             amount: number | null
           }[]
           SetofOptions: {
@@ -8515,8 +8515,8 @@ declare global {
         s44_grouped_other_integer: {
           Args: Record<string, never>
           Returns: {
-            id: number
-            ok: boolean
+            id: number | null
+            ok: boolean | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8530,7 +8530,7 @@ declare global {
           Returns: {
             id: number | null
             bio: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8542,12 +8542,12 @@ declare global {
         s44_star_rollup_meaningful_cast: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             name: string | null
             secret: string | null
             visible: boolean | null
             metadata: Json | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8559,9 +8559,9 @@ declare global {
         s46_cast_selected_other_item: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8574,7 +8574,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8587,7 +8587,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8600,7 +8600,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8612,9 +8612,9 @@ declare global {
         s46_explicit_scale_change: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             price: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8626,7 +8626,7 @@ declare global {
         s46_grouped_inner_identity_cast: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             amount: number | null
           }[]
           SetofOptions: {
@@ -8639,7 +8639,7 @@ declare global {
         s46_grouped_inner_meaningful_cast: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             amount: number | null
           }[]
           SetofOptions: {
@@ -8653,7 +8653,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8666,7 +8666,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8678,11 +8678,11 @@ declare global {
         s46_star_scale_change: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             name: string | null
             description: string | null
             price: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8695,7 +8695,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8708,7 +8708,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8721,7 +8721,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8734,7 +8734,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8747,7 +8747,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8760,7 +8760,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8773,7 +8773,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8786,7 +8786,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8799,7 +8799,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8812,7 +8812,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8825,7 +8825,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8838,7 +8838,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8851,7 +8851,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8864,7 +8864,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8877,7 +8877,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             status: SupabaseDatabase['public']['Enums']['user_status'] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8895,9 +8895,9 @@ declare global {
         s48_typmod_dropped: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             price: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8910,7 +8910,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             price: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8923,7 +8923,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             online: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8936,7 +8936,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8949,7 +8949,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8962,7 +8962,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8975,7 +8975,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -8988,7 +8988,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9001,7 +9001,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9014,7 +9014,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9027,7 +9027,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9040,7 +9040,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             online: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9053,7 +9053,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9066,7 +9066,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9079,7 +9079,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9092,7 +9092,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9104,8 +9104,8 @@ declare global {
         s52_array_rank_item: {
           Args: Record<string, never>
           Returns: {
-            missing: boolean
-            n: number
+            missing: boolean | null
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9118,7 +9118,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9131,7 +9131,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9144,7 +9144,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9157,7 +9157,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9170,7 +9170,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9183,7 +9183,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             id: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9196,7 +9196,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             online: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9209,7 +9209,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9234,7 +9234,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9247,7 +9247,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9260,7 +9260,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9285,7 +9285,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9298,7 +9298,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9311,7 +9311,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9324,7 +9324,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9337,7 +9337,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9350,7 +9350,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9363,7 +9363,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             present: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9376,7 +9376,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             present: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9389,7 +9389,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9402,7 +9402,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9415,7 +9415,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9428,7 +9428,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9441,7 +9441,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9454,7 +9454,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9467,7 +9467,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9480,7 +9480,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9517,7 +9517,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9530,7 +9530,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9591,7 +9591,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9604,7 +9604,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9617,7 +9617,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9630,7 +9630,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9643,7 +9643,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9656,7 +9656,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9669,7 +9669,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9682,7 +9682,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             x: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9695,7 +9695,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             label: string | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9756,7 +9756,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9769,7 +9769,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9782,7 +9782,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9795,7 +9795,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9808,7 +9808,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9821,7 +9821,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9834,7 +9834,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9847,7 +9847,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9860,7 +9860,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number[] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9873,7 +9873,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number[] | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9886,7 +9886,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -9899,7 +9899,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10104,7 +10104,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10117,7 +10117,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10130,7 +10130,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10143,7 +10143,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10156,7 +10156,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10169,7 +10169,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10182,7 +10182,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10207,7 +10207,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10268,7 +10268,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10280,8 +10280,8 @@ declare global {
         s59_coalesce_same_result: {
           Args: Record<string, never>
           Returns: {
-            k: number
-            n: number
+            k: number | null
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10377,7 +10377,7 @@ declare global {
         s59_nested_coalesce_covered: {
           Args: Record<string, never>
           Returns: {
-            label: string
+            label: string | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10510,7 +10510,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10523,7 +10523,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10560,7 +10560,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             missing: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10933,7 +10933,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10946,7 +10946,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             k: number | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -11018,8 +11018,8 @@ declare global {
         s66_int_to_bit_same_tree: {
           Args: Record<string, never>
           Returns: {
-            present: boolean
-            n: number
+            present: boolean | null
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -11032,7 +11032,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             present: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -11141,7 +11141,7 @@ declare global {
           Args: Record<string, never>
           Returns: {
             present: boolean | null
-            n: number
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -11153,8 +11153,8 @@ declare global {
         s66_union_literal_domain_same_tree: {
           Args: Record<string, never>
           Returns: {
-            present: boolean
-            n: number
+            present: boolean | null
+            n: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -11216,6 +11216,185 @@ declare global {
           Returns: {
             k: number | null
             i: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_call_case_to_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['bytea'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_call_case_to_status: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_case_param_to_status: {
+          Args: {
+            m?: SupabaseDatabase['public']['Enums']['bytea'] | null
+          }
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_case_under_rollup: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_plain_case_without_else: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_plain_group_by: {
+          Args: Record<string, never>
+          Returns: {
+            account_id: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_rollup_not_null: {
+          Args: Record<string, never>
+          Returns: {
+            account_id: number | null
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_single_set: {
+          Args: Record<string, never>
+          Returns: {
+            account_id: number | null
+            n: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_union_array_widening: {
+          Args: Record<string, never>
+          Returns: {
+            k: number[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_union_settled_literal: {
+          Args: Record<string, never>
+          Returns: {
+            k: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_using_converted_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_using_same_type_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_values_null_and_int_param: {
+          Args: {
+            n?: number | null
+          }
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s68_values_null_and_user_params: {
+          Args: {
+            m?: SupabaseDatabase['public']['Enums']['bytea'] | null
+          }
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['bytea'] | null
           }[]
           SetofOptions: {
             from: '*'
@@ -12286,1733 +12465,6 @@ declare global {
           form: 'single-scalar'
           row: number
           source: never
-        },
-      ]
-    }
-    'f|public|s46_cast_selected_over_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s46_explicit_scale_change|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number; price: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number; price: number | null; n: number }>; sources: { id: 'id'; price: 'price'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s46_star_enum_identity|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>
-          source: { row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>; sources: { status: 'status'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_bare_target_builtin_first|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_bare_target_implicit_builtin|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_bare_target_keyword|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_bare_target_qualified|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_bare_target_shadowed|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_case_every_branch|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_case_one_branch|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_coalesce_disjoint_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_coalesce_grand_total|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_computed_enum_explicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>
-          source: { row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>; sources: { status: 'status'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_cte_typmod_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_cte_typmod_repeated|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_enum_text_of_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_matview_enum_explicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>
-          source: { row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>; sources: { status: 'status'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_matview_enum_star|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>
-          source: { row: PgrstObject<{ status: SupabaseDatabase['public']['Enums']['user_status'] | null; n: number }>; sources: { status: 'status'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_typmod_repeated|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ price: number | null; n: number }>
-          source: { row: PgrstObject<{ price: number | null; n: number }>; sources: { price: 'price'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s48_user_cast_of_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ online: boolean | null; n: number }>
-          source: { row: PgrstObject<{ online: boolean | null; n: number }>; sources: { online: 'online'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_coalesce_case_over_omitted|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_coalesce_conditional_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_count_kept_by_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_count_rollup_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_dotted_other_domain|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: string | null; n: number }>
-          source: { row: PgrstObject<{ x: string | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_dotted_own_domain|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: string | null; n: number }>
-          source: { row: PgrstObject<{ x: string | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_enum_text_case_without_else|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_enum_text_redundant_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_private_domain_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ online: boolean | null; n: number }>
-          source: { row: PgrstObject<{ online: boolean | null; n: number }>; sources: { online: 'online'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_private_domain_text|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_unknown_target_identity|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_values_kept_by_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s50_values_rollup_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ x: number | null; n: number }>
-          source: { row: PgrstObject<{ x: number | null; n: number }>; sources: { x: 'x'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_array_rank_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean; n: number }>
-          source: { row: PgrstObject<{ missing: boolean; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_array_rank_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_builtin_target_implicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_builtin_target|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target_catalog_first|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target_implicit|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_bare_domain_target|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ id: number | null; n: number }>
-          source: { row: PgrstObject<{ id: number | null; n: number }>; sources: { id: 'id'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_body_domain_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ online: boolean | null; n: number }>
-          source: { row: PgrstObject<{ online: boolean | null; n: number }>; sources: { online: 'online'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_domain_literal|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_join_and_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_null_and_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_text_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_two_cases|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_coalesce_two_joins|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s52_null_column_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_string_agg_bytea|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_string_agg_text|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_typed_literal_other_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_typed_literal_same_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_value_column_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_domain_all|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ present: boolean | null; n: number }>
-          source: { row: PgrstObject<{ present: boolean | null; n: number }>; sources: { present: 'present'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_domain_literal|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ present: boolean | null; n: number }>
-          source: { row: PgrstObject<{ present: boolean | null; n: number }>; sources: { present: 'present'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_numeric_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_numeric_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_text_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s52_values_text_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null; n: number }>
-          source: { row: PgrstObject<{ label: string | null; n: number }>; sources: { label: 'label'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_arith_other_result|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_arith_same_result|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_agg_domain_base|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_agg_domain|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_name_of_void|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_name_owned|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_other_type|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number[] | null; n: number }>
-          source: { row: PgrstObject<{ k: number[] | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_array_two_spellings|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number[] | null; n: number }>
-          source: { row: PgrstObject<{ k: number[] | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_function_other_hop|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_function_stacked_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_cast_empty_set|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_complementary_third_star|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_complementary_third|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_disjoint_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_empty_set|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_left_join_matched_count|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ total: number }>
-          source: { row: PgrstObject<{ total: number }>; sources: { total: 'total' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_left_join_matched_lone|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_left_join_matched|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_nested_coalesce|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_operator|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_self_join|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_grouped_union|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_intersect_always_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_intersect_conditional_arms|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s57_pg_prefixed_domain_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_pg_prefixed_domain|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_string_agg_builtin_bytea|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_string_agg_text|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s57_string_agg_user_bytea|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_array_agg_domain_array_name|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_array_agg_other_domain_array|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_case_disjoint_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_case_other_result|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_case_over_rollup_covered|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_case_over_rollup|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_coalesce_case_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_coalesce_null_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_coalesce_other_result|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_coalesce_same_result|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number; n: number }>
-          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s59_flat_coalesce_lone|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_intersect_converting_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_intersect_text_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string | null }>
-          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_lateral_values_disjoint_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_named_projection_lone|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_named_projection_matched|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_named_projection_unmatched|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_nested_coalesce_covered|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string }>
-          source: { row: PgrstObject<{ label: string }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_nested_coalesce_lone|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s59_union_disjoint_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s59_view_projection_matched|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ label: string | null }>
-          source: { row: PgrstObject<{ label: string | null }>; sources: { label: 'label' } }
-        },
-      ]
-    }
-    'f|public|s61_array_identity_cast_covered|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string[] | null }>
-          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_array_identity_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string[] | null }>
-          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_except_converting_marker|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_except_grand_total_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_except_grand_total_remains|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_except_grand_total|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_except_matching_marker|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number }>
-          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_function_cast_path_differs|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s61_function_cast_path_supplied|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s61_intersect_untyped_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string[] | null }>
-          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_intersect_untyped_value|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string[] | null }>
-          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s61_unlisted_array_name|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ missing: boolean | null; n: number }>
-          source: { row: PgrstObject<{ missing: boolean | null; n: number }>; sources: { missing: 'missing'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s62_case_converted_arm|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_case_key_fallback|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string }>
-          source: { row: PgrstObject<{ k: string }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_case_key_kept_star|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string | null }>
-          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_case_key_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string | null }>
-          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_case_key_stored|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string | null }>
-          source: { row: PgrstObject<{ k: string | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_case_same_type_arm|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_coalesce_converted_arm|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_coalesce_same_type_arm|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_join_after_sets_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_join_after_sets_value|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_named_keys_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_named_keys_unmatched|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_named_rollup_kept|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_named_rollup_omitted|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_where_none|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_where_status_case|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_where_status_coalesce|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s62_where_status_null|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_case_else_after_filter|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_case_null_converted|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_coalesce_null_converted|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
-          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_coalesce_over_omitted|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_except_removes_total|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_filter_on_grouping|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_having_over_sets|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_join_over_sets_filter|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_named_rollup_set_filter|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_omitted_item_cast|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_omitted_item_operator|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_omitted_item|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_typmod_identity_double|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s64_typmod_identity_single|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null; n: number }>
-          source: { row: PgrstObject<{ k: number | null; n: number }>; sources: { k: 'k'; n: 'n' } }
-        },
-      ]
-    }
-    'f|public|s64_union_three_arms|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: string[] | null }>
-          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
-        },
-      ]
-    }
-    'f|public|s64_using_mixed_type|*': {
-      calls: [
-        {
-          allowed: never
-          method: 'POST'
-          form: 'rows'
-          row: PgrstObject<{ k: number | null }>
-          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
         },
       ]
     }
