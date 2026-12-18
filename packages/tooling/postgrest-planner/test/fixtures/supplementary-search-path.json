@@ -126,6 +126,11 @@
             "target": "extensions.geometry"
         },
         {
+            "method": "f",
+            "source": "public.bytea",
+            "target": "public.user_status"
+        },
+        {
             "method": "i",
             "source": "public.bytea",
             "target": "text"
@@ -2201,6 +2206,27 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s59_items",
+            "schema": "public",
+            "element": "public.s59_items"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s59_matched",
+            "schema": "public",
+            "element": "public.s59_matched"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s59_other",
+            "schema": "public",
+            "element": "public.s59_other"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_s60_insert_both",
             "schema": "public",
             "element": "public.s60_insert_both"
@@ -4141,6 +4167,27 @@
             "base": null,
             "kind": "c",
             "name": "s58_trigger_over_rule_predicate",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s59_items",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s59_matched",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "s59_other",
             "schema": "public",
             "element": null
         },
@@ -11739,6 +11786,440 @@
             "volatility": "s"
         },
         {
+            "name": "s59_array_agg_domain_array_name",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "missing",
+                    "type": "boolean"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_array_agg_other_domain_array",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "missing",
+                    "type": "boolean"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_case_disjoint_sets",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_case_other_result",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "double precision"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_case_over_rollup",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_case_over_rollup_covered",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_coalesce_case_fallback",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_coalesce_null_fallback",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_coalesce_other_result",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "double precision"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_coalesce_same_result",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "double precision"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_flat_coalesce_lone",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_intersect_converting_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_intersect_text_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_lateral_values_disjoint_sets",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_named_projection_lone",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_named_projection_matched",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_named_projection_unmatched",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_nested_coalesce_covered",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_nested_coalesce_lone",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_status_of_bytea",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": false
+            },
+            "argTypes": [
+                "public.bytea"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s59_union_disjoint_sets",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s59_view_projection_matched",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "s60_write_item",
             "schema": "public",
             "returns": {
@@ -15788,6 +16269,56 @@
             ]
         },
         {
+            "kind": "r",
+            "name": "s59_items",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "account_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "status",
+                    "attnum": 3
+                },
+                {
+                    "name": "name",
+                    "attnum": 4
+                },
+                {
+                    "name": "tag",
+                    "attnum": 5
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s59_matched",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "a",
+                    "attnum": 1
+                },
+                {
+                    "name": "b",
+                    "attnum": 2
+                },
+                {
+                    "name": "c",
+                    "attnum": 3
+                },
+                {
+                    "name": "n",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
             "kind": "v",
             "name": "s60_insert_both",
             "schema": "public",
@@ -16615,6 +17146,10 @@
         {
             "source": "integer",
             "target": "bigint"
+        },
+        {
+            "source": "public.bytea",
+            "target": "public.user_status"
         },
         {
             "source": "smallint",

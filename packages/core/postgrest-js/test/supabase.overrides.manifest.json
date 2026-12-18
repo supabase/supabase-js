@@ -1,6 +1,6 @@
 {
-  "generator": 45,
-  "schemaInputFingerprint": "6188dcf42000f0d25b096cff6aeff051be59c8cff271be671860570d98aaab08",
+  "generator": 46,
+  "schemaInputFingerprint": "6971c93ea7551b5bf0915cbde68f58cb367e1328b99e9600aeeae9f429135135",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1796,7 +1796,7 @@
     }
   ],
   "coverage": {
-    "relations": 255,
+    "relations": 257,
     "proofs": 352,
     "claims": 22,
     "redundant": 0,
