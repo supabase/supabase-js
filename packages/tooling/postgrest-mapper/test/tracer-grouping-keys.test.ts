@@ -2825,3 +2825,230 @@ describe('a named column projection keeps what a matched join recovers (c22a: B2
     expect(await view('a', 'where n is not null')).toEqual(['k:null!'])
   })
 })
+
+describe('the NULLs of the sets, read after the grouping (c23c: B23 F2, F3, F5, F6, F7)', () => {
+  // `stock` is the table the review reads: the identifiers have a value in every row, the status does not
+  const stock: CatalogRelation = {
+    schema: 'public',
+    name: 'stock',
+    kind: 'table',
+    columns: [
+      col('id', 'bigint', true),
+      col('account_id', 'bigint', true),
+      col('status', 'public.user_status'),
+      col('name', 'text'),
+    ],
+  }
+  const own: TraceCatalog = { ...catalog, relations: [...catalog.relations, stock] }
+  // a one-way implicit cast whose function may be called for NULL: `bytea` to `user_status`
+  const converting: TraceCatalog = {
+    ...own,
+    functionCasts: [{ source: 'public.bytea', target: 'public.user_status' }],
+  }
+  const totals = `g as materialized (
+      select id, account_id, status, count(*) as n from stock
+      group by grouping sets ((id, account_id, status), ()))`
+
+  describe('a NULL made after the grouping is no NULL of any set, joined or not (F2)', () => {
+    const joined = (outer: string) =>
+      columns(
+        `with ${totals} select ${outer} as k from g left join (values (0::bigint)) d(v) on g.id is null`,
+        ['k'],
+        own
+      )
+
+    it('does not count the NULL an outer join makes after the sets as the NULL of the grand total', async () => {
+      // the grand total has no `id`, and the join gives it `0` exactly there: every row has a value
+      expect(
+        await joined(
+          'coalesce(case when n > 1 then id else account_id end, case when g.id is null then d.v end)'
+        )
+      ).toEqual(['k:null'])
+      expect(await joined('coalesce(case when n > 1 then id else account_id end, d.v)')).toEqual([
+        'k:null',
+      ])
+      // under a strict operator, which carries the sets of its operands
+      expect(
+        await joined('coalesce(case when n > 1 then id else account_id end, d.v + 1)')
+      ).toEqual(['k:null'])
+    })
+
+    it('has a NULL in the grand total where the other argument is a NULL constant or none', async () => {
+      // the controls: nothing but a NULL is left in the set both columns are omitted from
+      expect(
+        await joined('coalesce(case when n > 1 then id else account_id end, null::bigint)')
+      ).toEqual(['k:null!'])
+      expect(await joined('case when n > 1 then id else account_id end')).toEqual(['k:null!'])
+      expect(await joined('coalesce(id, null::bigint)')).toEqual(['k:null!'])
+    })
+  })
+
+  describe('a predicate that proves a column of the sets removes the sets that omit it (F3)', () => {
+    const where = (outer: string, filter: string, from = 'g') =>
+      columns(`with ${totals} select ${outer} as k from ${from} ${filter}`, ['k'], own)
+
+    it('has no grand total in the rows a filter on the status leaves', async () => {
+      // the status is omitted from the grand total alone: every row that remains has both identifiers
+      expect(
+        await where('case when n > 1 then id else account_id end', 'where status is not null')
+      ).toEqual(['k:null'])
+      expect(await where('coalesce(id, account_id)', 'where status is not null')).toEqual([
+        'k:null',
+      ])
+      expect(await where('id', 'where status is not null')).toEqual(['k:null'])
+    })
+
+    it('keeps the grand total where nothing proves a column of the sets', async () => {
+      // the controls: no filter, a filter on a column no set omits, one that proves nothing, and the other columns of
+      // the SELECT that a filter on one use leaves alone
+      expect(await where('case when n > 1 then id else account_id end', '')).toEqual(['k:null!'])
+      expect(await where('coalesce(id, account_id)', '')).toEqual(['k:null!'])
+      expect(await where('case when n > 1 then id else account_id end', 'where n > 1')).toEqual([
+        'k:null!',
+      ])
+      expect(
+        await where('case when n > 1 then id else account_id end', 'where status is null')
+      ).toEqual(['k:null!'])
+      expect(
+        await where(
+          'case when x.n > 1 then x.id else x.account_id end',
+          'where y.status is not null',
+          'g x, g y'
+        )
+      ).toEqual(['k:null!'])
+    })
+  })
+
+  describe('a CASE and a COALESCE import the NULL of a set through a conversion that keeps NULL only (F5)', () => {
+    const src = `src as materialized (select status, 'a'::public.bytea as tag from stock where status is not null),
+      h as materialized (
+        select status, tag, grouping(status) as subtotal from src group by grouping sets ((status, tag), ()))`
+    const over = (outer: string, of: TraceCatalog) =>
+      columns(`with ${src} select ${outer} as k from h`, ['k'], of)
+
+    it('has no NULL in the grand total where the cast function of an argument gives its NULL a value', async () => {
+      // the grand total omits both, and `bytea` becomes `ONLINE` there: every row has a value
+      expect(await over('case when subtotal = 1 then tag else status end', converting)).toEqual([
+        'k:null',
+      ])
+      expect(await over('case when subtotal = 1 then status else tag end', converting)).toEqual([
+        'k:null',
+      ])
+      expect(await over('coalesce(tag, status)', converting)).toEqual(['k:null'])
+      expect(await over('coalesce(status, tag)', converting)).toEqual(['k:null'])
+    })
+
+    it('has the NULL of the grand total where every conversion keeps NULL', async () => {
+      // the controls: the same query where no cast function is called for NULL, and arguments of one type
+      expect(await over('case when subtotal = 1 then tag else status end', own)).toEqual([
+        'k:null!',
+      ])
+      expect(await over('coalesce(tag, status)', own)).toEqual(['k:null!'])
+      expect(await over('coalesce(status, status)', converting)).toEqual(['k:null!'])
+      expect(await over('case when subtotal = 1 then status else status end', converting)).toEqual([
+        'k:null!',
+      ])
+    })
+
+    it('reads the sets of the SELECT the expression is in the same way', async () => {
+      const direct = (outer: string, of: TraceCatalog) =>
+        columns(
+          `with ${src.split(',\n')[0]} select ${outer} as k from src group by grouping sets ((status, tag), ())`,
+          ['k'],
+          of
+        )
+      expect(await direct('coalesce(tag, status)', converting)).toEqual(['k:null'])
+      expect(await direct('coalesce(tag, status)', own)).toEqual(['k:null!'])
+    })
+  })
+
+  describe('a NULL a CASE made below the grouping stays one when its key is kept in every set (F6)', () => {
+    const labels = `labels as materialized (
+        select case when status is null then 'none'::text end as a, id::text as c from stock)`
+    const over = (outer: string, select = 'a, c') =>
+      columns(
+        `with ${labels}, g as materialized (select ${select} from labels group by a, rollup (c)) select ${outer} as k from g`,
+        ['k'],
+        own
+      )
+
+    it('is NULL in the subtotal of the NULL group, which has no `c`', async () => {
+      expect(await over('coalesce(a, c)')).toEqual(['k:null!'])
+      expect(await over('coalesce(a, c)', '*')).toEqual(['k:null!'])
+      expect(await over('coalesce(a, c)', 'labels.a, labels.c')).toEqual(['k:null!'])
+      // under a strict operator and in a nested COALESCE
+      expect(await over("coalesce(a || 'x', c)")).toEqual(['k:null!'])
+      expect(await over('coalesce(coalesce(a, c), c)')).toEqual(['k:null!'])
+      // the key alone, and a CASE over it, which keep the NULL as before
+      expect(await over('a')).toEqual(['k:null!'])
+      expect(await over('case when c is null then a else a end')).toEqual(['k:null!'])
+    })
+
+    it('is no NULL of a set where the key has no NULL of the query, or the NULL is made after the sets', async () => {
+      // the controls: the stored NULLs of `name`, and a CASE over the columns of the sets that gives the omitted rows a value
+      expect(
+        await columns(
+          `with kept as materialized (select name as d, id::text as c from stock),
+                g as materialized (select d, c from kept group by d, rollup (c))
+           select coalesce(d, c) as k from g`,
+          ['k'],
+          own
+        )
+      ).toEqual(['k:null'])
+      expect(
+        await columns(
+          `with ${labels}, g as materialized (select a, c from labels group by a, rollup (c))
+           select coalesce(case when c is null then 'all'::text end, a) as k from g`,
+          ['k'],
+          own
+        )
+      ).toEqual(['k:null'])
+      // a value in every row next to the NULL group
+      expect(await over("coalesce(a, 'x'::text)")).toEqual(['k:nn'])
+    })
+  })
+
+  describe('a named projection recovers a column a set keeps, and leaves the rest to the match (F7)', () => {
+    const joined = (
+      group: string,
+      outer: string,
+      filter: string,
+      select = 'r.id as rid, r.account_id as acct'
+    ) =>
+      columns(
+        `with j as materialized (
+           select ${select}
+           from stock l left join stock r on r.id = l.id and l.status is not null
+           group by ${group})
+         select ${outer} as k from j ${filter}`,
+        ['k'],
+        own
+      )
+
+    it('proves the columns a set keeps non-null where the filter says the join matched', async () => {
+      // every set keeps both columns of `r`, and the rollup is of another column
+      expect(
+        await joined('r.id, r.account_id, rollup (l.id)', 'acct', 'where rid is not null')
+      ).toEqual(['k:nn'])
+      expect(
+        await joined('r.id, r.account_id, rollup (l.id)', 'rid', 'where acct is not null')
+      ).toEqual(['k:nn'])
+      // the column that is rolled up proves the match for the one the sets keep, as the star does
+      expect(await joined('r.account_id, rollup (r.id)', 'acct', 'where rid is not null')).toEqual([
+        'k:nn',
+      ])
+    })
+
+    it('keeps the NULL of an unmatched join, and the NULL of a column that a set leaves out', async () => {
+      // the controls: no filter says the join matched, and the match gives no value to the column a set omits
+      expect(await joined('r.id, r.account_id, rollup (l.id)', 'acct', '')).toEqual(['k:null!'])
+      expect(
+        await joined('r.id, r.account_id, rollup (l.id)', 'acct', 'where l.id is not null')
+      ).toEqual(['k:null!'])
+      expect(await joined('r.account_id, rollup (r.id)', 'rid', 'where acct is not null')).toEqual([
+        'k:null!',
+      ])
+      expect(await joined('r.account_id, rollup (r.id)', 'acct', '')).toEqual(['k:null!'])
+    })
+  })
+})
