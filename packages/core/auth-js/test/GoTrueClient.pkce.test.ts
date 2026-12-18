@@ -429,3 +429,82 @@ describe('overlapping PKCE flows', () => {
     expect(tokenBodies[0].code_verifier).toEqual(JSON.parse(jar[slotKey(storageKey, flowId)]))
   })
 })
+
+describe('signUp PKCE verifier cleanup', () => {
+  function makeSignUpClient(signupReturnsSession: boolean) {
+    const store: { [key: string]: string } = {}
+    const storage = memoryLocalStorageAdapter(store)
+    const syntheticFetch = (async (input: RequestInfo | URL) => {
+      const body = String(input).includes('/signup')
+        ? signupReturnsSession
+          ? { ...SYNTHETIC_SESSION }
+          : { ...SYNTHETIC_SESSION.user }
+        : {}
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: () => Promise.resolve(body),
+      } as unknown as Response
+    }) as typeof fetch
+
+    const client = new GoTrueClient({
+      url: AUTH_URL,
+      autoRefreshToken: false,
+      persistSession: true,
+      storage,
+      flowType: 'pkce',
+      fetch: syntheticFetch,
+    })
+    // @ts-expect-error 'Allow access to protected storageKey'
+    const storageKey: string = client.storageKey
+    return { client, store, storageKey }
+  }
+
+  function verifierKeys(store: { [key: string]: string }) {
+    return Object.keys(store).filter((key) => key.endsWith('-code-verifier'))
+  }
+
+  it('removes the verifier when sign-up returns a session', async () => {
+    const { client, store } = makeSignUpClient(true)
+
+    const { data, error } = await client.signUp({
+      email: 'user@example.test',
+      password: 'synthetic-password',
+    })
+
+    expect(error).toBeNull()
+    expect(data.session).not.toBeNull()
+    expect(verifierKeys(store)).toEqual([])
+  })
+
+  it('keeps the verifier for the confirmation link when no session is returned', async () => {
+    const { client, store, storageKey } = makeSignUpClient(false)
+
+    const { data, error } = await client.signUp({
+      email: 'user@example.test',
+      password: 'synthetic-password',
+    })
+
+    expect(error).toBeNull()
+    expect(data.session).toBeNull()
+    expect(slotKeys(store, storageKey)).toHaveLength(1)
+    expect(store[`${storageKey}-code-verifier`]).toBeDefined()
+  })
+
+  it('leaves another pending flow in place when sign-up returns a session', async () => {
+    const { client, store, storageKey } = makeSignUpClient(true)
+
+    await client.signInWithOAuth({
+      provider: 'github',
+      options: { redirectTo: 'https://app.example.test/auth/callback', skipBrowserRedirect: true },
+    })
+    const [pendingSlot] = slotKeys(store, storageKey)
+    const pendingVerifier = store[pendingSlot]
+
+    await client.signUp({ email: 'user@example.test', password: 'synthetic-password' })
+
+    expect(slotKeys(store, storageKey)).toEqual([pendingSlot])
+    expect(store[pendingSlot]).toEqual(pendingVerifier)
+  })
+})
