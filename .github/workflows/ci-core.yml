@@ -213,12 +213,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Setup Supabase CLI beta
+        id: supabase-cli
+        uses: ./.github/actions/setup-supabase-cli-beta
       - name: Cache Supabase Docker images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: docker-cache
         with:
           path: /tmp/supabase-docker-images
-          key: supabase-docker-auth-${{ hashFiles('package.json', 'packages/core/auth-js/test/supabase/**') }}
+          key: supabase-docker-auth-${{ steps.supabase-cli.outputs.version }}-${{ hashFiles('package.json', 'packages/core/auth-js/test/supabase/**') }}
       - name: Load cached Docker images
         if: steps.docker-cache.outputs.cache-hit == 'true'
         run: |
@@ -296,12 +299,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Setup Supabase CLI beta
+        id: supabase-cli
+        uses: ./.github/actions/setup-supabase-cli-beta
       - name: Cache Supabase Docker images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: docker-cache
         with:
           path: /tmp/supabase-docker-images
-          key: supabase-docker-storage-${{ hashFiles('package.json', 'packages/core/storage-js/test/supabase/**') }}
+          key: supabase-docker-storage-${{ steps.supabase-cli.outputs.version }}-${{ hashFiles('package.json', 'packages/core/storage-js/test/supabase/**') }}
       - name: Load cached Docker images
         if: steps.docker-cache.outputs.cache-hit == 'true'
         run: |
@@ -447,12 +453,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Setup Supabase CLI beta
+        id: supabase-cli
+        uses: ./.github/actions/setup-supabase-cli-beta
       - name: Cache Supabase Docker images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: docker-cache
         with:
           path: /tmp/supabase-docker-images
-          key: supabase-docker-postgrest-${{ hashFiles('package.json', 'packages/core/postgrest-js/test/**') }}
+          key: supabase-docker-postgrest-${{ steps.supabase-cli.outputs.version }}-${{ hashFiles('package.json', 'packages/core/postgrest-js/test/**') }}
       - name: Load cached Docker images
         if: steps.docker-cache.outputs.cache-hit == 'true'
         run: |
@@ -515,6 +524,8 @@ jobs:
       - name: Verify generated types are in sync
         if: steps.check_codegen.outputs.changed == 'true'
         run: pnpm run codegen:check:postgrest
+        env:
+          SUPABASE_CLI_BINARY_OVERRIDE: ''
         timeout-minutes: 5
       - name: Skip codegen check
         if: steps.check_codegen.outputs.changed != 'true'
