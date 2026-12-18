@@ -349,6 +349,13 @@ export default class GoTrueClient {
    * immediately. Flushed (in order) by `initialize()` after `initializePromise`
    * settles.
    */
+  /**
+   * Access token of the last session passed to `_notifyAllSubscribers`, or
+   * `null` after an event without a session. `_recoverAndRefresh` compares
+   * the stored session against it, so a visibility change does not re-emit
+   * `SIGNED_IN` for a session this client has already announced.
+   */
+  private _lastNotifiedAccessToken: string | null = null
   private _pendingInitNotifications: Array<{
     event: AuthChangeEvent
     session: Session | null
@@ -5024,6 +5031,14 @@ export default class GoTrueClient {
           )
         }
       } else {
+        if (currentSession.access_token === this._lastNotifiedAccessToken) {
+          // Subscribers already received this exact session (for example a
+          // tab that becomes visible again with an unchanged session).
+          // Re-emitting SIGNED_IN would look like a new sign-in.
+          this._debug(debugName, 'session already notified, skipping SIGNED_IN notification')
+          return
+        }
+
         // no need to persist currentSession again, as we just loaded it from
         // local storage; persisting it again may overwrite a value saved by
         // another client with access to the same local storage
@@ -5236,6 +5251,8 @@ export default class GoTrueClient {
     session: Session | null,
     broadcast = true
   ) {
+    this._lastNotifiedAccessToken = session?.access_token ?? null
+
     if (this._pendingInitNotifications !== null && broadcast) {
       // We're inside initialize() before initializePromise has resolved, and
       // this notification originates from the init chain (_recoverAndRefresh),
