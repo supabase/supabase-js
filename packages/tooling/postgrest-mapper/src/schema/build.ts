@@ -198,12 +198,16 @@ export function buildTraceCatalog(
   const functionCasts = supplementary.casts
     .filter((c) => c.method === 'f')
     .map((c) => ({ source: c.source, target: c.target }))
+  const arrayTypes = [...supplementary.types, ...supplementary.referencedTypes].flatMap((t) =>
+    typeof t.element === 'string' ? [{ schema: t.schema, name: t.name, element: t.element }] : []
+  )
   return {
     relations,
     ...(options.searchPath ? { searchPath: options.searchPath } : {}),
     aggregateOverloads,
     ...(userDefinitions ? { userDefinitions } : {}),
     ...(functionCasts.length > 0 ? { functionCasts } : {}),
+    ...(arrayTypes.length > 0 ? { arrayTypes } : {}),
     listedTypes: listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name })),
   }
 }

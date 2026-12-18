@@ -637,3 +637,173 @@ describe('what makes grouping expressions one, and the sets that omit a column (
     expect(nulls(base, 'missing')).toHaveLength(1)
   })
 })
+
+// The rows of migration 00000000000059_grouping_omissions_after_the_sets.sql: a NULL made after the grouping is no NULL of a
+// set, a nested COALESCE reads as the flat one, a CASE over the columns of the sets is NULL where every result is omitted,
+// the result type of a COALESCE and a CASE tells expressions apart, the array type of a domain is the array of the domain
+// whichever way it is spelled, an INTERSECT keeps the NULL of an arm only through a conversion that keeps NULL, and a named
+// projection of a LEFT JOIN that a filter proves matched keeps the proof. `s59_items` has three rows (ids 10150-10152, the
+// second without a status and a name), so the counts are fixed.
+describe('what a NULL made after the grouping is, and the sets a nested COALESCE and a CASE read (migration 59)', () => {
+  const nulls = <T>(rows: T[], field: keyof T) => rows.filter((row) => row[field] === null)
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+
+  test('F1: a COALESCE with a CASE fallback that tests the omitted column has a value in the grand total row', async () => {
+    expectType<TypeEqual<Fns['s59_coalesce_case_fallback']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const fallback = read(await postgrest.rpc('s59_coalesce_case_fallback'))
+    expect(fallback).toHaveLength(4)
+    expect(nulls(fallback, 'k')).toHaveLength(0)
+    // the control: a NULL fallback leaves the grand total row NULL
+    expectType<TypeEqual<Fns['s59_coalesce_null_fallback']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const none = read(await postgrest.rpc('s59_coalesce_null_fallback'))
+    expect(none).toHaveLength(4)
+    expect(nulls(none, 'k')).toHaveLength(1)
+  })
+
+  test('F5: a nested COALESCE is NULL in the set that keeps only the NULL group of its first argument, as the flat one is', async () => {
+    expectType<TypeEqual<Fns['s59_flat_coalesce_lone']['Returns'][number]['label'], string | null>>(
+      true
+    )
+    const flat = read(await postgrest.rpc('s59_flat_coalesce_lone'))
+    expect(flat).toHaveLength(5)
+    expect(nulls(flat, 'label')).toHaveLength(1)
+    expectType<
+      TypeEqual<Fns['s59_nested_coalesce_lone']['Returns'][number]['label'], string | null>
+    >(true)
+    const nested = read(await postgrest.rpc('s59_nested_coalesce_lone'))
+    expect(nested).toHaveLength(5)
+    expect(nulls(nested, 'label')).toHaveLength(1)
+    // the control: every set keeps `c`, which has a value in every row
+    expectType<TypeEqual<Fns['s59_nested_coalesce_covered']['Returns'][number]['label'], string>>(
+      true
+    )
+    const covered = read(await postgrest.rpc('s59_nested_coalesce_covered'))
+    expect(covered).toHaveLength(6)
+    expect(nulls(covered, 'label')).toHaveLength(0)
+  })
+
+  test('F6: a CASE over the columns of the sets is NULL in the sets every result is omitted from', async () => {
+    expectType<TypeEqual<Fns['s59_case_over_rollup']['Returns'][number]['k'], number | null>>(true)
+    const over = read(await postgrest.rpc('s59_case_over_rollup'))
+    expect(over).toHaveLength(7)
+    expect(nulls(over, 'k')).toHaveLength(4)
+    // the controls: a result with a value in every set, and sets that omit different columns
+    expectType<
+      TypeEqual<Fns['s59_case_over_rollup_covered']['Returns'][number]['k'], number | null>
+    >(true)
+    const covered = read(await postgrest.rpc('s59_case_over_rollup_covered'))
+    expect(covered).toHaveLength(7)
+    expect(nulls(covered, 'k')).toHaveLength(0)
+    expectType<TypeEqual<Fns['s59_case_disjoint_sets']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const disjoint = read(await postgrest.rpc('s59_case_disjoint_sets'))
+    expect(disjoint).toHaveLength(5)
+    expect(nulls(disjoint, 'k')).toHaveLength(0)
+  })
+
+  test('F4: a COALESCE and a CASE of another result type are another expression, however their operands are cast', async () => {
+    expectType<TypeEqual<Fns['s59_coalesce_other_result']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const coalesce = read(await postgrest.rpc('s59_coalesce_other_result'))
+    expect(coalesce).toHaveLength(6)
+    expect(nulls(coalesce, 'k')).toHaveLength(3)
+    expectType<TypeEqual<Fns['s59_case_other_result']['Returns'][number]['k'], number | null>>(true)
+    const caseRows = read(await postgrest.rpc('s59_case_other_result'))
+    expect(caseRows).toHaveLength(6)
+    expect(nulls(caseRows, 'k')).toHaveLength(3)
+    // the control: one expression written twice is in every set
+    expectType<TypeEqual<Fns['s59_coalesce_same_result']['Returns'][number]['k'], number>>(true)
+    const same = read(await postgrest.rpc('s59_coalesce_same_result'))
+    expect(same).toHaveLength(6)
+    expect(nulls(same, 'k')).toHaveLength(0)
+  })
+
+  test('F3: the array type of a domain is the array of the domain, spelled `_name` too', async () => {
+    expectType<
+      TypeEqual<Fns['s59_array_agg_domain_array_name']['Returns'][number]['missing'], boolean>
+    >(true)
+    const named = read(await postgrest.rpc('s59_array_agg_domain_array_name'))
+    expect(named).toHaveLength(2)
+    expect(nulls(named, 'missing')).toHaveLength(0)
+    // the control: the array of another domain is another type
+    expectType<
+      TypeEqual<
+        Fns['s59_array_agg_other_domain_array']['Returns'][number]['missing'],
+        boolean | null
+      >
+    >(true)
+    const other = read(await postgrest.rpc('s59_array_agg_other_domain_array'))
+    expect(other).toHaveLength(2)
+    expect(nulls(other, 'missing')).toHaveLength(1)
+  })
+
+  test('F12: an INTERSECT has the value a cast function maps the NULL of an arm to, not the NULL', async () => {
+    expectType<
+      TypeEqual<
+        Fns['s59_intersect_converting_null']['Returns'][number]['k'],
+        SupabaseDatabase['public']['Enums']['user_status'] | null
+      >
+    >(true)
+    const converting = read(await postgrest.rpc('s59_intersect_converting_null'))
+    expect(converting).toEqual([{ k: 'ONLINE' }])
+    // the control: both arms are text, and the row without a name is the NULL of both
+    expectType<TypeEqual<Fns['s59_intersect_text_null']['Returns'][number]['k'], string | null>>(
+      true
+    )
+    const text = read(await postgrest.rpc('s59_intersect_text_null'))
+    expect(text).toEqual([{ k: null }])
+  })
+
+  test('F7: a UNION ALL and a lateral VALUES row carry no facts of the sets, and are no refusal for sets that omit different columns', async () => {
+    expectType<TypeEqual<Fns['s59_union_disjoint_sets']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const union = read(await postgrest.rpc('s59_union_disjoint_sets'))
+    expect(union).toHaveLength(6)
+    expect(nulls(union, 'k')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s59_lateral_values_disjoint_sets']['Returns'][number]['k'], number | null>
+    >(true)
+    const lateral = read(await postgrest.rpc('s59_lateral_values_disjoint_sets'))
+    expect(lateral).toHaveLength(5)
+    expect(nulls(lateral, 'k')).toHaveLength(0)
+  })
+
+  test('B22 F8: a named projection of a LEFT JOIN that a filter proves matched keeps the proof, as a star does', async () => {
+    // nine rows of the matched join, a label in each: through a CTE and through a view
+    expectType<
+      TypeEqual<Fns['s59_named_projection_matched']['Returns'][number]['label'], string | null>
+    >(true)
+    const matched = read(await postgrest.rpc('s59_named_projection_matched'))
+    expect(matched).toHaveLength(9)
+    expect(nulls(matched, 'label')).toHaveLength(0)
+    expectType<
+      TypeEqual<Fns['s59_view_projection_matched']['Returns'][number]['label'], string | null>
+    >(true)
+    const view = read(await postgrest.rpc('s59_view_projection_matched'))
+    expect(view).toHaveLength(9)
+    expect(nulls(view, 'label')).toHaveLength(0)
+    // the controls: a column of the sets read alone keeps the NULL of the sets that omit it, and an unmatched join has its own
+    expectType<
+      TypeEqual<Fns['s59_named_projection_lone']['Returns'][number]['label'], string | null>
+    >(true)
+    const lone = read(await postgrest.rpc('s59_named_projection_lone'))
+    expect(lone).toHaveLength(9)
+    expect(nulls(lone, 'label')).toHaveLength(6)
+    expectType<
+      TypeEqual<Fns['s59_named_projection_unmatched']['Returns'][number]['label'], string | null>
+    >(true)
+    const unmatched = read(await postgrest.rpc('s59_named_projection_unmatched'))
+    expect(unmatched).toHaveLength(3)
+    expect(nulls(unmatched, 'label')).toHaveLength(1)
+  })
+})

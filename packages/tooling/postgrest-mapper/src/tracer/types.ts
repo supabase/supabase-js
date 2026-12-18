@@ -218,6 +218,13 @@ export interface TraceCatalog {
    * cast to or from it keeps no NULL. Absent: not known, no type is withheld.
    */
   listedTypes?: { schema: string; name: string }[]
+  /**
+   * The arrays of the types outside `pg_catalog` the catalog lists, each with its element type as `format_type`
+   * spells it (`public.s57_tag`, `pg_catalog` names bare). `x::public._s57_tag` is the array of the element, the
+   * type a cast to `public.s57_tag[]` names. Absent: no array of such a type is known, and a cast to one keeps no
+   * identity.
+   */
+  arrayTypes?: { schema: string; name: string; element: string }[]
 }
 
 export interface TraceInput {

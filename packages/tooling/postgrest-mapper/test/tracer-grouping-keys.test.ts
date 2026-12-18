@@ -10,18 +10,11 @@ import { createTracer, type CatalogRelation, type TraceCatalog, type Tracer } fr
  */
 // the names of the types of `pg_catalog` that the tests below name (the inventory `Supplementary.catalogTypes` is on a server)
 const CATALOG_TYPES = [
-  ...[
-    'xid8',
-    'pg_node_tree',
-    'int8',
-    'int4',
-    'int2',
-    'regtype',
-    'text',
-    'numeric',
-    'float8',
-    'bytea',
-  ].flatMap((name) => [name, `_${name}`]),
+  ...['xid8', 'int8', 'int4', 'int2', 'regtype', 'text', 'numeric', 'float8', 'bytea'].flatMap(
+    (name) => [name, `_${name}`]
+  ),
+  // `pg_node_tree` and `void` have no array type: `_pg_node_tree` and `_void` are names `pg_catalog` does not own
+  'pg_node_tree',
 ]
 // `items` has the primary key `id`, so the statements below are the ones PostgreSQL accepts
 const col = (name: string, type: string, notNull = false) => ({ name, notNull, type })
@@ -1231,7 +1224,7 @@ describe('a bare type name that the definitions of the search path give (c19a: F
     })
 
     // (c20a: F1) the names pg_catalog has are its own, the ones the tracer reads as a type or not, arrays included
-    const unread = ['xid8', '_xid8', 'pg_node_tree', '_pg_node_tree']
+    const unread = ['xid8', '_xid8', 'pg_node_tree']
     const cast = (name: string) =>
       `select id, count(*) as n from items group by id::${name}, rollup (id)`
     const defining = (name: string) => ({ schema: 'public', names: [name], complete: true })
@@ -1284,8 +1277,16 @@ describe('a bare type name that the definitions of the search path give (c19a: F
     })
 
     it('is a type of the schema after pg_catalog for a name pg_catalog does not own, close as it is', async () => {
-      // a second underscore, a lookalike prefix and a name that only ends like an owned one
-      for (const name of ['__xid8', 'pgxid8', '_item_amount', 'my_xid8']) {
+      // a second underscore, a lookalike prefix, a name that only ends like an owned one and the array names of the two
+      // types of `pg_catalog` that have none (c22a: F10)
+      for (const name of [
+        '__xid8',
+        'pgxid8',
+        '_item_amount',
+        'my_xid8',
+        '_pg_node_tree',
+        '_void',
+      ]) {
         expect(await columns(cast(name), ['id', 'n'], after(defining(name)))).toEqual([
           'id:null!',
           'n:nn',
@@ -2275,5 +2276,365 @@ describe('the names pg_catalog owns are the names it has (c21a: F8)', () => {
         domain
       )
     ).toEqual(['missing:null!', 'n:nn'])
+  })
+})
+
+describe('a NULL made after the grouping is not a NULL a set made (c22a: F1)', () => {
+  const over = (select: string, grouped = 'select id from items group by rollup (id)') =>
+    columns(`with g as materialized (${grouped}) select ${select} as k from g`, ['k'])
+
+  it('makes no set NULL with a CASE fallback that tests the omitted column', async () => {
+    // the grand total has no `id`, and the CASE gives it `0` exactly there: no row is NULL
+    expect(await over('coalesce(id, case when id is null then 0::bigint end)')).toEqual(['k:null'])
+    expect(
+      await over(
+        'coalesce(id, case when id is null then 0::bigint end)',
+        'select id from items group by rollup (id)'
+      )
+    ).toEqual(['k:null'])
+    // under an operator, and nested in another COALESCE
+    expect(await over('coalesce(id, case when id is null then 0::bigint end + 0)')).toEqual([
+      'k:null',
+    ])
+    expect(
+      await over('coalesce(coalesce(id, case when id is null then 0::bigint end), 1)')
+    ).toEqual(['k:nn'])
+  })
+
+  it('has a NULL in the grand total where the fallback is a NULL constant or the column alone', async () => {
+    // the controls: nothing but a NULL is left in the set the column is omitted from
+    expect(await over('coalesce(id, null::bigint)')).toEqual(['k:null!'])
+    expect(await over('id')).toEqual(['k:null!'])
+    expect(await over('coalesce(id, id + 1)')).toEqual(['k:null!'])
+  })
+})
+
+describe('a nested COALESCE keeps the facts of the sets its arguments left (c22a: F5)', () => {
+  const labels = `with labels as materialized (
+      select case when status is null then 'none'::text end as a,
+             case when status is not null then 'some'::text end as b,
+             id::text as c,
+             name as d
+      from items),`
+  const over = (sets: string, outer: string, select = 'a, b, c') =>
+    columns(
+      `${labels} g as materialized (select ${select} from labels group by grouping sets (${sets})) select ${outer} as k from g`,
+      ['k']
+    )
+
+  it('is NULL in the set that keeps only the argument a CASE left without a value, nested or flat', async () => {
+    // set `(a)` has the NULL group of `a`, with `b` and `c` omitted
+    expect(await over('(a), (b, c)', 'coalesce(a, c, b)')).toEqual(['k:null!'])
+    expect(await over('(a), (b, c)', 'coalesce(coalesce(a, c), b)')).toEqual(['k:null!'])
+    expect(await over('(a), (b, c)', 'coalesce(a, coalesce(c, b))')).toEqual(['k:null!'])
+    expect(await over('(a), (b, c)', 'coalesce(coalesce(coalesce(a, c), b), null::text)')).toEqual([
+      'k:null!',
+    ])
+    // through a strict operator over the nested COALESCE
+    expect(await over('(a), (b, c)', "coalesce(coalesce(a, c) || 'x', b)")).toEqual(['k:null!'])
+  })
+
+  it('keeps the NULL of the nested COALESCE to the sets it was found in', async () => {
+    // the control: `coalesce(a, c)` has a value in set `(b, c)`, which `a` leaves out: a strict operator over it is no
+    // NULL there, so the only set that keeps nothing else of the outer COALESCE has a value
+    expect(await over('(a), (b, c)', "coalesce(coalesce(a, c) || 'x', a)")).toEqual(['k:null'])
+    expect(await over('(a), (b, c)', 'coalesce(coalesce(a, c), a)')).toEqual(['k:null'])
+  })
+
+  it('has no NULL of its own where no argument has one the query made', async () => {
+    // the controls: the same nesting over the data's own NULLs (`d` is a stored column), flat and nested
+    expect(await over('(d), (c)', 'coalesce(d, c)', 'c, d')).toEqual(['k:null'])
+    expect(await over('(d), (c)', 'coalesce(coalesce(d, c), d)', 'c, d')).toEqual(['k:null'])
+    // and a set that keeps a value for the CASE-made NULL of the other argument
+    expect(await over('(a, c), (b, c)', 'coalesce(coalesce(a, c), b)')).toEqual(['k:nn'])
+  })
+})
+
+describe('the omissions of the results of a CASE are those of the CASE (c22a: F6)', () => {
+  const over = (select: string, sets = 'rollup (id, account_id)', from = 'notes') =>
+    columns(
+      `with g as materialized (select id, account_id, count(*) as n from ${from} group by ${sets}) select ${select} as k from g`,
+      ['k']
+    )
+
+  it('is NULL in a set every result is omitted from', async () => {
+    // the grand total omits both columns, the condition cannot pick a value there
+    expect(await over('case when n > 1 then id else account_id end')).toEqual(['k:null!'])
+    expect(await over('case when n > 1 then id end')).toEqual(['k:null!'])
+    expect(await over('case when n > 1 then id when n > 0 then account_id else null end')).toEqual([
+      'k:null!',
+    ])
+    // nested in another CASE, and under a strict operator
+    expect(
+      await over('case when n > 2 then case when n > 1 then id else account_id end else id end')
+    ).toEqual(['k:null!'])
+    expect(await over('case when n > 1 then id else account_id end + 1')).toEqual(['k:null!'])
+  })
+
+  it('is no more than a condition where a result has a value, or the omissions share no set', async () => {
+    // the controls: a result with a value in every set, results omitted from different sets, and a result of another SELECT
+    expect(await over('case when n > 1 then id else 0::bigint end')).toEqual(['k:null'])
+    expect(
+      await over(
+        'case when n > 1 then id else account_id end',
+        'grouping sets ((id), (account_id))'
+      )
+    ).toEqual(['k:null'])
+    expect(
+      await columns(
+        `with g as materialized (select id, count(*) as n from notes group by rollup (id)),
+              h as materialized (select account_id from notes group by rollup (account_id))
+         select case when g.n > 1 then g.id else h.account_id end as k from g, h`,
+        ['k']
+      )
+    ).toEqual(['k:null'])
+    // a result that is not a column of the SELECT at all
+    expect(await over('case when n > 1 then id else n::bigint end')).toEqual(['k:null'])
+  })
+})
+
+describe('a COALESCE and a CASE are expressions of the type they result in (c22a: F4)', () => {
+  const k = (selected: string, item: string) =>
+    columns(
+      `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${selected})`,
+      ['k', 'n']
+    )
+
+  it('shows a COALESCE of another result type to be another expression, however its operands are cast', async () => {
+    // float8 against numeric: the extra conversion inside is no way for the two to be one
+    expect(await k('coalesce(id::numeric::float8, 0)', 'coalesce(id::numeric, 0)')).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    expect(await k('coalesce(id::numeric, 0)', 'coalesce(id::numeric::float8, 0)')).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    expect(
+      await k(
+        'case when id > 0 then id::numeric::float8 else 0 end',
+        'case when id > 0 then id::numeric else 0 end'
+      )
+    ).toEqual(['k:null!', 'n:nn'])
+  })
+
+  it('leaves two of one result type unknown where an operand conversion may be what the other has', async () => {
+    // the controls: both are float8, and `coalesce` converts its `id::numeric` itself (to `float8`) where the other writes it
+    expect(await k('coalesce(id::numeric::float8, 0)', 'coalesce(id::float8, 0)')).toEqual([
+      'k:null',
+      'n:nn',
+    ])
+    expect(
+      await k('coalesce(id::numeric::float8, 0.5::float8)', 'coalesce(id::numeric, 0.5::float8)')
+    ).toEqual(['k:null', 'n:nn'])
+    expect(
+      await k(
+        'case when id > 0 then id::numeric::float8 else 0::float8 end',
+        'case when id > 0 then id::numeric else 0::float8 end'
+      )
+    ).toEqual(['k:null', 'n:nn'])
+  })
+})
+
+describe('a conversion path is compared as written below the argument that supplies one (c22a: F2)', () => {
+  const k = (selected: string, item: string) =>
+    columns(
+      `select ${selected} as k, count(*) as n from items group by ${item}, rollup (${selected})`,
+      ['k', 'n']
+    )
+
+  it('keeps two different intermediate types two expressions, one conversion each way', async () => {
+    // `bigint` reaches `float8` through `numeric` on one side and `float4` on the other
+    expect(await k('sin(id::numeric::float8)', 'sin(id::float4)')).toEqual(['k:null!', 'n:nn'])
+    expect(await k('sin(id::float4)', 'sin(id::numeric::float8)')).toEqual(['k:null!', 'n:nn'])
+    expect(await k('sin(id::numeric::float8)', 'sin(id::float4::float8)')).toEqual([
+      'k:null!',
+      'n:nn',
+    ])
+    expect(await k('abs(id::numeric::float8)', 'abs(id::float4)')).toEqual(['k:null!', 'n:nn'])
+  })
+
+  it('still reads the one conversion the function supplies as no difference', async () => {
+    // the controls: one side writes the conversion the function makes itself, once
+    expect(await k('sin(id::numeric::float8)', 'sin(id::numeric)')).toEqual(['k:null', 'n:nn'])
+    expect(await k('sin(id::numeric)', 'sin(id::numeric::float8)')).toEqual(['k:null', 'n:nn'])
+    expect(await k('sin(id::float4::float8)', 'sin(id::float4)')).toEqual(['k:null', 'n:nn'])
+  })
+})
+
+describe('an array type of the application is the array of its element (c22a: F3)', () => {
+  const tagged: CatalogRelation = {
+    schema: 'public',
+    name: 'tagged',
+    kind: 'table',
+    columns: [col('account_id', 'bigint', true), col('tag', 'public.s57_tag')],
+  }
+  const links = (
+    arrayTypes: { schema: string; name: string; element: string }[]
+  ): TraceCatalog => ({
+    relations: [...catalog.relations, tagged],
+    searchPath: ['public'],
+    arrayTypes,
+  })
+  const tags = links([
+    { schema: 'public', name: '_s57_tag', element: 'public.s57_tag' },
+    { schema: 'public', name: '_s57_other', element: 'public.s57_other' },
+  ])
+  const missing = (item: string, over: TraceCatalog = tags) =>
+    columns(
+      `with s as materialized (select array_agg(tag) as x from tagged group by account_id)
+       select x is null as missing, count(*) as n from s group by (${item} is null), rollup (x is null)`,
+      ['missing', 'n'],
+      over
+    )
+
+  it('proves the identity of a cast to the array type, spelled `_name` or `name[]`', async () => {
+    expect(await missing('x::public._s57_tag')).toEqual(['missing:nn', 'n:nn'])
+    expect(await missing('x::public.s57_tag[]')).toEqual(['missing:nn', 'n:nn'])
+    expect(await missing('x')).toEqual(['missing:nn', 'n:nn'])
+  })
+
+  it('reads a bare `_name` along the search path of a function body', async () => {
+    const body = (names: string[], complete = true): TraceCatalog => ({
+      ...tags,
+      userDefinitions: {
+        unknownSchema: false,
+        operators: [],
+        functions: [],
+        types: [],
+        typesAfter: [{ schema: 'public', names, complete }],
+        catalogTypes: CATALOG_TYPES,
+      },
+    })
+    expect(await missing('x::_s57_tag', body(['_s57_tag', 's57_tag']))).toEqual([
+      'missing:nn',
+      'n:nn',
+    ])
+    // the control: the name is no type the catalog lists, which a schema may define
+    expect(await missing('x::_s57_tag', body([], false))).toEqual(['missing:null', 'n:nn'])
+  })
+
+  it('keeps the array of another element, and an array the catalog does not link, another type', async () => {
+    // the controls
+    expect(await missing('x::public._s57_other')).toEqual(['missing:null!', 'n:nn'])
+    expect(await missing('x::public.s57_other[]')).toEqual(['missing:null!', 'n:nn'])
+    expect(await missing('x::public._s57_tag', links([]))).toEqual(['missing:null!', 'n:nn'])
+  })
+})
+
+describe('an INTERSECT imports the NULL of an arm that reaches the common type as a NULL (c22a: F12)', () => {
+  const converting: TraceCatalog = {
+    ...catalog,
+    // a one-way implicit cast whose function may be called for NULL: `bytea` to `user_status`
+    functionCasts: [{ source: 'public.bytea', target: 'public.user_status' }],
+  }
+  const k = (left: string, right: string, over: TraceCatalog = converting) =>
+    columns(`select ${left} as k intersect select ${right}`, ['k'], over)
+
+  it('has no NULL of its own through a conversion that may map NULL to a value', async () => {
+    expect(await k('null::public.bytea', 'status from items')).toEqual(['k:null'])
+    expect(await k('status from items', 'null::public.bytea')).toEqual(['k:null'])
+  })
+
+  it('has the NULL of an arm that reaches the common type unchanged or through a conversion that keeps NULL', async () => {
+    // the controls: the same type, text among them; the cast of the same pair is no function; two builtin types
+    expect(await k('null::text', 'name from items')).toEqual(['k:null!'])
+    expect(await k('null::public.user_status', 'status from items')).toEqual(['k:null!'])
+    expect(await k('null::public.bytea', 'status from items', catalog)).toEqual(['k:null!'])
+    expect(await k('null::int2', 'total from counts')).toEqual(['k:null!'])
+    // an untyped NULL takes the type of the other arm
+    expect(await k('null', 'status from items')).toEqual(['k:null!'])
+  })
+})
+
+describe('the shapes that carry no omission facts are a miss, never a refusal (c22a: F7)', () => {
+  // an accepted limit: a set operation and a VALUES row are boundaries for what the sets of a grouping say
+  const g = `g as materialized (select id, account_id, count(*) as n from notes group by %SETS%)`
+  const union = (sets: string) =>
+    columns(
+      `with ${g.replace('%SETS%', sets)}
+       select coalesce(u.id, u.account_id) as k
+       from (select id, account_id from g union all select 1::bigint, 1::bigint) u`,
+      ['k']
+    )
+  const lateral = (sets: string) =>
+    columns(
+      `with ${g.replace('%SETS%', sets)}
+       select coalesce(u.id, u.account_id) as k
+       from g cross join lateral (values (g.id, g.account_id)) u(id, account_id)`,
+      ['k']
+    )
+
+  it('accepts the grand total both columns are omitted from, through UNION ALL and a lateral VALUES row', async () => {
+    expect(await union('rollup (id, account_id)')).toEqual(['k:null'])
+    expect(await lateral('rollup (id, account_id)')).toEqual(['k:null'])
+  })
+
+  it('does not refuse disjoint omissions through them', async () => {
+    // the controls: the sets of the two columns never leave both out
+    expect(await union('grouping sets ((id), (account_id))')).toEqual(['k:null'])
+    expect(await lateral('grouping sets ((id), (account_id))')).toEqual(['k:null'])
+  })
+})
+
+describe('a named column projection keeps what a matched join recovers (c22a: B22 F8)', () => {
+  const labelsOf = (from: string) => `with labels as materialized (
+      select case when status is null then 'none'::text end as a,
+             case when status is not null then 'some'::text end as b,
+             id::text as c
+      from ${from}),
+    g as materialized (select a, b, c, count(*) as n from labels group by grouping sets ((a, b), (c)))`
+  const joined = `from public.items i left join g on g.c = i.id::text or g.c is null`
+  const through = (projection: string, outer: string, where = 'where n is not null') =>
+    columns(
+      `${labelsOf('items')}, j as materialized (select ${projection} ${joined}) select ${outer} as k from j ${where}`,
+      ['k']
+    )
+
+  it('proves the match of the filter for the columns of the sets, as `g.*` does', async () => {
+    // the filter on `n` says the join matched: the sets are then read as before the join, a label in every row
+    expect(await through('g.a, g.b, g.c, g.n', 'coalesce(a, b, c)')).toEqual(['k:null'])
+    expect(await through('g.a as a, g.b as b, g.c as c, g.n as n', 'coalesce(a, b, c)')).toEqual([
+      'k:null',
+    ])
+    // the control: the star, which kept it already
+    expect(await through('g.*', 'coalesce(a, b, c)')).toEqual(['k:null'])
+    expect(await through('g.n', 'n')).toEqual(['k:nn'])
+  })
+
+  it('still refuses the columns of an unmatched join, and a column of the sets read alone', async () => {
+    // the controls: no match is proven, and one column keeps the NULL of the set that omits it
+    expect(await through('g.a, g.b, g.c, g.n', 'coalesce(a, b, c)', '')).toEqual(['k:null!'])
+    expect(await through('g.*', 'coalesce(a, b, c)', '')).toEqual(['k:null!'])
+    expect(await through('g.a, g.b, g.c, g.n', 'a')).toEqual(['k:null!'])
+    expect(await through('g.*', 'a')).toEqual(['k:null!'])
+  })
+
+  it('keeps the match to the use of the SELECT that was filtered', async () => {
+    // the filter of one use of `j` proves nothing for another
+    const uses = (outer: string) =>
+      columns(
+        `${labelsOf('items')}, j as materialized (select g.a, g.b, g.c, g.n ${joined})
+         select ${outer} as k from j x, j y where x.n is not null`,
+        ['k']
+      )
+    expect(await uses('coalesce(x.a, x.b, x.c)')).toEqual(['k:null'])
+    expect(await uses('coalesce(y.a, y.b, y.c)')).toEqual(['k:null!'])
+  })
+
+  it('reads a view that selects the columns by name as the SELECT it is', async () => {
+    const matched: CatalogRelation = {
+      schema: 'public',
+      name: 'matched',
+      kind: 'view',
+      columns: [col('a', 'text'), col('b', 'text'), col('c', 'text'), col('n', 'bigint')],
+      definition: `WITH labels AS MATERIALIZED (SELECT CASE WHEN items.status IS NULL THEN 'none'::text ELSE NULL::text END AS a, CASE WHEN items.status IS NOT NULL THEN 'some'::text ELSE NULL::text END AS b, items.id::text AS c FROM public.items), g AS MATERIALIZED (SELECT labels.a, labels.b, labels.c, count(*) AS n FROM labels GROUP BY GROUPING SETS ((labels.a, labels.b), (labels.c))) SELECT g.a, g.b, g.c, g.n FROM public.items i LEFT JOIN g ON g.c = i.id::text OR g.c IS NULL;`,
+    }
+    const over: TraceCatalog = { ...catalog, relations: [...catalog.relations, matched] }
+    const view = (outer: string, where: string) =>
+      columns(`select ${outer} as k from matched ${where}`, ['k'], over)
+    expect(await view('coalesce(a, b, c)', 'where n is not null')).toEqual(['k:null'])
+    expect(await view('coalesce(a, b, c)', '')).toEqual(['k:null!'])
+    expect(await view('a', 'where n is not null')).toEqual(['k:null!'])
   })
 })
