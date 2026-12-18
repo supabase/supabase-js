@@ -5954,6 +5954,19 @@ declare global {
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
         }
+        s65_outer_update_refused: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          Insert: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string

@@ -2367,6 +2367,13 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s65_outer_update_refused",
+            "schema": "public",
+            "element": "public.s65_outer_update_refused"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4398,6 +4405,13 @@
             "base": null,
             "kind": "c",
             "name": "s63_outer_cond_trigger",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s65_outer_update_refused",
             "schema": "public",
             "element": null
         },
@@ -17438,6 +17452,25 @@
         {
             "kind": "v",
             "name": "s63_outer_cond_trigger",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                },
+                {
+                    "name": "secret",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "v",
+            "name": "s65_outer_update_refused",
             "schema": "public",
             "columns": [
                 {
