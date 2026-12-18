@@ -5954,6 +5954,30 @@ declare global {
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
         }
+        s65_outer_update_refused: {
+          Row: {
+            id: number
+            name: string
+            secret: string | null
+          }
+          TriggerRow: {
+            id: number | null
+            name: string | null
+            secret: string | null
+          }
+          InsteadOf: 'update'
+          Insert: {
+            id?: number
+            name?: string
+          }
+          Update: {
+            id?: number | null
+            name?: string | null
+            secret?: string | null
+          }
+          FactColumns: 'id' | 'name' | 'secret'
+          Relationships: []
+        }
         trigger_writable_view: {
           Row: {
             username: string
@@ -8365,7 +8389,7 @@ declare global {
         s39_star_matched_by_omitted: {
           Args: Record<string, never>
           Returns: {
-            id: number
+            id: number | null
             bio: string
           }[]
           SetofOptions: {
@@ -10679,7 +10703,7 @@ declare global {
         s62_named_keys_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10703,7 +10727,7 @@ declare global {
         s62_named_rollup_kept: {
           Args: Record<string, never>
           Returns: {
-            k: number
+            k: number | null
           }[]
           SetofOptions: {
             from: '*'
@@ -10761,6 +10785,200 @@ declare global {
           }
         }
         s62_where_status_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_case_else_after_filter: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_case_null_converted: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_coalesce_null_converted: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_coalesce_over_omitted: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_except_removes_total: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_filter_on_grouping: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_having_over_sets: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_join_over_sets_filter: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_named_rollup_set_filter: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_omitted_item: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_omitted_item_cast: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_omitted_item_operator: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_typmod_identity_double: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_typmod_identity_single: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+            n: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_union_three_arms: {
+          Args: Record<string, never>
+          Returns: {
+            k: string[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s64_using_mixed_type: {
           Args: Record<string, never>
           Returns: {
             k: number | null
@@ -13306,8 +13524,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number }>
-          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
         },
       ]
     }
@@ -13328,8 +13546,8 @@ declare global {
           allowed: never
           method: 'POST'
           form: 'rows'
-          row: PgrstObject<{ k: number }>
-          source: { row: PgrstObject<{ k: number }>; sources: { k: 'k' } }
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
         },
       ]
     }
@@ -13378,6 +13596,182 @@ declare global {
       ]
     }
     'f|public|s62_where_status_null|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_case_else_after_filter|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_case_null_converted|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_coalesce_null_converted|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>
+          source: { row: PgrstObject<{ k: SupabaseDatabase['public']['Enums']['user_status'] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_coalesce_over_omitted|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_except_removes_total|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_filter_on_grouping|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_having_over_sets|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_join_over_sets_filter|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_named_rollup_set_filter|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_omitted_item_cast|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_omitted_item_operator|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_omitted_item|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number | null }>
+          source: { row: PgrstObject<{ k: number | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_typmod_identity_double|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number; n: number }>
+          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s64_typmod_identity_single|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: number; n: number }>
+          source: { row: PgrstObject<{ k: number; n: number }>; sources: { k: 'k'; n: 'n' } }
+        },
+      ]
+    }
+    'f|public|s64_union_three_arms|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: PgrstObject<{ k: string[] | null }>
+          source: { row: PgrstObject<{ k: string[] | null }>; sources: { k: 'k' } }
+        },
+      ]
+    }
+    'f|public|s64_using_mixed_type|*': {
       calls: [
         {
           allowed: never
