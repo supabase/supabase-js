@@ -317,12 +317,15 @@ class ShapePrinter {
     joins: EmbedInfo[]
   ): Member[] {
     const members: Member[] = []
+    // the star lists the columns of one name in order, and the response presents the last (`presents`): its position
+    const lastOf = new Map<string, number>()
     for (const [i, field] of shape.fields.entries()) {
-      // the star lists the columns of one name in order, and the response presents the last (`presents`)
       const name = rowColumnName(field.provenance)
-      const last =
-        name !== undefined &&
-        !shape.fields.slice(i + 1).some((f) => rowColumnName(f.provenance) === name)
+      if (name !== undefined) lastOf.set(name, i)
+    }
+    for (const [i, field] of shape.fields.entries()) {
+      const name = rowColumnName(field.provenance)
+      const last = name !== undefined && lastOf.get(name) === i
       const leaf = this.context.overrides.capture(() =>
         this.leaf(field, rows, false, root && this.triggerRoot, last)
       )
