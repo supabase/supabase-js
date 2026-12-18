@@ -304,12 +304,38 @@ type Binding = {
   id?: string
 }
 
+// Declares `Symbol.asyncDispose` for projects whose `lib` doesn't include
+// `esnext.disposable`, so the declarations below type-check everywhere. It
+// merges with the declaration from TypeScript's lib and from @types/node.
+declare global {
+  interface SymbolConstructor {
+    readonly asyncDispose: unique symbol
+  }
+}
+
 /** A channel is the basic building block of Realtime
  * and narrows the scope of data flow to subscribed clients.
  * You can think of a channel as a chatroom where participants are able to see who's online
  * and send and receive messages.
  */
 export default class RealtimeChannel {
+  /**
+   * Removes the channel from its client when the scope exits, for use with
+   * `await using`. Calls `this.socket.removeChannel(this)`.
+   *
+   * Only defined where the runtime provides `Symbol.asyncDispose`.
+   *
+   * @example
+   * ```ts
+   * await using channel = supabase.channel('room:1')
+   * channel.on('broadcast', { event: 'ping' }, handler).subscribe()
+   * // The channel is removed when the scope exits, also on a throw.
+   * ```
+   *
+   * @category Realtime
+   */
+  declare [Symbol.asyncDispose]: () => Promise<void>
+
   bindings: Record<string, Binding[]> = {}
   subTopic: string
   broadcastEndpointURL: string
@@ -1444,4 +1470,16 @@ export default class RealtimeChannel {
 
     return records
   }
+}
+
+// Installed only where the runtime provides `Symbol.asyncDispose`, so older
+// runtimes don't get a method under the key "undefined".
+if (typeof Symbol === 'function' && typeof Symbol.asyncDispose === 'symbol') {
+  Object.defineProperty(RealtimeChannel.prototype, Symbol.asyncDispose, {
+    async value(this: RealtimeChannel): Promise<void> {
+      await this.socket.removeChannel(this)
+    },
+    writable: true,
+    configurable: true,
+  })
 }

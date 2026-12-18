@@ -1029,10 +1029,14 @@ features:
     status: implemented
     symbols:
       - RealtimeClient.removeAllChannels
+    supporting_symbols:
+      - RealtimeClient.[asyncDispose]
   realtime.client.remove_channel:
     status: implemented
     symbols:
       - RealtimeClient.removeChannel
+    supporting_symbols:
+      - RealtimeChannel.[asyncDispose]
   realtime.client.set_auth_token:
     status: implemented
     symbols:
