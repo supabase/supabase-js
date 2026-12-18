@@ -2571,7 +2571,7 @@ describe('postgrest-planner', () => {
         (t: { schema: string; name: string }) => t.schema === 'public' && t.name === 'cast_mood_dom'
       )
       expect(entry.kind).toBe('d')
-      for (const base of [null, '']) {
+      for (const base of [null, '', ' ']) {
         entry.base = base
         const json = JSON.stringify(supp)
         expect(
