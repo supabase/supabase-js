@@ -195,9 +195,6 @@ const typeKey = (t: Pick<ExactType, 'schema' | 'name' | 'dims'>): string =>
   JSON.stringify([t.schema, t.name, t.dims])
 const sameExact = (a: ExactType | undefined, b: ExactType | undefined): boolean =>
   a !== undefined && b !== undefined && typeKey(a) === typeKey(b) && a.modifier === b.modifier
-/** The key of the cast from one type to another, whatever their modifiers: `undefined` is a type of any kind */
-const castKey = (from: ExactType | undefined, to: ExactType | undefined): string =>
-  JSON.stringify([from && typeKey(from), to && typeKey(to)])
 /** The exact type of a value of the built-in type `type` that has no modifier: a constant, the result of an operator */
 const exactOfType = (type: string | undefined): { exact?: ExactType } => {
   if (type === undefined || type === UNKNOWN) return {}
@@ -919,10 +916,10 @@ export interface CatalogIndex {
    */
   listed: ReadonlySet<string> | undefined
   /**
-   * The casts that are a function with a user type on a side, by `castKey`. A side the tracer cannot read is open
-   * (`undefined`): the cast is taken to be from, or to, any type
+   * The casts that are a function with a user type on a side, by `typeKey` of each side. A side the tracer cannot read is
+   * open (`undefined`): the cast is taken to be from, or to, any type
    */
-  functionCasts: ReadonlySet<string>
+  functionCasts: readonly { source: string | undefined; target: string | undefined }[]
   /** The array type of each user type the catalog links to its element, by `typeKey` of the array type: the element's array */
   arrays: ReadonlyMap<string, ExactType>
 }
@@ -950,9 +947,10 @@ export function indexCatalog(catalog: TraceCatalog): CatalogIndex {
         new Set(
           catalog.listedTypes.map((t) => typeKey({ schema: t.schema, name: t.name, dims: 0 }))
         ),
-      functionCasts: new Set(
-        (catalog.functionCasts ?? []).map((c) => castKey(exactOf(c.source), exactOf(c.target)))
-      ),
+      functionCasts: (catalog.functionCasts ?? []).map((c) => {
+        const [source, target] = [exactOf(c.source), exactOf(c.target)]
+        return { source: source && typeKey(source), target: target && typeKey(target) }
+      }),
       arrays: new Map(
         (catalog.arrayTypes ?? []).flatMap((a): [string, ExactType][] => {
           const element = exactOf(a.element)
@@ -1001,24 +999,20 @@ const undecided = (v: Pick<Verdict, 'type' | 'exact'>): boolean =>
   v.type === UNKNOWN && v.exact === undefined
 
 /**
- * Whether a conversion from the exact type `from` to `to` returns NULL for a NULL operand. Between two `pg_catalog` types
- * every cast function is strict, and a user type is reached by a binary coercion, an I/O conversion (both keep NULL) or a
- * cast function, which may be called for NULL: one that `CatalogIndex.functionCasts` lists, for these two types as a
- * whole, is not followed (an entry that names a type the tracer cannot read stands for any type on that side). An array
- * converts its elements (a NULL array stays NULL) unless such a function is the cast of the arrays. The cast of a domain is
- * that of its base type. Nothing is known of a type the tracer cannot read, or follow down to one that is none
- * (`baseType`): it keeps nothing.
+ * Whether a cast function of a user (`CatalogIndex.functionCasts`) may be the conversion from `source` to `target`, the
+ * types a domain is over (`baseType`) or `undefined` where the tracer cannot read the type: such a type stands for any
+ * type on its side, as an unreadable side of a listed cast does.
  */
-function preservesNull(
+function castMayApply(
   index: CatalogIndex,
-  from: ExactType | undefined,
-  to: ExactType | undefined
+  source: ExactType | undefined,
+  target: ExactType | undefined
 ): boolean {
-  const [source, target] = [from && baseType(index, from), to && baseType(index, to)]
-  if (source === undefined || target === undefined) return false
-  if (source.schema === 'pg_catalog' && target.schema === 'pg_catalog') return true
-  return ![source, undefined].some((a) =>
-    [target, undefined].some((b) => index.functionCasts.has(castKey(a, b)))
+  const [s, t] = [source && typeKey(source), target && typeKey(target)]
+  return index.functionCasts.some(
+    (c) =>
+      (s === undefined || c.source === undefined || c.source === s) &&
+      (t === undefined || c.target === undefined || c.target === t)
   )
 }
 
@@ -1028,50 +1022,61 @@ function preservesNull(
  * declares). One rule for every conversion, from what the tracer knows of the value (its `exact` type, else the built-in
  * `type` that says no modifier):
  *
- * - `identity`: the value is the one it was, so what says which one it is holds (`source`, `via`, the outer joins whose
- *   match recovers it): both types are known and the same one, a target with no modifier changing nothing;
- * - `nulls`: a NULL it is stays one (`queryNull`, `alwaysNull`): identity, or every conversion the catalog shows between
- *   the two known types keeps NULL (`preservesNull`). A bare NULL or literal has no type until it is converted, and its NULL
- *   is the result's.
+ * - `identity`: the value is the one it was, so what says which one it is holds (`source`, `via`): both types are known
+ *   and the same one, a target with no modifier changing nothing;
+ * - `transparent`: the conversion keeps NULL as NULL and a value as a value, so what only says when the value is NULL
+ *   holds (the NULLs the query makes, `nullable: false`, and the outer joins whose match recovers a value, which cross
+ *   together): identity, or both types known and no cast function of a user can be the conversion (`castMayApply`; a
+ *   cast between two `pg_catalog` types never is one). A bare NULL or literal has no type until it is converted, and its
+ *   NULL is the result's;
+ * - `keepsNonNull`: a value that is not NULL is not after the conversion: transparent, or no cast function of a user can
+ *   be the conversion (a type the tracer does not read matches any type, so it cannot tell). That function may return NULL
+ *   for a value that is not.
  *
- * A type that either side does not know is neither: the value is read as converted, and the NULLs it makes are no longer
- * told of (a refusal missed, never a value proven that PostgreSQL can make NULL).
+ * A conversion that is none of these reads the value as converted: the NULLs it makes are no longer told of (a refusal
+ * missed, never a value proven that PostgreSQL can make NULL).
  */
 function crossing(
   index: CatalogIndex,
   v: Pick<Verdict, 'type' | 'exact'>,
   to: ExactType | undefined
-): { identity: boolean; nulls: boolean } {
+): { identity: boolean; transparent: boolean; keepsNonNull: boolean } {
   const from = v.exact ?? exactOfType(v.type).exact
   const identity =
     from !== undefined &&
     to !== undefined &&
     typeKey(from) === typeKey(to) &&
     (to.modifier === '' || to.modifier === from.modifier)
-  return { identity, nulls: identity || undecided(v) || preservesNull(index, from, to) }
+  if (identity || undecided(v)) return { identity, transparent: true, keepsNonNull: true }
+  const [source, target] = [from && baseType(index, from), to && baseType(index, to)]
+  const mayCall = castMayApply(index, source, target)
+  const transparent =
+    source !== undefined &&
+    target !== undefined &&
+    ((source.schema === 'pg_catalog' && target.schema === 'pg_catalog') || !mayCall)
+  return { identity, transparent, keepsNonNull: transparent || !mayCall }
 }
 
 /**
- * `v` as the conversion to the exact type `to` leaves it (`crossing`): itself for an identity; else without what says
- * which value it is, and without the NULLs the query makes of it unless the conversion keeps NULL, a value that a
- * conversion may map NULL to being no NULL of the result.
+ * `v` as the conversion to the exact type `to` leaves it (`crossing`): itself for an identity. Else without what says
+ * which value it is, and, unless the conversion is transparent, without the NULLs the query makes of it and the outer
+ * joins that recover it (a value that a conversion may map NULL to is no NULL of the result, and the join facts say when
+ * a NULL it was is one). A value that was not NULL is nullable where a cast function may convert it.
  */
 function cross<T extends Verdict & Pick<Partial<Col>, 'guarded' | 'joinNull' | 'own'>>(
   index: CatalogIndex,
   v: T,
   to: ExactType | undefined
 ): T {
-  const { identity, nulls } = crossing(index, v, to)
+  const { identity, transparent, keepsNonNull } = crossing(index, v, to)
   if (identity) return v
-  const {
-    source: _source,
-    via: _via,
-    guarded: _guarded,
-    joinNull: _joinNull,
-    own: _own,
-    ...converted
-  } = v
-  return nulls ? (converted as T) : withoutNulls(converted as T)
+  const { source: _source, via: _via, ...converted } = v
+  if (transparent) return converted as T
+  const { guarded: _guarded, joinNull: _joinNull, own: _own, ...plain } = converted
+  const read = withoutNulls(plain as T)
+  return v.nullable || keepsNonNull
+    ? read
+    : { ...read, nullable: true, reason: 'converted by a cast function that may return NULL' }
 }
 
 class Run {
@@ -1155,8 +1160,8 @@ class Run {
       const via = sameSource(l.via, r.via)
       switch (op) {
         case 'SETOP_UNION': {
-          const isNullable = arm.nullable || other.nullable
-          const reason = (arm.nullable ? arm.reason : other.reason) ?? 'nullable in a UNION arm'
+          const isNullable = l.nullable || r.nullable
+          const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           const own = l.queryNull ?? r.queryNull
           // the NULLs the query makes are a CASE's condition's where the arms that make any have them so
           const conditional = (!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)
@@ -1173,7 +1178,7 @@ class Run {
           }
         }
         case 'SETOP_INTERSECT': {
-          const isNullable = arm.nullable && other.nullable
+          const isNullable = l.nullable && r.nullable
           // a column that one arm has NULL in every row is NULL in every row that survives, whatever the other arm says
           // of it: that outranks a NULL that is only a CASE's
           const lSure = l.alwaysNull === true
@@ -1184,7 +1189,7 @@ class Run {
           return {
             name: arm.name,
             nullable: isNullable,
-            ...(isNullable ? { reason: arm.reason ?? 'nullable in every INTERSECT arm' } : {}),
+            ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
             ...(own && !sure && (l.conditional || r.conditional)
               ? { conditional: true as const }
@@ -1200,7 +1205,7 @@ class Run {
           // too: a NULL in the right arm's column can be that row's, so only a column that cannot be NULL leaves it (and
           // the copy of the column's own that a proof of a match restores with it)
           const { type: _type, exact: _exact, queryNull, conditional, own, ...column } = l
-          const keeps = queryNull !== undefined && !other.nullable
+          const keeps = queryNull !== undefined && !r.nullable
           return {
             ...column,
             ...(keeps ? { queryNull } : {}),
@@ -1293,7 +1298,8 @@ class Run {
    * Whether a plain SELECT returns a row for any data: nothing removes or multiplies rows, and either it has no FROM
    * and no WHERE (one row), or it is an ungrouped aggregate query (an aggregate in the target list, no GROUP BY, no
    * HAVING: one row even over an empty input). A set operation, LIMIT, OFFSET or a function call that is no builtin
-   * aggregate in the target list (which can be set-returning, or a window function) gives no guarantee.
+   * aggregate in the target list, the sort, DISTINCT ON or a window (which can be set-returning, or a window function)
+   * gives no guarantee.
    */
   private async simpleRowGuarantee(
     stmt: Node,
@@ -1307,6 +1313,15 @@ class Run {
       await this.scanForAggregates(target.ResTarget?.val, scope, ctx, found)
     }
     if (found.other) return undefined
+    // a set-returning function in the sort, in DISTINCT ON or in a window can return no row, and then no row is left
+    const ordering = { aggregates: 0, other: false }
+    await this.scanForAggregates(
+      [stmt.sortClause, stmt.distinctClause, stmt.windowClause],
+      scope,
+      ctx,
+      ordering
+    )
+    if (ordering.other) return undefined
     if (!stmt.fromClause?.length) {
       return stmt.whereClause ? undefined : 'a query without FROM or WHERE returns exactly one row'
     }
@@ -1635,10 +1650,12 @@ class Run {
       // both sides are coerced to one type and modifier, which is theirs only where they agree
       if (sameExact(l?.exact, r?.exact)) return kept
       const { type: common, ...exact } = l && r ? commonTyped(this.catalog, [l, r]) : {}
+      // the value of the one side, converted: nullable where a cast function may make a NULL of it
+      const read = cross(this.catalog, kept, exact.exact)
       return {
         name,
-        nullable: kept.nullable,
-        ...(kept.reason === undefined ? {} : { reason: kept.reason }),
+        nullable: read.nullable,
+        ...(read.reason === undefined ? {} : { reason: read.reason }),
         ...(common === undefined ? {} : { type: settle(common) }),
         ...exact,
         id: ++this.columnIds,
@@ -1783,7 +1800,7 @@ class Run {
         if (inner.nullable) {
           return {
             ...nullable(inner.reason ?? 'cast of a nullable expression'),
-            ...(crossing(this.catalog, inner, exact).nulls ? nulls(inner) : {}),
+            ...(crossing(this.catalog, inner, exact).transparent ? nulls(inner) : {}),
             ...typed,
           }
         }
@@ -2233,13 +2250,33 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     const declared = outputTypes
       ? cols.map((c, i) => coerceToOutput(c, outputTypes[i], run.catalog))
       : cols
-    return { columns: declared.map(toTraced) }
+    // one expression of a function that returns a row type is converted to the whole row type first, where a cast to it
+    // can apply: what the tracer follows of the value is then not what the attributes hold
+    const whole =
+      input.returnedComposite !== undefined &&
+      cols.length === 1 &&
+      convertsToWhole(run.catalog, cols[0]!, input.returnedComposite)
+    return {
+      columns: (whole
+        ? declared.map((c) => ({
+            name: c.name,
+            ...nullable('a cast function may convert the value to the whole row type'),
+          }))
+        : declared
+      ).map(toTraced),
+    }
   } catch (e) {
     return fallback(
       input,
       e instanceof Unsupported ? e.message : `internal error: ${(e as Error).message}`
     )
   }
+}
+
+/** Whether a cast function of a user may convert the value `col` to the row type `composite`, as a whole */
+function convertsToWhole(index: CatalogIndex, col: Col, composite: string): boolean {
+  const [from, to] = [col.exact ?? exactOfType(col.type).exact, exactOf(composite)]
+  return castMayApply(index, from && baseType(index, from), to && baseType(index, to))
 }
 
 /**

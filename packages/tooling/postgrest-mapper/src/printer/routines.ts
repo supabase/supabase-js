@@ -1,6 +1,6 @@
 import type { PlanForm } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { routineOverload, type RoutineArg, type Supplementary } from '../schema'
+import { outColumnRows, routineOverload, type RoutineArg, type Supplementary } from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
@@ -182,8 +182,8 @@ export function buildRoutineDescriptors(
 
     const { kind, setof, type } = fn.returns
     const proof = proofs.get(overload.signature)
-    const columns = fn.outColumns ?? []
-    const table = (kind === 'scalar' || type === 'record') && columns.length > 0
+    const columns = outColumnRows(fn)
+    const table = columns !== undefined
     // the array dimensions of the type: a domain over an array is an array, whatever else it is
     const dims = table ? 0 : classifyType(type, dimsContext).dims
     let result: RoutineResult

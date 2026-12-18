@@ -82,6 +82,21 @@ export function routineOverload(fn: SupplementaryFunction): RoutineOverload {
   }
 }
 
+/**
+ * The columns of the rows a function returns where its OUT, INOUT and TABLE columns are them: it returns `record` or one
+ * scalar (`f(OUT a int, OUT b int)`, `RETURNS TABLE (a int)`, `f(INOUT n int)`). A function that returns a named row type
+ * returns the attributes of that type, whatever its one OUT column is called (`f(OUT u users)` answers the columns of
+ * `users`, not a `u` key): `undefined`, as for a function with no OUT column.
+ */
+export function outColumnRows(
+  fn: Pick<RoutineOverload, 'returns' | 'outColumns'>
+): { name: string; type: string }[] | undefined {
+  const { kind, type } = fn.returns
+  return (kind === 'scalar' || type === 'record') && fn.outColumns?.length
+    ? fn.outColumns
+    : undefined
+}
+
 /** Every overload of every function of the exposed schemas, in the catalog's order (schema, name, then oid). */
 export function routineOverloads(
   supplementary: Pick<Supplementary, 'functions'>
