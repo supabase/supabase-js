@@ -110,6 +110,18 @@ const refusals = (r: GenerateDeclarationsResult, signature: string): string[] =>
     .map((d) => String(d.messageText))
     .filter((m) => m.includes(`'${signature}'`))
 
+/**
+ * Exactly one refusal per declared field, each attributed to its own field (`'returns.fields.<name>'`) and resting on the
+ * join (`nullable side of a LEFT JOIN`): two identical messages for `id` would not refuse `s71_label`
+ */
+function expectJoinRefusalPerField(messages: string[]): void {
+  for (const name of ['id', 's71_label']) {
+    const mine = messages.filter((m) => m.includes(`'returns.fields.${name}'`))
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toContain('nullable side of a LEFT JOIN')
+  }
+}
+
 // a refused declaration spoils the file: nothing of it is applied. Each declaration is generated alone
 const column = (key: string, read = '{ nullable: false }'): string => `export type Overrides = {
   columns: { '${key}': { read: ${read}, reason: 'r' } }
@@ -397,7 +409,7 @@ describe('4.3: the miss of a join read in a lateral subquery is a refusal once t
   it('refuses both fields of the same row read without the subquery (control)', () => {
     const messages = refusals(lateralDirect, 'public.s72_plain_whole_row_all()')
     expect(messages).toHaveLength(2)
-    for (const m of messages) expect(m).toContain('nullable side of a LEFT JOIN')
+    expectJoinRefusalPerField(messages)
   })
 
   it('accepts both fields of the twin whose filter says the join matched (control)', () => {
@@ -414,7 +426,7 @@ describe('4.3: the miss of a join read in a lateral subquery is a refusal once t
   it.failing('4.3: refuses nullable: false for both fields, on the nullable side of the left join', () => {
     const messages = refusals(lateralAll, 'public.s75_lateral_whole_row_all()')
     expect(messages).toHaveLength(2)
-    for (const m of messages) expect(m).toContain('nullable side of a LEFT JOIN')
+    expectJoinRefusalPerField(messages)
   })
 })
 
