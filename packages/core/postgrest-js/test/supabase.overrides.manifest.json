@@ -1,6 +1,6 @@
 {
   "generator": 50,
-  "schemaInputFingerprint": "6b836a99675033c3480de6afb5676b8d422a50b29cceb22a187704c553a7cde3",
+  "schemaInputFingerprint": "dc62134ea3384064c165b5dc0f117277ba63a979ddb5d294ee36dcac1edea48a",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -1312,6 +1312,10 @@
         "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       },
       {
+        "routine": "personal.underscore_mood()",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
         "routine": "public.da_default_first(public.default_arg_cases,integer)",
         "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       },
@@ -1494,6 +1498,18 @@
       {
         "routine": "public.s48_status_is_online(public.user_status)",
         "basis": "IS [NOT] DISTINCT FROM is true or false; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s59_status_of_bytea(public.bytea)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s68_marker_of(bigint)",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
+      },
+      {
+        "routine": "public.s69_varbits_to_statuses(bit varying[])",
+        "basis": "non-null expression; a query without FROM or WHERE returns exactly one row"
       }
     ]
   },
@@ -1852,8 +1868,8 @@
     }
   ],
   "coverage": {
-    "relations": 268,
-    "proofs": 366,
+    "relations": 270,
+    "proofs": 370,
     "claims": 22,
     "redundant": 0,
     "applications": 81,

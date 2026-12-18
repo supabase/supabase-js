@@ -208,7 +208,7 @@ declare global {
         }
         underscore_mood: {
           Args: Record<string, never>
-          Returns: SupabasePrivateTypes['und_a']['_mood'] | null
+          Returns: SupabasePrivateTypes['und_a']['_mood']
         }
         username_label: {
           Args: {
@@ -2752,6 +2752,49 @@ declare global {
           }
           FactColumns: 'id' | 'name' | 'secret' | 'visible'
           Relationships: []
+        }
+        s69_accounts: {
+          Row: {
+            id: number
+            name: string
+          }
+          Insert: {
+            id: number
+            name: string
+          }
+          Update: {
+            id?: number
+            name?: string
+          }
+          FactColumns: 'id' | 'name'
+          Relationships: []
+        }
+        s69_notes: {
+          Row: {
+            id: number
+            account_id: number
+            body: string
+          }
+          Insert: {
+            id: number
+            account_id: number
+            body: string
+          }
+          Update: {
+            id?: number
+            account_id?: number
+            body?: string
+          }
+          FactColumns: 'account_id' | 'body' | 'id'
+          Relationships: [
+            {
+              foreignKeyName: 's69_notes_account_id_fkey'
+              columns: ['account_id']
+              isOneToOne: false
+              referencedRelation: 's69_accounts'
+              referencedColumns: ['id']
+            }
+          ]
         }
         shops: {
           Row: {
@@ -10547,7 +10590,7 @@ declare global {
         s61_intersect_untyped_value: {
           Args: Record<string, never>
           Returns: {
-            k: string[] | null
+            k: string[]
           }[]
           SetofOptions: {
             from: '*'
@@ -11395,6 +11438,146 @@ declare global {
           }
           Returns: {
             k: SupabaseDatabase['public']['Enums']['bytea'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_case_to_statuses: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'][] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_case_to_varbits: {
+          Args: Record<string, never>
+          Returns: {
+            k: unknown[] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_except_array_marker: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_except_array_marker_same_type: {
+          Args: Record<string, never>
+          Returns: {
+            k: number
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_except_real_param: {
+          Args: {
+            r?: number | null
+          }
+          Returns: {
+            id: number
+            account_id: number
+            body: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's69_notes'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_except_same_type: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            account_id: number
+            body: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's69_notes'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_except_unread_arm: {
+          Args: Record<string, never>
+          Returns: {
+            id: number
+            account_id: number | null
+            body: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's69_notes'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_union_array_widening_non_null: {
+          Args: Record<string, never>
+          Returns: {
+            k: number[]
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_union_user_types: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_using_converted_rid: {
+          Args: Record<string, never>
+          Returns: {
+            k: number | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s69_values_user_types: {
+          Args: Record<string, never>
+          Returns: {
+            k: SupabaseDatabase['public']['Enums']['user_status'] | null
           }[]
           SetofOptions: {
             from: '*'

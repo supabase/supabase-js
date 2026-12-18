@@ -2,6 +2,11 @@
     "casts": [
         {
             "method": "f",
+            "source": "bit varying[]",
+            "target": "public.user_status[]"
+        },
+        {
+            "method": "f",
             "source": "bytea",
             "target": "extensions.geography"
         },
@@ -2290,6 +2295,20 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s69_accounts",
+            "schema": "public",
+            "element": "public.s69_accounts"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s69_notes",
+            "schema": "public",
+            "element": "public.s69_notes"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4328,6 +4347,20 @@
             "base": null,
             "kind": "c",
             "name": "s65_outer_update_refused",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s69_accounts",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s69_notes",
             "schema": "public",
             "element": null
         },
@@ -13893,6 +13926,216 @@
             "volatility": "s"
         },
         {
+            "name": "s69_case_to_statuses",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status[]"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_case_to_varbits",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bit varying[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bit varying[]"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_except_array_marker",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_except_array_marker_same_type",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_except_real_param",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s69_notes",
+                "setof": true
+            },
+            "argTypes": [
+                "real"
+            ],
+            "defaults": 1,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s69_except_same_type",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s69_notes",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s69_except_unread_arm",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s69_notes",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s69_union_array_widening_non_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint[]"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_union_user_types",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_using_converted_rid",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_values_user_types",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s69_varbits_to_statuses",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status[]",
+                "setof": false
+            },
+            "argTypes": [
+                "bit varying[]"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -18398,6 +18641,40 @@
         },
         {
             "kind": "r",
+            "name": "s69_accounts",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "name",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s69_notes",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "account_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "body",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -18996,6 +19273,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "s55_plain_orders_account_id_fkey"
+        },
+        {
+            "table": "s69_notes",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s69_notes_account_id_fkey"
         },
         {
             "table": "user_profiles",
