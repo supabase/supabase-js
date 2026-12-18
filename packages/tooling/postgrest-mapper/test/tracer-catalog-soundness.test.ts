@@ -544,7 +544,7 @@ describe('an implicit cast function of a user in the raw body of a CASE and a CO
    */
   const expression = (name: string): TraceInput => ({
     ...functionInput(name),
-    outputTypes: undefined,
+    body: undefined,
   })
 
   it('reads a branch through the conversion to the type of the CASE: the cast function may return NULL', async () => {
@@ -577,7 +577,7 @@ describe('an aggregate that skips NULL inputs over an argument a cast function o
   // hides the verdict of the expression, which a change to the argument check alone would flip
   const expression = (name: string): TraceInput => ({
     ...functionInput(name),
-    outputTypes: undefined,
+    body: undefined,
   })
 
   it('leaves `string_agg` of the converted argument nullable: the cast makes NULL of `no`, and the group has no input', async () => {

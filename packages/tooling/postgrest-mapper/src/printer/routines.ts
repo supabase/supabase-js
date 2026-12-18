@@ -1,6 +1,14 @@
 import type { PlanForm } from '@supabase/postgrest-planner'
 import { relationKey } from '../keys'
-import { routineOverload, routineShape, type RoutineArg, type Supplementary } from '../schema'
+import {
+  routineOutput,
+  routineOverload,
+  routineTypesOf,
+  type RoutineArg,
+  type RoutineOutput,
+  type Supplementary,
+  type WireField,
+} from '../schema'
 import type { ProofResult } from '../tracer'
 import type { RpcMethod } from '../types'
 import {
@@ -49,6 +57,11 @@ export interface RoutineDescriptor {
   }
   /** The methods PostgREST accepts for the overload. A non-volatile function takes `GET` and `HEAD`, which name their arguments */
   methods: readonly RpcMethod[]
+  /**
+   * What the result is in three layers (`routineOutput`), the one every reader of it takes: the declared type, how a body
+   * reaches it and the columns PostgREST exposes. `result` is what the printer says of it.
+   */
+  output: RoutineOutput
   result: RoutineResult
   /**
    * What the tracer proved about the scalar result (`result.nullable` is false exactly when `proof.nonNull`): set for
@@ -94,13 +107,12 @@ interface ResultFacts {
   nullable: boolean
 }
 
-/** `RETURNS TABLE (...)` or OUT parameters: the columns, in order, as the catalog types them. */
+/** `RETURNS TABLE (...)` or OUT parameters: the columns are `RoutineDescriptor.output.wire`'s. */
 export interface TableResult extends ResultFacts {
   kind: 'table'
-  columns: readonly { name: string; type: string }[]
 }
 
-/** Every other result: the planner, not the catalog, says the columns of a composite. */
+/** Every other result: a named composite's columns are `RoutineDescriptor.output.wire`'s too, where the catalog describes it. */
 export interface ValueResult extends ResultFacts {
   kind: Exclude<ResultKind, 'table'>
 }
@@ -142,7 +154,10 @@ export type RoutineDescriptors = ReadonlyMap<string, readonly RoutineDescriptor[
  * results by `RoutineOverload.signature` (see `planDatabase`): an overload with none keeps a nullable result.
  */
 export function buildRoutineDescriptors(
-  supplementary: Pick<Supplementary, 'functions' | 'types' | 'referencedTypes' | 'relations'>,
+  supplementary: Pick<
+    Supplementary,
+    'functions' | 'types' | 'referencedTypes' | 'relations' | 'referencedRelations' | 'composites'
+  >,
   proofs: ReadonlyMap<string, ProofResult> = new Map()
 ): RoutineDescriptors {
   const { domains, notNullDomains, arrays } = catalogTypeFacts([
@@ -157,6 +172,7 @@ export function buildRoutineDescriptors(
     notNullDomains,
     arrays,
   }
+  const types = routineTypesOf(supplementary)
   const rowTypes = new Set(supplementary.relations.map((r) => relationKey(r.schema, r.name)))
   const out = new Map<string, RoutineDescriptor[]>()
   for (const fn of supplementary.functions) {
@@ -182,23 +198,23 @@ export function buildRoutineDescriptors(
 
     const { setof, type } = fn.returns
     const proof = proofs.get(overload.signature)
-    const rows = routineShape(fn)
+    const output = routineOutput(fn, types)
+    const { wire } = output
     // the array dimensions of the type: a domain over an array is an array, whatever else it is
-    const dims = rows.shape === 'columns' ? 0 : classifyType(type, dimsContext).dims
+    const dims = wire.form === 'columns' ? 0 : classifyType(type, dimsContext).dims
     let result: RoutineResult
     // OUT columns describe the rows of a function that returns `record` or one scalar (`f(INOUT n int)`). One OUT
     // column of a named row type returns that row, expanded (`f(OUT u users)` answers the columns of `users`, not
-    // a `u` key), which is the `row` shape, as it is for the planner.
-    if (rows.shape === 'columns') {
+    // a `u` key), which is the `row` wire, as it is for the planner.
+    if (wire.form === 'columns') {
       result = {
         kind: 'table',
         setof,
         form: setof ? 'rowset' : 'single-composite',
         type,
-        columns: rows.columns,
         nullable: false,
       }
-    } else if (rows.shape === 'record') {
+    } else if (output.declared.kind === 'record') {
       // the planner reads an anonymous record as a scalar: it has no columns to select
       result = {
         kind: 'anonymous-record',
@@ -207,7 +223,7 @@ export function buildRoutineDescriptors(
         type,
         nullable: true,
       }
-    } else if (rows.shape === 'row') {
+    } else if (wire.form === 'row') {
       result = {
         kind: 'named-composite',
         setof,
@@ -243,6 +259,7 @@ export function buildRoutineDescriptors(
       allowedKeys: allowed,
       transport: { body },
       methods,
+      output,
       result,
       ...(proof ? { proof } : {}),
       // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
@@ -250,11 +267,22 @@ export function buildRoutineDescriptors(
       setof:
         !setof && dims === 0
           ? null
-          : { isSetofReturn: setof, elementType: rows.shape === 'columns' ? null : type },
+          : { isSetofReturn: setof, elementType: wire.form === 'columns' ? null : type },
     })
     out.set(k, list)
   }
   return out
+}
+
+/**
+ * The columns a call of the routine answers, in order: the OUT columns, or the attributes of the row type it returns.
+ * `undefined` for a value, and for a row type the catalog does not describe (opaque: no column is known).
+ */
+export function resultColumns(
+  routine: Pick<RoutineDescriptor, 'output'>
+): readonly WireField[] | undefined {
+  const { wire } = routine.output
+  return wire.form === 'value' ? undefined : wire.fields
 }
 
 /** Every overload of the function `schema.name`, in the catalog's order. */

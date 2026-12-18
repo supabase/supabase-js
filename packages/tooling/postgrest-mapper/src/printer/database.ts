@@ -15,8 +15,13 @@ import {
 import { PrintedOverrides, type Dimension } from './overrides'
 import { declarableBy, routineRowsOf, rowNulls } from './function-rows'
 import { memberName as key, quote } from './literal'
-import { attributesOf, classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
-import { requiresNullDefaults, resultRowType, type RoutineDescriptor } from './routines'
+import { classifyType, isJsonType, tsTypeOf, type TypeContext } from './pg-types'
+import {
+  requiresNullDefaults,
+  resultColumns,
+  resultRowType,
+  type RoutineDescriptor,
+} from './routines'
 import { derivedType } from './selects'
 import { createSelectsContext } from './selects-context'
 import type { PrintDatabaseInput } from './types'
@@ -285,17 +290,11 @@ export function printDatabase(input: PrintDatabaseInput): string {
     }
     let row: string
     let nullable = result.nullable
-    const attributes =
-      result.kind === 'named-composite'
-        ? attributesOf(result.type, ctx, supplementary.composites)?.map((a) =>
-            column(a.name, a.type)
-          )
-        : undefined
+    // the columns of the descriptor, whatever its form: OUT columns, or the attributes of a row type the catalog describes
+    const columns = resultColumns(r)?.map((c) => column(c.name, c.type))
+    const attributes = result.kind === 'named-composite' ? columns : undefined
     if (result.kind === 'table') {
-      row = object(
-        result.columns.map((c) => column(c.name, c.type)),
-        indent
-      )
+      row = object(columns ?? [], indent)
     } else if (attributes && (overrides.hasFields(routine) || attributes.some((a) => a.declared))) {
       row = object(attributes, indent)
     } else {

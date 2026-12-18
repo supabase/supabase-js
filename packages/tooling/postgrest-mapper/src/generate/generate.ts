@@ -993,7 +993,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           jsonSchemas: planned.context.jsonSchemas,
           traced: factsContext.functions,
           routines,
-          composites: acquired.supplementary.composites,
           relationships: readRelationships(acquired.dump, computedVia),
           computedVia,
           selects: [

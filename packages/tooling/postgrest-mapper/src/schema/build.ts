@@ -1,12 +1,5 @@
 import { PgParser } from '@supabase/pg-parser'
 import { relationKey } from '../keys'
-import {
-  attributesOf,
-  catalogTypeFacts,
-  normalizeType,
-  rowTypeOf,
-  type TypeContext,
-} from '../printer/pg-types'
 import type {
   AggregateOverloads,
   CatalogRelation,
@@ -14,7 +7,7 @@ import type {
   TraceInput,
   UserDefinitions,
 } from '../tracer/types'
-import { routineShape } from './routines'
+import { routineOutput, routineTypesOf, type RoutineOutput } from './routines'
 import type {
   Supplementary,
   SupplementaryFunction,
@@ -292,10 +285,11 @@ function completePrefix(names: readonly string[], exposed: ReadonlySet<string>):
 }
 
 /**
- * One tracer input per single-body `LANGUAGE sql` function of the exposed schemas: its body, its output column
- * names (OUT / `RETURNS TABLE` columns, the attributes of a composite return type, or the function's own name for a
- * scalar) and its parameter names. The search path of a function is its own schema followed by `searchPath`, or the one
- * its own `SET search_path` names (`ownSearchPath`).
+ * One tracer input per single-body `LANGUAGE sql` function of the exposed schemas: its body, the columns of its result
+ * (`output`, what `routineOutput` says of it: the OUT / `RETURNS TABLE` columns or the attributes of a row type, and none
+ * for a value, which has the one unnamed column) and its parameter names. A function whose result has no columns the
+ * catalog knows (`record` with no OUT column, a row type it does not describe) has no input. The search path of a function
+ * is its own schema followed by `searchPath`, or the one its own `SET search_path` names (`ownSearchPath`).
  */
 export function buildFunctionTraceInputs(
   supplementary: Supplementary,
@@ -305,6 +299,7 @@ export function buildFunctionTraceInputs(
   name: string
   argTypes: string[]
   function: SupplementaryFunction
+  output: RoutineOutput
   input: TraceInput
 }[] {
   const base = options.searchPath ?? ['public']
@@ -312,45 +307,17 @@ export function buildFunctionTraceInputs(
     options.exposedSchemas ??
       [...supplementary.relations, ...supplementary.referencedRelations].map((r) => r.schema)
   )
-  // the attributes of a row type as the printer reads them (`attributesOf`): the row type of a relation or a composite,
-  // or the one under a domain over either
-  const types = catalogTypeFacts([...supplementary.types, ...supplementary.referencedTypes])
-  const rowContext: TypeContext = {
-    enums: new Set(),
-    composites: new Set(supplementary.composites.map((c) => relationKey(c.schema, c.name))),
-    relations: new Map(
-      [...supplementary.relations, ...supplementary.referencedRelations].map((r) => [
-        relationKey(r.schema, r.name),
-        rowTypeOf(r.columns),
-      ])
-    ),
-    domains: types.domains,
-    arrays: types.arrays,
-  }
+  const types = routineTypesOf(supplementary)
   // one catalog per search path: the functions of a schema share it
   const catalogs = new Map<string, TraceCatalog>()
   const out: ReturnType<typeof buildFunctionTraceInputs> = []
   for (const fn of supplementary.functions) {
     if (fn.language !== 'sql' || !fn.source) continue
-    // the columns of the rows the caller reads, as the printer reads them (`routineShape`): the OUT columns of a function
-    // that returns `record` or one scalar, else the attributes of the row type it returns (a domain over one included:
-    // its result is one whole datum, `returnedWhole`). A function with one OUT column of a row type returns that type's
-    // rows, so that column names no attribute of them: the function's own name is a column of a scalar or of a `record`.
-    const rows = routineShape(fn)
-    const attributes =
-      rows.shape === 'row'
-        ? attributesOf(rows.type, rowContext, supplementary.composites)
-        : undefined
-    // a named row type whose attributes are not known has no column to follow: the function's own name is not one
-    if (rows.shape === 'row' && attributes === undefined) continue
-    const outputs =
-      rows.shape === 'columns'
-        ? rows.columns
-        : (attributes ?? [{ name: fn.name, type: fn.returns.type }])
-    const returned = rows.shape === 'row' ? normalizeType(rows.type) : undefined
-    const throughDomain =
-      returned?.schema !== undefined &&
-      types.domains.has(relationKey(returned.schema, returned.name))
+    const output = routineOutput(fn, types)
+    // a result whose columns are not known has none to follow
+    if (output.body.mode === 'unknown') continue
+    const columns =
+      output.wire.form === 'value' ? [''] : (output.wire.fields ?? []).map((f) => f.name)
     // the schemas the body resolves a function name in, whole: any of them may hold an overload of `count`
     let functionPath = [fn.schema, ...base]
     if (fn.searchPath != null) {
@@ -376,20 +343,15 @@ export function buildFunctionTraceInputs(
       name: fn.name,
       argTypes: fn.argTypes,
       function: fn,
+      output,
       input: {
         sql: fn.source,
-        columns: outputs.map((c) => c.name),
-        outputTypes: outputs.map((c) => c.type),
+        columns,
+        body: output.body,
         catalog,
         parameters: fn.argNames ?? fn.argTypes.map(() => ''),
         parameterTypes: fn.argTypes,
         functionName: fn.name,
-        ...(attributes !== undefined
-          ? {
-              returnedComposite: fn.returns.type,
-              ...(throughDomain ? { returnedWhole: true } : {}),
-            }
-          : {}),
       },
     })
   }

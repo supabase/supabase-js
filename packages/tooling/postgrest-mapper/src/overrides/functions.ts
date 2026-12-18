@@ -3,7 +3,6 @@ import { relationKey } from '../keys'
 import { derivedColumnType } from '../printer/column-facts'
 import type { FieldClaim, FunctionClaim, FunctionDimension } from '../printer/overrides'
 import {
-  attributesOf,
   sameType,
   classifyType,
   isJsonType,
@@ -13,12 +12,12 @@ import {
 } from '../printer/pg-types'
 import {
   requiresNullDefaults,
+  resultColumns,
   resultRowType,
   type RoutineDescriptor,
   type RoutineDescriptors,
 } from '../printer/routines'
 import { signatureName } from '../schema/routines'
-import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import {
   restates,
@@ -33,7 +32,6 @@ import {
 export interface FunctionFacts {
   routines: RoutineDescriptors
   types: TypeContext
-  composites: Supplementary['composites']
   /** The JSON Schema type of a stored column by `columnKey`, which the printer gives it wherever the column is read unchanged */
   jsonSchemas: ReadonlyMap<string, string>
   /** What the tracer proved of the rows of each `LANGUAGE sql` function, by `relationKey(schema, name)` */
@@ -228,10 +226,7 @@ function validateReturns(
         )
       }
     }
-    const columns: readonly CompositeAttribute[] | undefined =
-      result.kind === 'table'
-        ? result.columns
-        : attributesOf(result.type, facts.types, facts.composites)
+    const columns: readonly CompositeAttribute[] | undefined = resultColumns(routine)
     if (declared.fieldsAt !== undefined && columns === undefined) {
       refuse(
         DiagnosticCode.OverridesResultForm,

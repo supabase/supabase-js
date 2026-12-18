@@ -309,9 +309,9 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     exposedSchemas: exposedSchemas(acquired.config),
   })) {
     const fn = f.function
-    // a scalar has no rows to read: its value is proven instead
-    if (fn.returns.kind === 'scalar' && !fn.outColumns) {
-      if (fn.returns.type !== 'void') {
+    // a value has no rows to read: it is proven instead
+    if (f.output.wire.form === 'value') {
+      if (f.output.declared.kind !== 'void') {
         const overload = routineOverload(fn)
         routineProofs.set(
           overload.signature,

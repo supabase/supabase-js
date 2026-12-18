@@ -1,7 +1,7 @@
 import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
 import { aggregateOverloaded } from './overloads'
-import type { RoutineOverload } from '../schema/routines'
+import { routineOutput, UNDESCRIBED_TYPES, type RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
   CatalogRelation,
@@ -2367,6 +2367,13 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       arrays: run.catalog.arrays,
       listed: run.catalog.listed,
     })
+    const body = input.body
+    if (body?.mode === 'unknown') return fallback(input, 'the columns of the result are not known')
+    // the row type the one selected expression converts to as a whole, and the type each column converts to
+    const composite =
+      body?.mode === 'whole' ? body.type : body?.mode === 'attributes' ? body.composite : undefined
+    const outputTypes =
+      body?.mode === 'datum' ? [body.type] : body?.mode === 'attributes' ? body.types : undefined
     // One selected expression of a function that returns a row type is one whole datum where it is that type or converts
     // to it, which is the only reading of a domain over one and of an expression when the attributes are not one: the
     // attributes are not followed, so none is proven or has a source. The NULLs the query makes of the datum are still
@@ -2375,14 +2382,12 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // composite or a `record`, and the columns are its attributes.
     if (
       cols.length === 1 &&
-      (input.returnedComposite !== undefined
-        ? input.returnedWhole === true || input.columns.length !== 1
-        : input.outputTypes !== undefined && input.columns.length > 1)
+      (body?.mode === 'whole' ||
+        (body?.mode === 'attributes' &&
+          (composite !== undefined ? input.columns.length !== 1 : input.columns.length > 1)))
     ) {
       const datum =
-        input.returnedComposite !== undefined
-          ? cross(run.catalog, cols[0]!, exactOf(input.returnedComposite))
-          : cols[0]!
+        composite !== undefined ? cross(run.catalog, cols[0]!, exactOf(composite)) : cols[0]!
       return {
         columns: input.columns
           .map((name) => ({
@@ -2399,16 +2404,15 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
         `the query returns ${cols.length} columns, expected ${input.columns.length}`
       )
     }
-    const outputTypes = input.outputTypes
     const declared = outputTypes
       ? cols.map((c, i) => coerceToOutput(c, outputTypes[i], run.catalog))
       : cols
     // one expression of a function that returns a row type is converted to the whole row type first, where a cast to it
     // can apply: what the tracer follows of the value is then not what the attributes hold
     const whole =
-      input.returnedComposite !== undefined &&
+      composite !== undefined &&
       cols.length === 1 &&
-      convertsToWhole(run.catalog, cols[0]!, input.returnedComposite)
+      convertsToWhole(run.catalog, cols[0]!, composite)
     return {
       columns: (whole
         ? declared.map((c) => ({
@@ -2474,9 +2478,13 @@ export async function proveRoutineResult(
   if (overload.source === null) return unproven('the body is not a plain SQL string')
   if (overload.returns.kind !== 'scalar')
     return unproven('the result is a row type: its columns are traced')
-  const outputs = overload.outColumns ?? [{ name: overload.name, type: overload.returns.type }]
-  if (outputs.length !== 1) return unproven('the function has several output columns')
-  if (overload.returns.type === 'void') return unproven('the function returns void')
+  const { body, declared } = routineOutput(overload, UNDESCRIBED_TYPES)
+  if (body.mode === 'attributes' && body.types.length !== 1)
+    return unproven('the function has several output columns')
+  if (declared.kind === 'void') return unproven('the function returns void')
+  if (body.mode !== 'datum' && body.mode !== 'attributes')
+    return unproven('the columns of the result are not known')
+  const resultType = body.mode === 'datum' ? body.type : body.types[0]!
   // PostgREST passes a JSON `null` as SQL NULL, and a STRICT function then returns NULL without running its body: the
   // call is never proven non-null. The body is still traced, for the NULL it makes for non-NULL arguments.
   const strict = overload.strict && overload.args.length > 0
@@ -2502,7 +2510,7 @@ export async function proveRoutineResult(
       listed: run.catalog.listed,
     })
     if (cols.length !== 1) return blocked(`the query returns ${cols.length} columns, expected 1`)
-    const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
+    const column = coerceToOutput(cols[0]!, resultType, run.catalog)
     if (column.nullable || strict) {
       return {
         ...blocked(column.reason ?? 'not proven non-null'),

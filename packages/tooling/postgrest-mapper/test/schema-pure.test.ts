@@ -247,7 +247,8 @@ describe('catalog builders', () => {
   test('only SQL functions with a body, and a result whose columns are known, become trace inputs', () => {
     const inputs = buildFunctionTraceInputs(supplementary)
     expect(inputs.map((i) => [i.name, i.input.columns, i.input.parameters])).toEqual([
-      ['scalar_fn', ['scalar_fn'], ['a']],
+      // a value has one column and no name: the function's own name is no field of it
+      ['scalar_fn', [''], ['a']],
       ['pair_fn', ['l', 'r'], ['']],
       ['table_fn', ['o'], ['']],
     ])

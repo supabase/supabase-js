@@ -1,4 +1,4 @@
-import type { RoutineOverload } from '../schema/routines'
+import type { RoutineBody, RoutineOverload } from '../schema/routines'
 
 /** Where an output column's value comes from: a column of a base table, unchanged. */
 export interface ColumnSource {
@@ -233,16 +233,19 @@ export interface TraceCatalog {
 export interface TraceInput {
   /** `pg_get_viewdef` text, or the `prosrc` of a single-query `LANGUAGE sql` function. */
   sql: string
-  /** Output column names in order. Only their count matters; results are positional. */
+  /** Output column names in order. Only their count matters; results are positional. A function body names them by its wire (`RoutineOutput.wire`), and has `''` for the one value that has no column. */
   columns: string[]
   /**
-   * The declared type of each output column, as `format_type` prints it (types outside `pg_catalog` schema qualified),
-   * for a function body: PostgreSQL coerces each selected value to it, and a coercion can yield NULL for a non-NULL
-   * value or change what the value is. A column whose value is not provably of that very type is nullable and has no
-   * `source`, except where the coercion is one the planner proves never yields NULL, which stays as traced without a
-   * `source`. Absent for a view, whose column types are the types of its expressions.
+   * How the body of a function becomes its result (`RoutineOutput.body`): PostgreSQL converts each selected value to the
+   * declared type of its column, and a conversion can yield NULL for a non-NULL value or change what the value is. A
+   * column whose value is not provably of that very type is nullable and has no `source`, except where the coercion is
+   * one the planner proves never yields NULL, which stays as traced without a `source`. A body that selects one
+   * expression for a row type is that value as a whole: it is first converted to the row type, by a cast to it if there
+   * is one (where a cast function of a user can be that conversion, an attribute is nullable), and the attributes are
+   * what the caller expands it into, never followed one by one. Absent for a view, whose column types are the types of
+   * its expressions.
    */
-  outputTypes?: string[]
+  body?: RoutineBody
   catalog: TraceCatalog
   /**
    * Parameter names of a function body (`''` for an unnamed one). A name that is not a column of the query
@@ -256,20 +259,6 @@ export interface TraceInput {
   parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
-  /**
-   * The row type a function returns, as `format_type` prints it, where `columns` are the attributes of that type (the
-   * function returns a named composite type, and `outputTypes` are those of the attributes). PostgreSQL first converts
-   * a body that selects one expression to that type as a whole, by a cast to it if there is one, and only then reads
-   * the result as the attributes: where a cast function of a user can be that conversion, an attribute is nullable.
-   * Absent for a view, for a function that returns `record` or a scalar, and where the attributes are not known.
-   */
-  returnedComposite?: string
-  /**
-   * The function returns a domain over `returnedComposite`'s row type: its body is one expression, converted to the
-   * domain as a whole, and the attributes are what the caller expands that value into. The value is never read as the
-   * attributes one by one, whatever their number.
-   */
-  returnedWhole?: boolean
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
   predicatesUnenforced?: boolean
 }
@@ -318,7 +307,7 @@ export interface Tracer {
    *   function then returns NULL without running its body. Its body is still traced, for the NULL it makes (`queryNull`)
    *   when no argument is NULL;
    * - the column is proven by the tracer's rules for a view column (`CASE`, boolean expressions, `count`, `EXISTS`,
-   *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.outputTypes`).
+   *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.body`).
    */
   proveRoutineResultNonNull(overload: RoutineOverload, catalog: TraceCatalog): Promise<ProofResult>
 }
