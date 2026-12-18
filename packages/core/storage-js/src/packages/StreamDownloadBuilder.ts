@@ -5,10 +5,13 @@ export default class StreamDownloadBuilder implements Promise<DownloadResult<Rea
   readonly [Symbol.toStringTag]: string = 'StreamDownloadBuilder'
   private promise: Promise<DownloadResult<ReadableStream>> | null = null
 
-  constructor(
-    private downloadFn: () => Promise<Response>,
-    private shouldThrowOnError: boolean
-  ) {}
+  private downloadFn: () => Promise<Response>
+  private shouldThrowOnError: boolean
+
+  constructor(downloadFn: () => Promise<Response>, shouldThrowOnError: boolean) {
+    this.downloadFn = downloadFn
+    this.shouldThrowOnError = shouldThrowOnError
+  }
 
   then<TResult1 = DownloadResult<ReadableStream>, TResult2 = never>(
     onfulfilled?:
