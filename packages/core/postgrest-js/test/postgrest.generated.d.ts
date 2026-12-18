@@ -2822,6 +2822,70 @@ declare global {
           FactColumns: 'k'
           Relationships: []
         }
+        s73_children: {
+          Row: {
+            id: number
+            parent_id: number | null
+          }
+          Insert: {
+            id: number
+            parent_id?: number | null
+          }
+          Update: {
+            id?: number
+            parent_id?: number | null
+          }
+          FactColumns: 'id' | 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's73_children_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's73_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s73_parent: {
+          Row: {
+            id: number
+            label: string | null
+          }
+          Insert: {
+            id: number
+            label?: string | null
+          }
+          Update: {
+            id?: number
+            label?: string | null
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
+        s73_required_children: {
+          Row: {
+            id: number
+            parent_id: number
+          }
+          Insert: {
+            id: number
+            parent_id: number
+          }
+          Update: {
+            id?: number
+            parent_id?: number
+          }
+          FactColumns: 'id' | 'parent_id'
+          Relationships: [
+            {
+              foreignKeyName: 's73_required_children_parent_id_fkey'
+              columns: ['parent_id']
+              isOneToOne: false
+              referencedRelation: 's73_parent'
+              referencedColumns: ['id']
+            }
+          ]
+        }
         shops: {
           Row: {
             id: number
@@ -12471,6 +12535,74 @@ declare global {
           Returns: {
             id: number | null
             name: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s73_child_labels: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s73_distinct_builtin: {
+          Args: Record<string, never>
+          Returns: {
+            differs: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s73_distinct_user_equality: {
+          Args: Record<string, never>
+          Returns: {
+            differs: boolean
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s73_required_child_labels: {
+          Args: Record<string, never>
+          Returns: {
+            label: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s73_scalar_first_null: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        s73_scalar_first_row: {
+          Args: Record<string, never>
+          Returns: number | null
+        }
+        s73_table_all_rows: {
+          Args: Record<string, never>
+          Returns: {
+            x: number | null
           }[]
           SetofOptions: {
             from: '*'

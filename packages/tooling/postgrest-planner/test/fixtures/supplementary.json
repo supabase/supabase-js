@@ -2525,6 +2525,27 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s73_children",
+            "schema": "public",
+            "element": "public.s73_children"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s73_parent",
+            "schema": "public",
+            "element": "public.s73_parent"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s73_required_children",
+            "schema": "public",
+            "element": "public.s73_required_children"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4773,6 +4794,27 @@
             "base": null,
             "kind": "c",
             "name": "s72_pair",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s73_children",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s73_parent",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s73_required_children",
             "schema": "public",
             "element": null
         },
@@ -16001,6 +16043,129 @@
             "volatility": "s"
         },
         {
+            "name": "s73_child_labels",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s73_distinct_builtin",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "differs",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s73_distinct_user_equality",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "differs",
+                    "type": "boolean"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s73_required_child_labels",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "label",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s73_scalar_first_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s73_scalar_first_row",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s73_table_all_rows",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "x",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -20695,6 +20860,51 @@
         },
         {
             "kind": "r",
+            "name": "s73_children",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "parent_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s73_parent",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s73_required_children",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "parent_id",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -21336,6 +21546,18 @@
             "schema": "public",
             "validated": true,
             "constraint": "s69_notes_account_id_fkey"
+        },
+        {
+            "table": "s73_children",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s73_children_parent_id_fkey"
+        },
+        {
+            "table": "s73_required_children",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s73_required_children_parent_id_fkey"
         },
         {
             "table": "user_profiles",
