@@ -171,6 +171,8 @@ interface Ctx {
   userDefinitions?: UserDefinitions
   /** `CatalogIndex.arrays`: what a cast target naming the array type of a user type, `_name`, is the array of */
   arrays: ReadonlyMap<string, ExactType>
+  /** `CatalogIndex.listed`: the types the catalog lists, where a `_name` it does not link is a type of its own */
+  listed: ReadonlySet<string> | undefined
 }
 
 /** What `Run.groupingKey` makes of an expression */
@@ -707,7 +709,8 @@ interface TargetType {
  * catalog does not list entirely may define the name, and a name nothing lists that is no built-in one may be a type of
  * any schema: `undefined`. An array is one type whatever rank is written: `int8[][]` is `int8[]`. The array type of a
  * user type the catalog links to its element (`CatalogIndex.arrays`) is the array of that element, as `array_agg` types
- * its result: `_tag` is `tag[]`.
+ * its result: `_tag` is `tag[]`. A `_name` of a user type that the catalog neither links nor lists is no type the tracer
+ * reads: it may be the array of an element the catalog does not tell the array of.
  */
 function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   if (typeName?.pct_type || typeName?.setof) return undefined
@@ -725,9 +728,17 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
       ? element
       : undefined
   }
-  const userType = (schema: string, name: string): TargetType => {
-    const element = dims === 0 ? ctx.arrays.get(typeKey({ schema, name, dims })) : undefined
-    return element ?? { schema, name, dims }
+  const userType = (schema: string, name: string, listed = false): TargetType | undefined => {
+    if (dims > 0) return { schema, name, dims }
+    const key = typeKey({ schema, name, dims })
+    const element = ctx.arrays.get(key)
+    if (element !== undefined) return element
+    // a `_name` the catalog links to no element is a type of its own only where it lists the name (a schema's list of
+    // its types does): else it may be the array of an element the catalog does not tell the array of (a domain outside
+    // the covered schemas), which no cast to it shows to differ from the element's own array
+    return name.startsWith('_') && !listed && !ctx.listed?.has(key)
+      ? undefined
+      : { schema, name, dims }
   }
   if (names.length === 2) {
     const [schema, name] = names as [string, string]
@@ -742,7 +753,7 @@ function targetType(typeName: Node, ctx: Ctx): TargetType | undefined {
   const owned = BUILTIN_TYPES.has(name) || (defined?.catalogTypes.includes(name) ?? false)
   const path = [...(defined?.types ?? []), ...(owned ? [] : (defined?.typesAfter ?? []))]
   for (const searched of path) {
-    if (searched.names.includes(name)) return userType(searched.schema, name)
+    if (searched.names.includes(name)) return userType(searched.schema, name, true)
     if (!searched.complete) return undefined
   }
   if (BUILTIN_TYPES.has(name)) return { schema: 'pg_catalog', name, dims }
@@ -1092,12 +1103,16 @@ class Run {
 
   // ---- query context --------------------------------------------------------------------------------------------
 
-  private async select(stmt: Node, ctx: Ctx): Promise<Col[]> {
+  /**
+   * The columns of a SELECT. `arm` is for one that is an arm of a set operation: PostgreSQL leaves the type of its
+   * untyped literal or NULL undecided there (`unknown`), until the set operation gives its columns their common type.
+   */
+  private async select(stmt: Node, ctx: Ctx, arm = false): Promise<Col[]> {
     const inner = stmt.withClause ? { ...ctx, ctes: this.withClause(stmt.withClause, ctx) } : ctx
     const op: string = stmt.op ?? 'SETOP_NONE'
     if (op !== 'SETOP_NONE') {
-      const left = await this.select(stmt.larg, inner)
-      const right = await this.select(stmt.rarg, inner)
+      const left = await this.select(stmt.larg, inner, true)
+      const right = await this.select(stmt.rarg, inner, true)
       return this.setOperation(op, left, right)
     }
     if (stmt.valuesLists?.length) {
@@ -1105,7 +1120,7 @@ class Run {
         this.guarantees.set(stmt, 'VALUES lists at least one row')
       return this.values(stmt, inner)
     }
-    return this.simple(stmt, inner)
+    return this.simple(stmt, inner, arm)
   }
 
   /**
@@ -1123,31 +1138,66 @@ class Run {
     return this.preservesNull(arm, to, undefined)
   }
 
-  /** UNION: every arm must prove it. INTERSECT: any arm may. EXCEPT: the left arm decides. */
+  /**
+   * `arm`, an arm of a set operation, as the column of the operation has it: with what it says of its NULLs where it
+   * reaches the common type (`reachesCommon`), without it where a conversion may map its NULL to a value, which is no
+   * NULL of the column and nor is the NULL of the join that a proof of a match recovers. What a grouping set leaves out
+   * (`Col.omitted`) is the column's in no operation: it is a fact about the rows of those sets, which a set operation
+   * may drop or repeat, and the sets are those of one SELECT. The column's own id is the range table entry's.
+   */
+  private reached(arm: Col, other: Col): Col {
+    const { omitted: _omitted, id: _id, ...col } = arm
+    if (!this.reachesCommon(arm, other)) {
+      const {
+        queryNull: _queryNull,
+        conditional: _conditional,
+        alwaysNull: _alwaysNull,
+        guarded: _guarded,
+        joinNull: _joinNull,
+        own: _own,
+        impliesMatch: _impliesMatch,
+        source: _source,
+        via: _via,
+        ...converted
+      } = col
+      return converted
+    }
+    if (!col.own) return col
+    const { omitted: _inOwn, ...own } = col.own
+    return { ...col, own }
+  }
+
+  /**
+   * The columns of a set operation, one way for every operation: an arm says what it does of its NULLs as it reaches the
+   * common type (`reached`). UNION: every arm must prove it. INTERSECT: any arm may. EXCEPT: the left arm decides, and
+   * the rows are some of its.
+   */
   private setOperation(op: string, left: Col[], right: Col[]): Col[] {
     if (left.length !== right.length) {
       throw new Unsupported('the arms of a set operation have different column counts')
     }
-    return left.map((l, i): Col => {
-      const r = right[i]
-      // The arms are coerced to one type, which is only known when both arms agree on it, and to one modifier, which is
-      // the arms' when they agree on it
-      const type = joinTypes(l.type, r.type)
+    return left.map((arm, i): Col => {
+      const other = right[i]!
+      // the arms are coerced to one type, which is only known when both arms agree on it (an untyped literal or NULL
+      // takes the type of the other, and is `text` where neither has one), and to one modifier, which is the arms' when
+      // they agree on it
+      const type = joinTypes(arm.type, other.type)
       const typed = {
-        ...(type === undefined ? {} : { type }),
-        ...(sameExact(l.exact, r.exact) ? { exact: l.exact } : {}),
+        ...(type === undefined ? {} : { type: settle(type) }),
+        ...(sameExact(arm.exact, other.exact) ? { exact: arm.exact } : {}),
       }
+      const [l, r] = [this.reached(arm, other), this.reached(other, arm)]
+      const source = sameSource(l.source, r.source)
+      const via = sameSource(l.via, r.via)
       switch (op) {
         case 'SETOP_UNION': {
-          const source = sameSource(l.source, r.source)
-          const via = sameSource(l.via, r.via)
-          const isNullable = l.nullable || r.nullable
-          const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
+          const isNullable = arm.nullable || other.nullable
+          const reason = (arm.nullable ? arm.reason : other.reason) ?? 'nullable in a UNION arm'
           const own = l.queryNull ?? r.queryNull
           // the NULLs the query makes are a CASE's condition's where the arms that make any have them so
           const conditional = (!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)
           return {
-            name: l.name,
+            name: arm.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(own ? { queryNull: own } : {}),
@@ -1159,29 +1209,18 @@ class Run {
           }
         }
         case 'SETOP_INTERSECT': {
-          const source = sameSource(l.source, r.source)
-          const via = sameSource(l.via, r.via)
-          const isNullable = l.nullable && r.nullable
-          // an arm's NULLs are the common type's only where it reaches that type as it is or through a conversion that
-          // keeps NULL: one that may be called for NULL can map it to a value
-          const [lReaches, rReaches] = [this.reachesCommon(l, r), this.reachesCommon(r, l)]
+          const isNullable = arm.nullable && other.nullable
           // a column that one arm has NULL in every row is NULL in every row that survives, whatever the other arm says
           // of it: that outranks a NULL that is only a CASE's
-          const lSure = l.alwaysNull === true && lReaches
-          const sure = isNullable && (lSure || (r.alwaysNull === true && rReaches))
+          const lSure = l.alwaysNull === true
+          const sure = isNullable && (lSure || r.alwaysNull === true)
           // else a row is NULL only where both arms have it, and the NULLs of the rows are among those of each arm, so
           // those of either arm being a condition's are enough
-          const own = sure
-            ? lSure
-              ? l.queryNull
-              : r.queryNull
-            : lReaches && rReaches
-              ? l.queryNull && r.queryNull
-              : undefined
+          const own = sure ? (lSure ? l.queryNull : r.queryNull) : l.queryNull && r.queryNull
           return {
-            name: l.name,
+            name: arm.name,
             nullable: isNullable,
-            ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
+            ...(isNullable ? { reason: arm.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(own ? { queryNull: own } : {}),
             ...(own && !sure && (l.conditional || r.conditional)
               ? { conditional: true as const }
@@ -1193,8 +1232,15 @@ class Run {
           }
         }
         default: {
-          const { type: _type, exact: _exact, ...left } = l
-          return { ...left, ...typed }
+          // a NULL the query makes is one of the rows of the left arm, which the right arm removes where it has the row
+          // too: a NULL in the right arm's column can be that row's, so only a column that cannot be NULL leaves it
+          const { type: _type, exact: _exact, queryNull, conditional, ...column } = l
+          return {
+            ...column,
+            ...(queryNull && !other.nullable ? { queryNull } : {}),
+            ...(queryNull && !other.nullable && conditional ? { conditional } : {}),
+            ...typed,
+          }
         }
       }
     })
@@ -1229,7 +1275,7 @@ class Run {
     return cols
   }
 
-  private async simple(stmt: Node, ctx: Ctx): Promise<Col[]> {
+  private async simple(stmt: Node, ctx: Ctx, arm: boolean): Promise<Col[]> {
     let scope = EMPTY
     for (const item of stmt.fromClause ?? [])
       scope = concat(scope, await this.fromItem(item, ctx, scope))
@@ -1287,7 +1333,7 @@ class Run {
           ? { conditional: true as const }
           : {}),
         ...(omitted ? { omitted } : {}),
-        ...(verdict.type === undefined ? {} : { type: settle(verdict.type) }),
+        ...(verdict.type === undefined ? {} : { type: arm ? verdict.type : settle(verdict.type) }),
       })
     }
     return out
@@ -1568,6 +1614,7 @@ class Run {
         viewStack: [...ctx.viewStack, key],
         predicatesUnenforced: rel.predicatesUnenforced === true,
         arrays: ctx.arrays,
+        listed: ctx.listed,
       })
       if (cols.length !== rel.columns.length) {
         throw new Unsupported(
@@ -2122,6 +2169,8 @@ class Run {
       operand.exact ??
       (operand.type === undefined ? undefined : exactOfType(settle(operand.type)).exact)
     if (source === undefined || target === undefined) return false
+    // PostgreSQL removes a cast to the type the value has
+    if (sameExact(source, target)) return true
     const from = baseType(this.catalog, source)
     const to = baseType(this.catalog, target)
     if (from === undefined || to === undefined) return false
@@ -2793,7 +2842,9 @@ function compareReadings(a: unknown, b: unknown, nested: boolean): Likeness {
           : JSON.stringify(x.typeName ?? x.target) === JSON.stringify(y.typeName ?? y.target)
             ? 'same'
             : 'unknown'
-      direct = together([target, compareTrees(x.arg, y.arg, nested)])
+      // the cast takes its operand as it is written: no operator or function converts what is below it, so what the
+      // relaxation allows above is no excuse for a conversion that one side writes below it and the other does not
+      direct = together([target, compareTrees(x.arg, y.arg, false)])
     }
     if (!nested || direct === 'same') return direct
     const peeled: Likeness[] = []
@@ -2879,6 +2930,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       predicatesUnenforced: input.predicatesUnenforced === true,
       userDefinitions: input.catalog.userDefinitions,
       arrays: run.catalog.arrays,
+      listed: run.catalog.listed,
     })
     if (cols.length !== input.columns.length) {
       return fallback(
@@ -2966,6 +3018,7 @@ export async function proveRoutineResult(
       predicatesUnenforced: false,
       userDefinitions: catalog.userDefinitions,
       arrays: run.catalog.arrays,
+      listed: run.catalog.listed,
     })
     if (cols.length !== 1) return blocked(`the query returns ${cols.length} columns, expected 1`)
     const column = coerceToOutput(cols[0]!, outputs[0]!.type, run.catalog)
