@@ -1,6 +1,7 @@
 export { StorageClient } from './StorageClient'
 export type { StorageClientOptions } from './StorageClient'
 export { default as StorageAnalyticsClient } from './packages/StorageAnalyticsClient'
+export { withUploadProgress } from './lib/common/uploadProgress'
 
 // Vector Storage
 export {
