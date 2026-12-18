@@ -449,7 +449,8 @@ const EXACT_EQUALITY = new Set([
  * searched before every schema of the path: the operator lookup takes the first operator of the path whose operand types
  * are exactly those, which is then the `pg_catalog` one. A view's text keeps no operator for it (`pg_get_viewdef` writes
  * the keyword alone), so there both operands must be of a builtin type, or untyped: only a type of the application can
- * have an operator of its own, and an untyped literal or NULL takes the type of the other operand.
+ * have an operator of its own, a domain included (the operator lookup tries the exact types before it reduces a domain
+ * to its base type), and an untyped literal or NULL takes the type of the other operand.
  */
 function builtinEquality(index: CatalogIndex, ctx: Ctx, operands: readonly Verdict[]): boolean {
   const defined = ctx.userDefinitions
@@ -472,8 +473,9 @@ function builtinEquality(index: CatalogIndex, ctx: Ctx, operands: readonly Verdi
         v.type === UNKNOWN || (name !== undefined && name !== 'record' && BUILTIN_TYPES.has(name))
       )
     }
-    const base = baseType(index, v.exact)
-    return base?.schema === 'pg_catalog' && base.name !== 'record'
+    // the type itself, not what a domain is over: an operator of the domain's own is chosen before the domain is reduced
+    // (`parse_oper.c`, `oper_select_candidate`'s exact match), and the text of the view does not say which one it was
+    return v.exact.schema === 'pg_catalog' && v.exact.name !== 'record'
   })
 }
 
@@ -1075,10 +1077,17 @@ function baseType(index: CatalogIndex, type: ExactType): ExactType | undefined {
 
 /**
  * `v` without the NULLs the query makes of it (`queryNull`, `alwaysNull`): a value the conversion it is read through may
- * map NULL to, which is no NULL of the result
+ * map NULL to, or a selection may leave out, which is no NULL of the result. The copy that a proof of an outer join's
+ * match restores (`own`) is one of them: it would bring the NULL back.
  */
 function withoutNulls<T extends Verdict>(v: T): T {
-  const { queryNull: _queryNull, conditional: _conditional, alwaysNull: _alwaysNull, ...rest } = v
+  const {
+    queryNull: _queryNull,
+    conditional: _conditional,
+    alwaysNull: _alwaysNull,
+    own: _own,
+    ...rest
+  } = v
   return rest as T
 }
 
@@ -1219,14 +1228,17 @@ class Run {
       if (guarantee) this.guarantees.set(stmt, guarantee)
       return this.selected(stmt, await this.values(stmt, inner))
     }
-    return this.simple(stmt, inner, arm)
+    // an arm that is no set operation has its own LIMIT too: `(SELECT NULL LIMIT 0)` leaves none of its rows to the union.
+    // A SELECT that is no arm keeps what it had (the residual of `s77_limited_outer_join`)
+    const cols = await this.simple(stmt, inner, arm)
+    return arm ? this.selected(stmt, cols) : cols
   }
 
   /**
-   * `cols`, the columns of a set operation or a VALUES list, as `stmt`'s own LIMIT, OFFSET or FETCH leaves them. The NULL
-   * a column has in the rows of one arm or one row is the query's only where that row is returned, and the selection may
-   * leave it out (the sort that goes with it can put it last): the column is as nullable as it was, and no NULL of the
-   * query is left to refuse a declaration with. `guaranteesRow` reads the same clauses.
+   * `cols`, the columns of a set operation, a VALUES list or an arm of a set operation, as `stmt`'s own LIMIT, OFFSET or
+   * FETCH leaves them. The NULL a column has in the rows of one arm or one row is the query's only where that row is
+   * returned, and the selection may leave it out (the sort that goes with it can put it last): the column is as nullable
+   * as it was, and no NULL of the query is left to refuse a declaration with. `guaranteesRow` reads the same clauses.
    */
   private selected(stmt: Node, cols: Col[]): Col[] {
     return stmt.limitCount || stmt.limitOffset ? cols.map(withoutNulls) : cols

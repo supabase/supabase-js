@@ -5,8 +5,8 @@ import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquire
 import { createTempProject } from './support/project'
 
 // What a UNION proves, and what it makes NULL, once a domain chain of any length no longer hides its common type
-// (migration 77, `s77_*`, with the chain and the user equality operator of migrations 73 and 74). Each case has the rows
-// PostgreSQL returns, the type the generator publishes and the declaration of the field, and its control.
+// (migrations 77 and 80, `s77_*` and `s80_*`, with the chain and the user equality operator of migrations 73 and 74). Each
+// case has the rows PostgreSQL returns, the type the generator publishes and the declaration of the field, and its control.
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -31,6 +31,13 @@ const FUNCTIONS = [
   's77_limited_null_first',
   's77_limited_values',
   's77_limited_outer_join',
+  // migration 80
+  's80_distinct_view_union',
+  's80_distinct_builtin_view_union',
+  's80_limited_arm',
+  's80_limited_arm_null',
+  's80_limited_except',
+  's80_unlimited_except',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n') + '\n'
 
@@ -83,6 +90,9 @@ const VALID = {
   s77_offset_union: 'v',
   s77_fetch_union: 'v',
   s77_limited_values: 'v',
+  // a LIMIT on an arm leaves the NULL arm out, and a LIMIT on an EXCEPT leaves every row out
+  s80_limited_arm: 'v',
+  s80_limited_except: 'x',
   // the controls: a UNION of a deep chain and a constant, with no NULL arm
   s74_deep_far: 'v',
 }
@@ -90,6 +100,8 @@ const VALID = {
 const REFUSED = {
   s77_ordered_union: 'v',
   s74_deep_null: 'v',
+  // the NULL of an outer join's match, which no LIMIT leaves out
+  s80_unlimited_except: 'x',
 }
 
 let plain: GenerateDeclarationsResult
@@ -100,7 +112,7 @@ beforeAll(async () => {
   plain = await run('export type Overrides = {}\n')
   valid = await run(declaring(VALID))
   refused = await run(declaring(REFUSED))
-  unknown = await run(declaring({ s77_distinct_union: 'v' }))
+  unknown = await run(declaring({ s77_distinct_union: 'v', s80_distinct_view_union: 'v' }))
 }, 480_000)
 
 let db: Client
@@ -141,6 +153,20 @@ describe('IS DISTINCT FROM calls the equality operator of the types it compares'
   })
 })
 
+describe('the IS DISTINCT FROM of a view is no proof for a type that can have an operator of its own', () => {
+  // `pg_get_viewdef` writes the keyword alone, and the operator of a domain is chosen before the domain is reduced to its
+  // base type: the NULL of the operator of `s74_t10` is behind the view
+  it('returns the NULL of the operator of the domain through the view, and never the NULL of the builtin ones', async () => {
+    expect(await execute('s80_distinct_view_union', 'v')).toEqual({ rows: 4, nulls: 2 })
+    expect(await execute('s80_distinct_builtin_view_union', 'v')).toEqual({ rows: 4, nulls: 0 })
+  })
+
+  it('publishes the NULL, and keeps the proof of the builtin operands', () => {
+    expect(rowOf(plain.text, 's80_distinct_view_union')).toBe('v: string | null')
+    expect(rowOf(plain.text, 's80_distinct_builtin_view_union')).toBe('v: string')
+  })
+})
+
 describe('a NULL the query makes in a row that LIMIT, OFFSET or FETCH leaves out refuses nothing', () => {
   it('returns the one row `x` where the NULL arm is left out, and the NULL where it is kept or the sort alone is applied', async () => {
     for (const fn of [
@@ -177,10 +203,35 @@ describe('a NULL the query makes in a row that LIMIT, OFFSET or FETCH leaves out
   })
 
   it('still refuses the declaration where nothing leaves the NULL out (controls)', () => {
-    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain
+    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain and the EXCEPT with no LIMIT
     expect(refusals(refused, 'public.s77_ordered_union()')).toHaveLength(1)
     expect(refusals(refused, 'public.s74_deep_null()')).toHaveLength(1)
-    expect(refused.diagnostics).toHaveLength(2)
+    expect(refused.diagnostics).toHaveLength(3)
+  })
+})
+
+describe('a LIMIT on an arm of a UNION, or on an EXCEPT, leaves the rows it removes out of the evidence too', () => {
+  it('returns no NULL where the limited arm has no row, and the NULL where it keeps one', async () => {
+    expect(await execute('s80_limited_arm', 'v')).toEqual({ rows: 1, nulls: 0 })
+    expect(await execute('s80_limited_arm_null', 'v')).toEqual({ rows: 2, nulls: 1 })
+    // the EXCEPT keeps no row at all, and the control returns the NULL of the constant for each owner that matched
+    expect(await execute('s80_limited_except', 'x')).toEqual({ rows: 0, nulls: 0 })
+    expect(await execute('s80_unlimited_except', 'x')).toEqual({ rows: 2, nulls: 2 })
+  })
+
+  it('keeps the field nullable without the declaration, and accepts the declaration that is valid', () => {
+    for (const fn of ['s80_limited_arm', 's80_limited_arm_null', 's80_limited_except'])
+      expect([fn, rowOf(plain.text, fn).replace(/^\w+: /, '')]).toEqual([
+        fn,
+        fn === 's80_limited_except' ? 'number | null' : 'string | null',
+      ])
+    expect(valid.diagnostics).toEqual([])
+    expect(rowOf(valid.text, 's80_limited_arm')).toBe('v: string')
+    expect(rowOf(valid.text, 's80_limited_except')).toBe('x: number')
+  })
+
+  it('still refuses the declaration where the match returns the NULL of the constant (control)', () => {
+    expect(refusals(refused, 'public.s80_unlimited_except()')).toHaveLength(1)
   })
 })
 
