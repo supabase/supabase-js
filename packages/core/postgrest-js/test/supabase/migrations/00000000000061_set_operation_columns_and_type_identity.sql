@@ -93,7 +93,7 @@ $$;
 
 -- ---- an array type the catalog does not tell of may be the array of the element, which the cast is the identity for
 -- `_label_value` is `s50_private.label_value[]`, the type `array_agg` returns for the domain: `missing` is the grouped
--- expression (twice, once through the identity cast) and is in every set, so it is never NULL: six rows, none NULL
+-- expression (twice, once through the identity cast) and is in every set, so it is never NULL: two rows, none NULL
 CREATE FUNCTION public.s61_unlisted_array_name() RETURNS TABLE (missing boolean, n bigint)
 LANGUAGE sql STABLE SET search_path = '' AS $$
   WITH s AS MATERIALIZED (SELECT array_agg(v.label) AS x FROM public.s50_private_values v GROUP BY v.id)
