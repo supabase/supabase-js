@@ -1377,3 +1377,57 @@ describe('the views a write through a chain leaves unenforced', () => {
     }
   })
 })
+
+// An INSTEAD rule receives the whole `NEW` row as an INSTEAD OF trigger does, a computed column of the view included, and
+// PostgreSQL answers with the rule when a view has both (`RewriteQuery` looks for a trigger only when no unqualified rule
+// took the statement). Which interception answers a statement is not which columns the statement forwards to it: a view
+// above one hands on a column the rule receives as it hands on one the trigger does. `secret` is computed in every inner
+// view of migration 60, and the outer views only forward it; PostgreSQL takes it in an INSERT where the inner view is
+// taken at the INSERT, and in an UPDATE where it is taken at the UPDATE, whether the interception is a rule, a trigger or
+// both, and in no other statement.
+describe('a computed column a view above a rule and a trigger forwards', () => {
+  const WIRE = '{ id: number | null; name: string | null; secret: string | null }[]'
+  // a statement the interception takes accepts the column and answers with the row the rule returns: every column NULL-able
+  const takes = (name: string, view: string, statement: 'insert' | 'update'): string => {
+    const call =
+      statement === 'insert'
+        ? `.insert({ id: 1, name: 'n', secret: 's' })`
+        : `.update({ secret: 's' }).eq('id', 1)`
+    return `
+const ${name} = supabase.from('${view}')${call}.select('id, name, secret')
+export type ${capitalized(name)} = Expect<Equal<Data<typeof ${name}>, ${WIRE}>>`
+  }
+  // a statement nothing intercepts does not: PostgreSQL cannot update a column its query computes
+  const leaves = (view: string, statement: 'insert' | 'update'): string =>
+    statement === 'insert'
+      ? `
+// @ts-expect-error no rule and no trigger takes the INSERT of ${view}: a computed column is not one it writes
+supabase.from('${view}').insert({ id: 1, name: 'n', secret: 's' })
+supabase.from('${view}').insert({ id: 1, name: 'n' })`
+      : `
+// @ts-expect-error no rule and no trigger takes the UPDATE of ${view}: a computed column is not one it writes
+supabase.from('${view}').update({ secret: 's' })
+supabase.from('${view}').update({ name: 'n' })`
+  const APP = [
+    // F9: the rule and the trigger of the inner view take the INSERT, and the column the outer view forwards stays
+    takes('insertBoth', 's60_outer_insert_both', 'insert'),
+    leaves('s60_outer_insert_both', 'update'),
+    // the same for the UPDATE. Its INSERT is no control here: a rule for the UPDATE makes `pg_column_is_updatable` true of the
+    // computed column (the rule is the UPDATE, the view's own DELETE is automatic), the one flag the Insert shares, and
+    // PostgreSQL refuses the column in the INSERT all the same
+    takes('updateBoth', 's60_outer_update_both', 'update'),
+    // the controls: the rule alone takes the column of its statement, and no other ...
+    takes('insertRule', 's60_outer_insert_rule', 'insert'),
+    leaves('s60_outer_insert_rule', 'update'),
+    takes('updateRule', 's60_outer_update_rule', 'update'),
+    // ... and so does the trigger alone (migration 24, whose outer view is migration 28's)
+    takes('insertTrigger', 's28_outer_insert_only_items', 'insert'),
+    leaves('s28_outer_insert_only_items', 'update'),
+    takes('updateTrigger', 's60_outer_update_trigger', 'update'),
+    leaves('s60_outer_update_trigger', 'insert'),
+  ].join('')
+
+  it('is taken in the statement the rule and the trigger take, as it is by either alone, and in no other', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
