@@ -28,8 +28,8 @@ export interface TracedColumn {
   reason?: string
   /**
    * Set on a nullable column the query itself makes NULL, with why: a NULL constant, a CASE with no ELSE (or a branch
-   * that is one), the nullable side of an outer join, a grouping set or a set operation arm that leaves the column out,
-   * read through a view too. These NULLs are the query's, not the data's: no declaration that the column is never NULL
+   * that is one), the nullable side of an outer join or a set operation arm that leaves the column out, read through a
+   * view too. A column of a SELECT with GROUPING SETS, ROLLUP or CUBE is a boundary: nullable, with no such NULL. These NULLs are the query's, not the data's: no declaration that the column is never NULL
    * can be true of them. A nullable stored column, and the result of a function or an operator that can return NULL for
    * a value that is not, are data-dependent and do not set it.
    */
@@ -37,7 +37,7 @@ export interface TracedColumn {
   /**
    * Set on a nullable column with a `source` of a function body: the trace finds it non-null once every table column is
    * NOT NULL, so its NULLs are all the stored column's own. A NULL the query adds (the nullable side of an outer join, a
-   * grouping set, a set operation) is not, and a column with one is not marked. A declaration that the stored column is
+   * set operation) is not, and a column with one is not marked. A declaration that the stored column is
    * never NULL removes these NULLs and no others.
    */
   storedNull?: true
@@ -247,6 +247,11 @@ export interface TraceInput {
    * resolves to a parameter, an expression of unknown nullability. `$1`-style references always do.
    */
   parameters?: string[]
+  /**
+   * The declared type of each parameter as `format_type` prints it (types outside `pg_catalog` schema qualified), aligned
+   * with `parameters`: a parameter is of unknown nullability but of a known type, which a conversion of it needs.
+   */
+  parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */

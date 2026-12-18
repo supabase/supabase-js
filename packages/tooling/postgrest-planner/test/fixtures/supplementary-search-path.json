@@ -13696,6 +13696,326 @@
             "volatility": "s"
         },
         {
+            "name": "s68_bytea_equals_status",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "boolean",
+                "setof": false
+            },
+            "argTypes": [
+                "public.bytea",
+                "public.user_status"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s68_call_case_to_marker",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.bytea",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.bytea"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_call_case_to_status",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_case_param_to_status",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.user_status",
+                "setof": true
+            },
+            "argTypes": [
+                "public.bytea"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.user_status"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_case_under_rollup",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_marker_of",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.bytea",
+                "setof": false
+            },
+            "argTypes": [
+                "bigint"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "i"
+        },
+        {
+            "name": "s68_plain_case_without_else",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_plain_group_by",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "account_id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_rollup_not_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "account_id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_single_set",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "account_id",
+                    "type": "bigint"
+                },
+                {
+                    "name": "n",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_union_array_widening",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint[]",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint[]"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_union_settled_literal",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_using_converted_marker",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_using_same_type_marker",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "bigint",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "bigint"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_values_null_and_int_param",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "integer",
+                "setof": true
+            },
+            "argTypes": [
+                "integer"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "integer"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s68_values_null_and_user_params",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.bytea",
+                "setof": true
+            },
+            "argTypes": [
+                "public.bytea"
+            ],
+            "defaults": 1,
+            "outColumns": [
+                {
+                    "name": "k",
+                    "type": "public.bytea"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {

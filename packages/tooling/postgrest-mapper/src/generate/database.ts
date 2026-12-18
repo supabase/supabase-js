@@ -75,7 +75,7 @@ export interface DatabaseInputs extends DatabasePlanContext {
 /**
  * The columns of `traced` whose NULLs are all a stored column's own (`TracedColumn.storedNull`): the body traced again
  * with every table column NOT NULL still finds them non-null, so no NULL is the query's. A column the second trace
- * leaves nullable (a NULL-extended outer join, a grouping set, a set operation arm) keeps its verdict.
+ * leaves nullable (a NULL-extended outer join, a set operation arm) keeps its verdict.
  */
 async function storedNulls(
   tracer: Tracer,

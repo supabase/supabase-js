@@ -1,6 +1,6 @@
 {
   "generator": 49,
-  "schemaInputFingerprint": "d9e70b713f11f92d3e0b5e45b18ca8aba7c2a064f57cdfef4c5e16f563616e75",
+  "schemaInputFingerprint": "6b836a99675033c3480de6afb5676b8d422a50b29cceb22a187704c553a7cde3",
   "overrides": {
     "file": "supabase.overrides.ts",
     "fingerprint": "b81086279045df3be953ab31da2c1626dfa6b1ad1ec1331bd94b04f89dd99763"
@@ -121,14 +121,6 @@
       },
       {
         "column": "public.s21_account_labels.safe_label",
-        "basis": "view trace: an expression that is never null"
-      },
-      {
-        "column": "public.s21_account_rollup.id",
-        "basis": "view trace: passes through public.s20_accounts.id"
-      },
-      {
-        "column": "public.s21_account_rollup.n",
         "basis": "view trace: an expression that is never null"
       },
       {
@@ -1861,7 +1853,7 @@
   ],
   "coverage": {
     "relations": 268,
-    "proofs": 368,
+    "proofs": 366,
     "claims": 22,
     "redundant": 0,
     "applications": 81,

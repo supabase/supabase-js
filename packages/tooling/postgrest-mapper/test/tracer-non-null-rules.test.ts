@@ -495,7 +495,7 @@ describe('NULLs the query makes (queryNull)', () => {
     )
   })
 
-  it('marks a column of a set operation arm that makes one, a VALUES that holds one, and a column grouping sets leave out', async () => {
+  it('marks a column of a set operation arm that makes one, and a VALUES that holds one', async () => {
     await checkQueryNull(
       `select note as a, label as b from accounts union all select null::text, label from accounts`,
       { a: 'query', b: 'nn' }
@@ -517,10 +517,6 @@ describe('NULLs the query makes (queryNull)', () => {
       a: 'data',
     })
     await checkQueryNull(`select v from (values ('a'), (null)) t(v)`, { v: 'query' })
-    await checkQueryNull(`select label as a, count(*) as c from accounts group by rollup (label)`, {
-      a: 'query',
-      c: 'nn',
-    })
   })
 
   it('keeps a strict operator over a NULL the query makes, and clears it with COALESCE', async () => {
@@ -534,37 +530,34 @@ describe('NULLs the query makes (queryNull)', () => {
     await checkQueryNull(`select array[o.id] || o.id as a ${from}`, { a: 'data' })
   })
 
-  it('keeps the proof of a column every grouping set keeps, and marks one a set leaves out', async () => {
-    await checkQueryNull(
-      `select label as a, note as b, count(*) as c from accounts group by label, rollup (note)`,
-      { a: 'nn', b: 'query', c: 'nn' }
-    )
-    await checkQueryNull(
-      `select label as a, note as b from accounts group by grouping sets ((label, note), (label))`,
-      { a: 'nn', b: 'query' }
-    )
-    // an ordinal names the column of the target list, a cube leaves each of its columns out of some set
-    await checkQueryNull(`select label as a, note as b from accounts group by 1, cube (2)`, {
-      a: 'nn',
-      b: 'query',
+  it('makes every column of a grouping sets query nullable, with no mark, and keeps the proofs of a plain GROUP BY', async () => {
+    // an opaque boundary: ROLLUP, CUBE and GROUPING SETS (even one set) prove nothing and mark nothing
+    await checkQueryNull(`select label as a, count(*) as c from accounts group by rollup (label)`, {
+      a: 'data',
+      c: 'data',
+    })
+    await checkQueryNull(`select label as a, note as b from accounts group by cube (label, note)`, {
+      a: 'data',
+      b: 'data',
+    })
+    await checkQueryNull(`select label as a from accounts group by grouping sets ((label))`, {
+      a: 'data',
     })
     await checkQueryNull(
-      `select label as a, note as b from accounts group by grouping sets ((label), (note))`,
-      { a: 'query', b: 'query' }
+      `select 1 as marker, count(*) as n from accounts group by label, rollup (qty)`,
+      {
+        marker: 'data',
+        n: 'data',
+      }
     )
-    // a grouping expression of every set keeps what it proves, a cast or a COALESCE of it too
+    await checkQueryNull(`select * from owners group by rollup (id, name)`, {
+      id: 'data',
+      name: 'data',
+    })
+    // the control: a plain GROUP BY keeps its proof
     await checkQueryNull(
-      `select coalesce(note, 'x') as a, qty + 1 as b, label as c from accounts
-        group by coalesce(note, 'x'), qty + 1, rollup (label)`,
-      { a: 'nn', b: 'nn', c: 'query' }
-    )
-  })
-
-  it('says no more than nullable where it cannot tell which set leaves a column out', async () => {
-    // an expression of grouping columns that no grouping expression is
-    await checkQueryNull(
-      `select case when label = 'a' then 'x' else 'y' end as a from accounts group by rollup (label)`,
-      { a: 'data' }
+      `select label as a, note as b, count(*) as c from accounts group by label, note`,
+      { a: 'nn', b: 'data', c: 'nn' }
     )
   })
 
@@ -621,59 +614,8 @@ describe('NULLs the query makes (queryNull)', () => {
   })
 })
 
-describe('NULLs the query makes, kept through every step (c10a: F1, F2, F10)', () => {
+describe('NULLs the query makes, kept through every step (c10a: F2, F10)', () => {
   const outer = 'from accounts a left join owners o on o.id = a.owner_id'
-
-  it('F1: a column grouped by its output alias is the grouping expression, the column of the input wins over the alias', async () => {
-    await checkQueryNull(
-      `select 1 as marker, count(*) as n from accounts group by rollup (marker)`,
-      { marker: 'query', n: 'nn' }
-    )
-    await checkQueryNull(
-      `select (note is distinct from 'n1') as flagged, count(*) as n from accounts group by rollup (flagged)`,
-      { flagged: 'query', n: 'nn' }
-    )
-    await checkQueryNull(`select label as a from accounts group by rollup (a)`, { a: 'query' })
-    // the input column `label` is what a bare name in GROUP BY is, whatever the output column is called
-    await checkQueryNull(`select 1 as label, count(*) as n from accounts group by rollup (label)`, {
-      label: 'nn',
-      n: 'nn',
-    })
-    // control: a constant no grouping set names
-    await checkQueryNull(`select 1 as marker, id from accounts group by rollup (id)`, {
-      marker: 'nn',
-      id: 'query',
-    })
-  })
-
-  it('F1: the qualified and the bare name of a column are one grouping expression', async () => {
-    await checkQueryNull(
-      `select a.id as x, a.id + 1 as y from accounts a group by grouping sets ((a.id, a.label), (id))`,
-      { x: 'nn', y: 'nn' }
-    )
-    await checkQueryNull(
-      `select a.id as x, a.label as y from accounts a group by grouping sets ((a.id, a.label), (id))`,
-      { x: 'nn', y: 'query' }
-    )
-    // two columns of one name in two relations are two grouping expressions
-    await checkQueryNull(
-      `select a.id as x, o.id as y from accounts a join owners o on true
-        group by grouping sets ((a.id, o.id), (a.id))`,
-      { x: 'nn', y: 'query' }
-    )
-  })
-
-  it('F1: says no more than nullable where it cannot tell what a grouping name is', async () => {
-    // `g` is a function's column or the alias: the tracer does not know the columns of a function
-    await checkQueryNull(
-      `select 1 as marker, count(*) as n from generate_series(1, 2) g group by rollup (marker)`,
-      { marker: 'data', n: 'nn' }
-    )
-    await checkQueryNull(
-      `select (g is distinct from 1) as flagged from generate_series(1, 2) g group by rollup (flagged)`,
-      { flagged: 'data' }
-    )
-  })
 
   it('F2: a strict operator keeps the NULL of the query through the next one, and so does NOT', async () => {
     await checkQueryNull(
@@ -715,32 +657,7 @@ describe('NULLs the query makes, kept through every step (c10a: F1, F2, F10)', (
   })
 })
 
-describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matched join (c11a: F4, F5, F12)', () => {
-  it('F4: a column of `*` that a grouping set leaves out is the query’s NULL, one every set keeps is not', async () => {
-    await checkQueryNull(`select * from owners group by rollup (id, name)`, {
-      id: 'query',
-      name: 'query',
-    })
-    await checkQueryNull(`select o.*, count(*) as n from owners o group by o.id, rollup (o.name)`, {
-      id: 'nn',
-      name: 'query',
-      n: 'nn',
-    })
-  })
-
-  it('F4: an ordinal counts the columns of a `*` before it', async () => {
-    // ordinal 3 is `marker` once `o.*` is expanded: the subtotal rows have none, and `n` is no grouping column
-    await checkQueryNull(
-      `select o.*, 7 as marker, count(*) as n from owners o group by o.id, o.name, rollup (3)`,
-      { id: 'nn', name: 'data', marker: 'query', n: 'nn' }
-    )
-    // the control: an ordinal before the `*` names the same column as it always did
-    await checkQueryNull(
-      `select 7 as marker, o.*, count(*) as n from owners o group by o.id, o.name, rollup (1)`,
-      { marker: 'query', id: 'nn', name: 'data', n: 'nn' }
-    )
-  })
-
+describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matched join (c11a: F5, F12)', () => {
   it('F5: a CASE with no ELSE keeps its type, so a strict operator and NOT keep the NULL of the query', async () => {
     await checkQueryNull(
       `select (case when flag then note end) || '!' as a, not (case when flag then true end) as b,
@@ -759,8 +676,7 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
     const grouped = (by: string) =>
       `select g.id as id, g.name as name from
          (select o.* from accounts a left join owners o on o.id = a.owner_id group by ${by}) g`
-    // `name` is in every set and a WHERE on it says the join matched; `id` is NULL in the subtotal rows all the same, and a
-    // predicate over the grouping makes it a NULL no refusal says (c24a accepted limit)
+    // grouping sets are opaque: a WHERE on a column of the grouping proves that column only, and gives back no join
     await checkQueryNull(`${grouped('o.name, rollup (o.id)')} where g.name is not null`, {
       id: 'data',
       name: 'nn',

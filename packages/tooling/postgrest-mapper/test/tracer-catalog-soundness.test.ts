@@ -413,33 +413,22 @@ describe('a predicate of a view that takes writes (F1)', () => {
   })
 })
 
-describe('a grouping column replaced by NULL under GROUPING SETS (F5)', () => {
+describe('GROUPING SETS is a boundary: a grouping column replaced by NULL is no proof and no refusal (F5)', () => {
   const from = 'from soundness.items'
-  const proven = async (select: string, rollup: string): Promise<Record<string, Expected>> => {
-    const sql = `select ${select} as c ${from} group by rollup (${rollup})`
-    return verdicts({ sql, columns: ['c'], catalog }, sql)
-  }
+  const columns = ['a', 'b', 'c', 'd', 'e', 'f']
 
-  it('leaves a CASE, an operator, a cast and a COALESCE that is a grouping expression nullable', async () => {
-    const kase = `case when id > 1 then 'x' else 'y' end`
-    expect(await proven(kase, kase)).toEqual({ c: 'null!' })
-    expect(await proven('id + 1', 'id + 1')).toEqual({ c: 'null!' })
-    expect(await proven('id::bigint', 'id::bigint')).toEqual({ c: 'null!' })
-    expect(await proven(`coalesce(note, '-')`, `coalesce(note, '-')`)).toEqual({ c: 'null!' })
-  })
-
-  it('leaves a constant that is a grouping expression nullable: the grand-total row replaces it', async () => {
-    const sql = `select 2026 as report_year, id, count(*) as n ${from} group by rollup (1, 2)`
-    expect(await verdicts({ sql, columns: ['report_year', 'id', 'n'], catalog }, sql)).toEqual({
-      report_year: 'null!',
-      id: 'null!',
-      n: 'nn',
+  it('leaves every column nullable, whatever it is, and counts and constants too', async () => {
+    const sql = `select case when id > 1 then 'x' else 'y' end as a, id + 1 as b, id::bigint as c,
+      coalesce(note, '-') as d, 2026 as e, count(*) as f ${from}
+      group by rollup (1, 2, 3, 4)`
+    expect(await verdicts({ sql, columns, catalog }, sql)).toEqual({
+      a: 'null!',
+      b: 'null!',
+      c: 'null!',
+      d: 'null!',
+      e: 'null',
+      f: 'null',
     })
-  })
-
-  it('still proves count', async () => {
-    const sql = `select count(*) as a, count(note) as b ${from} group by rollup (id)`
-    expect(await verdicts({ sql, columns: ['a', 'b'], catalog }, sql)).toEqual({ a: 'nn', b: 'nn' })
   })
 })
 
