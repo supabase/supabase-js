@@ -1,5 +1,5 @@
 {
-  "generator": 50,
+  "generator": 51,
   "schemaInputFingerprint": "dc62134ea3384064c165b5dc0f117277ba63a979ddb5d294ee36dcac1edea48a",
   "overrides": {
     "file": "supabase.overrides.ts",
