@@ -266,36 +266,23 @@ describe('expressions', () => {
     expect(await view('v_group')).toEqual(['status:null@public.users.status', 'n:nn'])
   })
 
-  it('makes grouping columns nullable under ROLLUP', async () => {
-    expect(await view('v_rollup')).toEqual([
-      'username:null@public.users.username',
-      'status:null@public.users.status',
-      'n:nn',
-    ])
-  })
-
-  it('makes grouping columns nullable under CUBE and GROUPING SETS, also through *', async () => {
+  it('makes every column nullable, with no provenance, under ROLLUP, CUBE and GROUPING SETS, also through *', async () => {
+    expect(await view('v_rollup')).toEqual(['username:null', 'status:null', 'n:null'])
     const cube = await sql('select username, count(*) as n from users group by cube (username)', [
       'username',
       'n',
     ])
-    expect(render(['username', 'n'], cube)).toEqual(['username:null@public.users.username', 'n:nn'])
+    expect(render(['username', 'n'], cube)).toEqual(['username:null', 'n:null'])
     const sets = await sql(
       'select username, status from users group by grouping sets ((username), (status))',
       ['username', 'status']
     )
-    expect(render(['username', 'status'], sets)).toEqual([
-      'username:null@public.users.username',
-      'status:null@public.users.status',
-    ])
+    expect(render(['username', 'status'], sets)).toEqual(['username:null', 'status:null'])
     const star = await sql('select * from user_profiles group by rollup (id, username)', [
       'id',
       'username',
     ])
-    expect(render(['id', 'username'], star)).toEqual([
-      'id:null@public.user_profiles.id',
-      'username:null@public.user_profiles.username',
-    ])
+    expect(render(['id', 'username'], star)).toEqual(['id:null', 'username:null'])
   })
 
   it('proves COALESCE when an argument is non-null, and drops provenance', async () => {

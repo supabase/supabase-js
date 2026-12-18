@@ -4,10 +4,11 @@ import { acquireFromStack, plannerWasmPath } from './support/acquired'
 import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
 import { createTempProject } from './support/project'
 
-// A NULL the query makes itself (a NULL constant, a CASE with no ELSE, the nullable side of an outer join, a grouping
-// set that leaves the column out) is no declaration's to remove, wherever it travels: into the rows of a function, the
-// result of a scalar function, through a strict operator, through grouping sets. A NULL the data makes, or the one of a
-// call that finds no row, is. The objects are those of migration 21 (`s21_*`) and 20 (`s20_*`).
+// A NULL the query makes itself (a NULL constant, a CASE with no ELSE, the nullable side of an outer join) is no
+// declaration's to remove, wherever it travels: into the rows of a function, the result of a scalar function, through a
+// strict operator. A NULL the data makes, or the one of a call that finds no row, is. GROUPING SETS, ROLLUP and CUBE are
+// an opaque boundary: every column is nullable, and a declaration over one is no contradiction. The objects are those of
+// migration 21 (`s21_*`) and 20 (`s20_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -79,7 +80,6 @@ supabase.from('s21_account_rollup').select('id, secret, name, n')
 const REFUSED = `export type Overrides = {
   columns: {
     'public.s21_account_labels.label': { read: { nullable: false }, reason: 'every account has a note' },
-    'public.s21_account_rollup.name': { read: { nullable: false }, reason: 'the totals row has a name' },
   }
   functions: {
     'public.s21_account_rows()': {
@@ -115,15 +115,14 @@ beforeAll(async () => {
 }, 240_000)
 
 describe('a declaration over a NULL the query makes is refused, over one the data makes it is kept', () => {
-  it('refuses each declaration that contradicts the query, and names the NULL the query makes (F1, F2, F3, F17)', () => {
+  it('refuses each declaration that contradicts the query, and names the NULL the query makes (F1, F2, F3)', () => {
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(5)
+    expect(messages).toHaveLength(4)
     for (const needle of [
       /constant_null/,
       /joined_body/,
       /int_array_upto/,
       /s21_account_labels\.label/,
-      /s21_account_rollup\.name/,
     ]) {
       expect(messages.filter((m) => needle.test(m))).toHaveLength(1)
     }
@@ -162,10 +161,11 @@ describe('a declaration over a NULL the query makes is refused, over one the dat
     expect(rowMember(kept.text, 's21_account_labels', 'safe_label')).toBe('safe_label: string')
   })
 
-  it('F17: a column in every grouping set keeps its proof and its declaration, one a set leaves out does not', () => {
-    expect(rowMember(kept.text, 's21_account_rollup', 'id')).toBe('id: number')
+  it('a grouping sets view is an opaque boundary: every column is nullable, and a declaration over one is no contradiction', () => {
+    expect(rowMember(kept.text, 's21_account_rollup', 'id')).toBe('id: number | null')
     expect(rowMember(kept.text, 's21_account_rollup', 'secret')).toBe('secret: string')
     expect(rowMember(kept.text, 's21_account_rollup', 'name')).toBe('name: string | null')
+    expect(conflicts(refused).filter((m) => /s21_account_rollup/.test(m))).toEqual([])
   })
 })
 
@@ -207,11 +207,11 @@ export type Labels = Expect<Equal<Data<typeof labels>, { id: number; label: stri
 const labelRows = supabase.rpc('s26_label_rows').select('id, label, lacks_first')
 export type LabelRows = Expect<Equal<Data<typeof labelRows>, { id: number; label: string | null; lacks_first: boolean | null }[]>>
 const marker = supabase.rpc('s26_marker_rows').select('marker, n')
-export type Marker = Expect<Equal<Data<typeof marker>, { marker: number | null; n: number }[]>>
+export type Marker = Expect<Equal<Data<typeof marker>, { marker: number | null; n: number | null }[]>>
 const flagged = supabase.rpc('s26_flag_rows').select('flagged, n')
-export type Flagged = Expect<Equal<Data<typeof flagged>, { flagged: boolean | null; n: number }[]>>
+export type Flagged = Expect<Equal<Data<typeof flagged>, { flagged: boolean | null; n: number | null }[]>>
 const identity = supabase.rpc('s26_identity_rows').select('id, n')
-export type Identity = Expect<Equal<Data<typeof identity>, { id: number; n: number }[]>>
+export type Identity = Expect<Equal<Data<typeof identity>, { id: number | null; n: number | null }[]>>
 const noted = supabase.rpc('s26_noted_rows').select('body, shout, other')
 export type Noted = Expect<Equal<Data<typeof noted>, { body: string; shout: string; other: string | null }[]>>
 const checked = supabase.rpc('s26_checked_label', { n: -1 })
@@ -286,16 +286,6 @@ const REFUSED_26: [declaration: string, names: string, overrides: string][] = [
     `functions: { 'public.s26_label_rows()': { returns: { fields: { lacks_first: { nullable: false } } }, reason: 'r' } }`,
   ],
   [
-    's26_marker_rows().marker',
-    'marker',
-    `functions: { 'public.s26_marker_rows()': { returns: { fields: { marker: { nullable: false } } }, reason: 'r' } }`,
-  ],
-  [
-    's26_flag_rows().flagged',
-    'flagged',
-    `functions: { 'public.s26_flag_rows()': { returns: { fields: { flagged: { nullable: false } } }, reason: 'r' } }`,
-  ],
-  [
     's26_noted_rows().other',
     'other',
     `functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } }`,
@@ -316,7 +306,6 @@ const KEPT_26 = `export type Overrides = {
   functions: {
     'public.s26_plain_label(integer)': { returns: { nullable: false }, reason: 'the argument is never null' },
     'public.s26_noted_rows()': { returns: { fields: { body: { nullable: false }, shout: { nullable: false } } }, reason: 'r' },
-    'public.s26_identity_rows()': { returns: { fields: { id: { nullable: false } } }, reason: 'r' },
   }
 }
 `
@@ -344,14 +333,13 @@ describe('a NULL the query makes is kept through every step of the trace (c10a)'
       kept = await runConsumer(KEPT_26, `${HONEST}${PLAIN}`)
     }, 180_000)
 
-    it('F1, F10: a grouping name that is an input column, and a join the WHERE matched, are no contradiction', () => {
+    it('F10: a join the WHERE matched is no contradiction', () => {
       expect(conflicts(kept.result)).toEqual([])
       expect(kept.result.diagnostics).toEqual([])
       const planned = entryOf(kept.result.text, 'f|public|s26_noted_rows|*')
       expect(/row: PgrstObject<\{ (.*?) \}>/.exec(planned)?.[1]).toBe(
         'body: string; shout: string; other: string | null'
       )
-      expect(functionEntry(kept.result.text, 's26_identity_rows')).toContain('id: number\n')
     })
 
     it('F5: a STRICT function whose body makes no NULL of its own still takes the declaration', () => {
