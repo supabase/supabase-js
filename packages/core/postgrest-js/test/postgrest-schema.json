@@ -31282,7 +31282,7 @@
         },
         "insteadTriggersBelow": {
           "insert": false,
-          "update": true
+          "update": false
         },
         "kind": "v",
         "name": "s65_outer_update_refused",

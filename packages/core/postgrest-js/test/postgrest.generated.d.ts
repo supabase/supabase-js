@@ -5960,20 +5960,9 @@ declare global {
             name: string
             secret: string | null
           }
-          TriggerRow: {
-            id: number | null
-            name: string | null
-            secret: string | null
-          }
-          InsteadOf: 'update'
           Insert: {
             id?: number
             name?: string
-          }
-          Update: {
-            id?: number | null
-            name?: string | null
-            secret?: string | null
           }
           FactColumns: 'id' | 'name' | 'secret'
           Relationships: []
