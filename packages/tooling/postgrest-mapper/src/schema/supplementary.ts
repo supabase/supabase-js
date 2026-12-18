@@ -429,6 +429,13 @@ select jsonb_build_object(
     where t.oid in (select oid from reachable_types) and (t.typtype = 'd' or el.oid is not null)
       and n.nspname <> all ((select names from covered)::text[]) and n.nspname <> 'pg_catalog'
   ), '[]'),
+  -- the names of the types of pg_catalog (mapper-only), array types as _name: the tracer tells a type it owns from an
+  -- application type of a lookalike name (pg_tag, _void) by this list, not by the spelling
+  'catalogTypes', coalesce((
+    select jsonb_agg(t.typname order by t.typname collate "C")
+    from pg_type t
+    where t.typnamespace = 'pg_catalog'::regnamespace
+  ), '[]'),
   'jsonSchemaChecks', coalesce((
     select jsonb_agg(jsonb_build_object(
       'schema', r.nspname, 'table', r.relname, 'constraint', k.conname,

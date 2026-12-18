@@ -1,6 +1,7 @@
+import { Client } from 'pg'
 import { generateDeclarations, type AcquiredSchema, type GenerateDeclarationsResult } from '../src'
 import { DiagnosticCode } from '../src/content-mapper/options'
-import { acquireFromStack, plannerWasmPath } from './support/acquired'
+import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
 import { createTempProject } from './support/project'
 
 // A NULL the query makes itself is no declaration's to remove, through a `*` under grouping sets, a CASE with no ELSE
@@ -11,7 +12,10 @@ import { createTempProject } from './support/project'
 // those of migration 50 (`s50_*`); the common type of what a grouping item is compared with, an uncertainty one subtree
 // has, and the NULLs a CTE carries and a COALESCE composes those of migration 52 (`s52_*`); the names `pg_catalog` owns,
 // the one type a CASE, a COALESCE or VALUES settles on, a cast an operator may supply and the conditional NULLs a set
-// operation, VALUES and a grouping set carry those of migration 54 (`s54_*`).
+// operation, VALUES and a grouping set carry those of migration 54 (`s54_*`); the family an aggregate has, the result
+// types of the operators around an operand conversion, a function's conversion of a stacked cast, the spellings of an
+// array type, the sets that omit complementary columns, an INTERSECT of an arm of NULLs, a type named `pg_...` and an
+// aggregate over a domain those of migration 57 (`s57_*`).
 
 let acquired: AcquiredSchema
 beforeAll(async () => {
@@ -138,6 +142,37 @@ const FUNCTIONS = [
   's54_string_agg_domain_kept',
   's54_intersect_null_fallback',
   's54_intersect_value_fallback',
+  's57_string_agg_user_bytea',
+  's57_string_agg_builtin_bytea',
+  's57_string_agg_text',
+  's57_arith_other_result',
+  's57_arith_same_result',
+  's57_function_stacked_cast',
+  's57_function_other_hop',
+  's57_array_two_spellings',
+  's57_array_other_type',
+  's57_grouped_complementary_third',
+  's57_grouped_complementary_third_star',
+  's57_grouped_empty_set',
+  's57_grouped_disjoint_sets',
+  's57_grouped_cast',
+  's57_grouped_operator',
+  's57_grouped_nested_coalesce',
+  's57_grouped_case',
+  's57_grouped_union',
+  's57_grouped_self_join',
+  's57_grouped_left_join_matched',
+  's57_grouped_left_join_matched_lone',
+  's57_grouped_left_join_matched_count',
+  's57_grouped_cast_empty_set',
+  's57_intersect_always_null',
+  's57_intersect_conditional_arms',
+  's57_pg_prefixed_domain',
+  's57_pg_prefixed_domain_rollup',
+  's57_array_name_of_void',
+  's57_array_name_owned',
+  's57_array_agg_domain',
+  's57_array_agg_domain_base',
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n')
 
@@ -895,4 +930,117 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
     )
   }, 360_000)
+})
+
+describe('what makes grouping expressions differ is their PostgreSQL types, and the NULLs of a set are carried per set (c21a: F1, F3-F8, F11)', () => {
+  let plain: GenerateDeclarationsResult
+  beforeAll(async () => {
+    plain = await run('export type Overrides = {}\n')
+  }, 180_000)
+  const rowOf = (fn: string): string => plannedRow(plain.text, `f|public|${fn}|*`)
+
+  it('F1: a type of an application named like a built-in one is no member of its aggregate family', () => {
+    // `public.bytea` is an enum: `string_agg` over it is the text overload, and the cast of `x` to bytea converts it
+    expect(rowOf('s57_string_agg_user_bytea')).toBe('missing: boolean | null; n: number')
+    // the controls: the built-in bytea and text ones, whose casts are the identity
+    expect(rowOf('s57_string_agg_builtin_bytea')).toBe('missing: boolean; n: number')
+    expect(rowOf('s57_string_agg_text')).toBe('missing: boolean; n: number')
+  })
+
+  it('F8: a type named `pg_...` or like an array name pg_catalog lacks is the type of its own schema', () => {
+    expect(rowOf('s57_pg_prefixed_domain')).toBe('missing: boolean; n: number')
+    expect(rowOf('s57_pg_prefixed_domain_rollup')).toBe('missing: boolean | null; n: number')
+    expect(rowOf('s57_array_name_of_void')).toBe('missing: boolean; n: number')
+    // the control: `_int8` is the array type of pg_catalog
+    expect(rowOf('s57_array_name_owned')).toBe('missing: boolean; n: number')
+  })
+
+  it("F6: a LEFT JOIN that a filter proves matched takes the join's NULL, and leaves the NULL of the sets", () => {
+    // the sets' `a` is NULL in the rows of the set that omits it, matched or not
+    expect(rowOf('s57_grouped_left_join_matched_lone')).toBe('label: string | null')
+    // the control: `count(*)` is in every set, and the filter proves the join matched
+    expect(rowOf('s57_grouped_left_join_matched_count')).toBe('total: number')
+  })
+
+  it('F11: array_agg over a domain is the array of the domain', () => {
+    expect(rowOf('s57_array_agg_domain')).toBe('missing: boolean; n: number')
+    expect(rowOf('s57_array_agg_domain_base')).toBe('missing: boolean | null; n: number')
+  })
+
+  // the functions whose rows have a NULL in the field, and those whose rows have none
+  const refused = [
+    ['s57_arith_other_result', { k: '' }],
+    ['s57_array_other_type', { k: '' }],
+    ['s57_grouped_empty_set', { label: '' }],
+    ['s57_grouped_disjoint_sets', { label: '' }],
+    ['s57_grouped_cast_empty_set', { label: '' }],
+    // the NULL of the sets stays through a LEFT JOIN that matched, which takes the join's own NULL alone
+    ['s57_grouped_left_join_matched_lone', { label: '' }],
+    ['s57_intersect_always_null', { label: '' }],
+    ['s57_pg_prefixed_domain_rollup', { missing: '' }],
+    ['s57_array_agg_domain_base', { missing: '' }],
+  ] as const
+  // every set has the value (a function supplies a conversion, a spelling of one array type, a label in every set)
+  const kept = [
+    ['s57_arith_same_result', { k: '' }],
+    ['s57_function_stacked_cast', { k: '' }],
+    ['s57_array_two_spellings', { k: '' }],
+    ['s57_grouped_complementary_third', { label: '' }],
+    ['s57_grouped_complementary_third_star', { label: '' }],
+    // the sets are carried through a cast, an operator and a COALESCE of the columns; a CASE, a UNION, a join of two uses
+    // of the SELECT and a LEFT JOIN that matched read them as no more than conditionally NULL
+    ['s57_grouped_cast', { label: '' }],
+    ['s57_grouped_operator', { label: '' }],
+    ['s57_grouped_nested_coalesce', { label: '' }],
+    ['s57_grouped_case', { label: '' }],
+    ['s57_grouped_union', { label: '' }],
+    ['s57_grouped_self_join', { label: '' }],
+    ['s57_grouped_left_join_matched', { label: '' }],
+    ['s57_intersect_conditional_arms', { label: '' }],
+  ] as const
+
+  it('refuses the declarations that remove a NULL the query makes', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    const messages = conflicts(result)
+    expect(messages).toHaveLength(refused.length)
+    for (const [fn] of refused)
+      expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
+  }, 360_000)
+
+  it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
+    const result = await run(`export type Overrides = {
+  functions: {
+${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+}
+`)
+    expectNarrowed(
+      plain,
+      result,
+      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+    )
+  }, 360_000)
+
+  it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
+    const client = new Client({ connectionString: await stackDbUrl() })
+    await client.connect()
+    try {
+      const hasNull = async (fn: string, field: string): Promise<boolean> => {
+        const { rows } = await client.query<Record<string, unknown>>(`select * from public.${fn}()`)
+        expect(rows.length).toBeGreaterThan(0)
+        return rows.some((row) => row[field] === null)
+      }
+      for (const [fn, fields] of refused)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
+      for (const [fn, fields] of kept)
+        for (const field of Object.keys(fields))
+          expect([fn, await hasNull(fn, field)]).toEqual([fn, false])
+    } finally {
+      await client.end()
+    }
+  }, 60_000)
 })

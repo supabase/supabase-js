@@ -136,7 +136,15 @@ function userDefinitionsOf(
   path: readonly string[] | null,
   covered: ReadonlySet<string>
 ): UserDefinitions {
-  if (path === null) return { unknownSchema: true, operators: [], functions: [], types: null }
+  if (path === null) {
+    return {
+      unknownSchema: true,
+      operators: [],
+      functions: [],
+      types: null,
+      catalogTypes: supplementary.catalogTypes,
+    }
+  }
   const reached = new Set(path)
   const named = (list: SupplementaryName[]): string[] => [
     ...new Set(list.filter((d) => reached.has(d.schema)).map((d) => d.name)),
@@ -156,6 +164,7 @@ function userDefinitionsOf(
     functions: named(supplementary.userFunctions),
     types: (at < 0 ? [] : path.slice(0, at)).map(typesOf),
     typesAfter: (at < 0 ? path : path.slice(at + 1)).map(typesOf),
+    catalogTypes: supplementary.catalogTypes,
   }
 }
 

@@ -505,7 +505,15 @@ describe('NULLs the query makes (queryNull)', () => {
     })
     await checkQueryNull(`select note as a from accounts except select null::text`, { a: 'data' })
     await checkQueryNull(`select null::text as a intersect select null::text`, { a: 'query' })
+    // a row of the intersection is in both arms, so a column that one arm has NULL in every row is NULL in every one
     await checkQueryNull(`select note as a from accounts intersect select null::text`, {
+      a: 'query',
+    })
+    await checkQueryNull(`select null::text as a intersect select note from accounts`, {
+      a: 'query',
+    })
+    // the control: the NULLs of both arms are the data's
+    await checkQueryNull(`select note as a from accounts intersect select note from accounts`, {
       a: 'data',
     })
     await checkQueryNull(`select v from (values ('a'), (null)) t(v)`, { v: 'query' })
