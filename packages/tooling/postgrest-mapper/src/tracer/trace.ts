@@ -745,7 +745,8 @@ function castTarget(typeName: Node, ctx: Ctx): string | undefined {
  * The exact type a cast converts to (`exactOf`), `undefined` when the target does not say which type it is or its
  * modifier is not a list of whole numbers. PostgreSQL drops a cast of a value to the type and modifier it has
  * (`coerce_type_typmod`) and keeps every other one, a bare name over a typed operand (`price::numeric` over
- * `numeric(10,2)`) included, so equal exact types are the identity.
+ * `numeric(10,2)`) included, so a conversion between equal exact types keeps the value (and its NULL). Grouping item
+ * identity does not use this: it compares casts as written.
  */
 function castExact(typeName: Node, ctx: Ctx): ExactType | undefined {
   const target = targetType(typeName, ctx)
