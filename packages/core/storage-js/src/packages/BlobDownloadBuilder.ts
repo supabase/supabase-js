@@ -1,5 +1,6 @@
 import { isStorageError } from '../lib/common/errors'
 import { DownloadResult } from '../lib/types'
+import ArrayBufferDownloadBuilder from './ArrayBufferDownloadBuilder'
 import StreamDownloadBuilder from './StreamDownloadBuilder'
 
 export default class BlobDownloadBuilder implements Promise<DownloadResult<Blob>> {
@@ -13,6 +14,23 @@ export default class BlobDownloadBuilder implements Promise<DownloadResult<Blob>
 
   asStream(): StreamDownloadBuilder {
     return new StreamDownloadBuilder(this.downloadFn, this.shouldThrowOnError)
+  }
+
+  /**
+   * Downloads the file as an `ArrayBuffer`, reading the response body
+   * directly instead of copying it through a `Blob`.
+   *
+   * @example Download file as bytes
+   * ```js
+   * const { data, error } = await supabase
+   *   .storage
+   *   .from('avatars')
+   *   .download('folder/avatar1.png')
+   *   .asArrayBuffer()
+   * ```
+   */
+  asArrayBuffer(): ArrayBufferDownloadBuilder {
+    return new ArrayBufferDownloadBuilder(this.downloadFn, this.shouldThrowOnError)
   }
 
   then<TResult1 = DownloadResult<Blob>, TResult2 = never>(

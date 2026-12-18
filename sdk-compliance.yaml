@@ -774,6 +774,7 @@ features:
     status: implemented
     symbols:
       - default.download
+      - default.asArrayBuffer
   storage.file_buckets.download_specific_version:
     status: implemented
     symbols:
