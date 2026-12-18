@@ -683,6 +683,12 @@ function exactOf(type: string | undefined): ExactType | undefined {
   if (type === undefined) return undefined
   const { schema, name, dims } = normalizeType(type)
   if (schema === undefined && !BUILTIN_TYPES.has(name)) return undefined
+  // `normalizeType` reads `interval day` as `interval` to match an overload, but the fields are a modifier PostgreSQL
+  // applies on assignment (`interval day` clears the time): a value converted to it is not the one of plain `interval`.
+  // The type stays unread, so that no provenance or conditional NULL crosses the conversion (a precision loss: a domain
+  // or cast over a field-qualified interval is unread too, and `castMayApply` treats it as any type)
+  if (schema === undefined && name === 'interval' && /^ *interval +[a-z]/i.test(type))
+    return undefined
   // a quoted name may hold anything, a modifier is what stays in parentheses outside quotes
   const groups = type.replace(/"(?:[^"]|"")*"/g, '').match(/\([^()]*\)/g) ?? []
   const pair = groups.length === 1 ? /^\(\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/.exec(groups[0]!) : null
@@ -1302,7 +1308,7 @@ class Run {
   }
 
   /** Whether the rows of `stmt` are a selection, or come from an input that is one: it may return none of its rows */
-  private limited(stmt: Node): boolean {
+  limited(stmt: Node): boolean {
     return !!(stmt.limitCount || stmt.limitOffset) || this.limitedStmts.has(stmt)
   }
 
@@ -1710,7 +1716,9 @@ class Run {
         if (e instanceof Unsupported) return null
         throw e
       })
-      limited = cols !== null && !!cte.query?.SelectStmt && this.limited(cte.query.SelectStmt)
+      // a CTE the tracer cannot read may leave out any of its rows (an unread LIMIT, an empty set-returning function): the
+      // NULLs a projection over it makes are withheld like those over a selection. A precision loss, accepted
+      limited = cols === null || (!!cte.query?.SelectStmt && this.limited(cte.query.SelectStmt))
     } else {
       const found = this.findRelation(schemaName, relname)
       if (found) {
@@ -1752,7 +1760,12 @@ class Run {
           ...declared(c.type),
         }))
       case 'view': {
-        if (ctx.viewStack.includes(key)) return this.opaque(rel, `view ${label} is part of a cycle`)
+        // a view the tracer cannot read may leave out any of its rows, as a CTE it cannot read does (`rangeVar`)
+        const unread = (reason: string): Col[] => {
+          this.limitedViews.add(key)
+          return this.opaque(rel, reason)
+        }
+        if (ctx.viewStack.includes(key)) return unread(`view ${label} is part of a cycle`)
         // the columns of the view as the query reads them, each of them the view's column whatever its expression is
         const through = (cols: Col[]): Col[] =>
           cols.map((c) => ({
@@ -1775,7 +1788,7 @@ class Run {
             }))
           )
         }
-        if (rel.definition === undefined) return this.opaque(rel, `view ${label} has no definition`)
+        if (rel.definition === undefined) return unread(`view ${label} has no definition`)
         let pending = this.views.get(key)
         if (!pending) {
           pending = this.traceView(rel, key, ctx)
@@ -1819,8 +1832,10 @@ class Run {
       // the catalog's declared type of the view column, modifier included, not the traced expression's
       return rel.columns.map((c, i) => withDeclared({ ...cols[i], name: c.name }, c.type))
     } catch (e) {
-      if (e instanceof Unsupported)
+      if (e instanceof Unsupported) {
+        this.limitedViews.add(key)
         return this.opaque(rel, `view ${rel.schema}.${rel.name} could not be traced: ${e.message}`)
+      }
       throw e
     }
   }
@@ -2525,7 +2540,7 @@ function fallback(input: TraceInput, error: string): TraceResult {
 export async function runTrace(parse: ParseSql, input: TraceInput): Promise<TraceResult> {
   const run = new Run(parse, indexCatalog(input.catalog))
   try {
-    const cols = await run.statement(input.sql, {
+    const { select, cols } = await run.body(input.sql, {
       ctes: new Map(),
       outer: [],
       params: (input.parameters ?? []).filter((p) => p !== ''),
@@ -2557,6 +2572,9 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // told: where the datum is NULL, the row the caller reads has every attribute NULL. So is one expression of a
     // function of two or more declared columns (OUT, `RETURNS TABLE`): PostgreSQL accepts the body only where that is a
     // composite or a `record`, and the columns are its attributes.
+    // Only a NULL that no CASE condition, and no LIMIT or OFFSET of the query, can leave out of the rows returned is told
+    // (`SELECT NULL LIMIT 0` returns no row, and `CASE WHEN true THEN row END` no NULL one): a refusal missed where the
+    // NULL is in a row the query selects out, never a valid declaration refused. A precision loss, accepted.
     if (
       cols.length === 1 &&
       (body?.mode === 'whole' ||
@@ -2571,7 +2589,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
           .map((name) => ({
             name,
             ...nullable('the value is one whole row: its attributes are not followed'),
-            ...nulls(datum),
+            ...(run.limited(select) || datum.conditional ? {} : nulls(datum)),
           }))
           .map(toTraced),
       }
