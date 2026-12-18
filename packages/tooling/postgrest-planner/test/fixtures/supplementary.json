@@ -2546,6 +2546,160 @@
         {
             "base": null,
             "kind": "b",
+            "name": "_s74_deep",
+            "schema": "public",
+            "element": "public.s74_deep"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_item",
+            "schema": "public",
+            "element": "public.s74_item"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_owner",
+            "schema": "public",
+            "element": "public.s74_owner"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r1",
+            "schema": "public",
+            "element": "public.s74_r1"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r2",
+            "schema": "public",
+            "element": "public.s74_r2"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r3",
+            "schema": "public",
+            "element": "public.s74_r3"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r4",
+            "schema": "public",
+            "element": "public.s74_r4"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r5",
+            "schema": "public",
+            "element": "public.s74_r5"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r6",
+            "schema": "public",
+            "element": "public.s74_r6"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r7",
+            "schema": "public",
+            "element": "public.s74_r7"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r8",
+            "schema": "public",
+            "element": "public.s74_r8"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_r9",
+            "schema": "public",
+            "element": "public.s74_r9"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t01",
+            "schema": "public",
+            "element": "public.s74_t01"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t02",
+            "schema": "public",
+            "element": "public.s74_t02"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t03",
+            "schema": "public",
+            "element": "public.s74_t03"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t04",
+            "schema": "public",
+            "element": "public.s74_t04"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t05",
+            "schema": "public",
+            "element": "public.s74_t05"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t06",
+            "schema": "public",
+            "element": "public.s74_t06"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t07",
+            "schema": "public",
+            "element": "public.s74_t07"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t08",
+            "schema": "public",
+            "element": "public.s74_t08"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t09",
+            "schema": "public",
+            "element": "public.s74_t09"
+        },
+        {
+            "base": null,
+            "kind": "b",
+            "name": "_s74_t10",
+            "schema": "public",
+            "element": "public.s74_t10"
+        },
+        {
+            "base": null,
+            "kind": "b",
             "name": "_shops",
             "schema": "public",
             "element": "public.shops"
@@ -4815,6 +4969,160 @@
             "base": null,
             "kind": "c",
             "name": "s73_required_children",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s74_deep",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s74_item",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": null,
+            "kind": "c",
+            "name": "s74_owner",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_item",
+            "kind": "d",
+            "name": "s74_r1",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r1",
+            "kind": "d",
+            "name": "s74_r2",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r2",
+            "kind": "d",
+            "name": "s74_r3",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r3",
+            "kind": "d",
+            "name": "s74_r4",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r4",
+            "kind": "d",
+            "name": "s74_r5",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r5",
+            "kind": "d",
+            "name": "s74_r6",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r6",
+            "kind": "d",
+            "name": "s74_r7",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r7",
+            "kind": "d",
+            "name": "s74_r8",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_r8",
+            "kind": "d",
+            "name": "s74_r9",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "text",
+            "kind": "d",
+            "name": "s74_t01",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t01",
+            "kind": "d",
+            "name": "s74_t02",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t02",
+            "kind": "d",
+            "name": "s74_t03",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t03",
+            "kind": "d",
+            "name": "s74_t04",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t04",
+            "kind": "d",
+            "name": "s74_t05",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t05",
+            "kind": "d",
+            "name": "s74_t06",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t06",
+            "kind": "d",
+            "name": "s74_t07",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t07",
+            "kind": "d",
+            "name": "s74_t08",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t08",
+            "kind": "d",
+            "name": "s74_t09",
+            "schema": "public",
+            "element": null
+        },
+        {
+            "base": "public.s74_t09",
+            "kind": "d",
+            "name": "s74_t10",
             "schema": "public",
             "element": null
         },
@@ -16166,6 +16474,285 @@
             "volatility": "s"
         },
         {
+            "name": "s74_boxed_item_null",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_boxed_item_value",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_boxed_items",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_r9",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_near",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s74_t08",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s74_t10",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_set",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s74_t10",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_table",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "public.s74_t10"
+                },
+                {
+                    "name": "tag",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_table_near",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "record",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "public.s74_t08"
+                },
+                {
+                    "name": "tag",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_chain_value",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "public.s74_t10",
+                "setof": false
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_deep_far",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_deep_near",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_deep_null",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_deep_set",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_deep_short",
+            "schema": "public",
+            "returns": {
+                "kind": "scalar",
+                "type": "text",
+                "setof": true
+            },
+            "argTypes": [
+            ],
+            "defaults": 0,
+            "outColumns": [
+                {
+                    "name": "v",
+                    "type": "text"
+                }
+            ],
+            "volatility": "s"
+        },
+        {
+            "name": "s74_owner_first_item",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_item",
+                "setof": false
+            },
+            "argTypes": [
+                "public.s74_owner"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_owner_items",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_item",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s74_owner"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
+            "name": "s74_owner_nulls",
+            "schema": "public",
+            "returns": {
+                "kind": "composite",
+                "type": "public.s74_item",
+                "setof": true
+            },
+            "argTypes": [
+                "public.s74_owner"
+            ],
+            "defaults": 0,
+            "outColumns": null,
+            "volatility": "s"
+        },
+        {
             "name": "set_users_offline",
             "schema": "public",
             "returns": {
@@ -20905,6 +21492,63 @@
         },
         {
             "kind": "r",
+            "name": "s74_deep",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "far",
+                    "attnum": 2
+                },
+                {
+                    "name": "near",
+                    "attnum": 3
+                },
+                {
+                    "name": "short",
+                    "attnum": 4
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s74_item",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "owner_id",
+                    "attnum": 2
+                },
+                {
+                    "name": "tag",
+                    "attnum": 3
+                }
+            ]
+        },
+        {
+            "kind": "r",
+            "name": "s74_owner",
+            "schema": "public",
+            "columns": [
+                {
+                    "name": "id",
+                    "attnum": 1
+                },
+                {
+                    "name": "label",
+                    "attnum": 2
+                }
+            ]
+        },
+        {
+            "kind": "r",
             "name": "shops",
             "schema": "public",
             "columns": [
@@ -21558,6 +22202,12 @@
             "schema": "public",
             "validated": true,
             "constraint": "s73_required_children_parent_id_fkey"
+        },
+        {
+            "table": "s74_item",
+            "schema": "public",
+            "validated": true,
+            "constraint": "s74_item_owner_id_fkey"
         },
         {
             "table": "user_profiles",

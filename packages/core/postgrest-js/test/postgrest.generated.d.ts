@@ -2886,6 +2886,71 @@ declare global {
             }
           ]
         }
+        s74_deep: {
+          Row: {
+            id: number
+            far: string
+            near: string
+            short: string
+          }
+          Insert: {
+            id: number
+            far: string
+            near: string
+            short: string
+          }
+          Update: {
+            id?: number
+            far?: string
+            near?: string
+            short?: string
+          }
+          FactColumns: 'far' | 'id' | 'near' | 'short'
+          Relationships: []
+        }
+        s74_item: {
+          Row: {
+            id: number
+            owner_id: number
+            tag: string | null
+          }
+          Insert: {
+            id: number
+            owner_id: number
+            tag?: string | null
+          }
+          Update: {
+            id?: number
+            owner_id?: number
+            tag?: string | null
+          }
+          FactColumns: 'id' | 'owner_id' | 'tag'
+          Relationships: [
+            {
+              foreignKeyName: 's74_item_owner_id_fkey'
+              columns: ['owner_id']
+              isOneToOne: false
+              referencedRelation: 's74_owner'
+              referencedColumns: ['id']
+            }
+          ]
+        }
+        s74_owner: {
+          Row: {
+            id: number
+            label: string
+          }
+          Insert: {
+            id: number
+            label: string
+          }
+          Update: {
+            id?: number
+            label?: string
+          }
+          FactColumns: 'id' | 'label'
+          Relationships: []
+        }
         shops: {
           Row: {
             id: number
@@ -12607,6 +12672,164 @@ declare global {
           SetofOptions: {
             from: '*'
             to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_boxed_item_null: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_boxed_item_value: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_boxed_items: {
+          Args: Record<string, never>
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_chain_near: {
+          Args: Record<string, never>
+          Returns: string | null
+        }
+        s74_chain_null: {
+          Args: Record<string, never>
+          Returns: string | null
+        }
+        s74_chain_set: {
+          Args: Record<string, never>
+          Returns: (string | null)[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_chain_table: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_chain_table_near: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_chain_value: {
+          Args: Record<string, never>
+          Returns: string | null
+        }
+        s74_deep_far: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_deep_near: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_deep_null: {
+          Args: Record<string, never>
+          Returns: {
+            v: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_deep_set: {
+          Args: Record<string, never>
+          Returns: string[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_deep_short: {
+          Args: Record<string, never>
+          Returns: {
+            v: string
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_owner_first_item: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }
+        }
+        s74_owner_items: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: {
+            id: number
+            owner_id: number
+            tag: string | null
+          }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
+            isOneToOne: false
+            isSetofReturn: true
+          }
+        }
+        s74_owner_nulls: {
+          Args: {
+            o: { id: number | null; label: string | null } | null
+          }
+          Returns: { id: number | null; owner_id: number | null; tag: string | null }[]
+          SetofOptions: {
+            from: '*'
+            to: 's74_item'
             isOneToOne: false
             isSetofReturn: true
           }
