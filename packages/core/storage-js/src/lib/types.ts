@@ -237,6 +237,25 @@ export interface SortBy {
   order?: string
 }
 
+/**
+ * Response data returned by `createSignedUploadUrl()` on `StorageFileApi`.
+ */
+export interface SignedUploadUrl {
+  /** Absolute URL that can be shared for uploading without further authentication */
+  signedUrl: string
+  /** Token embedded in `signedUrl`, also accepted by `uploadToSignedUrl()` */
+  token: string
+  /** File path the URL was created for */
+  path: string
+  /**
+   * When the signed upload URL expires, in seconds since the Unix epoch. Read
+   * from the `exp` claim of the JWT in `token` — the lifetime is configured on
+   * the server (storage-api `UPLOAD_SIGNED_URL_EXPIRATION_TIME`). `undefined`
+   * when the token is not a decodable JWT.
+   */
+  expiresAt?: number | undefined
+}
+
 export interface FileOptions {
   /**
    * The number of seconds the asset is cached in the browser and in the Supabase CDN. This is set in the `Cache-Control: max-age=<seconds>` header. Defaults to 3600 seconds.
