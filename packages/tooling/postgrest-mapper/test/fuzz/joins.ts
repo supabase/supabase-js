@@ -139,7 +139,7 @@ function joinFills(tables: Table[]): string[][] {
   const rowOf = (t: Table, i: number, r: number, disjoint: boolean): string =>
     `(${t.cols
       .map((c, j) => {
-        if (j === 0) return fillLit(c.ty, disjoint ? 100 * (i + 1) + r : r)
+        if (j === 0) return fillLit(c.ty, disjoint ? 100 * (i + 1) + r : r, disjoint)
         if (j === 1) return disjoint ? `'z${i}${r}'` : `'t${r}'`
         return c.nn || r % 2 === 0 ? fillLit(c.ty, i + r + 1) : 'NULL'
       })

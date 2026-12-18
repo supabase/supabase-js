@@ -1,11 +1,25 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import fc = require('fast-check')
-import { Client } from 'pg'
+import type { Client } from 'pg'
 import { acquireSchema, createGenerator } from '../../src'
 import { generateFrom } from '../../src/generate/generate'
 import { plannerWasmPath } from '../support/acquired'
 import { createTempProject } from '../support/project'
+import {
+  FORMAT,
+  detokenize,
+  harnessErrors,
+  isHarnessError,
+  readEntries,
+  summarizeReplay,
+  tokenize,
+  verdictOf,
+  type Entry,
+  type RoutinesReplay,
+  type Verdict,
+} from './findings'
+import { SCHEMA_NAME, connectFuzz, dropRunSchemas, schemaPrefix, targetFromEnv } from './guard'
 import { execIn, say } from './harness'
 import { PATH_SQL } from './render'
 
@@ -32,8 +46,9 @@ import { PATH_SQL } from './render'
 const SEED = Number(process.env['FUZZ_SEED'] ?? 1)
 const CASES = Number(process.env['FUZZ_CASES'] ?? 100)
 const FAMILY = process.env['FUZZ_FAMILY'] ?? 'routines'
-const DB_URL = process.env['FUZZ_DB_URL'] ?? 'postgres://postgres:postgres@127.0.0.1:54399/postgres'
-const REST = process.env['FUZZ_REST_CONTAINER'] ?? 'pg-fuzz-rest'
+const TARGET = targetFromEnv()
+const DB_URL = TARGET.url
+const REPLAY = process.env['FUZZ_REPLAY']
 const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
 const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
 const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
@@ -474,34 +489,55 @@ interface Result {
   error?: string
   findings: Finding[]
   r: Rendered
+  /** The schema of the case */
+  schema: string
   /** columns typed nullable that were null in no call */
   over: number
   columns: number
   create: string
 }
 
-const normalize = (t: string): string =>
-  t
-    .replace(/fz\w*?\d+_\d+/g, 'S')
-    .replace(/\s+/g, ' ')
-    .trim()
+const normalize = (t: string): string => t.replace(SCHEMA_NAME, 'S').replace(/\s+/g, ' ').trim()
 
 let counter = 0
+
+interface CaseOptions {
+  /** Pretend the mapper typed everything non-null */
+  control: boolean
+  /** Replay: the saved case (its kind of finding too), with its schema token filled in, instead of a rendering */
+  exact?: { replay: RoutinesReplay; kind: string }
+}
 
 async function runCase(
   client: Client,
   generator: ReturnType<typeof createGenerator>,
   exec: ReturnType<typeof execIn>,
   prefix: string,
-  spec: Spec
+  spec: Spec | undefined,
+  { control, exact }: CaseOptions
 ): Promise<Result> {
   const s = `${prefix}_${++counter}`
-  const r = render(spec, s)
+  const d = (t: string): string => detokenize(t, s)
+  const r: Rendered = exact
+    ? {
+        ddl: exact.replay.ddl.map(d),
+        fills: [exact.replay.fill.map(d)],
+        view: null,
+        create: () => d(exact.replay.create),
+        body: d(exact.replay.body),
+        columns: exact.replay.columns,
+        args: exact.replay.args.map(d),
+        params: exact.replay.params,
+        scalar: exact.replay.scalar,
+        declAs: null,
+      }
+    : render(spec!, s)
+  const kind = exact ? exact.kind : `hard-${spec!.shape}`
   let create = ''
   const bail = (status: Result['status'], stage: string, e: unknown): Result => {
     const message = `${stage}: ${(e as Error).message ?? String(e)}`
     if (/ECONNREFUSED|Connection terminated|ECONNRESET/.test(message)) throw e
-    return { status, error: message, findings: [], r, over: 0, columns: 0, create }
+    return { status, error: message, findings: [], r, schema: s, over: 0, columns: 0, create }
   }
   try {
     await client.query(`SET statement_timeout = '8s'`)
@@ -596,14 +632,14 @@ async function runCase(
     let over = 0
     for (let j = 0; j < r.columns.length; j++) {
       const name = r.columns[j]!
-      const typed = CONTROL ? false : nullable(name)
+      const typed = control ? false : nullable(name)
       if (typed === null) {
         return bail('mapper-issue', 'type', new Error(`no ${name} in ${rowText}`))
       }
       const hit = observed.find((o) => o.rows.some((x) => x[j] === null))
       if (!typed && hit) {
         findings.push({
-          kind: `hard-${spec.shape}`,
+          kind,
           name,
           rows: hit.rows,
           call: hit.call,
@@ -611,7 +647,7 @@ async function runCase(
         })
       } else if (typed && !hit) over++
     }
-    return { status: 'ok', findings, r, over, columns: r.columns.length, create }
+    return { status: 'ok', findings, r, schema: s, over, columns: r.columns.length, create }
   } catch (e) {
     return bail('generator-error', 'run', e)
   } finally {
@@ -619,122 +655,186 @@ async function runCase(
   }
 }
 
+/** Replays the routines counterexamples of a findings file (the other families' lines are left to their runners) */
+async function replayAll(
+  file: string,
+  client: Client,
+  generator: ReturnType<typeof createGenerator>,
+  exec: ReturnType<typeof execIn>,
+  prefix: string
+): Promise<void> {
+  const seeds = process.env['FUZZ_REPLAY_SEEDS']
+  const only = seeds ? new Set(seeds.split(',').map(Number)) : null
+  const verdicts: Verdict[] = []
+  for (const e of readEntries(file, 'routines') as Entry<'routines'>[]) {
+    if (only && !only.has(e.seed)) continue
+    const res = await runCase(client, generator, exec, prefix, undefined, {
+      control: e.control,
+      exact: { replay: e.replay, kind: e.oracle },
+    })
+    const verdict: Verdict =
+      res.status === 'ok'
+        ? verdictOf(
+            e,
+            res.findings.map((f) => ({ oracle: f.kind, column: f.name }))
+          )
+        : 'ERROR'
+    say(
+      `replay seed ${e.seed} (${e.oracle} on ${e.column}${e.control ? ', control' : ''}): ${verdict}${res.status === 'ok' ? '' : ` [${res.status}: ${res.error}]`}`
+    )
+    verdicts.push(verdict)
+  }
+  summarizeReplay('routines', verdicts)
+}
+
 describe('routines fuzz', () => {
-  it(`routines: seed ${SEED}, ${CASES} cases`, async () => {
-    if (FAMILY !== 'routines' && FAMILY !== 'all') return
-    const prefix = `fzr${SEED}`
-    const client = new Client({ connectionString: DB_URL })
-    await client.connect()
-    const generator = createGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
-    const exec = execIn(REST)
-    const clean = async (): Promise<void> => {
-      const { rows } = await client.query(`select nspname from pg_namespace where nspname ~ $1`, [
-        `^${prefix}_\\d+$`,
-      ])
-      for (const x of rows) await client.query(`DROP SCHEMA "${x.nspname}" CASCADE`)
-    }
-    await clean()
-    mkdirSync(OUT, { recursive: true })
-    const started = Date.now()
-    const seen = new Set<string>()
-    const shrunk = new Map<string, number>()
-    const gen = new Map<string, number>()
-    const shapes = new Map<string, number>()
-    const stats = { cases: 0, ok: 0, gen: 0, issues: 0, raw: 0, over: 0, columns: 0 }
-    const unique: string[] = []
-    try {
-      for (let i = 0; i < CASES; i++) {
-        const caseSeed = (SEED * 1_000_003 + i) % 2_147_483_647
-        let first = true
-        let target: string | null = null
-        let evals = 0
-        const property = fc.asyncProperty(
-          specArb.filter((x) => !SHAPE || x.shape === SHAPE),
-          async (spec) => {
-            if (target !== null && ++evals > SHRINK_BUDGET) return true
-            const res = await runCase(client, generator, exec, prefix, spec)
-            if (first) {
-              first = false
-              stats.cases++
-              shapes.set(spec.shape, (shapes.get(spec.shape) ?? 0) + 1)
-              if (res.status === 'ok') {
-                stats.ok++
-                stats.over += res.over
-                stats.columns += res.columns
-              } else if (res.status === 'generator-error') {
-                stats.gen++
-                const k = normalize(res.error ?? '').slice(0, 150)
-                gen.set(k, (gen.get(k) ?? 0) + 1)
-              } else {
-                stats.issues++
-                appendFileSync(
-                  join(OUT, 'routines-mapper-issues.jsonl'),
-                  `${JSON.stringify({ seed: caseSeed, error: res.error, body: res.r.body })}\n`
-                )
-              }
-              const f = res.findings.find(
-                (x) => !seen.has(`${x.kind}|${x.name}|${normalize(res.r.body)}`)
-              )
-              stats.raw += res.findings.length
-              if (f && (shrunk.get(f.kind) ?? 0) < MAX_SHRINKS) {
-                target = `${f.kind}|${f.name}`
-                return false
-              }
-              return true
-            }
-            return !res.findings.some((x) => `${x.kind}|${x.name}` === target)
-          }
-        )
-        const out = await fc.check(property, { seed: caseSeed, numRuns: 1, endOnFailure: false })
-        if (out.failed && target !== null) {
-          const [kind, name] = (target as string).split('|') as [string, string]
-          shrunk.set(kind, (shrunk.get(kind) ?? 0) + 1)
-          const spec = out.counterexample![0] as Spec
-          const res = await runCase(client, generator, exec, prefix, spec)
-          const f = res.findings.find((x) => x.kind === kind && x.name === name)
-          if (f) {
-            seen.add(`${kind}|${name}|${normalize(res.r.body)}`)
-            const repro = [
-              ...res.r.ddl,
-              ...(res.r.view && /^\s*SELECT k FROM \S*\.v/.test(res.r.body) ? [res.r.view] : []),
-              res.create,
-              ...res.r.fills[f.fill]!,
-              f.call,
-            ]
-              .map((l) => l.replace(/fzr\d+_\d+/g, 'S'))
-              .join(';\n')
-            unique.push(
-              `### ${kind} on \`${name}\` (seed ${caseSeed})\n\nThe mapper types \`${name}\` non-null; PostgreSQL returns NULL: ${JSON.stringify(f.rows)}.\n\n\`\`\`sql\n${repro};\n\`\`\`\n`
-            )
-            appendFileSync(
-              join(OUT, 'routines.jsonl'),
-              `${JSON.stringify({ seed: caseSeed, kind, name, body: res.r.body, call: f.call, rows: f.rows, repro })}\n`
-            )
-          }
+  it(
+    REPLAY ? `routines replay ${REPLAY}` : `routines: seed ${SEED}, ${CASES} cases`,
+    async () => {
+      if (REPLAY) {
+        if (readEntries(REPLAY, 'routines').length === 0) return
+      } else if (FAMILY !== 'routines' && FAMILY !== 'all') return
+      const prefix = schemaPrefix('r', SEED)
+      mkdirSync(OUT, { recursive: true })
+      const client = await connectFuzz(TARGET)
+      const generator = createGenerator({ wasmPath: plannerWasmPath(), cacheDirectory: false })
+      const exec = execIn(TARGET.rest)
+      const harness = harnessErrors(OUT)
+      await dropRunSchemas(client, prefix)
+      const started = Date.now()
+      const seen = new Set<string>()
+      const shrunk = new Map<string, number>()
+      const gen = new Map<string, number>()
+      const shapes = new Map<string, number>()
+      const stats = { cases: 0, ok: 0, gen: 0, issues: 0, raw: 0, over: 0, columns: 0 }
+      const unique: string[] = []
+      try {
+        if (REPLAY) {
+          await replayAll(REPLAY, client, generator, exec, prefix)
+          return
         }
-        if ((i + 1) % 25 === 0)
-          say(`  routines ${i + 1}/${CASES} cases, ${stats.gen} generator errors`)
+        for (let i = 0; i < CASES; i++) {
+          const caseSeed = (SEED * 1_000_003 + i) % 2_147_483_647
+          let first = true
+          let target: string | null = null
+          let evals = 0
+          const property = fc.asyncProperty(
+            specArb.filter((x) => !SHAPE || x.shape === SHAPE),
+            async (spec) => {
+              if (target !== null && ++evals > SHRINK_BUDGET) return true
+              const res = await runCase(client, generator, exec, prefix, spec, { control: CONTROL })
+              if (first) {
+                first = false
+                stats.cases++
+                shapes.set(spec.shape, (shapes.get(spec.shape) ?? 0) + 1)
+                if (res.status === 'ok') {
+                  stats.ok++
+                  stats.over += res.over
+                  stats.columns += res.columns
+                } else if (res.status === 'generator-error') {
+                  stats.gen++
+                  const k = normalize(res.error ?? '').slice(0, 150)
+                  gen.set(k, (gen.get(k) ?? 0) + 1)
+                } else {
+                  stats.issues++
+                  appendFileSync(
+                    join(OUT, 'routines-mapper-issues.jsonl'),
+                    `${JSON.stringify({ seed: caseSeed, error: res.error, body: res.r.body })}\n`
+                  )
+                }
+                const f = res.findings.find(
+                  (x) => !seen.has(`${x.kind}|${x.name}|${normalize(res.r.body)}`)
+                )
+                stats.raw += res.findings.length
+                if (f && (shrunk.get(f.kind) ?? 0) < MAX_SHRINKS) {
+                  target = `${f.kind}|${f.name}`
+                  return false
+                }
+                return true
+              }
+              return !res.findings.some((x) => `${x.kind}|${x.name}` === target)
+            }
+          )
+          const out = await fc.check(property, { seed: caseSeed, numRuns: 1, endOnFailure: false })
+          // an exception of the harness (a failure with no oracle behind it) is reported, not dropped
+          if (isHarnessError(out, target !== null)) {
+            harness.record('routines', caseSeed, out)
+            say(`  harness error in routines, seed ${caseSeed}: ${String(out.errorInstance)}`)
+          } else if (out.failed && target !== null) {
+            const [kind, name] = (target as string).split('|') as [string, string]
+            shrunk.set(kind, (shrunk.get(kind) ?? 0) + 1)
+            const spec = out.counterexample![0] as Spec
+            const res = await runCase(client, generator, exec, prefix, spec, { control: CONTROL })
+            const f = res.findings.find((x) => x.kind === kind && x.name === name)
+            if (f) {
+              seen.add(`${kind}|${name}|${normalize(res.r.body)}`)
+              const kept =
+                res.r.view && /^\s*SELECT k FROM \S*\.v/.test(res.r.body) ? [res.r.view] : []
+              const fill = res.r.fills[f.fill]!
+              const repro = [...res.r.ddl, ...kept, res.create, ...fill, f.call]
+                .map((l) => l.replace(SCHEMA_NAME, 'S'))
+                .join(';\n')
+              const tok = (t: string): string => tokenize(t, res.schema)
+              unique.push(
+                `### ${kind} on \`${name}\` (seed ${caseSeed})\n\nThe mapper types \`${name}\` non-null; PostgreSQL returns NULL: ${JSON.stringify(f.rows)}.\n\n\`\`\`sql\n${repro};\n\`\`\`\n`
+              )
+              const entry: Entry<'routines'> & { subfamily: string; body: string } = {
+                format: FORMAT,
+                family: 'routines',
+                subfamily: 'routines',
+                oracle: kind,
+                column: name,
+                seed: caseSeed,
+                control: CONTROL,
+                key: `${kind}|${name}|${normalize(res.r.body)}`,
+                body: res.r.body,
+                repro,
+                observedCall: f.call,
+                observedRows: f.rows.slice(0, 12),
+                replay: {
+                  ddl: [...res.r.ddl, ...kept].map(tok),
+                  create: tok(res.create),
+                  fill: fill.map(tok),
+                  body: tok(res.r.body),
+                  columns: res.r.columns,
+                  args: res.r.args.map(tok),
+                  params: res.r.params,
+                  scalar: res.r.scalar,
+                },
+              }
+              appendFileSync(join(OUT, 'routines.jsonl'), `${JSON.stringify(entry)}\n`)
+            }
+          }
+          if ((i + 1) % 25 === 0)
+            say(`  routines ${i + 1}/${CASES} cases, ${stats.gen} generator errors`)
+        }
+      } finally {
+        await dropRunSchemas(client, prefix)
+        await client.end()
+        await generator.close?.()
       }
-    } finally {
-      await clean()
-      await client.end()
-      await generator.close?.()
-    }
-    const secs = (Date.now() - started) / 1000
-    say(`\nroutines: seed ${SEED}, ${CASES} cases in ${secs.toFixed(1)}s`)
-    say(
-      `generator errors: ${stats.gen}/${stats.cases} (${((100 * stats.gen) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.issues}`
-    )
-    for (const [k, n] of gen) say(`  generator error ${n}x ${k}`)
-    say(`shapes: ${[...shapes].map(([k, n]) => `${k} ${n}`).join(', ')}`)
-    say(
-      `output columns typed non-null or nullable: ${stats.columns} evaluated; typed nullable but never null: ${stats.over}`
-    )
-    say(`findings (raw / unique shrunk): ${stats.raw} / ${unique.length}`)
-    writeFileSync(
-      join(OUT, 'routines.md'),
-      `# routines, seed ${SEED}, ${CASES} cases\n\n${unique.join('\n') || 'no findings\n'}`
-    )
-    say(`findings: ${OUT}/routines.md`)
-  }, 86_400_000)
+      const secs = (Date.now() - started) / 1000
+      say(`\nroutines: seed ${SEED}, ${CASES} cases in ${secs.toFixed(1)}s`)
+      say(
+        `generator errors: ${stats.gen}/${stats.cases} (${((100 * stats.gen) / Math.max(stats.cases, 1)).toFixed(1)}%), mapper issues: ${stats.issues}`
+      )
+      for (const [k, n] of gen) say(`  generator error ${n}x ${k}`)
+      say(`shapes: ${[...shapes].map(([k, n]) => `${k} ${n}`).join(', ')}`)
+      say(
+        `output columns typed non-null or nullable: ${stats.columns} evaluated; typed nullable but never null: ${stats.over}`
+      )
+      say(`findings (raw / unique shrunk): ${stats.raw} / ${unique.length}`)
+      writeFileSync(
+        join(OUT, 'routines.md'),
+        `# routines, seed ${SEED}, ${CASES} cases\n\n${unique.join('\n') || 'no findings\n'}`
+      )
+      say(`findings: ${OUT}/routines.md`)
+      if (harness.count() > 0) {
+        throw new Error(
+          `${harness.count()} harness errors (see ${OUT}/routines-harness-errors.jsonl): the run is not trustworthy`
+        )
+      }
+    },
+    86_400_000
+  )
 })

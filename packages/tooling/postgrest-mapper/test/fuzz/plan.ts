@@ -24,6 +24,11 @@ export interface Plan {
   grouping: boolean
   /** What deduplicates findings of an output column: its expression and the shape of the query (default: the body) */
   shape?: (column: string) => string
+  /**
+   * Replay of a saved counterexample: the output columns as the database reported them and the type each was declared
+   * with, so that the function is created as it was, not read back from a view and declared again
+   */
+  exact?: { columns: { name: string; type: string }[]; declared: string[] }
 }
 
 export interface Family<S> {

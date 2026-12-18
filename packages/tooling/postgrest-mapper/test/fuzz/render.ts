@@ -153,14 +153,10 @@ export interface Rendered {
   /** `SET search_path` of the function */
   path: string
   query: string
-  /** The query with a `GROUPING(key)` column per used key, after the output columns */
-  probe: string
-  /** The `GROUPING()` column names, per used key */
-  groupingColumns: string[]
   /** What each output column of the SELECT list is (a `*` first, if any, is not in it) */
   outs: OutInfo[]
   starColumns: number
-  /** The key (source column, for `*`) each `GROUPING()` column and `OutInfo.keys` entry stands for */
+  /** The key (source column, for `*`) each `OutInfo.keys` entry stands for */
   used: number[]
   groupBy: string
   /** Per fill, the statements that empty the tables and fill them */
@@ -386,10 +382,6 @@ export function render(spec: CaseSpec, schema: string): Rendered {
     ', '
   )
   const body = `${withClause}SELECT ${selectList} FROM ${from} GROUP BY ${groupBy}`
-  const groupingColumns = used.map((_, u) => `g${u}`)
-  const probe = `${withClause}SELECT ${selectList}${used
-    .map((k, u) => `, GROUPING(${keyText(k)}) AS g${u}`)
-    .join('')} FROM ${from} GROUP BY ${groupBy}`
 
   // ---- the data
   const fills = spec.fills.map((f, i) => fillStatements(f, tables, FILL_THRESHOLDS[i]!))
@@ -399,8 +391,6 @@ export function render(spec: CaseSpec, schema: string): Rendered {
     ddl,
     path: PATH_SQL(spec.path, schema),
     query: body,
-    probe,
-    groupingColumns,
     outs,
     starColumns: starN,
     used,

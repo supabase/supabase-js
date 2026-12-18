@@ -9,7 +9,7 @@ import { FILL_THRESHOLDS, type Fill } from './model'
  * Nothing here is SQL text until it is rendered; a case is plain records of small integers, as in `model.ts`.
  */
 
-/** `vb` is an array of bit strings: a type the mapper does not read, PostgreSQL prints it as `bit varying[]` */
+/** `vb` is an array of bit strings (`varbit[]`, which PostgreSQL prints as `bit varying[]`): the source of the user casts */
 export type G = 'num' | 'text' | 'bool' | 'e0' | 'e1' | 'iarr' | 'tarr' | 'vb' | 'earr'
 export const GROUPS: readonly G[] = [
   'num',
@@ -60,7 +60,7 @@ export interface Universe {
 
 export interface USpec {
   /**
-   * The cast from `varbit[]` (a type the mapper cannot read) to the array of the enum `e0`: 0 none, 1 implicit and not STRICT
+   * The cast from `varbit[]` to the array of the enum `e0` (a user function the mapper does not trace): 0 none, 1 implicit and not STRICT
    * (a constant for every input, NULL included), 2 implicit and STRICT, 3 assignment and not STRICT
    */
   exo: number
@@ -290,13 +290,16 @@ export function buildUniverse(s: string, u: USpec, feat: (f: string) => void): U
 // Literals
 // -----------------------------------------------------------------------------------------------------------------
 
-/** A SQL literal a column of the type accepts on insert */
-export function fillLit(t: T, v: number): string {
+/** A SQL literal a column of the type accepts on insert; `exact` keeps a number as it is (the others fold `v`) */
+export function fillLit(t: T, v: number, exact = false): string {
   switch (t.g) {
-    case 'num':
-      if (t.key === 'numeric') return `${v % 4}.50`
-      if (t.key === 'float4') return `${v % 4}.5`
-      return String(v % 4)
+    case 'num': {
+      // keys that must differ across tables are given exactly, not folded into four values
+      const n = exact ? v : v % 4
+      if (t.key === 'numeric') return `${n}.50`
+      if (t.key === 'float4') return `${n}.5`
+      return String(n)
+    }
     case 'text':
       return `'t${v % 3}'`
     case 'bool':
