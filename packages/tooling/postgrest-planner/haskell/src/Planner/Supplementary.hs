@@ -29,7 +29,7 @@ module Planner.Supplementary
   ) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (unless)
+import Control.Monad (mfilter, unless)
 import Data.Aeson (FromJSON (..), withObject, (.!=), (.:), (.:?))
 import qualified Data.Aeson as JSON
 import Data.Aeson.Types (Parser)
@@ -38,6 +38,7 @@ import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
 import qualified Data.HashSet as HS
 import Data.List (sortOn)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -70,6 +71,9 @@ data Supplementary = Supplementary
   -- schema outside this list may hold a function or a type the catalog does not mention.
   , suppTypes :: HM.HashMap QualifiedIdentifier (Maybe Text)
   -- ^ The user types of those schemas (arrays excluded) with the base type of each domain.
+  , suppOpenDomains :: HS.HashSet QualifiedIdentifier
+  -- ^ The types of @types@ and @referencedTypes@ the dump marks as a domain (@kind@ @d@) without a usable base: a chain
+  -- through one cannot be followed, whatever the maps say of the name.
   , suppReferenced :: HM.HashMap QualifiedIdentifier (Maybe Text)
   -- ^ The domains and enums outside those schemas that the types of an exposed relation or function are made of
   -- (@referencedTypes@, @referencedEnums@), with the base type of each domain. They are read to follow a domain chain
@@ -148,12 +152,13 @@ instance FromJSON Supplementary where
         , suppInheritanceParents = HS.fromList [QualifiedIdentifier s n | NameItem s n <- parents]
         , suppFunctions = fns <> pathFns
         , suppSchemas = schemas
-        , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- types]
+        , suppTypes = HM.fromList [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n _ base Nothing <- types]
+        , suppOpenDomains = HS.fromList [QualifiedIdentifier s n | TypeItem s n kind base Nothing <- types <> referencedTypes, kind == Just "d", isNothing base]
         , suppReferenced =
             HM.fromList $
-              [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n base Nothing <- referencedTypes]
+              [(QualifiedIdentifier s n, normalizeType <$> base) | TypeItem s n _ base Nothing <- referencedTypes]
                 <> [(QualifiedIdentifier s n, Nothing) | NameItem s n <- referencedEnums]
-        , suppArrays = HM.fromList [(QualifiedIdentifier s n, normalizeType el) | TypeItem s n _ (Just el) <- types]
+        , suppArrays = HM.fromList [(QualifiedIdentifier s n, normalizeType el) | TypeItem s n _ _ (Just el) <- types]
         , suppAggregates = [Overload s n as d | AggregateItem s n as d <- aggregates]
         , suppImplicitCasts = fmap (\items -> [(normalizeType src, normalizeType tgt) | ImplicitCastItem src tgt <- items]) implicitCasts
         , suppCasts = fmap (\items -> [(normalizeType src, normalizeType tgt, m) | CastItem src tgt m <- items]) casts
@@ -176,10 +181,10 @@ instance FromJSON Composite where
     attrs <- o .: "attributes" >>= traverse (withObject "attribute" (\a -> (,,) <$> a .: "name" <*> a .: "type" <*> (a .: "attnum" :: Parser Int)))
     pure (Composite (QualifiedIdentifier s n) [(an, at) | (an, at, _) <- sortOn (\(_, _, i) -> i) attrs])
 
-data TypeItem = TypeItem Text Text (Maybe Text) (Maybe Text)
+data TypeItem = TypeItem Text Text (Maybe Text) (Maybe Text) (Maybe Text)
 
 instance FromJSON TypeItem where
-  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "base" <*> o .:? "element"
+  parseJSON = withObject "type" $ \o -> TypeItem <$> o .: "schema" <*> o .: "name" <*> o .:? "kind" <*> (mfilter (not . T.null) <$> o .:? "base") <*> o .:? "element"
 
 data CastItem = CastItem Text Text Text
 
@@ -353,7 +358,9 @@ aggregateOverloaded supp searchPath name operand =
 -- are all listed; of the others the catalog describes those an exposed relation or function is made of, which is the
 -- link a chain from a covered domain can leave through.
 chainLink :: Supplementary -> QualifiedIdentifier -> Maybe (Maybe Text)
-chainLink supp qi = HM.lookup qi (suppTypes supp) <|> HM.lookup qi (suppReferenced supp)
+chainLink supp qi
+  | qi `HS.member` suppOpenDomains supp = Nothing
+  | otherwise = HM.lookup qi (suppTypes supp) <|> HM.lookup qi (suppReferenced supp)
 
 -- | A type and the base types of the domains it is a domain over, nearest first, however long the chain; 'Nothing'
 -- for a chain that cannot be followed to its end (see 'domainBases').

@@ -2563,6 +2563,27 @@ describe('postgrest-planner', () => {
       })
     })
 
+    it('leaves a domain entry without a base unresolved, not a type that ends there', () => {
+      // public.cast_mood_dom is a domain over public.cast_mood; with its base dropped the entry still says `kind: d`, so
+      // the chain cannot be followed and the cast function and the aggregate candidate of the enum may apply
+      const supp = JSON.parse(wideCatalog())
+      const entry = supp.types.find(
+        (t: { schema: string; name: string }) => t.schema === 'public' && t.name === 'cast_mood_dom'
+      )
+      expect(entry.kind).toBe('d')
+      for (const base of [null, '']) {
+        entry.base = base
+        const json = JSON.stringify(supp)
+        expect(
+          typed('public,extensions', '/cast_cases?select=mood_dom::text', json).types
+        ).toEqual([['text', null, true]])
+        expect(typed('arr_a', '/cast_cases?select=mood_dom.count()', json)).toEqual({
+          types: [[null, null, true]],
+          degraded: ['aggregate:count'],
+        })
+      }
+    })
+
     it('lets an implicit cast of the operand to the argument of a same-named function make the aggregate unresolved', () => {
       // agg_c.count(bigint) takes an integer through an implicit cast: PostgreSQL finds it as well as the builtin
       // count(any) and cannot choose (42725). A text operand has no cast to bigint and matches the builtin alone.
