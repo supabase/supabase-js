@@ -494,6 +494,156 @@ describe('Automatic Retries', () => {
       expect(result.error).toBeNull()
       expect(fetchMock).toHaveBeenCalledTimes(2) // Retried once
     })
+
+    it('should rethrow immediately without retrying when signal is already aborted with default reason', async () => {
+      const controller = new AbortController()
+      controller.abort()
+
+      fetchMock.mockRejectedValue(controller.signal.reason)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      let caught: unknown
+      try {
+        await runWithTimers(
+          client.from('users').select().abortSignal(controller.signal).throwOnError()
+        )
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).toBe(controller.signal.reason)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should rethrow immediately without retrying when signal is already aborted with a custom Error reason', async () => {
+      const customReason = new Error('navigation cancelled')
+      const controller = new AbortController()
+      controller.abort(customReason)
+
+      fetchMock.mockRejectedValue(customReason)
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+
+      let caught: unknown
+      try {
+        await runWithTimers(
+          client.from('users').select().abortSignal(controller.signal).throwOnError()
+        )
+      } catch (err) {
+        caught = err
+      }
+      expect(caught).toBe(customReason)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      fetchMock.mockClear()
+      const result = await runWithTimers(
+        client.from('users').select().abortSignal(controller.signal)
+      )
+      expect(result.error?.message).toContain('navigation cancelled')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should rethrow without retrying when canceled in-flight with a custom Error reason', async () => {
+      const customReason = new Error('in-flight cancel')
+      const controller = new AbortController()
+
+      fetchMock.mockImplementation((_url, init?: RequestInit) => {
+        if (init?.signal?.aborted) {
+          return Promise.reject(init.signal.reason)
+        }
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason)
+          })
+        })
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const promise = client.from('users').select().abortSignal(controller.signal).throwOnError()
+
+      setTimeout(() => controller.abort(customReason), 50)
+
+      let caught: unknown
+      try {
+        await runWithTimers(promise)
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).toBe(customReason)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should stop retrying when canceled during network error backoff delay', async () => {
+      const customReason = new Error('canceled during network backoff')
+      const controller = new AbortController()
+
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'))
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const promise = client.from('users').select().abortSignal(controller.signal).throwOnError()
+
+      setTimeout(() => controller.abort(customReason), 200)
+
+      let caught: unknown
+      try {
+        await runWithTimers(promise)
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).toBe(customReason)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should stop retrying when canceled during 503 retry backoff delay', async () => {
+      const customReason = new Error('canceled during 503 backoff')
+      const controller = new AbortController()
+
+      fetchMock.mockResolvedValue({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: new Headers({ 'Retry-After': '5', 'Content-Type': 'application/json' }),
+        text: () => Promise.resolve(JSON.stringify({ code: 'PGRST002', message: 'retrying' })),
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const promise = client.from('users').select().abortSignal(controller.signal).throwOnError()
+
+      setTimeout(() => controller.abort(customReason), 200)
+
+      let caught: unknown
+      try {
+        await runWithTimers(promise)
+      } catch (err) {
+        caught = err
+      }
+
+      expect(caught).toBe(customReason)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('should still retry a genuine network failure when an attached AbortSignal is not aborted', async () => {
+      const controller = new AbortController()
+
+      fetchMock.mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: () => Promise.resolve('[]'),
+        headers: new Headers(),
+      })
+
+      const client = new PostgrestClient('http://localhost:3000', { fetch: fetchMock })
+      const result = await runWithTimers(
+        client.from('users').select().abortSignal(controller.signal)
+      )
+
+      expect(result.error).toBeNull()
+      expect(result.data).toEqual([])
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('shouldThrowOnError interaction', () => {
