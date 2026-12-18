@@ -37,8 +37,12 @@ import type { AcquiredSchema, SchemaDeps, SchemaFs, Supplementary } from './type
  * Format 12 added `catalogTypes` to the supplementary, the names of the types `pg_catalog` has: a snapshot of format 11
  * has no inventory, so a bare type name of a function body that the catalog owns and the tracer does not read could not
  * be told from an application type of a lookalike name (`pg_tag`, `_void`).
+ * Format 13 left a statement PostgreSQL refuses outright out of `updatable` and `insteadRules`: a view whose only INSTEAD
+ * rule for it is conditional, with no unconditional rule and no INSTEAD OF trigger beside it, is no view that statement
+ * can write. A snapshot of format 12 counts that rule as a taker of the statement, and would give the view the columns an
+ * interception receives, a computed one included, for a statement that fails whatever it carries.
  */
-export const SNAPSHOT_FORMAT = 12
+export const SNAPSHOT_FORMAT = 13
 
 /**
  * A frozen acquisition, committed next to the code so that CI needs neither Docker nor a database. It contains no

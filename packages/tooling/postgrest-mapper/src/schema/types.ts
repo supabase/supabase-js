@@ -52,7 +52,11 @@ export interface SupplementaryRelation {
   columns: SupplementaryColumn[]
   /** `pg_get_viewdef` of a view or materialized view, with every relation schema qualified */
   viewDefinition: string | null
-  /** `pg_relation_is_updatable`: which statements the relation accepts (views: automatically updatable) */
+  /**
+   * `pg_relation_is_updatable`: which statements the relation accepts (views: automatically updatable), but for a statement
+   * PostgreSQL refuses outright: a view whose only INSTEAD rule for it is conditional (no unconditional rule and no
+   * INSTEAD OF trigger beside it) does not rewrite the statement to the table below, whatever the row holds
+   */
   updatable: { insert: boolean; update: boolean; delete: boolean }
   /**
    * The view was created `WITH [LOCAL | CASCADED] CHECK OPTION` (`reloptions`): a write that its WHERE rejects fails.
@@ -71,7 +75,9 @@ export interface SupplementaryRelation {
    * The relation has an INSTEAD rule (other than `_RETURN`) for the statement that fires in a normal session (not a
    * disabled or replica-only one), conditional or not. A rule takes the statement before any view is rewritten, and
    * answers it with the RETURNING list it was written with, which says nothing of what the relation reads or stores. A
-   * conditional rule counts: whether it takes a given row is not known
+   * conditional rule counts: whether it takes a given row is not known. Not the only rule of a view for the statement when
+   * the rule is conditional and no unconditional rule or INSTEAD OF trigger is beside it: PostgreSQL refuses the statement,
+   * and nothing takes it
    */
   insteadRules: { insert: boolean; update: boolean; delete: boolean }
   /**

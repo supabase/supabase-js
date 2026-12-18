@@ -43,6 +43,8 @@ const SUNK = Array.from({ length: 50 }, (_, i) => 10000 + i)
 const RULED_ROWS = SUNK.slice(1)
 // the rows of migration 60 (the ids 10200 to 10249 are reserved for it), all in `s60_items`
 const S60_ROWS = Array.from({ length: 50 }, (_, i) => 10200 + i)
+// the rows of migration 63 (the ids 10180 to 10189 are reserved for it), all in `s63_items`
+const S63_ROWS = Array.from({ length: 10 }, (_, i) => 10180 + i)
 
 const release = async () => {
   const results = [
@@ -84,6 +86,7 @@ const release = async () => {
     await postgrest.from('s56_conditional').delete().in('id', RULED_ROWS),
     await postgrest.from('s55_stored_disabled').delete().in('id', RULED_ROWS),
     await postgrest.from('s60_items').delete().in('id', S60_ROWS),
+    await postgrest.from('s63_items').delete().in('id', S63_ROWS),
   ]
   // a row that stays would make the next test fail for a reason that is not its own
   for (const { error } of results)
@@ -2080,5 +2083,95 @@ describe('a computed column a view above a rule and a trigger on one view forwar
       .from('s60_outer_update_trigger')
       // @ts-expect-error no rule and no trigger takes the INSERT, and `secret` is computed
       .insert({ id: 10206, name: 'n', secret: 's' })
+  })
+})
+
+// PostgreSQL refuses a statement of a view whose only INSTEAD rule for it is conditional, whether or not the row satisfies the
+// rule's condition: it does not rewrite the statement to the table below, and only an INSTEAD OF trigger or an unconditional
+// rule takes it. The views of migration 63 compute `secret` (a CASE the database cannot update by itself). The refused
+// statement is not offered, `secret` included, and the other statement of the same view is the database's own.
+describe('a view whose only INSTEAD rule for a statement is conditional', () => {
+  const REFUSED = /Views with conditional DO INSTEAD rules are not automatically updatable/
+  const stored = async (id: number) =>
+    (await postgrest.from('s63_items').select('id, name, secret').eq('id', id)).data
+  const seed = async (id: number) => {
+    const seeded = await postgrest.from('s63_items').insert({ id, name: 'seed', secret: 'before' })
+    expect(seeded.error).toBeNull()
+  }
+
+  test('refuses every INSERT, the computed column included, and takes the UPDATE the database carries out', async () => {
+    // the row the rule's condition accepts (`NEW.id > 0`) is refused all the same
+    const withSecret = await postgrest
+      .from('s63_cond_insert')
+      // @ts-expect-error the only INSERT rule is conditional: PostgreSQL refuses the INSERT, so it is not offered
+      .insert({ id: 10180, name: 'n', secret: 's' })
+    expect(withSecret.error?.message).toMatch(/cannot insert into view "s63_cond_insert"/)
+    expect(withSecret.error?.details).toMatch(REFUSED)
+    const plain = await postgrest
+      .from('s63_cond_insert')
+      // @ts-expect-error the same without the computed column
+      .insert({ id: 10180, name: 'n' })
+    expect(plain.error?.details).toMatch(REFUSED)
+    expect(await stored(10180)).toEqual([])
+
+    // the control: the UPDATE of the same view is the database's own, and it cannot write a computed column
+    await seed(10181)
+    const updated = await postgrest.from('s63_cond_insert').update({ name: 'u' }).eq('id', 10181)
+    expect(updated.error).toBeNull()
+    expect(await stored(10181)).toEqual([{ id: 10181, name: 'u', secret: 'before' }])
+    const computed = await postgrest
+      .from('s63_cond_insert')
+      // @ts-expect-error no rule and no trigger takes the UPDATE, and `secret` is computed
+      .update({ secret: 'u' })
+      .eq('id', 10181)
+    expect(computed.error?.message).toMatch(/cannot update column "secret" of view "s63_cond_insert"/)
+  })
+
+  test('refuses every UPDATE, and takes the INSERT the database carries out', async () => {
+    await seed(10182)
+    const updated = await postgrest
+      .from('s63_cond_update')
+      // @ts-expect-error the only UPDATE rule is conditional: PostgreSQL refuses the UPDATE, so it is not offered
+      .update({ name: 'u' })
+      .eq('id', 10182)
+    expect(updated.error?.message).toMatch(/cannot update view "s63_cond_update"/)
+    expect(updated.error?.details).toMatch(REFUSED)
+    expect(await stored(10182)).toEqual([{ id: 10182, name: 'seed', secret: 'before' }])
+
+    const inserted = await postgrest.from('s63_cond_update').insert({ id: 10183, name: 'n' })
+    expect(inserted.error).toBeNull()
+    expect(await stored(10183)).toEqual([{ id: 10183, name: 'n', secret: null }])
+  })
+
+  test('forwards no computed column to the view the rule is conditional on', async () => {
+    const forwarded = await postgrest
+      .from('s63_outer_cond_insert')
+      // @ts-expect-error the view below refuses the INSERT: the column it computes is no column anything takes
+      .insert({ id: 10184, name: 'n', secret: 's' })
+    expect(forwarded.error?.details).toMatch(REFUSED)
+    expect(await stored(10184)).toEqual([])
+  })
+
+  // the controls: an INSTEAD OF trigger or an unconditional rule beside the conditional rule takes the statement and
+  // receives the whole row. The statement beside a trigger cannot be executed through PostgREST, which always asks for
+  // RETURNING (PostgreSQL then wants an unconditional rule with a RETURNING list, and the trigger is no such rule): its
+  // builders are type-checked and never awaited, and the unconditional rule's views are executed
+  test('types the computed column where a trigger takes the INSERT', () => {
+    void postgrest.from('s63_cond_trigger').insert({ id: 10185, name: 'n', secret: 's' })
+    void postgrest.from('s63_outer_cond_trigger').insert({ id: 10186, name: 'n', secret: 's' })
+  })
+
+  test('accepts the computed column where an unconditional rule takes the INSERT', async () => {
+    const direct = await postgrest
+      .from('s63_cond_both')
+      .insert({ id: 10187, name: 'n', secret: 's' })
+    expect(direct.error).toBeNull()
+    expect(await stored(10187)).toEqual([{ id: 10187, name: 'n', secret: 's' }])
+
+    const wrapped = await postgrest
+      .from('s63_outer_cond_both')
+      .insert({ id: 10188, name: 'n', secret: 's' })
+    expect(wrapped.error).toBeNull()
+    expect(await stored(10188)).toEqual([{ id: 10188, name: 'n', secret: 's' }])
   })
 })

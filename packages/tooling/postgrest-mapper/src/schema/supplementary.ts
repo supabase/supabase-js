@@ -102,9 +102,28 @@ reach(root, oid) as (
   join pg_depend d on d.objid = r.oid and d.classid = 'pg_rewrite'::regclass
                   and d.refclassid = 'pg_class'::regclass and d.refobjid <> reach.oid
 ),
--- the statements a rule can take: the event of the rule (pg_rewrite.ev_type) and the bit pg_relation_is_updatable sets for it
-statements(name, ev_type, event) as (
-  values ('insert', '3', 8), ('update', '2', 4), ('delete', '4', 16)
+-- the statements a rule can take: the event of the rule (pg_rewrite.ev_type), the bit pg_relation_is_updatable sets for it
+-- and the one pg_trigger.tgtype sets for the event of a trigger
+statements(name, ev_type, event, trigger_bit) as (
+  values ('insert', '3', 8, 4), ('update', '2', 4, 16), ('delete', '4', 16, 8)
+),
+-- the statements PostgreSQL refuses outright for a view: the view has a conditional INSTEAD rule for it and nothing that
+-- takes the whole statement, neither an unconditional INSTEAD rule nor an INSTEAD OF trigger, and it does not rewrite a
+-- statement to the table below when a qualified rule is there ("Views with conditional DO INSTEAD rules are not
+-- automatically updatable", rewriteHandler.c, RewriteQuery). A table does: the rows the condition leaves out are written
+-- to it. An unconditional rule has no qualification (ev_qual is the empty node tree '<>')
+refused(oid, name) as (
+  select distinct w.ev_class, s.name
+  from pg_rewrite w
+  join pg_class v on v.oid = w.ev_class and v.relkind = 'v'
+  join statements s on s.ev_type = w.ev_type
+  where w.is_instead and w.ev_enabled in ('O', 'A') and w.ev_qual::text <> '<>'
+    and not exists (select 1 from pg_rewrite u
+                    where u.ev_class = w.ev_class and u.ev_type = w.ev_type and u.is_instead
+                      and u.ev_enabled in ('O', 'A') and u.ev_qual::text = '<>')
+    and not exists (select 1 from pg_trigger t
+                    where t.tgrelid = w.ev_class and not t.tgisinternal and t.tgenabled in ('O', 'A')
+                      and (t.tgtype & 64) <> 0 and (t.tgtype & s.trigger_bit) <> 0)
 ),
 rel as (
   select c.oid, n.nspname, c.relname, (c.relnamespace in (select oid from exposed)) as is_exposed,
@@ -123,7 +142,12 @@ rel as (
                   ) order by a.attnum), '[]')
                   from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped),
       'viewDefinition', case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end,
-      'updatable', (select jsonb_build_object('insert', (u.ev & 8) <> 0, 'update', (u.ev & 4) <> 0, 'delete', (u.ev & 16) <> 0)
+      -- a statement PostgreSQL refuses outright (refused) is not one the view takes, whatever pg_relation_is_updatable says of
+      -- the view without its rules
+      'updatable', (select jsonb_build_object(
+                      'insert', (u.ev & 8) <> 0 and not exists (select 1 from refused f where f.oid = c.oid and f.name = 'insert'),
+                      'update', (u.ev & 4) <> 0 and not exists (select 1 from refused f where f.oid = c.oid and f.name = 'update'),
+                      'delete', (u.ev & 16) <> 0 and not exists (select 1 from refused f where f.oid = c.oid and f.name = 'delete'))
                     from (select pg_relation_is_updatable(c.oid, false) as ev) u),
       -- mapper-only: what a write through a view can bypass (a view's predicates are enforced for the rows it returns,
       -- not for the rows a write produces)
@@ -154,10 +178,13 @@ rel as (
                                 and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       -- only a rule that fires in a normal session counts, as a trigger does: 'O' (origin) and 'A' (always), not 'D'
       -- (disabled) or 'R' (replica only; rewriteHandler.c, matchLocks). A rule of the relation takes the statement before
-      -- any view is rewritten, and answers it with its own RETURNING list, conditional or not
+      -- any view is rewritten, and answers it with its own RETURNING list. A conditional rule counts: whether it takes a
+      -- given row is not known. A view's only rule for a statement that is conditional takes nothing: PostgreSQL refuses
+      -- the statement (refused)
       'insteadRules', (select jsonb_object_agg(s.name, exists (
                          select 1 from pg_rewrite w
-                         where w.ev_class = c.oid and w.is_instead and w.ev_enabled in ('O', 'A') and w.ev_type = s.ev_type))
+                         where w.ev_class = c.oid and w.is_instead and w.ev_enabled in ('O', 'A') and w.ev_type = s.ev_type)
+                         and not exists (select 1 from refused f where f.oid = c.oid and f.name = s.name))
                        from statements s),
       -- the same for the relations the view selects from, transitively: a write to the view is rewritten to a write to
       -- one of them, which a rule there takes, and PostgreSQL then ignores every check option of the query (an INSTEAD OF

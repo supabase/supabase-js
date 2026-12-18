@@ -1431,3 +1431,46 @@ supabase.from('${view}').update({ name: 'n' })`
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+// PostgreSQL does not rewrite a statement of a view to the table below when the view has a conditional INSTEAD rule for it:
+// it refuses the statement, whether or not the row satisfies the rule's condition (`RewriteQuery`, "Views with
+// conditional DO INSTEAD rules are not automatically updatable"). Only an INSTEAD OF trigger or an unconditional rule takes
+// the statement, and either receives the whole `NEW` row, the computed column `secret` of migration 63 included. So a view
+// whose only rule for a statement is conditional accepts no column of that statement, `secret` or any other, and a view
+// above it forwards no computed column to it; the other statement of the same view is the database's own. A conditional rule
+// beside a trigger, or beside an unconditional rule, changes nothing for the interception that takes the statement.
+describe('a view whose only INSTEAD rule for a statement is conditional', () => {
+  const APP = `
+// the INSERT is refused: no column of it is written, the computed one least of all
+// @ts-expect-error the only INSERT rule is conditional, and PostgreSQL refuses an INSERT of a view without a taker
+supabase.from('s63_cond_insert').insert({ id: 1, name: 'n', secret: 's' })
+// @ts-expect-error the same for an INSERT without the computed column
+supabase.from('s63_cond_insert').insert({ id: 1, name: 'n' })
+// the UPDATE of the view is the database's own, which cannot write a computed column
+supabase.from('s63_cond_insert').update({ name: 'n' }).eq('id', 1)
+// @ts-expect-error no rule and no trigger takes the UPDATE, and \`secret\` is computed
+supabase.from('s63_cond_insert').update({ secret: 's' }).eq('id', 1)
+// a view above it forwards no computed column to a rule that is not a taker
+// @ts-expect-error the inner view refuses the INSERT, whichever column the outer one forwards
+supabase.from('s63_outer_cond_insert').insert({ id: 1, name: 'n', secret: 's' })
+// the UPDATE of the inner view is the database's own, and so is the one above it
+supabase.from('s63_outer_cond_insert').update({ name: 'n' }).eq('id', 1)
+
+// the mirror image: the UPDATE is refused, the INSERT is the database's own
+supabase.from('s63_cond_update').insert({ id: 1, name: 'n' })
+// @ts-expect-error the only UPDATE rule is conditional, and PostgreSQL refuses an UPDATE of a view without a taker
+supabase.from('s63_cond_update').update({ name: 'n' }).eq('id', 1)
+// @ts-expect-error the same for the computed column
+supabase.from('s63_cond_update').update({ secret: 's' }).eq('id', 1)
+
+// the controls: an INSTEAD OF trigger takes the INSERT whatever the conditional rule beside it does ...
+supabase.from('s63_cond_trigger').insert({ id: 1, name: 'n', secret: 's' })
+supabase.from('s63_outer_cond_trigger').insert({ id: 1, name: 'n', secret: 's' })
+// ... and so does an unconditional rule
+supabase.from('s63_cond_both').insert({ id: 1, name: 'n', secret: 's' })
+supabase.from('s63_outer_cond_both').insert({ id: 1, name: 'n', secret: 's' })
+`
+  it('takes no column of the statement, and a view above it forwards none to it', async () => {
+    expect(await rejected(APP)).toEqual([])
+  }, 180_000)
+})
