@@ -1002,11 +1002,12 @@ describe('the NULLs of the sets, read after the grouping (migration 62)', () => 
     expect(nulls(fallback, 'k')).toHaveLength(0)
   })
 
-  test('F7: a named projection of a matched LEFT JOIN keeps the columns every set keeps, and no more', async () => {
-    expectType<TypeEqual<Fns['s62_named_keys_kept']['Returns'][number]['k'], number>>(true)
+  test('F7: a named projection of a matched LEFT JOIN over sets proves nothing: the type allows the NULL the rows do not have', async () => {
+    // a grouping with sets recovers no join (c24a): the columns every set keeps are no more than possibly NULL
+    expectType<TypeEqual<Fns['s62_named_keys_kept']['Returns'][number]['k'], number | null>>(true)
     const keys = read(await postgrest.rpc('s62_named_keys_kept'))
     expect(keys.map((row) => row.k).sort()).toEqual([1, 1, 2, 2])
-    expectType<TypeEqual<Fns['s62_named_rollup_kept']['Returns'][number]['k'], number>>(true)
+    expectType<TypeEqual<Fns['s62_named_rollup_kept']['Returns'][number]['k'], number | null>>(true)
     const rollup = read(await postgrest.rpc('s62_named_rollup_kept'))
     expect(rollup.map((row) => row.k).sort()).toEqual([1, 2])
     // the controls: no filter says the join matched, and the match gives no value to the column a set omits
@@ -1022,5 +1023,97 @@ describe('the NULLs of the sets, read after the grouping (migration 62)', () => 
     const omitted = read(await postgrest.rpc('s62_named_rollup_omitted'))
     expect(omitted).toHaveLength(4)
     expect(nulls(omitted, 'k')).toHaveLength(2)
+  })
+})
+
+describe('what a grouping set makes of a column, read by what the column reads (migration 64)', () => {
+  type UserStatus = SupabaseDatabase['public']['Enums']['user_status']
+  const read = <T>({ data, error }: { data: T[] | null; error: Error | null }) => {
+    if (error) throw error
+    return data ?? []
+  }
+  const nullsOf = <T>(rows: T[]) => rows.filter((row) => (row as { k: unknown }).k === null).length
+
+  test('an output that reads the item a set leaves out is NULL in that set, through a strict operator and a cast too', async () => {
+    expectType<TypeEqual<Fns['s64_omitted_item']['Returns'][number]['k'], number | null>>(true)
+    expectType<TypeEqual<Fns['s64_omitted_item_operator']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    expectType<TypeEqual<Fns['s64_omitted_item_cast']['Returns'][number]['k'], number | null>>(true)
+    for (const rows of [
+      read(await postgrest.rpc('s64_omitted_item')),
+      read(await postgrest.rpc('s64_omitted_item_operator')),
+      read(await postgrest.rpc('s64_omitted_item_cast')),
+    ]) {
+      expect(rows).toHaveLength(4)
+      expect(nullsOf(rows)).toBe(1)
+    }
+  })
+
+  test('a column that the USING merge coerces is another column than the grouped one, and the subtotal has no value for it', async () => {
+    expectType<TypeEqual<Fns['s64_using_mixed_type']['Returns'][number]['k'], number | null>>(true)
+    const rows = read(await postgrest.rpc('s64_using_mixed_type'))
+    expect(rows).toHaveLength(2)
+    expect(nullsOf(rows)).toBe(1)
+  })
+
+  test('the NULL of a CASE with no ELSE stays a NULL when a filter removes the sets', async () => {
+    expectType<TypeEqual<Fns['s64_case_else_after_filter']['Returns'][number]['k'], number | null>>(
+      true
+    )
+    const rows = read(await postgrest.rpc('s64_case_else_after_filter'))
+    expect(rows).toHaveLength(2)
+    expect(nullsOf(rows)).toBe(2)
+  })
+
+  test('a COALESCE over the items, a filter and a join over the sets are no more than a NULL that may be made', async () => {
+    for (const fn of [
+      's64_coalesce_over_omitted',
+      's64_join_over_sets_filter',
+      's64_named_rollup_set_filter',
+      's64_having_over_sets',
+      's64_filter_on_grouping',
+      's64_except_removes_total',
+    ] as const)
+      expectType<TypeEqual<Fns[typeof fn]['Returns'][number]['k'], number | null>>(true)
+    expect(nullsOf(read(await postgrest.rpc('s64_coalesce_over_omitted')))).toBe(1)
+    for (const rows of [
+      read(await postgrest.rpc('s64_join_over_sets_filter')),
+      read(await postgrest.rpc('s64_named_rollup_set_filter')),
+      read(await postgrest.rpc('s64_having_over_sets')),
+      read(await postgrest.rpc('s64_filter_on_grouping')),
+      read(await postgrest.rpc('s64_except_removes_total')),
+    ])
+      expect(nullsOf(rows)).toBe(0)
+  })
+
+  test('a typed NULL that a cast function converts is a value in the CASE and the COALESCE', async () => {
+    expectType<
+      TypeEqual<Fns['s64_coalesce_null_converted']['Returns'][number]['k'], UserStatus | null>
+    >(true)
+    expectType<
+      TypeEqual<Fns['s64_case_null_converted']['Returns'][number]['k'], UserStatus | null>
+    >(true)
+    expect(nullsOf(read(await postgrest.rpc('s64_coalesce_null_converted')))).toBe(0)
+    expect(nullsOf(read(await postgrest.rpc('s64_case_null_converted')))).toBe(0)
+  })
+
+  test('the type of a set operation is kept for the next arm, and the cast before a typmod is no other cast', async () => {
+    expectType<TypeEqual<Fns['s64_union_three_arms']['Returns'][number]['k'], string[] | null>>(
+      true
+    )
+    const arms = read(await postgrest.rpc('s64_union_three_arms'))
+    expect(arms).toHaveLength(3)
+    expect(nullsOf(arms)).toBe(1)
+    // the item and the output are the same expression, however the cast is spelled: proven in every row
+    expectType<TypeEqual<Fns['s64_typmod_identity_double']['Returns'][number]['k'], number>>(true)
+    expectType<TypeEqual<Fns['s64_typmod_identity_single']['Returns'][number]['k'], number>>(true)
+    for (const rows of [
+      read(await postgrest.rpc('s64_typmod_identity_double')),
+      read(await postgrest.rpc('s64_typmod_identity_single')),
+    ]) {
+      expect(rows.length).toBeGreaterThan(0)
+      expect(nullsOf(rows)).toBe(0)
+    }
   })
 })

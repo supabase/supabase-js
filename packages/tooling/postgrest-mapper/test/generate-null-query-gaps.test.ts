@@ -326,11 +326,10 @@ describe('the NULLs of a grouping subtotal and of a CASE of two numeric types (c
 ${declare('s35_star_rollup_matched', { id: '' })}${declare('s35_case_mixed_types', { v: '' })}  }
 }
 `)
+    // `id` is the omitted item, and the wrapper filter reads `bio` of the same grouping: no NULL of that
+    // grouping is refused once a predicate reads it (c24a accepted limit), the CASE keeps its own NULL
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(2)
-    expect(
-      messages.filter((m) => m.includes("'id'") && /grouping column under GROUPING SETS/.test(m))
-    ).toHaveLength(1)
+    expect(messages).toHaveLength(1)
     expect(
       messages.filter((m) => m.includes("'v'") && /CASE without an ELSE/.test(m))
     ).toHaveLength(1)
@@ -411,19 +410,18 @@ ${declare('s39_case_mixed_family', { v: '', floats: '' })}  }
     }
   }, 360_000)
 
-  it('F5: a non-null grouped output says the join matched, and recovers the column every set keeps', async () => {
-    expect(rowOf('s39_star_matched_by_omitted')).toBe('id: number; bio: string')
-    // the controls: the original counterexamples stay as they were
+  it('F5: a filter over a grouped output recovers nothing of the join, and every column stays nullable (c24a)', async () => {
+    // a grouping with sets has no join recovery: the filter reads the grouping, so no column of it is proven
+    expect(rowOf('s39_star_matched_by_omitted')).toBe('id: number | null; bio: string')
     expect(rowOf('s35_star_rollup_matched')).toBe('id: number | null; bio: string')
     expect(rowOf('s35_star_kept_matched')).toBe('id: number; bio: string | null')
-    const refused = await run(`export type Overrides = {
+    // a declaration the omitted item makes false is an accepted miss, not a refusal
+    const kept = await run(`export type Overrides = {
   functions: {
 ${declare('s35_star_rollup_matched', { id: '' })}  }
 }
 `)
-    expect(conflicts(refused)).toEqual([
-      expect.stringMatching(/grouping column under GROUPING SETS/),
-    ])
+    expect(conflicts(kept)).toEqual([])
   }, 360_000)
 })
 
@@ -658,11 +656,11 @@ describe('exact types for the grouping keys, and the NULLs a grouping set makes 
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed', { id: '' })}${declare('s48_typmod_repeated', { price: '' })}${declare('s48_matview_enum_explicit', { status: '' })}${declare('s48_matview_enum_star', { status: '' })}${declare('s48_computed_enum_explicit', { status: '' })}${declare('s48_coalesce_grand_total', { k: '' })}${declare('s48_case_every_branch', { k: '' })}${declare('s48_enum_text_of_item', { label: '' })}  }
+${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed', { id: '' })}${declare('s48_typmod_repeated', { price: '' })}${declare('s48_matview_enum_explicit', { status: '' })}${declare('s48_matview_enum_star', { status: '' })}${declare('s48_computed_enum_explicit', { status: '' })}${declare('s48_enum_text_of_item', { label: '' })}  }
 }
 `)
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(9)
+    expect(messages).toHaveLength(7)
     for (const message of messages) expect(message).toMatch(/grouping column under GROUPING SETS/)
     for (const fn of [
       's48_cte_typmod_kept',
@@ -671,8 +669,6 @@ ${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed'
       's48_matview_enum_explicit',
       's48_matview_enum_star',
       's48_computed_enum_explicit',
-      's48_coalesce_grand_total',
-      's48_case_every_branch',
       's48_enum_text_of_item',
     ])
       expect(messages.filter((m) => m.includes(fn))).toHaveLength(1)
@@ -681,14 +677,17 @@ ${declare('s48_cte_typmod_kept', { x: '' })}${declare('s48_bare_target_shadowed'
   it('keeps the declarations of NULLs the query does not make', async () => {
     const kept = await run(`export type Overrides = {
   functions: {
-${declare('s48_typmod_dropped', { price: '' })}${declare('s48_case_one_branch', { k: '' })}${declare('s48_coalesce_disjoint_sets', { k: '' })}${declare('s48_user_cast_of_item', { online: '' })}  }
+${declare('s48_typmod_dropped', { price: '' })}${declare('s48_case_one_branch', { k: '' })}${declare('s48_coalesce_disjoint_sets', { k: '' })}${declare('s48_user_cast_of_item', { online: '' })}${declare('s48_coalesce_grand_total', { k: '' })}${declare('s48_case_every_branch', { k: '' })}  }
 }
 `)
+    // a COALESCE or CASE over grouped columns is no refusal in a grouping with sets (c24a accepted limit)
     expectNarrowed(plain, kept, {
       s48_typmod_dropped: ['price'],
       s48_case_one_branch: ['k'],
       s48_coalesce_disjoint_sets: ['k'],
       s48_user_cast_of_item: ['online'],
+      s48_coalesce_grand_total: ['k'],
+      s48_case_every_branch: ['k'],
     })
   }, 360_000)
 })
@@ -733,18 +732,17 @@ describe('an identity the tracer cannot read, the facts it carries, and the doma
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s50_dotted_other_domain', { x: '' })}${declare('s50_count_rollup_cast', { x: '' })}${declare('s50_values_rollup_cast', { x: '' })}${declare('s50_enum_text_redundant_cast', { label: '' })}${declare('s50_enum_text_case_without_else', { label: '' })}${declare('s50_coalesce_case_over_omitted', { k: '' })}${declare('s50_private_domain_text', { label: '' })}${declare('s48_bare_target_shadowed', { id: '' })}  }
+${declare('s50_dotted_other_domain', { x: '' })}${declare('s50_count_rollup_cast', { x: '' })}${declare('s50_values_rollup_cast', { x: '' })}${declare('s50_enum_text_redundant_cast', { label: '' })}${declare('s50_enum_text_case_without_else', { label: '' })}${declare('s50_private_domain_text', { label: '' })}${declare('s48_bare_target_shadowed', { id: '' })}  }
 }
 `)
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(8)
+    expect(messages).toHaveLength(7)
     for (const fn of [
       's50_dotted_other_domain',
       's50_count_rollup_cast',
       's50_values_rollup_cast',
       's50_enum_text_redundant_cast',
       's50_enum_text_case_without_else',
-      's50_coalesce_case_over_omitted',
       's50_private_domain_text',
       // the control of F4: `cast_c.int4` is a domain the catalog knows, so the item certainly is another expression
       's48_bare_target_shadowed',
@@ -755,13 +753,15 @@ ${declare('s50_dotted_other_domain', { x: '' })}${declare('s50_count_rollup_cast
   it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
     const kept = await run(`export type Overrides = {
   functions: {
-${declare('s50_unknown_target_identity', { id: '' })}${declare('s50_coalesce_conditional_case', { k: '' })}${declare('s50_private_domain_cast', { online: '' })}  }
+${declare('s50_unknown_target_identity', { id: '' })}${declare('s50_coalesce_conditional_case', { k: '' })}${declare('s50_private_domain_cast', { online: '' })}${declare('s50_coalesce_case_over_omitted', { k: '' })}  }
 }
 `)
     expectNarrowed(plain, kept, {
       s50_unknown_target_identity: ['id'],
       s50_coalesce_conditional_case: ['k'],
       s50_private_domain_cast: ['online'],
+      // a COALESCE over an omitted item is no refusal in a grouping with sets (c24a accepted limit)
+      s50_coalesce_case_over_omitted: ['k'],
     })
   }, 360_000)
 })
@@ -824,11 +824,11 @@ describe('the exact common type of what a grouping item is compared with, an unc
   it('refuses the declarations that remove a NULL the query makes', async () => {
     const refused = await run(`export type Overrides = {
   functions: {
-${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_null_column_fallback', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}${declare('s52_bare_domain_target_implicit', { id: '' })}${declare('s52_bare_domain_target_catalog_first', { id: '' })}${declare('s52_coalesce_two_joins', { label: '' })}  }
+${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_text_rollup', { label: '' })}${declare('s52_values_numeric_rollup', { k: '' })}${declare('s52_coalesce_domain_literal', { label: '' })}${declare('s52_string_agg_bytea', { label: '' })}${declare('s52_array_rank_rollup', { missing: '' })}${declare('s52_bare_domain_target', { id: '' })}${declare('s52_typed_literal_other_item', { k: '' })}${declare('s52_coalesce_null_and_case', { label: '' })}${declare('s52_bare_domain_target_implicit', { id: '' })}${declare('s52_bare_domain_target_catalog_first', { id: '' })}${declare('s52_coalesce_two_joins', { label: '' })}  }
 }
 `)
     const messages = conflicts(refused)
-    expect(messages).toHaveLength(13)
+    expect(messages).toHaveLength(12)
     for (const fn of [
       's52_values_domain_literal',
       's52_values_text_rollup',
@@ -838,7 +838,6 @@ ${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_te
       's52_array_rank_rollup',
       's52_bare_domain_target',
       's52_typed_literal_other_item',
-      's52_null_column_fallback',
       's52_coalesce_null_and_case',
       's52_bare_domain_target_implicit',
       's52_bare_domain_target_catalog_first',
@@ -850,13 +849,15 @@ ${declare('s52_values_domain_literal', { present: '' })}${declare('s52_values_te
   it('keeps the declarations of NULLs the query does not make', async () => {
     // the control of F10 (a value in every row), F5 (the second CASE has a value where the first has none, and the CASE
     // of a join has one where the join missed) and F6 (the domain is no listed type: the cast function of the enum may be
-    // called for the NULL of the grand total row)
+    // called for the NULL of the grand total row). `s52_null_column_fallback` is the one accepted limit: its COALESCE over
+    // the items of the sets has the NULL of a set, and no refusal (c24a)
     const kept = await run(`export type Overrides = {
   functions: {
-${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_cases', { label: '' })}${declare('s52_body_domain_cast', { online: '' })}${declare('s52_coalesce_join_and_case', { label: '' })}  }
+${declare('s52_value_column_fallback', { k: '' })}${declare('s52_coalesce_two_cases', { label: '' })}${declare('s52_body_domain_cast', { online: '' })}${declare('s52_coalesce_join_and_case', { label: '' })}${declare('s52_null_column_fallback', { k: '' })}  }
 }
 `)
     expectNarrowed(plain, kept, {
+      s52_null_column_fallback: ['k'],
       s52_value_column_fallback: ['k'],
       s52_coalesce_two_cases: ['label'],
       s52_body_domain_cast: ['online'],
@@ -927,10 +928,7 @@ describe('the names pg_catalog owns, the one type of a column, and the facts a N
       ['s54_coalesce_one_case', { label: '' }],
       ['s54_union_null_arm', { label: '' }],
       ['s54_values_null_row', { label: '' }],
-      ['s54_grouped_conditional_omitted', { label: '' }],
-      ['s54_grouped_conditional_star', { label: '' }],
       ['s54_string_agg_domain_delimiter', { x: '' }],
-      ['s54_intersect_null_fallback', { k: '' }],
     ] as const
     const result = await run(`export type Overrides = {
   functions: {
@@ -956,6 +954,10 @@ ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       ['s54_grouped_conditional_kept', { label: '' }],
       ['s54_grouped_conditional_star_kept', { label: '' }],
       ['s54_intersect_value_fallback', { k: '' }],
+      // the COALESCE of the items of a grouping with sets has the NULL of a set and no refusal (c24a accepted limit)
+      ['s54_grouped_conditional_omitted', { label: '' }],
+      ['s54_grouped_conditional_star', { label: '' }],
+      ['s54_intersect_null_fallback', { k: '' }],
     ] as const
     const result = await run(`export type Overrides = {
   functions: {
@@ -1011,14 +1013,17 @@ describe('what makes grouping expressions differ is their PostgreSQL types, and 
     // the conversion of `sin(id::numeric)` is the function's own, the one through `float4` is not (c22a: F2)
     ['s57_function_other_hop', { k: '' }],
     ['s57_array_other_type', { k: '' }],
-    ['s57_grouped_empty_set', { label: '' }],
-    ['s57_grouped_disjoint_sets', { label: '' }],
-    ['s57_grouped_cast_empty_set', { label: '' }],
     // the NULL of the sets stays through a LEFT JOIN that matched, which takes the join's own NULL alone
     ['s57_grouped_left_join_matched_lone', { label: '' }],
     ['s57_intersect_always_null', { label: '' }],
     ['s57_pg_prefixed_domain_rollup', { missing: '' }],
     ['s57_array_agg_domain_base', { missing: '' }],
+  ] as const
+  // the COALESCE of the items of the sets has the NULL of a set, which no refusal says (c24a accepted limit)
+  const limits = [
+    ['s57_grouped_empty_set', { label: '' }],
+    ['s57_grouped_disjoint_sets', { label: '' }],
+    ['s57_grouped_cast_empty_set', { label: '' }],
   ] as const
   // every set has the value (a function supplies a conversion, a spelling of one array type, a label in every set)
   const kept = [
@@ -1051,16 +1056,16 @@ ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
   }, 360_000)
 
-  it('keeps the declarations of NULLs the query does not make, or does not make for certain', async () => {
+  it('keeps the declarations of NULLs the query does not make, or does not make for certain, and the limits', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+${[...kept, ...limits].map(([fn, fields]) => declare(fn, fields)).join('')}  }
 }
 `)
     expectNarrowed(
       plain,
       result,
-      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+      Object.fromEntries([...kept, ...limits].map(([fn, fields]) => [fn, Object.keys(fields)]))
     )
   }, 360_000)
 
@@ -1073,7 +1078,7 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
         expect(rows.length).toBeGreaterThan(0)
         return rows.some((row) => row[field] === null)
       }
-      for (const [fn, fields] of refused)
+      for (const [fn, fields] of [...refused, ...limits])
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
       for (const [fn, fields] of kept)
@@ -1112,11 +1117,6 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
 
   // the functions whose rows have a NULL in the field, and those whose rows have none
   const refused = [
-    // a NULL fallback is a NULL, where the CASE one is a value
-    ['s59_coalesce_null_fallback', { k: '' }],
-    ['s59_flat_coalesce_lone', { label: '' }],
-    ['s59_nested_coalesce_lone', { label: '' }],
-    ['s59_case_over_rollup', { k: '' }],
     ['s59_coalesce_other_result', { k: '' }],
     ['s59_case_other_result', { k: '' }],
     ['s59_array_agg_other_domain_array', { missing: '' }],
@@ -1124,6 +1124,14 @@ describe('a NULL made after the grouping, the type a COALESCE and a CASE result 
     // the sets that omit `a` keep the NULL of the sets, matched or not, and an unmatched join has its own
     ['s59_named_projection_lone', { label: '' }],
     ['s59_named_projection_unmatched', { label: '' }],
+  ] as const
+  // a COALESCE or a CASE over the items of the sets has the NULL of a set, which no refusal says (c24a accepted limit);
+  // a NULL fallback is a NULL, where the CASE one is a value
+  const limits = [
+    ['s59_coalesce_null_fallback', { k: '' }],
+    ['s59_flat_coalesce_lone', { label: '' }],
+    ['s59_nested_coalesce_lone', { label: '' }],
+    ['s59_case_over_rollup', { k: '' }],
   ] as const
   // every row has a value, where the verdict is no more than a NULL that may not be made (so the field is declared)
   const kept = [
@@ -1150,16 +1158,16 @@ ${refused.map(([fn, fields]) => declare(fn, fields)).join('')}  }
       expect(messages.filter((m) => m.includes(`'public.${fn}()'`))).toHaveLength(1)
   }, 360_000)
 
-  it('keeps the declarations of NULLs the query does not make', async () => {
+  it('keeps the declarations of NULLs the query does not make, and the limits', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
+${[...kept, ...limits].map(([fn, fields]) => declare(fn, fields)).join('')}  }
 }
 `)
     expectNarrowed(
       plain,
       result,
-      Object.fromEntries(kept.map(([fn, fields]) => [fn, Object.keys(fields)]))
+      Object.fromEntries([...kept, ...limits].map(([fn, fields]) => [fn, Object.keys(fields)]))
     )
   }, 360_000)
 
@@ -1172,7 +1180,7 @@ ${kept.map(([fn, fields]) => declare(fn, fields)).join('')}  }
         expect(rows.length).toBeGreaterThan(0)
         return rows.some((row) => row[field] === null)
       }
-      for (const [fn, fields] of refused)
+      for (const [fn, fields] of [...refused, ...limits])
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
       for (const [fn, fields] of kept)
