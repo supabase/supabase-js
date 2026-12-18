@@ -685,6 +685,11 @@ export type SignUpWithPasswordCredentials = PasswordCredentialsBase & {
     data?: object
     captchaToken?: string
     channel?: 'sms' | 'whatsapp' // only for phone
+    /**
+     * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+     * call returns an `AuthAbortedError`.
+     */
+    signal?: AbortSignal
   }
 }
 
@@ -695,6 +700,11 @@ type PasswordCredentialsBase =
 export type SignInWithPasswordCredentials = PasswordCredentialsBase & {
   options?: {
     captchaToken?: string
+    /**
+     * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+     * call returns an `AuthAbortedError`.
+     */
+    signal?: AbortSignal
   }
 }
 
@@ -715,6 +725,11 @@ export type SignInWithPasswordlessCredentials =
         data?: object
         /** Verification token received when the user completes the captcha on the site. */
         captchaToken?: string
+        /**
+         * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+         * call returns an `AuthAbortedError`.
+         */
+        signal?: AbortSignal
       }
     }
   | {
@@ -733,6 +748,11 @@ export type SignInWithPasswordlessCredentials =
         captchaToken?: string
         /** Messaging channel to use (e.g. whatsapp or sms) */
         channel?: 'sms' | 'whatsapp'
+        /**
+         * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+         * call returns an `AuthAbortedError`.
+         */
+        signal?: AbortSignal
       }
     }
 
@@ -872,6 +892,11 @@ export interface VerifyMobileOtpParams {
      * @deprecated
      */
     captchaToken?: string
+    /**
+     * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+     * call returns an `AuthAbortedError`.
+     */
+    signal?: AbortSignal
   }
 }
 export interface VerifyEmailOtpParams {
@@ -890,6 +915,11 @@ export interface VerifyEmailOtpParams {
      * @deprecated
      */
     captchaToken?: string
+    /**
+     * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+     * call returns an `AuthAbortedError`.
+     */
+    signal?: AbortSignal
   }
 }
 
@@ -899,6 +929,14 @@ export interface VerifyTokenHashParams {
 
   /** The user's verification type. */
   type: EmailOtpType
+
+  options?: {
+    /**
+     * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+     * call returns an `AuthAbortedError`.
+     */
+    signal?: AbortSignal
+  }
 }
 
 export type MobileOtpType = 'sms' | 'phone_change' | (string & {})
@@ -920,6 +958,11 @@ export type ResendParams =
         emailRedirectTo?: string
         /** Verification token received when the user completes the captcha on the site. */
         captchaToken?: string
+        /**
+         * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+         * call returns an `AuthAbortedError`.
+         */
+        signal?: AbortSignal
       }
     }
   | {
@@ -928,6 +971,11 @@ export type ResendParams =
       options?: {
         /** Verification token received when the user completes the captcha on the site. */
         captchaToken?: string
+        /**
+         * Aborts the request, for example `AbortSignal.timeout(5000)`. An aborted
+         * call returns an `AuthAbortedError`.
+         */
+        signal?: AbortSignal
       }
     }
 

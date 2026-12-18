@@ -1186,3 +1186,11 @@ features:
 supporting_symbols:
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
+  # Per-call `signal` on auth methods.
+  - AuthAbortedError
+  - AuthAbortedError.code
+  - AuthAbortedError.name
+  - AuthAbortedError.status
+  - AuthAbortedError.toJSON
+  - isAuthAbortedError
+  - VerifyTokenHashParams.options
