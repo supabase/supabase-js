@@ -187,47 +187,64 @@ export type ProcessNodes<
   Nodes extends Ast.Node[],
   Acc extends Record<string, unknown> = {}, // Acc is now an object
 > =
+  // Check the whole list for duplicate embeds once. Every list the recursion
+  // walks after this is a suffix of it, so checking again at each step finds
+  // nothing new and makes a select with N embeds cost about N^3 (#3004).
   CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes> extends false
-    ? Nodes extends [infer FirstNode, ...infer RestNodes]
-      ? FirstNode extends Ast.Node
-        ? RestNodes extends Ast.Node[]
-          ? ProcessNode<
+    ? ProcessCheckedNodes<ClientOptions, Schema, Row, RelationName, Relationships, Nodes, Acc>
+    : Prettify<CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes>>
+
+/**
+ * Recursively processes an array of Nodes already checked for duplicate embeds
+ * (see {@link ProcessNodes}) and accumulates the resulting TypeScript type.
+ */
+type ProcessCheckedNodes<
+  ClientOptions extends ClientServerOptions,
+  Schema extends GenericSchema,
+  Row extends Record<string, unknown>,
+  RelationName extends string,
+  Relationships extends GenericRelationship[],
+  Nodes extends Ast.Node[],
+  Acc extends Record<string, unknown> = {},
+> = Nodes extends [infer FirstNode, ...infer RestNodes]
+  ? FirstNode extends Ast.Node
+    ? RestNodes extends Ast.Node[]
+      ? ProcessNode<
+          ClientOptions,
+          Schema,
+          Row,
+          RelationName,
+          Relationships,
+          FirstNode
+        > extends infer FieldResult
+        ? FieldResult extends Record<string, unknown>
+          ? ProcessCheckedNodes<
               ClientOptions,
               Schema,
               Row,
               RelationName,
               Relationships,
-              FirstNode
-            > extends infer FieldResult
-            ? FieldResult extends Record<string, unknown>
-              ? ProcessNodes<
-                  ClientOptions,
-                  Schema,
-                  Row,
-                  RelationName,
-                  Relationships,
-                  RestNodes,
-                  // TODO:
-                  // This SHOULD be `Omit<Acc, keyof FieldResult> & FieldResult` since in the case where the key
-                  // is present in the Acc already, the intersection will create bad intersection types
-                  // (eg: `{ a: number } & { a: { property } }` will become `{ a: number & { property } }`)
-                  // but using Omit here explode the inference complexity resulting in "infinite recursion error" from typescript
-                  // very early (see: 'Check that selecting many fields doesn't yield an possibly infinite recursion error') test
-                  // in this case we can't get above ~10 fields before reaching the recursion error
-                  // If someone find a better way to do this, please do it !
-                  // It'll also allow to fix those two tests:
-                  // - `'join over a 1-M relation with both nullables and non-nullables fields using column name hinting on nested relation'`
-                  // - `'self reference relation via column''`
-                  Acc & FieldResult
-                >
-              : FieldResult extends SelectQueryError<infer E>
-                ? SelectQueryError<E>
-                : SelectQueryError<'Could not retrieve a valid record or error value'>
-            : SelectQueryError<'Processing node failed.'>
-          : SelectQueryError<'Invalid rest nodes array type in ProcessNodes'>
-        : SelectQueryError<'Invalid first node type in ProcessNodes'>
-      : Prettify<Acc>
-    : Prettify<CheckDuplicateEmbededReference<Schema, RelationName, Relationships, Nodes>>
+              RestNodes,
+              // TODO:
+              // This SHOULD be `Omit<Acc, keyof FieldResult> & FieldResult` since in the case where the key
+              // is present in the Acc already, the intersection will create bad intersection types
+              // (eg: `{ a: number } & { a: { property } }` will become `{ a: number & { property } }`)
+              // but using Omit here explode the inference complexity resulting in "infinite recursion error" from typescript
+              // very early (see: 'Check that selecting many fields doesn't yield an possibly infinite recursion error') test
+              // in this case we can't get above ~10 fields before reaching the recursion error
+              // If someone find a better way to do this, please do it !
+              // It'll also allow to fix those two tests:
+              // - `'join over a 1-M relation with both nullables and non-nullables fields using column name hinting on nested relation'`
+              // - `'self reference relation via column''`
+              Acc & FieldResult
+            >
+          : FieldResult extends SelectQueryError<infer E>
+            ? SelectQueryError<E>
+            : SelectQueryError<'Could not retrieve a valid record or error value'>
+        : SelectQueryError<'Processing node failed.'>
+      : SelectQueryError<'Invalid rest nodes array type in ProcessNodes'>
+    : SelectQueryError<'Invalid first node type in ProcessNodes'>
+  : Prettify<Acc>
 
 /**
  * Processes a single Node and returns the resulting TypeScript type.
