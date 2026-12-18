@@ -11,7 +11,9 @@ import { createTempProject } from './support/project'
 // result and the cases of d1 section 4.3, 4.4 and 4.6: each is pinned as it is today with the rows it returns, and only
 // where today's answer breaks the error direction (a proof of what can be NULL, a refusal of a declaration that is true)
 // is the answer marked `it.failing`. An honest unknown is pinned as the type it is; a declaration that is false and
-// accepted is a missed refusal the redesign owes nobody, and no test requires its outcome. The marker of a finding asserts
+// accepted is a missed refusal the redesign owes nobody, and no test requires its outcome; the one marker of such a miss
+// (design 4.3, the unfiltered lateral subquery) is an improvement that flips only when the exact join witness is
+// retained, and a refusal of anything else keeps it failing. The marker of a finding asserts
 // a generation that succeeds with no diagnostic and the declared type, and what must hold for the marker to mean anything
 // (the plain type, the planned call) is asserted by a test of its own, outside the expected failure.
 
@@ -34,6 +36,8 @@ const FUNCTIONS = [
   's75_setof_empty',
   's75_scalar_empty',
   's75_lateral_whole_row_all',
+  's72_lateral_whole_row',
+  's72_plain_whole_row_all',
   's75_cte_two_aliases',
   's75_cte_one_alias',
   's75_coalesce_full_join',
@@ -60,6 +64,13 @@ async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   }
 }
 
+/** Whether the generated declarations plan the call of `name`: what a marker needs to mean anything, asserted outside it */
+const planned = (text: string, name: string): boolean => text.includes(`'f|public|${name}|*': {`)
+
+/** The overrides module a claim is read from, shortened to `OV` */
+const shortened = (text: string): string =>
+  text.replaceAll(/import\('[^']*supabase\.overrides\.js'\)/g, 'OV')
+
 /** What the planned call of `name` returns per row, as printed: `repo_name: string | null`, or `number | null` */
 function rowOf(text: string, name: string): string {
   const key = `f|public|${name}|*`
@@ -68,7 +79,7 @@ function rowOf(text: string, name: string): string {
   const entry = text.slice(start, text.indexOf('\n    }', start))
   const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entry)
   expect(row).not.toBeNull()
-  return (row![1] ?? row![2])!.trim()
+  return shortened((row![1] ?? row![2])!.trim())
 }
 
 /** The messages of the diagnostics that refuse a declaration, those of `signature` only */
@@ -79,8 +90,8 @@ const refusals = (r: GenerateDeclarationsResult, signature: string): string[] =>
     .filter((m) => m.includes(`'${signature}'`))
 
 // a refused declaration spoils the file: nothing of it is applied. Each declaration is generated alone
-const column = (key: string): string => `export type Overrides = {
-  columns: { '${key}': { read: { nullable: false }, reason: 'r' } }
+const column = (key: string, read = '{ nullable: false }'): string => `export type Overrides = {
+  columns: { '${key}': { read: ${read}, reason: 'r' } }
 }
 `
 const returns = (signature: string, returns: string): string => `export type Overrides = {
@@ -91,8 +102,14 @@ const returns = (signature: string, returns: string): string => `export type Ove
 const field = (signature: string, name: string): string =>
   returns(signature, `{ fields: { ${name}: { nullable: false } } }`)
 
+/** The value type the stored claim on `public.s73_parent.label` gives, as the planned rows print it */
+const STORED_VALUE = "OV.Overrides['columns']['public.s73_parent.label']['read']['value']"
+
 let plain: GenerateDeclarationsResult
 let storedLabel: GenerateDeclarationsResult
+let lateralAll: GenerateDeclarationsResult
+let lateralDirect: GenerateDeclarationsResult
+let lateralFiltered: GenerateDeclarationsResult
 let firstRow: GenerateDeclarationsResult
 let firstNull: GenerateDeclarationsResult
 let allRows: GenerateDeclarationsResult
@@ -106,7 +123,28 @@ let intersectA: GenerateDeclarationsResult
 let intersectCommonA: GenerateDeclarationsResult
 beforeAll(async () => {
   plain = await run('export type Overrides = {}\n')
-  storedLabel = await run(column('public.s73_parent.label'))
+  // the claim carries a value, so that the rows that read the stored column can be told from rows that do not
+  storedLabel = await run(
+    column('public.s73_parent.label', "{ nullable: false, value: 'one' | 'two' }")
+  )
+  lateralAll = await run(
+    returns(
+      'public.s75_lateral_whole_row_all()',
+      '{ fields: { id: { nullable: false }, s71_label: { nullable: false } } }'
+    )
+  )
+  lateralDirect = await run(
+    returns(
+      'public.s72_plain_whole_row_all()',
+      '{ fields: { id: { nullable: false }, s71_label: { nullable: false } } }'
+    )
+  )
+  lateralFiltered = await run(
+    returns(
+      'public.s72_lateral_whole_row()',
+      '{ fields: { id: { nullable: false }, s71_label: { nullable: false } } }'
+    )
+  )
   firstRow = await run(returns('public.s73_scalar_first_row()', '{ nullable: false }'))
   firstNull = await run(returns('public.s73_scalar_first_null()', '{ nullable: false }'))
   allRows = await run(
@@ -173,6 +211,10 @@ describe('F1: IS DISTINCT FROM calls the equality operator of the type', () => {
     expect(rowOf(plain.text, 's73_distinct_builtin')).toBe('differs: boolean')
   })
 
+  it('plans the call the marker reads', () => {
+    expect(planned(plain.text, 's73_distinct_user_equality')).toBe(true)
+  })
+
   it.failing('F1: does not prove a user equality operator true or false', () => {
     expect(rowOf(plain.text, 's73_distinct_user_equality')).toBe('differs: boolean | null')
   })
@@ -189,13 +231,19 @@ describe('F2: a declaration about a stored column removes that column, not the N
     expect(rowOf(plain.text, 's73_required_child_labels')).toBe('label: string | null')
   })
 
-  it('applies the declaration where nothing but the stored column makes the NULL (control)', () => {
+  // the stored claim has a value, which only a row that reads the stored column can print: both siblings must carry it
+  it('applies the claim where nothing but the stored column makes the NULL: its value, no NULL (control)', () => {
     expect(storedLabel.diagnostics).toEqual([])
-    expect(rowOf(storedLabel.text, 's73_required_child_labels')).toBe('label: string')
+    expect(rowOf(storedLabel.text, 's73_required_child_labels')).toBe(`label: ${STORED_VALUE}`)
   })
 
-  it.failing('F2: keeps the NULL of the left join through a nullable foreign key', () => {
-    expect(rowOf(storedLabel.text, 's73_child_labels')).toBe('label: string | null')
+  it('plans both calls in the run that declares the stored column (what the marker needs)', () => {
+    expect(planned(storedLabel.text, 's73_child_labels')).toBe(true)
+    expect(planned(storedLabel.text, 's73_required_child_labels')).toBe(true)
+  })
+
+  it.failing('F2: gives the nullable-key sibling the claimed value and keeps the NULL of the left join', () => {
+    expect(rowOf(storedLabel.text, 's73_child_labels')).toBe(`label: ${STORED_VALUE} | null`)
   })
 })
 
@@ -262,8 +310,9 @@ describe('4.3: outer-join evidence crosses a lateral subquery, and one alias of 
       { id: 1, s71_label: 'Ada' },
       { id: null, s71_label: null },
     ])
-    // an honest unknown today; the declaration of its fields is false, a missed refusal the tracer owes nothing for. The
-    // redesign should refuse it (the join's miss is certain): the filtered twin is s72_lateral_whole_row
+    // an honest unknown today; the declaration of its fields is false, a missed refusal the tracer is allowed. The
+    // redesign should refuse it once the exact join witness is retained (the join's miss is certain, design 4.3): the
+    // marker below pins that, the filtered twin is s72_lateral_whole_row
     expect(rowOf(plain.text, 's75_lateral_whole_row_all')).toBe(
       'id: number | null; s71_label: string | null'
     )
@@ -283,6 +332,35 @@ describe('4.3: outer-join evidence crosses a lateral subquery, and one alias of 
   it('accepts nullable: false for the filtered alias, and refuses it for the other (controls)', () => {
     expect(cteIdA.diagnostics).toEqual([])
     expect(refusals(cteIdB, 'public.s75_cte_two_aliases()')).toHaveLength(1)
+  })
+})
+
+describe('4.3: the miss of a join read in a lateral subquery is a refusal once the join witness is retained', () => {
+  // `n = 2` has no match (SQL75:30-36), so both fields are NULL there: the declaration is false. Today the evidence is
+  // discarded at the lateral boundary (trace.ts:2284-2299: `nullable` is kept, `queryNull` and the recovery are dropped),
+  // and the tracer says nothing: a permitted missed refusal. The same row read without the subquery refuses, and the
+  // twin with the filter, which recovers the NULL, accepts.
+  it('refuses both fields of the same row read without the subquery (control)', () => {
+    const messages = refusals(lateralDirect, 'public.s72_plain_whole_row_all()')
+    expect(messages).toHaveLength(2)
+    for (const m of messages) expect(m).toContain('nullable side of a LEFT JOIN')
+  })
+
+  it('accepts both fields of the twin whose filter says the join matched (control)', () => {
+    expect(lateralFiltered.diagnostics).toEqual([])
+    expect(planned(lateralFiltered.text, 's72_lateral_whole_row')).toBe(true)
+  })
+
+  it('plans the unfiltered call, nullable (what the marker needs)', () => {
+    expect(planned(lateralAll.text, 's75_lateral_whole_row_all')).toBe(true)
+  })
+
+  // flips only when the refusal rests on the join: the message names the nullable side of the LEFT JOIN, and the
+  // filtered twin above keeps accepting
+  it.failing('4.3: refuses nullable: false for both fields, on the nullable side of the left join', () => {
+    const messages = refusals(lateralAll, 'public.s75_lateral_whole_row_all()')
+    expect(messages).toHaveLength(2)
+    for (const m of messages) expect(m).toContain('nullable side of a LEFT JOIN')
   })
 })
 
