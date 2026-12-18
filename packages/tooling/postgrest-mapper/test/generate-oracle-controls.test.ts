@@ -51,8 +51,8 @@ const FUNCTIONS = [
 ]
 const SOURCE = FUNCTIONS.map((f) => `supabase.rpc('${f}')`).join('\n') + '\n'
 
-async function run(overrides: string): Promise<GenerateDeclarationsResult> {
-  const p = await createTempProject(acquired, { 'src/app.ts': SOURCE, [OVERRIDES]: overrides })
+async function run(overrides: string, source = SOURCE): Promise<GenerateDeclarationsResult> {
+  const p = await createTempProject(acquired, { 'src/app.ts': source, [OVERRIDES]: overrides })
   try {
     return await generateDeclarations({
       configFileName: p.configFileName,
@@ -64,8 +64,21 @@ async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   }
 }
 
-/** Whether the generated declarations plan the call of `name`: what a marker needs to mean anything, asserted outside it */
-const planned = (text: string, name: string): boolean => text.includes(`'f|public|${name}|*': {`)
+/** The entry the planned call of `name` is printed as (`'f|public|<name>|*': { calls: [...] }`), `undefined` where there is none */
+function plannedEntry(text: string, name: string): string | undefined {
+  const start = text.indexOf(`'f|public|${name}|*': {`)
+  return start < 0 ? undefined : text.slice(start, text.indexOf('\n    }', start))
+}
+
+/**
+ * Whether the generated declarations plan the call of `name` AND answer it with a row: what a marker needs to mean
+ * anything, asserted outside it. The key alone is not enough: a printer that cannot type the call prints `error:` under
+ * the same key, with no `row:`, and a marker that reads the row would then fail for the wrong reason and stay green.
+ */
+function planned(text: string, name: string): boolean {
+  const entry = plannedEntry(text, name)
+  return entry !== undefined && !/\n\s+error: /.test(entry) && /\n\s+row: /.test(entry)
+}
 
 /** The overrides module a claim is read from, shortened to `OV` */
 const shortened = (text: string): string =>
@@ -73,13 +86,21 @@ const shortened = (text: string): string =>
 
 /** What the planned call of `name` returns per row, as printed: `repo_name: string | null`, or `number | null` */
 function rowOf(text: string, name: string): string {
-  const key = `f|public|${name}|*`
-  const start = text.indexOf(`'${key}': {`)
-  expect(start).toBeGreaterThanOrEqual(0)
-  const entry = text.slice(start, text.indexOf('\n    }', start))
-  const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entry)
+  const entry = plannedEntry(text, name)
+  expect(entry).toBeDefined()
+  const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entry!)
   expect(row).not.toBeNull()
   return shortened((row![1] ?? row![2])!.trim())
+}
+
+/** What `Functions['<name>']['Returns']` of the public schema is, as printed: the members on one line */
+function returnsOf(text: string, name: string): string {
+  const start = text.indexOf(`\n        ${name}: {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const entry = text.slice(start, text.indexOf('\n        }', start + 1))
+  const returns = /Returns: ([\s\S]*?)(?:\n {10}SetofOptions|$)/.exec(entry)?.[1]
+  expect(returns).toBeDefined()
+  return shortened(returns!.replaceAll(/\s+/g, ' ').trim())
 }
 
 /** The messages of the diagnostics that refuse a declaration, those of `signature` only */
@@ -101,6 +122,8 @@ const returns = (signature: string, returns: string): string => `export type Ove
 /** `returns: { fields: { <field>: { nullable: false } } }` */
 const field = (signature: string, name: string): string =>
   returns(signature, `{ fields: { ${name}: { nullable: false } } }`)
+
+const escapeRegExp = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** The value type the stored claim on `public.s73_parent.label` gives, as the planned rows print it */
 const STORED_VALUE = "OV.Overrides['columns']['public.s73_parent.label']['read']['value']"
@@ -237,13 +260,41 @@ describe('F2: a declaration about a stored column removes that column, not the N
     expect(rowOf(storedLabel.text, 's73_required_child_labels')).toBe(`label: ${STORED_VALUE}`)
   })
 
-  it('plans both calls in the run that declares the stored column (what the marker needs)', () => {
+  // asserted live, outside the marker below: a marker that fails on an absent or errored row stays green
+  it('plans both calls with a row in the run that declares the stored column (what the marker needs)', () => {
     expect(planned(storedLabel.text, 's73_child_labels')).toBe(true)
     expect(planned(storedLabel.text, 's73_required_child_labels')).toBe(true)
   })
 
-  it.failing('F2: gives the nullable-key sibling the claimed value and keeps the NULL of the left join', () => {
+  it('gives both siblings the claimed value, in the RPC row and in Functions.Returns (what the marker needs)', () => {
+    for (const name of ['s73_child_labels', 's73_required_child_labels']) {
+      expect(rowOf(storedLabel.text, name)).toMatch(new RegExp(`^label: ${escapeRegExp(STORED_VALUE)}( \\| null)?$`))
+      expect(returnsOf(storedLabel.text, name)).toContain(STORED_VALUE)
+    }
+  })
+
+  it.failing('F2: keeps the NULL of the left join on the nullable-key sibling, in the row and in Returns', () => {
     expect(rowOf(storedLabel.text, 's73_child_labels')).toBe(`label: ${STORED_VALUE} | null`)
+    expect(returnsOf(storedLabel.text, 's73_child_labels')).toContain(`${STORED_VALUE} | null`)
+  })
+})
+
+describe('F1 (single composite): a function that returns ONE composite prints every field nullable, computed-only included', () => {
+  const EMBED = "supabase.from('computed_parents').select('id, computed_only_child(id, parent_id)')\n"
+
+  it('returns a row of NULLs where it has no row to return (the composite itself is NULL)', async () => {
+    const rows = await rowsOf('computed_only_child(null::public.computed_parents)')
+    expect(rows).toEqual([{ id: null, parent_id: null }])
+  })
+
+  it('prints the embed of the computed-only function with every field nullable, and no Functions entry (pin)', async () => {
+    const r = await run('export type Overrides = {}\n', EMBED)
+    const key = "'r|public|computed_parents|id, computed_only_child(id, parent_id)'"
+    const start = r.text.indexOf(key)
+    expect(start).toBeGreaterThanOrEqual(0)
+    const entry = r.text.slice(start, r.text.indexOf('\n    }', start))
+    expect(entry).toContain('computed_only_child: PgrstObject<{ id: number | null; parent_id: number | null }>')
+    expect(r.text).not.toMatch(/\n {8}computed_only_child: \{\n {10}Args:/)
   })
 })
 
