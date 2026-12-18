@@ -111,7 +111,7 @@ function aggregateOverloadsOf(
     source: c.source,
     target: c.target,
   }))
-  const described = listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name }))
+  const described = describedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name }))
   if (path === null)
     return { unknownSchema: true, candidates: [], implicitCasts, domains, described }
   const reached = new Set(path)
@@ -225,7 +225,7 @@ export function buildTraceCatalog(
         ...(right === undefined ? {} : { right }),
       })),
     ...(arrayTypes.length > 0 ? { arrayTypes } : {}),
-    listedTypes: listedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name })),
+    listedTypes: describedTypesOf(supplementary).map(({ schema, name }) => ({ schema, name })),
   }
 }
 
@@ -234,6 +234,19 @@ function listedTypesOf(supplementary: Supplementary): SupplementaryName[] {
   return [
     ...supplementary.types,
     ...supplementary.referencedTypes,
+    ...supplementary.referencedEnums,
+  ]
+}
+
+/**
+ * The listed types the catalog describes: a domain without its base is not one (the acquisition always gives it), so it
+ * is a type the catalog does not tell of, which the tracer reads as unresolved rather than as a type with no base.
+ */
+function describedTypesOf(supplementary: Supplementary): SupplementaryName[] {
+  return [
+    ...[...supplementary.types, ...supplementary.referencedTypes].filter(
+      (t) => !(t.kind === 'd' && t.base == null)
+    ),
     ...supplementary.referencedEnums,
   ]
 }

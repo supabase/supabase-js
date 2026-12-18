@@ -62,6 +62,8 @@ export interface NormalizedType {
   name: string
   /** Number of `[]` suffixes */
   dims: number
+  /** Set where the spelling holds a `(` that is no modifier the printer reads: the name is then no type to rely on */
+  unreadable?: true
 }
 
 /** Only spaces are padding: a quoted name can end in a line break. */
@@ -82,26 +84,30 @@ export function normalizeType(type: string): NormalizedType {
     rest = rest.slice(1)
     dims++
   }
-  const { parts, quoted } = parseIdentifiers(rest)
+  const { parts, quoted, unreadable } = parseIdentifiers(rest)
+  const flag = unreadable ? ({ unreadable: true } as const) : {}
   if (parts.length > 1)
-    return { schema: parts[parts.length - 2]!, name: parts[parts.length - 1]!, dims }
+    return { schema: parts[parts.length - 2]!, name: parts[parts.length - 1]!, dims, ...flag }
   const bare = parts[0] ?? ''
   return {
     name:
       quoted && bare !== 'char' ? bare : Object.hasOwn(SPELLINGS, bare) ? SPELLINGS[bare]! : bare,
     dims,
+    ...flag,
   }
 }
 
-const MODIFIER = /\(\s*\d+(?:\s*,\s*\d+)?\s*\)/y
+/** A type modifier as `format_type` prints it: `(255)`, `(10,2)`, and since PostgreSQL 15 a negative scale, `(10,-2)`. */
+const MODIFIER = /\(\s*\d+(?:\s*,\s*-?\d+)?\s*\)/y
 
 /**
  * The dot separated identifiers of a type spelling, as the planner reads a type name: dots, modifiers (`(255)`,
  * `(10,2)`) and padding count outside double quotes only, and `""` inside quotes is one quote. `quoted` is whether the
  * last identifier was quoted: a quoted name is a user type even when it reads like a builtin spelling.
  */
-function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
+function parseIdentifiers(text: string): { parts: string[]; quoted: boolean; unreadable: boolean } {
   const parts: string[] = []
+  let unreadable = false
   let current = ''
   let quoted = false
   let spaced = false
@@ -127,7 +133,10 @@ function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
       MODIFIER.lastIndex = i
       const m = MODIFIER.exec(text)
       if (m) i += m[0].length - 1
-      else current += c
+      else {
+        unreadable = true
+        current += c
+      }
     } else if (c === ' ') {
       if (!spaced) current += c
       spaced = true
@@ -137,7 +146,7 @@ function parseIdentifiers(text: string): { parts: string[]; quoted: boolean } {
     }
   }
   finish()
-  return { parts, quoted }
+  return { parts, quoted, unreadable }
 }
 
 /** What the printer knows about the types of the database. Keys are `relationKey(schema, name)`. */

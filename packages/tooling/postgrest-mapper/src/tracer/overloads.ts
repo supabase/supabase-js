@@ -9,12 +9,18 @@ function sameType(a: NormalizedType, b: NormalizedType): boolean {
 /**
  * A type and the base types of the domains it is a domain over, nearest first, however long the chain (the planner's
  * `baseChain`). `undefined` for a chain that cannot be followed to its end: it reaches a type outside `pg_catalog` that
- * the catalog does not describe, which may be a domain over a base nothing says.
+ * the catalog does not describe, which may be a domain over a base nothing says, or a spelling it cannot read.
  */
 function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[] | undefined {
   let unresolved = false
+  // a spelling the printer cannot read is no type to follow: nothing says which candidates it excludes
+  const read = (text: string): NormalizedType => {
+    const normalized = normalizeType(text)
+    if (normalized.unreadable) unresolved = true
+    return normalized
+  }
   const chain = domainChain(
-    normalizeType(type),
+    read(type),
     (t) => JSON.stringify([t.schema, t.name, t.dims]),
     (at) => {
       if (at.schema === undefined || at.dims > 0 || at.schema === 'pg_catalog') return undefined
@@ -25,7 +31,7 @@ function baseChain(overloads: AggregateOverloads, type: string): NormalizedType[
         !overloads.described.some((d) => d.schema === at.schema && d.name === at.name)
       )
         unresolved = true
-      return domain && normalizeType(domain.base)
+      return domain && read(domain.base)
     }
   )
   return unresolved ? undefined : chain
