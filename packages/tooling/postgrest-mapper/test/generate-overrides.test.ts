@@ -246,7 +246,8 @@ describe('column overrides: a view an INSTEAD OF trigger writes', () => {
       update: { nullable: false },
       reason: 'every write names a secret',
     },
-    'public.s20_update_only_accounts.secret': { update: { nullable: false }, reason: 'r' },`)
+    'public.s20_update_only_accounts.secret': { update: { nullable: false }, reason: 'r' },
+    'public.s60_outer_update_trigger.secret': { update: { nullable: false }, reason: 'r' },`)
     )
     expect(r.diagnostics).toEqual([])
     expect(member(r.text, 'public.s20_visible_accounts', 'Insert', 'secret')).toBe(
@@ -332,6 +333,12 @@ describe('column overrides: what a declaration may not do', () => {
       `    'public.s20_update_only_accounts.secret': { insert: { nullable: false }, reason: 'r' },`,
       DiagnosticCode.OverridesNotWritable,
       /no INSTEAD OF trigger takes the insert/,
+    ],
+    [
+      'an update of a view that refuses it above a view whose trigger would take it',
+      `    'public.s65_outer_update_refused.secret': { update: { nullable: false }, reason: 'r' },`,
+      DiagnosticCode.OverridesNotWritable,
+      /does not take updates/,
     ],
     [
       'an insert into a view that takes none',

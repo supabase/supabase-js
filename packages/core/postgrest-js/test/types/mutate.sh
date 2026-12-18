@@ -223,8 +223,8 @@ mut test/postgrest.generated.d.ts "/^        s60_outer_update_both: {\$/,/FactCo
 mut test/postgrest.generated.d.ts "/^        s60_outer_insert_rule: {\$/,/FactColumns/{/^          Insert: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Insert of a view above a rule alone leaves out the computed column the rule receives"
 # a view whose only INSTEAD rule for a statement is conditional: PostgreSQL refuses the statement, so the generated type offers it
 # no Insert or Update, and a view a trigger takes the INSERT of keeps the computed column (migration 63)
-mut test/postgrest.generated.d.ts "/^        s63_cond_insert: {\$/,/FactColumns/s/^          Update: {\$/          Insert: { id: number; name: string }\n          Update: {/" gen "the generated type offers an INSERT a conditional-only INSTEAD rule view refuses"
-mut test/postgrest.generated.d.ts "/^        s63_cond_update: {\$/,/FactColumns/s/^          Insert: {\$/          Update: { name?: string }\n          Insert: {/" gen "the generated type offers an UPDATE a conditional-only INSTEAD rule view refuses"
+mut test/postgrest.generated.d.ts "/^        s63_cond_insert: {\$/,/FactColumns/s/^          Update: {\$/          Insert: { id: number; name: string }; Update: {/" gen "the generated type offers an INSERT a conditional-only INSTEAD rule view refuses"
+mut test/postgrest.generated.d.ts "/^        s63_cond_update: {\$/,/FactColumns/s/^          Insert: {\$/          Update: { name?: string }; Insert: {/" gen "the generated type offers an UPDATE a conditional-only INSTEAD rule view refuses"
 mut test/postgrest.generated.d.ts "/^        s63_cond_trigger: {\$/,/FactColumns/{/^          Insert: {\$/,/^          }\$/{/secret?/d;};}" gen "the generated Insert of a view a trigger takes beside a conditional rule leaves out the computed column"
 rm -rf .mut
 exit $rc

@@ -164,15 +164,18 @@ rel as (
                           and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
       -- the same for the triggers of the views and tables the view selects from, transitively: a write to the view is
       -- rewritten to a write to one of them, which an INSTEAD OF trigger there takes. Only a view PostgreSQL can
-      -- rewrite the write of (pg_relation_is_updatable, triggers counted: an aggregate or a join is not) has one.
+      -- rewrite the write of (pg_relation_is_updatable, triggers counted: an aggregate or a join is not) has one, and
+      -- none for a statement the view refuses itself (refused): PostgreSQL stops there and never rewrites it to the views below.
       -- reach also holds what a predicate reads: querySupplementary narrows this to the views a write is rewritten
       -- through, from the one relation each selects from
       'insteadTriggersBelow', jsonb_build_object(
         'insert', (pg_relation_is_updatable(c.oid, true) & 8) <> 0
+                  and not exists (select 1 from refused f where f.oid = c.oid and f.name = 'insert')
                   and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
                               where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
                                 and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 4) <> 0),
         'update', (pg_relation_is_updatable(c.oid, true) & 4) <> 0
+                  and not exists (select 1 from refused f where f.oid = c.oid and f.name = 'update')
                   and exists (select 1 from reach x join pg_trigger t on t.tgrelid = x.oid
                               where x.root = c.oid and x.oid <> c.oid and not t.tgisinternal
                                 and t.tgenabled in ('O', 'A') and (t.tgtype & 64) <> 0 and (t.tgtype & 16) <> 0)),
@@ -194,6 +197,7 @@ rel as (
       -- rewritten through. A rule cannot be disabled on a view (ALTER TABLE ... DISABLE RULE is for tables), and
       -- pg_relation_is_updatable reads a table as updatable before it reads its rules: it never counts a rule that does not fire
       'insteadRulesBelow', (select jsonb_object_agg(s.name, (pg_relation_is_updatable(c.oid, true) & s.event) <> 0
+                              and not exists (select 1 from refused f where f.oid = c.oid and f.name = s.name)
                               and exists (
                                 select 1 from reach x join pg_rewrite w on w.ev_class = x.oid
                                 where x.root = c.oid and x.oid <> c.oid and w.is_instead

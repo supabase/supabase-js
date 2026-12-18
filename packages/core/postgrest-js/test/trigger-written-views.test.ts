@@ -2194,3 +2194,27 @@ describe('a view whose only INSTEAD rule for a statement is conditional', () => 
     expect(await stored(10188)).toEqual([{ id: 10188, name: 'n', secret: 's' }])
   })
 })
+
+// A view that refuses a statement itself never forwards it to the view below: PostgreSQL stops at the refusal, so the INSTEAD OF
+// trigger of migration 24 under `s65_outer_update_refused` takes no UPDATE of it. The UPDATE is not offered, the computed
+// `secret` the view forwards included. The control is the same forwarding view without the rule (`s60_outer_update_trigger`,
+// whose UPDATE the trigger takes, as the test above runs). No row is written: the refused UPDATE never reaches a table.
+describe('a view that refuses a statement above a view whose trigger would take it', () => {
+  test('is not offered the UPDATE, the computed column included', async () => {
+    const withSecret = await postgrest
+      .from('s65_outer_update_refused')
+      // @ts-expect-error the view refuses the UPDATE itself, so the trigger below never receives it
+      .update({ secret: 'u' })
+      .eq('id', 10190)
+    expect(withSecret.error?.message).toMatch(/cannot update view "s65_outer_update_refused"/)
+    expect(withSecret.error?.details).toMatch(
+      /Views with conditional DO INSTEAD rules are not automatically updatable/
+    )
+    const plain = await postgrest
+      .from('s65_outer_update_refused')
+      // @ts-expect-error the same for a column the database could write
+      .update({ name: 'u' })
+      .eq('id', 10190)
+    expect(plain.error?.message).toMatch(/cannot update view "s65_outer_update_refused"/)
+  })
+})
