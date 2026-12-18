@@ -368,6 +368,18 @@ describe('set operations and VALUES', () => {
     expect(await view('v_values')).toEqual(['a:nn', 'b:null'])
   })
 
+  it('resolves the type of a VALUES column once, however many rows it has', async () => {
+    const rows = Array.from({ length: 20_000 }, () => '(NULL::integer)').join(', ')
+    // a scan of every row against every other takes minutes here, a pass over the rows about a second; the work is
+    // synchronous, so the timeout of the test cannot cut it short and the elapsed time is what is asserted
+    const started = Date.now()
+    const r = await sql(`select v.k from (values ${rows}) v(k)`, ['k'])
+    expect(Date.now() - started).toBeLessThan(20_000)
+    expect(r.error).toBeUndefined()
+    expect(render(['k'], r)).toEqual(['k:null'])
+    expect(r.columns[0]?.queryNull).toBeDefined()
+  }, 30_000)
+
   it('rejects set operations whose arms differ in width', async () => {
     const r = await sql('select 1, 2 union select 3', ['a', 'b'])
     expect(r.error).toMatch(/different column counts/)

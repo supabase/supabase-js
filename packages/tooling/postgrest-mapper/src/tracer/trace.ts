@@ -1219,12 +1219,12 @@ class Run {
     for (let i = 0; i < width; i++) {
       const verdicts: Verdict[] = []
       for (const row of rows) verdicts.push(await this.expr(row[i], EMPTY, ctx, NO_GROUPING))
-      // each row as the column reads it, through the conversion to the type of the column
-      const read = verdicts.map((v) => this.throughCommon(v, verdicts))
+      // the rows are coerced to one type and modifier (`commonExact`), and each row is read through that conversion
+      const column = commonTyped(this.catalog, verdicts)
+      const read = verdicts.map((v) => this.throughCommon(v, column))
       const bad = read.find((v) => v.nullable)
       const own = read.find((v) => v.queryNull)?.queryNull
-      // the rows are coerced to one type and modifier (`commonExact`)
-      const { type, ...common } = commonTyped(this.catalog, verdicts)
+      const { type, ...common } = column
       const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...common }
       cols.push({
         name: `column${i + 1}`,
@@ -1804,13 +1804,13 @@ class Run {
         const verdicts: Verdict[] = []
         for (const arg of n.args ?? []) verdicts.push(await this.expr(arg, scope, ctx, grouping))
         // each argument as the result reads it, through the conversion to the type of the result
-        const read = verdicts.map((v) => this.throughCommon(v, verdicts))
+        const typed = commonTyped(this.catalog, verdicts)
+        const read = verdicts.map((v) => this.throughCommon(v, typed))
         for (const v of read) {
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
           if (!v.alwaysNull) live.push(v)
         }
-        const typed = commonTyped(this.catalog, verdicts)
         if (proven) return { nullable: false, ...typed }
         // The NULL the query makes is the one every argument that can be NULL has: of two that are a CASE condition's one
         // can have a value where the other has not (two CASE without an ELSE), which an outer join's or a constant's NULL
@@ -1916,7 +1916,7 @@ class Run {
           !n.defresult
         )
         // each result as the CASE reads it, through the conversion to the type of the result
-        const results = written.map((v) => this.throughCommon(v, written))
+        const results = written.map((v) => this.throughCommon(v, typed))
         for (const v of results) {
           if (v.nullable) {
             bad ??= v
@@ -2017,14 +2017,14 @@ class Run {
   }
 
   /**
-   * `v`, an input of a COALESCE or a CASE of the inputs `all`, as the result reads it. The NULL it makes (`queryNull`,
-   * `alwaysNull`) is a NULL of the result only where the conversion to the type of the result keeps NULL. That type is one
-   * of the inputs', so every other input's type is one `v` may be converted to (`reachesCommon`). A conversion that does
-   * not (a cast function that is called for NULL) gives the NULL a value, so the input has no NULL the query made.
+   * `v`, an input of a COALESCE, a CASE or a VALUES column, as the result reads it: converted to `common`, the type of
+   * the result (`commonTyped`, resolved once for all the inputs). The NULL it makes (`queryNull`, `alwaysNull`) is a NULL
+   * of the result only where that conversion keeps NULL (`reachesCommon`). A conversion that does not (a cast function
+   * that is called for NULL) gives the NULL a value, so the input has no NULL the query made.
    */
-  private throughCommon(v: Verdict, all: readonly Verdict[]): Verdict {
+  private throughCommon(v: Verdict, common: Pick<Verdict, 'type' | 'exact'>): Verdict {
     if (!v.queryNull && !v.alwaysNull) return v
-    return all.every((other) => other === v || this.reachesCommon(v, other)) ? v : withoutNulls(v)
+    return this.reachesCommon(v, common) ? v : withoutNulls(v)
   }
 
   /** The verdicts of the arguments of `call` */
