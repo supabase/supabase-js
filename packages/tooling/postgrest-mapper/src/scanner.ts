@@ -569,8 +569,15 @@ export class FileScanner {
         const a = args[1]
         const sent =
           !a || isUndefinedLiteral(a)
-            ? { keys: [], maybe: [] }
+            ? { keys: [], maybe: [], stable: true }
             : argumentKeys(a, scope, (b) => this.readOnce(b))
+        if (a && names && sent && !sent.stable) {
+          this.addCoverage(
+            'escaped-builder',
+            this.locateNode(a),
+            `the argument object of ${names.join(' | ')} may change before the request sends it: the keys it is planned for are the ones it is written with`
+          )
+        }
         return {
           schemas: recv.schemas,
           root: {
@@ -629,42 +636,46 @@ export class FileScanner {
   }
 
   // -------------------------------------------------------------- reads of a variable
-  /** How often the file reads each variable name, every scope together (`readOnce`); an exported one counts twice */
-  private reads: Map<string, number> | undefined
+  /** How often the file reads each `const` initializer, through the binding each identifier resolves to (`readOnce`) */
+  private reads: Map<Node, number> | undefined
 
   /**
    * Whether the program reads the variable `binding` once, which is the use being resolved: no other read can change
-   * the object it holds before the request that keeps it runs. Another file or a binding without a name in its scope
-   * (a default export) is read elsewhere for all this knows. Precision loss: the reads are counted by name over the
-   * whole file, so a name another scope reuses (or a harmless read, `args.p`) makes the variable read more than once.
+   * the object it holds before the request that keeps it runs. An exported variable, one another file holds or a
+   * binding without an initializer (a default export) is read elsewhere for all this knows. Precision loss: a harmless
+   * read (`args.p`, after the request was sent too) counts like any other.
    */
   private readOnce(binding: Binding): boolean {
-    if (binding.scope.file !== this.fileName) return false
-    let name: string | undefined
-    for (const [n, b] of binding.scope.bindings) if (b === binding) name = n
-    if (name === undefined) return false
+    if (binding.scope.file !== this.fileName || !binding.init) return false
     if (!this.reads) {
-      const reads = new Map<string, number>()
-      const count = (node: Node, parent: Node | undefined): void => {
+      const reads = new Map<Node, number>()
+      const add = (init: Node | undefined, n: number): void => {
+        if (init) reads.set(init, (reads.get(init) ?? 0) + n)
+      }
+      const count = (node: Node, parent: Node, outer: Scope): void => {
+        const scope = enterScope(node, outer)
         if (node.type === 'Identifier' && isReference(node, parent)) {
-          reads.set(node.name, (reads.get(node.name) ?? 0) + 1)
+          add(scope.lookup(node.name as string)?.init, 1)
         } else if (
           node.type === 'ExportNamedDeclaration' &&
           node.declaration?.type === 'VariableDeclaration'
         ) {
-          for (const d of node.declaration.declarations as Node[]) {
-            if (d.id.type === 'Identifier') reads.set(d.id.name, (reads.get(d.id.name) ?? 0) + 2)
-          }
+          for (const d of node.declaration.declarations as Node[])
+            add(d.init as Node | undefined, 2)
         }
         for (const key of visitorKeys[node.type] ?? []) {
           const child = node[key] as unknown
-          for (const c of Array.isArray(child) ? child : [child]) if (isNode(c)) count(c, node)
+          for (const c of Array.isArray(child) ? child : [child])
+            if (isNode(c)) count(c, node, scope)
         }
       }
-      count(this.graph.module(this.fileName)!.program, undefined)
+      const { program } = this.graph.module(this.fileName)!
+      for (const statement of program.body as Node[]) {
+        count(statement, program, this.graph.moduleScope(this.fileName))
+      }
       this.reads = reads
     }
-    return this.reads.get(name) === 1
+    return this.reads.get(binding.init) === 1
   }
 
   // -------------------------------------------------------------- uses of builders
@@ -1014,11 +1025,12 @@ export class FileScanner {
     const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
     if ((columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
       // `match` drops a property whose value is `undefined`, so what it sends is the keys `argumentKeys` reads; one that
-      // sends nothing is no change at all. Precision loss: a value that is not literally `undefined` may still be.
-      // `match` reads the object when it is called, so a later change of a `const` object does not matter here.
-      const sent = columnMethod ? undefined : argumentKeys(args[0], scope, () => true)?.keys
-      if (sent?.length === 0) return undefined
-      const columns = columnMethod ? resolveStrings(args[0], scope) : sent
+      // sends nothing is no change at all, but only where nothing may have changed the object before the call. A
+      // change after it does not matter, which the count of reads does not tell: an object read again is a change.
+      // Precision loss: a value that is not literally `undefined` may still be.
+      const sent = columnMethod ? undefined : argumentKeys(args[0], scope, (b) => this.readOnce(b))
+      if (sent?.stable && sent.keys.length === 0) return undefined
+      const columns = columnMethod ? resolveStrings(args[0], scope) : sent?.keys
       const embedded = columns?.find(onEmbed)
       if (embedded !== undefined) {
         return {

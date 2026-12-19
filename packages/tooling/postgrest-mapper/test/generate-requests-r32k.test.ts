@@ -66,7 +66,7 @@ describe('F5: an unknown key set', () => {
 
 describe('F12: a POST request keeps the argument object it is given', () => {
   // the keys the scanner takes from `args` of `rpc('function_returning_row', args)`; `rest` follows it in the function
-  const keysOf = (declaration: string, rest = '') =>
+  const scanned = (declaration: string, rest = '') =>
     scan(`
       ${declaration}
       async function f() {
@@ -75,22 +75,35 @@ describe('F12: a POST request keeps the argument object it is given', () => {
         q.limit(1)
         await q
       }
-    `).coverage.find((c) => c.rpc)?.rpc?.[0]?.keys
+    `)
+  const keysOf = (declaration: string, rest = '') =>
+    scanned(declaration, rest).coverage.find((c) => c.rpc)?.rpc?.[0]?.keys
+  const warned = (declaration: string, rest = '') =>
+    scanned(declaration, rest).coverage.some(
+      (c) => c.kind === 'escaped-builder' && c.reason.includes('argument object')
+    )
 
   it('is evidence while the call is the only use of it', () => {
     expect(keysOf('const args = { p: 1 }')).toEqual(['p'])
+    expect(warned('const args = { p: 1 }')).toBe(false)
     expect(keysOf('const base = { p: 1 }; const args = base')).toEqual(['p'])
+    expect(warned('const base = { p: 1 }; const args = base')).toBe(false)
   })
 
-  it('is not once the program reads it anywhere else', () => {
-    expect(keysOf('const args = { p: 1 }', 'Object.assign(args, { p: undefined })')).toBeNull()
-    expect(keysOf('const args = { p: 1 }', 'args.p = undefined')).toBeNull()
-    expect(keysOf('const args = { p: 1 }; const other = args')).toBeNull()
-    expect(keysOf('const base = { p: 1 }; const args = base; base.p = 2')).toBeNull()
+  // round 34: the keys are the plan, the warning says they are not proof of what the request sends
+  it.each([
+    ['const args = { p: 1 }', 'Object.assign(args, { p: undefined })'],
+    ['const args = { p: 1 }', 'args.p = undefined'],
+    ['const args = { p: 1 }; const other = args', ''],
+    ['const base = { p: 1 }; const args = base', 'base.p = 2'],
+  ])('keeps its keys with a warning once the program reads it anywhere else: %s %s', (d, rest) => {
+    expect(keysOf(d, rest)).toEqual(['p'])
+    expect(warned(d, rest)).toBe(true)
   })
 
-  it('is not when another module can change it', () => {
-    expect(keysOf('export const args = { p: 1 }')).toBeNull()
+  it('keeps its keys with a warning when another module can change it', () => {
+    expect(keysOf('export const args = { p: 1 }')).toEqual(['p'])
+    expect(warned('export const args = { p: 1 }')).toBe(true)
   })
 
   it('does not apply to an object written in the call', () => {
