@@ -1,6 +1,7 @@
 import type {
   BState,
   Dynamic,
+  Entry,
   IsDynamic,
   IsOne,
   OperandEntry,
@@ -138,10 +139,39 @@ export type Narrowable<T> =
 type ShadowedBy<B extends BState, C extends string> = [TestedEmbedOf<B, C>] extends [never]
   ? false
   : true
+// An operand that was not planned says nothing of what answers to its name, and the select does: an embed of the root
+// that outputs the name (its alias, or its relation when it has none: `addNullEmbedFilters` reads `fromMaybe relName
+// relAlias`) is the one a null test of that name tests, even when it outputs nothing (`slug:channel_details()` is in the
+// metadata with no outputs). Precision loss: the proof of a column is withheld whenever the select has an embed of that
+// name, planned operand or not.
+type NamedBySelect<B extends BState, C extends string> = B['q'] extends infer Q extends string
+  ? Q extends unknown
+    ? Entry<B, Q> extends infer En
+      ? En extends { embeds: infer Em }
+        ? C extends keyof Em
+          ? true
+          : false
+        : false
+      : never
+    : never
+  : never
+// PostgREST reads these keys of the query string as request parameters, whatever the operator: `limit=not.is.null` is a
+// range that does not parse (no limit, no predicate), not a test of a column named `limit` (`QueryParams.hs`: the
+// parameters, and the keys that end in one of the embeddable ones). A column named so is never narrowed by a filter.
+type LastWord<C extends string> = C extends `${string}.${infer R}` ? LastWord<R> : C
+type IsReserved<C extends string> = C extends 'select' | 'columns' | 'on_conflict'
+  ? true
+  : LastWord<C> extends 'order' | 'limit' | 'offset' | 'and' | 'or'
+    ? true
+    : false
 export type ColFact<B extends BState, C extends string, T> = C extends keyof B['opRow']
-  ? ShadowedBy<B, C> extends true
+  ? IsReserved<C> extends true
     ? {}
-    : { cols: { [P in C]: T } }
+    : ShadowedBy<B, C> extends true
+      ? {}
+      : true extends NamedBySelect<B, C>
+        ? {}
+        : { cols: { [P in C]: T } }
   : {}
 // the value an enum member stands for: `E.A & 'a'` is `never` (two unit types), so the member narrows as its literal
 type Literal<V> = V extends string
@@ -152,9 +182,11 @@ type Literal<V> = V extends string
       : V
     : V
 export type EqFact<B extends BState, C extends string, V> = C extends keyof B['opRow']
-  ? Narrowable<B['opRow'][C]> extends true
-    ? { cols: { [P in C]: Literal<V> } }
-    : {}
+  ? IsReserved<C> extends true
+    ? {}
+    : Narrowable<B['opRow'][C]> extends true
+      ? { cols: { [P in C]: Literal<V> } }
+      : {}
   : {}
 
 // widening from embedded operands, or from a column the planner can't place (dynamic, no operand entry, or a dynamic
@@ -217,20 +249,43 @@ type JsonNotNull<En> = En extends { expr: infer X extends string }
 // The embed a null test proves present is the one the planner resolved it to, and only when no other embed of the select
 // answers to the name as it is written: a legacy name (the relation of an aliased embed) is resolved in the request, where
 // the filters on the other embeds move it first, and the select can be one of several (`TestedEmbedOf` is then a union).
+//
+// The same holds of every parent of the name (`channels` of `channels.slug`): the request resolves each segment on its own,
+// and the child of the one the planner picked can be a column of the one it binds (`ParentsOne`). The embeds that output
+// nothing are in the metadata (without outputs), so they are candidates too.
 type Unambiguous<E, P extends string, N extends string> = E extends { embeds: infer Em }
   ? [P] extends [Candidates<Em, N>]
     ? [Candidates<Em, N>] extends [P]
-      ? true
+      ? false extends ParentsOne<Em, N>
+        ? false
+        : true
       : false
     : false
   : false
+// the parents of a written path: `a.b.c` has `a` and `a.b`
+type Prefixes<N extends string, A extends string = ''> = N extends `${infer H}.${infer R}`
+  ? `${A}${H}` | Prefixes<R, `${A}${H}.`>
+  : never
+// every parent of the written path is answered by one embed (`never` for a path with no parent)
+type ParentsOne<Em, N extends string> =
+  Prefixes<N> extends infer P
+    ? P extends string
+      ? [Candidates<Em, P>] extends [never]
+        ? false
+        : IsOne<Candidates<Em, P>>
+      : never
+    : never
 export type NotNullFact<B extends BState, E, C extends string> =
   true extends IsDynamic<C>
     ? {}
     : C extends keyof B['opRow']
-      ? ShadowedBy<B, C> extends true
-        ? TestedEmbedFact<B, E, C>
-        : { cols: { [P in C]: {} } }
+      ? IsReserved<C> extends true
+        ? {}
+        : ShadowedBy<B, C> extends true
+          ? TestedEmbedFact<B, E, C>
+          : true extends NamedBySelect<B, C>
+            ? {}
+            : { cols: { [P in C]: {} } }
       : [JsonNotNull<OperandEntry<B, C>>] extends [never]
         ? TestedEmbedFact<B, E, C>
         : JsonNotNull<OperandEntry<B, C>>
@@ -266,10 +321,26 @@ export type HitsRoot<O> =
 // PostgREST removes the quotes and the padding of each segment of a name before it reads the path (also around the dash
 // of `a - b`, which reaches `a-b`), reads `->` as the start of a JSON path and drops a `not` segment (the negation of a
 // logic group), and the planner does none of it: a name with any of these can name any embed, like one that is not a
-// literal. Precision loss: a name that is written so on purpose (`"a.b"`, `not`) widens all.
+// literal. So does one with a character no identifier has (`!inner`, `::text`): PostgREST stops reading the path where an
+// identifier ends and keeps the embed path it has read, so the name can be that of any embed above the one it spells (the
+// JSON path of a column comes after its own `->`, and is not an embed path). Precision loss: a name that is written so on
+// purpose (`"a.b"`, `not`) widens all.
+// a letter (a character that has a case: `é` too), a digit, `_`, `$`, a space, the dots and dashes of paths
+type IsIdentChar<H extends string> = H extends '_' | '$' | ' ' | '.' | '-' | `${number}`
+  ? true
+  : [Lowercase<H>] extends [Uppercase<H>]
+    ? false
+    : true
+type OnlyIdentChars<S extends string> = S extends `${infer H}${infer R}`
+  ? IsIdentChar<H> extends true
+    ? OnlyIdentChars<R>
+    : false
+  : true
+type BeforeArrow<S extends string> = S extends `${infer N}->${string}` ? N : S
 type IsUnreadable<T extends string> = T extends unknown
   ?
       | IsDynamic<T>
+      | (OnlyIdentChars<BeforeArrow<T>> extends true ? false : true)
       | (T extends
           | `${string}"${string}`
           | ` ${string}`
@@ -327,11 +398,14 @@ type KeepsRows<En> = [En] extends [never]
       )
     ? false
     : true
+// (a parent of the name that more than one embed answers to counts as well: `ParentsOne`)
 type Answering<E, T extends string> = E extends { embeds: infer Em }
   ? [Candidates<Em, T>] extends [never]
     ? false
     : IsOne<Candidates<Em, T>> extends true
-      ? false
+      ? false extends ParentsOne<Em, T>
+        ? true
+        : false
       : true
   : false
 export type OrderFacts<B extends BState, E, C extends string, O> =

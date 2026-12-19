@@ -185,28 +185,26 @@ const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
 const pathId = (path: readonly string[]): string => path.join('\0')
 
 /**
- * Every `!inner` embed of a shape, at any depth, as an embed that outputs nothing: the join is in the request whatever
+ * Every embed of a shape, at any depth, as an embed that outputs nothing: an `!inner` join is in the request whatever
  * becomes of its output (an empty embed or spread, a spread whose members a later field replaced, a descendant of
  * either), and a filter that removes its rows removes those of the embed above it, which the consumer finds by walking
- * the joins up from the one the filter names.
+ * the joins up from the one the filter names. Any embed is a candidate for a name the request resolves (`referencedTable`,
+ * a legacy relation name), and the request may move it first: the consumer must see the ones that output nothing.
  */
-function innerJoinsOf(shape: ResultShape, parents: readonly string[][]): EmbedInfo[] {
+function joinsOf(shape: ResultShape, parents: readonly string[][]): EmbedInfo[] {
   return shape.embeds.flatMap((embed) => {
     const rels = [...parents, [embed.name]]
-    const below = innerJoinsOf(embed.shape, rels)
-    return embed.join === 'inner'
-      ? [
-          {
-            path: embed.path,
-            rels,
-            outputs: [],
-            join: embed.join,
-            cardinality: embed.cardinality,
-            ...(embed.spread ? { spread: true as const } : {}),
-          },
-          ...below,
-        ]
-      : below
+    return [
+      {
+        path: embed.path,
+        rels,
+        outputs: [],
+        join: embed.join,
+        cardinality: embed.cardinality,
+        ...(embed.spread ? { spread: true as const } : {}),
+      },
+      ...joinsOf(embed.shape, rels),
+    ]
   })
 }
 
@@ -397,9 +395,16 @@ class ShapePrinter {
     // join is in the request whatever it outputs, and a filter that removes its rows removes those of its parent
     const shown = [...new Set(members.flatMap((m) => m.embeds))]
     const seen = new Set(shown.map((e) => pathId(e.path)))
-    // a join that clashes has no entry of its own unless an embed of its very path has
-    const invisible = innerJoinsOf(shape, []).filter(
-      (j) => !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
+    // a join that clashes has no entry of its own unless an embed of its very path has. A left join has none when an
+    // embed has its path (it is that one), nor when another path has its key (the entries would merge, `mergeEmbeds`)
+    const every = joinsOf(shape, [])
+    const invisible = every.filter((j) =>
+      j.join === 'inner'
+        ? !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
+        : !seen.has(pathId(j.path)) &&
+          ![...shown, ...every].some(
+            (e) => embedKey(e) === embedKey(j) && !sameSegments(e.path, j.path)
+          )
     )
     const embeds = mergeEmbeds([...shown, ...invisible])
     return {
@@ -457,7 +462,7 @@ class ShapePrinter {
         cardinality: embed.cardinality,
         ...(embed.spread ? { spread: true as const } : {}),
       }
-      // an embed that outputs nothing is no member's: a left join of it changes no row, an inner one is in `innerJoinsOf`
+      // an embed that outputs nothing is no member's: a left join of it changes no row, and every embed is in `joinsOf`
       if (embed.empty) continue
       const declared = this.declared(embed, shape.relation, rows, ofFunction)
       const intercepted = root && this.triggerRoot
