@@ -332,9 +332,33 @@ export const SET_FUNCTION_REASON = /^function .+ returns a set$/s
 const AGGREGATE_REASON =
   /^a function named .+ of the search path may be called instead of the builtin aggregate$/s
 
-/** A field the planner left unresolved because an aggregate of the search path may answer the call instead of the builtin */
-const mayReturnSet = (field: ShapeField): boolean =>
-  field.provenance.kind === 'unresolved' && AGGREGATE_REASON.test(field.provenance.reason)
+/**
+ * Whether a field is, through what wraps it (a cast after the aggregate, a path, a representation), a call the planner
+ * left unresolved because an aggregate of the search path may answer it instead of the builtin: a function that returns
+ * a set can return no row, and PostgreSQL applies what wraps it to the rows of the set.
+ */
+const mayReturnSet = (field: ShapeField): boolean => {
+  let prov: FieldProvenance | null = field.provenance
+  while (prov && 'of' in prov) prov = prov.of
+  return prov?.kind === 'unresolved' && AGGREGATE_REASON.test(prov.reason)
+}
+
+/**
+ * Whether the select of the node of `shape` can return no row: a field that `mayReturnSet`, or one hoisted out of a
+ * spread below it (PostgREST applies the aggregate of a spread in the select of the nearest ancestor that is no spread,
+ * so the field is the ancestor's).
+ */
+const selectMayBeEmpty = (shape: ResultShape): boolean =>
+  shape.fields.some(mayReturnSet) || shape.embeds.some((e) => e.spread && selectMayBeEmpty(e.shape))
+
+/**
+ * Whether the query can remove the row of a to-one embed: its own select can return no row, or an `!inner` descendant
+ * loses its row (an empty select drops the row it joins to) and takes the row above it along. What the query removes is
+ * no stored row for a key, a trace or a declaration to prove (precision lost: nullable wherever the planner cannot rule
+ * out a set-returning aggregate, and `filtered` so that no declaration removes the null).
+ */
+const losesRow = (embed: ShapeEmbed): boolean =>
+  selectMayBeEmpty(embed.shape) || embed.shape.embeds.some((e) => e.join === 'inner' && losesRow(e))
 
 export interface EmbedInfo {
   path: string[]
@@ -540,10 +564,9 @@ class ShapePrinter {
       }
       // an embed that outputs nothing is no member's: a left join of it changes no row, and every embed is in `joinsOf`
       if (embed.empty) continue
-      // an aggregate that a function of the search path may answer can return no row, and removes the row of the join
-      // (precision lost: nullable wherever the planner cannot rule such a function out; `filtered`: no declaration
-      // or proof removes the null)
-      const sets = embed.cardinality === 'one' && embed.shape.fields.some(mayReturnSet)
+      // an aggregate that a function of the search path may answer can return no row, and removes the row of the join,
+      // however deep below the embed (`losesRow`): decided before any proof or declaration is applied to it
+      const sets = embed.cardinality === 'one' && losesRow(embed)
       const checked: ShapeEmbed = sets ? { ...embed, nullable: true, reason: 'filtered' } : embed
       const declared = this.declared(checked, shape.relation, rows, ofFunction)
       const intercepted = root && this.triggerRoot
