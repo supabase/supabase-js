@@ -287,21 +287,28 @@ const REFUSED_26: [declaration: string, names: string, overrides: string][] = [
     'lacks_first',
     `functions: { 'public.s26_label_rows()': { returns: { fields: { lacks_first: { nullable: false } } }, reason: 'r' } }`,
   ],
-  [
-    's26_noted_rows().other',
-    'other',
-    `functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } }`,
-  ],
-  [
-    's26_checked_label(integer)',
-    'its result',
-    `functions: { 'public.s26_checked_label(integer)': { returns: { nullable: false }, reason: 'n is never negative' } }`,
-  ],
 ].map(([declaration, names, body]) => [
   declaration!,
   names!,
   `export type Overrides = { ${body} }\n`,
 ])
+
+/**
+ * The NULLs that the tracer no longer tells (round 9), so the declarations that remove them are accepted: a documented
+ * missed refusal each. `s26_noted_rows().other` is the NULL of a second outer join under a WHERE that reads the first
+ * one's column (F5: the filter may reject the rows of that NULL too), and `s26_checked_label` returns the NULL of a CASE
+ * whose condition reads its argument (F6: whether a row takes the branch is the data's choice)
+ */
+const MISSED_26 = [
+  [
+    's26_noted_rows().other',
+    `export type Overrides = { functions: { 'public.s26_noted_rows()': { returns: { fields: { other: { nullable: false } } }, reason: 'r' } } }\n`,
+  ],
+  [
+    's26_checked_label(integer)',
+    `export type Overrides = { functions: { 'public.s26_checked_label(integer)': { returns: { nullable: false }, reason: 'n is never negative' } } }\n`,
+  ],
+] as const
 
 /** The NULL of a STRICT function that only a NULL argument makes, and what the query no longer makes: declarable */
 const KEPT_26 = `export type Overrides = {
@@ -325,6 +332,16 @@ describe('a NULL the query makes is kept through every step of the trace (c10a)'
         []
       )
       expect(rejected).toEqual([])
+    },
+    180_000
+  )
+
+  it.each(MISSED_26)(
+    'F5, F6: accepts nullable: false over %s, a missed refusal (the tracer withholds the NULL)',
+    async (_declaration, overrides) => {
+      const { result } = await runConsumer(overrides, HONEST)
+      expect(conflicts(result)).toEqual([])
+      expect(result.diagnostics).toEqual([])
     },
     180_000
   )

@@ -206,10 +206,11 @@ describe('a NULL the query makes in a row that LIMIT, OFFSET or FETCH leaves out
   })
 
   it('still refuses the declaration where nothing leaves the NULL out (controls)', () => {
-    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain and the EXCEPT with no LIMIT
+    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain (the EXCEPT with no LIMIT is
+    // a control of its own below, and since round 9 F5 a missed refusal)
     expect(refusals(refused, 'public.s77_ordered_union()')).toHaveLength(1)
     expect(refusals(refused, 'public.s74_deep_null()')).toHaveLength(1)
-    expect(refused.diagnostics).toHaveLength(3)
+    expect(refused.diagnostics).toHaveLength(2)
   })
 })
 
@@ -233,8 +234,11 @@ describe('a LIMIT on an arm of a UNION, or on an EXCEPT, leaves the rows it remo
     expect(rowOf(valid.text, 's80_limited_except')).toBe('x: number')
   })
 
-  it('still refuses the declaration where the match returns the NULL of the constant (control)', () => {
-    expect(refusals(refused, 'public.s80_unlimited_except()')).toHaveLength(1)
+  // precision loss (round 9 F5): the WHERE reads `s.y`, a column that carries the NULL of the outer join, so it may reject
+  // the rows of any NULL of the query the tracer holds, the NULL constant of `x` included: the refusal is withheld (a
+  // documented missed refusal of `s80_unlimited_except`, which does return the NULL of the constant per the test above)
+  it('no longer refuses the declaration where a WHERE reads a column the outer join made NULL (missed refusal)', () => {
+    expect(refusals(refused, 'public.s80_unlimited_except()')).toHaveLength(0)
   })
 })
 

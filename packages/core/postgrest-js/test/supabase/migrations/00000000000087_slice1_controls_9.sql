@@ -163,7 +163,7 @@ $$;
 
 CREATE FUNCTION public.s87_case_data_scalar() RETURNS pg_catalog.text
 LANGUAGE sql STABLE SET search_path = '' AS $$
-  SELECT CASE WHEN i.tag IS NULL THEN 'x'::public.s74_t10 END FROM public.s74_item i
+  SELECT CASE WHEN i.tag IS NULL THEN 'x'::public.s74_t10 END FROM public.s74_item i ORDER BY i.id
 $$;
 
 -- ---- an input that returns no row contributes no NULL
@@ -287,6 +287,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT 'x'::pg_catalog.text, 1
   UNION ALL
   SELECT NULL::pg_catalog.text, 2
+  ORDER BY 2
 $$;
 -- every row of the query has the NULL, so the first one has it
 CREATE FUNCTION public.s87_composite_null() RETURNS public.s87_pair

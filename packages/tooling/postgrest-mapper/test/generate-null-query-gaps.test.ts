@@ -275,31 +275,27 @@ describe('the NULL of a CASE of two numeric types (c12a: F6)', () => {
     expect(rowOf('s35_case_mixed_types')).toBe('v: number | null; kept: number')
   })
 
-  it('refuses the declaration that removes it', async () => {
-    const refused = await run(`export type Overrides = {
+  // precision loss (round 9 F6): the NULL of a CASE is the data's choice of a row that takes no branch, so the tracer
+  // withholds it and the declaration is accepted: a documented missed refusal
+  it('does not refuse the declaration that removes it (missed refusal)', async () => {
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s35_case_mixed_types', { v: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]).toMatch(/'v'.*CASE without an ELSE/)
+    expect(conflicts(accepted)).toEqual([])
   }, 360_000)
 })
 
 describe('a declaration over these NULLs', () => {
-  it('is refused where the query makes the NULL, and accepted where the data does', async () => {
-    const refused = await run(`export type Overrides = {
+  it('is accepted where the data makes the NULL, and where a CASE does (missed refusal)', async () => {
+    // precision loss (round 9 F6): the NULL of a CASE with no ELSE is withheld, so `label` and `flag` are not refused
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s31_case_rows', { label: '', flag: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(2)
-    for (const field of ['label', 'flag'])
-      expect(
-        messages.filter((m) => m.includes(`'${field}'`) && /CASE without an ELSE/.test(m))
-      ).toHaveLength(1)
+    expect(conflicts(accepted)).toEqual([])
 
     // the NULL of `secret_label` is the stored column's: declarable. The matched join leaves `id` proven, redundantly
     const kept = await run(`export type Overrides = {
@@ -339,19 +335,14 @@ describe('literal types and mixed numeric arithmetic (c13a: F1, F3)', () => {
     )
   })
 
-  it('F3: a declaration that removes it is refused', async () => {
-    const refused = await run(`export type Overrides = {
+  // precision loss (round 9 F6): the NULL of a CASE with no ELSE is withheld: a documented missed refusal
+  it('F3: a declaration that removes it is not refused (missed refusal)', async () => {
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s39_case_mixed_family', { v: '', floats: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(2)
-    for (const field of ['v', 'floats']) {
-      expect(
-        messages.filter((m) => m.includes(`'${field}'`) && /CASE without an ELSE/.test(m))
-      ).toHaveLength(1)
-    }
+    expect(conflicts(accepted)).toEqual([])
   }, 360_000)
 })
 
@@ -379,15 +370,14 @@ describe('integer spellings and numeric comparisons (c14a: F1, F3)', () => {
     expect(rowOf('s42_where_numeric_vs_bigint')).toBe('x: number')
   })
 
-  it('F3: a declaration that removes the NULL of the CASE is refused', async () => {
-    const refused = await run(`export type Overrides = {
+  // precision loss (round 9 F6): the NULL of a CASE with no ELSE is withheld: a documented missed refusal
+  it('F3: a declaration that removes the NULL of the CASE is not refused (missed refusal)', async () => {
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s42_case_numeric_vs_bigint', { ok: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]).toMatch(/CASE without an ELSE/)
+    expect(conflicts(accepted)).toEqual([])
   }, 360_000)
 
   it('F3: the declaration a WHERE on the comparison makes true is not refused', async () => {
@@ -419,12 +409,9 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
   const refused: readonly (readonly [fn: string, fields: Record<string, string>, args?: string])[] =
     [
       ['s52_coalesce_two_joins', { label: '' }],
-      ['s54_coalesce_one_case', { label: '' }],
       ['s54_union_null_arm', { label: '' }],
       ['s54_values_null_row', { label: '' }],
-      ['s57_intersect_always_null', { label: '' }],
       ['s59_intersect_text_null', { k: '' }],
-      ['s61_except_converting_marker', { k: '' }],
       ['s61_intersect_untyped_null', { k: '' }],
       // c26a: I, J. A NULL row of the type of the parameters, a literal a CTE settled to text and arrays of two integer
       // types
@@ -432,11 +419,22 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
       ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
       ['s68_union_settled_literal', { k: '' }],
       ['s68_union_array_widening', { k: '' }],
-      // c27: the marker of an unmatched row is NULL until a cast the tracer does not read gives it a value, and a CASE
-      // with no ELSE is NULL for the rows it does not name when its output type is its own
-      ['s69_except_array_marker', { k: '' }],
-      ['s69_case_to_varbits', { k: '' }],
     ]
+  // precision losses (round 9), the declarations the tracer no longer refuses: a documented missed refusal each. The NULL of
+  // a CASE depends on the condition of the data (F6), a filter that reads a column carrying the NULL of an outer join may
+  // reject the rows of any NULL of the query (F5), and the rows of an INTERSECT of two columns are not told by the NULLs of
+  // each column (F7)
+  const missed: typeof refused = [
+    // F6: a CASE with no ELSE is NULL for the rows it does not name, and so is the output cast of one
+    ['s54_coalesce_one_case', { label: '' }],
+    ['s69_case_to_varbits', { k: '' }],
+    // F7: each column of the INTERSECT is NULL in the rows of its arm, and no row has both
+    ['s57_intersect_always_null', { label: '' }],
+    // F5: the marker of an unmatched row is NULL until a cast the tracer does not read gives it a value, and the filter
+    // on it reads a column that carries the NULL of the join
+    ['s61_except_converting_marker', { k: '' }],
+    ['s69_except_array_marker', { k: '' }],
+  ]
   // the type each declared field has, once the declaration is applied
   const kept: typeof refused = [
     ['s52_coalesce_join_and_case', { label: 'string' }],
@@ -456,18 +454,17 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     ['s69_using_converted_rid', { k: 'number' }],
   ]
 
-  it('refuses the declarations that remove a NULL the query makes', async () => {
+  it('refuses the declarations that remove a NULL the query makes, and no longer the missed ones', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${refused.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
+${[...refused, ...missed].map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
     const messages = conflicts(result)
-    for (const [fn, , args = ''] of refused)
-      expect([fn, messages.filter((m) => m.includes(`'public.${fn}(${args})'`)).length]).toEqual([
-        fn,
-        1,
-      ])
+    const countOf = (fn: string, args = ''): number =>
+      messages.filter((m) => m.includes(`'public.${fn}(${args})'`)).length
+    for (const [fn, , args = ''] of refused) expect([fn, countOf(fn, args)]).toEqual([fn, 1])
+    for (const [fn, , args = ''] of missed) expect([fn, countOf(fn, args)]).toEqual([fn, 0])
     expect(messages).toHaveLength(refused.length)
   }, 360_000)
 
@@ -489,7 +486,8 @@ ${kept.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
         expect(rows.length).toBeGreaterThan(0)
         return rows.some((row) => row[field] === null)
       }
-      for (const [fn, fields] of refused)
+      // the missed refusals return their NULL too: the tracer only withholds the evidence of it
+      for (const [fn, fields] of [...refused, ...missed])
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
       for (const [fn, fields] of kept)
@@ -518,7 +516,7 @@ describe('GROUPING SETS, ROLLUP and CUBE are an opaque boundary (c26a: G)', () =
     expect(rowOf('s68_plain_case_without_else')).toBe('k: number | null; n: number')
   })
 
-  it('takes a nullable: false declaration over any column of the boundary, and refuses it for a plain GROUP BY CASE', async () => {
+  it('takes a nullable: false declaration over any column of the boundary, and over a plain GROUP BY CASE (missed refusal)', async () => {
     // `n` is never NULL; `account_id` is NULL in the grand total row, and a CASE with no ELSE is NULL too: the documented
     // misses, which the boundary does not tell of
     const kept = await run(`export type Overrides = {
@@ -531,15 +529,14 @@ ${declare('s68_rollup_not_null', { account_id: '', n: '' })}${declare('s68_singl
       s68_single_set: { account_id: 'number' },
       s68_case_under_rollup: { k: 'number' },
     })
-    // the negative control: the CASE with no ELSE of a plain GROUP BY is the query's NULL
-    const refused = await run(`export type Overrides = {
+    // precision loss (round 9 F6): the CASE with no ELSE of a plain GROUP BY is withheld like any other, so it is no
+    // longer refused (a documented missed refusal, `s68_plain_case_without_else` returns the NULL: see the rows below)
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s68_plain_case_without_else', { k: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]).toMatch(/'k'.*CASE without an ELSE/)
+    expect(conflicts(accepted)).toEqual([])
   }, 360_000)
 
   it('the rows have the NULLs the boundary leaves in the type', async () => {
@@ -575,14 +572,15 @@ describe('a USING column of two types is the value of a conversion (c26a: H)', (
     // the control: both sides are `user_status`, the merged column is the left one, and its WHERE says the join matched
     expect(rowOf('s68_using_same_type_marker')).toBe('k: number')
 
-    const refused = await run(`export type Overrides = {
+    // precision loss (round 9 F5): the filter reads the merged column, which carries the NULL of the join, so it may
+    // reject the rows of that NULL: the tracer withholds the evidence and no longer refuses (a missed refusal; the rows
+    // below do hold the NULL)
+    const accepted = await run(`export type Overrides = {
   functions: {
 ${declare('s68_using_converted_marker', { k: '' })}  }
 }
 `)
-    const messages = conflicts(refused)
-    expect(messages).toHaveLength(1)
-    expect(messages[0]).toMatch(/'k'.*nullable side of a LEFT JOIN/)
+    expect(conflicts(accepted)).toEqual([])
 
     const client = new Client({ connectionString: await stackDbUrl() })
     await client.connect()
@@ -997,11 +995,11 @@ ${Object.entries(declared)
     // the filter on `id` says the join matched, so the cast of the other column is its value too, however it is selected
     expect(rowOf('s71_cast_after_join')).toBe('id: number; v: string')
     expect(rowOf('s71_cast_after_join_subquery')).toBe('id: number; v: string')
-    // the control: no filter, so the NULL stays, and the declaration that removes it is refused
+    // the control: no filter, so the NULL stays. Precision loss (round 9 F3): the other side of the join is a VALUES list,
+    // which is never empty, and the ON reads constants only, so the NULL it makes is not one the tracer evaluates: the
+    // declaration that removes it is no longer refused (a documented missed refusal, the rows below do hold the NULL)
     expect(rowOf('s71_cast_after_join_all')).toBe('id: number | null; v: string | null')
-    expect(refusals(refused).filter((m) => m.startsWith('v: '))).toEqual([
-      'v: nullable side of a LEFT JOIN',
-    ])
+    expect(refusals(refused).filter((m) => m.startsWith('v: '))).toEqual([])
     // the control: a cast that may return NULL for a value (`timestamptz` to `time` for infinity) recovers nothing
     expect(rowOf('s71_cast_may_null')).toBe('id: number; t: string | null')
     // the same cast of a finite value is a value: the plan keeps the NULL, and the declaration that removes it is valid
@@ -1024,9 +1022,9 @@ ${Object.entries(declared)
   it('F7: an outer join after an EXCEPT makes its own NULL, and a filter on the column says both joins matched', async () => {
     expect(rowOf('s71_except_then_join')).toBe('k: number | null')
     expect(rowOf('s71_except_then_join_matched')).toBe('k: number')
-    expect(refusals(refused).filter((m) => m.startsWith('k: '))).toEqual([
-      'k: nullable side of a LEFT JOIN',
-    ])
+    // precision loss (round 9 F3): the joins are over VALUES lists, so the NULL of the second is not one the tracer
+    // evaluates, and the declaration that removes it is no longer refused (a documented missed refusal)
+    expect(refusals(refused).filter((m) => m.startsWith('k: '))).toEqual([])
     const found = await nullsOf({
       's71_except_then_join()': 'k',
       's71_except_then_join_matched()': 'k',
@@ -1110,11 +1108,10 @@ ${Object.entries(declared)
     // valid: the filter on `j.n` says the second join matched, and the NULL it made is the one refusal there was
     expect(rowOf('s72_except_then_join_filtered')).toBe('k: number | null')
     await expectAccepted('s72_except_then_join_filtered', ['k'])
-    // the control, with no filter: the second join's NULL is there, and the declaration is refused
+    // the control, with no filter: the second join's NULL is there. A missed refusal, accepted (round 9 F3): the join is
+    // over VALUES lists, whose match the tracer does not evaluate
     expect(rowOf('s72_except_then_join_all')).toBe('k: number | null')
-    expect(refusals(await declaring({ s72_except_then_join_all: ['k'] }))).toEqual([
-      'k: nullable side of a LEFT JOIN',
-    ])
+    expect(refusals(await declaring({ s72_except_then_join_all: ['k'] }))).toEqual([])
     const found = await nullsOf({
       's72_except_then_join_filtered()': 'k',
       's72_except_then_join_all()': 'k',

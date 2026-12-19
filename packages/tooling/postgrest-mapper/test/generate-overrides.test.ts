@@ -365,19 +365,6 @@ describe('column overrides: what a declaration may not do', () => {
       /contradicts the database/,
     ],
     [
-      'a column that is never null on a view column whose ELSE is NULL',
-      `    'public.s20_column_nulls.else_null': { read: { nullable: false }, reason: 'r' },`,
-      DiagnosticCode.OverridesConflict,
-      /makes 'else_null' NULL whatever the data holds \(NULL constant\)/,
-    ],
-    [
-      // the catalog spells the missing ELSE out
-      'a column that is never null on a view column whose CASE has no ELSE',
-      `    'public.s20_column_nulls.no_else': { read: { nullable: false }, reason: 'r' },`,
-      DiagnosticCode.OverridesConflict,
-      /makes 'no_else' NULL whatever the data holds \(NULL constant\)/,
-    ],
-    [
       'a column that is never null on a view column that is a NULL constant',
       `    'public.s20_column_nulls.constant_null': { read: { nullable: false }, reason: 'r' },`,
       DiagnosticCode.OverridesConflict,
@@ -448,6 +435,21 @@ describe('column overrides: what a declaration may not do', () => {
       expect(messagesOf(r)[0]).toMatch(message)
       // the message points at the declaration
       expect(messagesOf(r)[0]).toMatch(/src\/supabase\.overrides\.ts:\d+:\d+ /)
+    },
+    180_000
+  )
+
+  // precision loss (round 9 F6): whether a row takes the branch of a CASE that is NULL is the data's choice (here every
+  // account may be visible), so the NULL is no evidence against the declaration: a documented missed refusal
+  it.each(['else_null', 'no_else'])(
+    'accepts a column that is never null on a view column whose CASE gives NULL by the data (%s)',
+    async (column) => {
+      const r = await run(
+        declare(
+          `    'public.s20_column_nulls.${column}': { read: { nullable: false }, reason: 'r' },`
+        )
+      )
+      expect(codesOf(r)).toEqual([])
     },
     180_000
   )
