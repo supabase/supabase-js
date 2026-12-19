@@ -391,6 +391,7 @@ export function buildFunctionTraceInputs(
         parameters: fn.argNames ?? fn.argTypes.map(() => ''),
         parameterTypes: fn.argTypes,
         functionName: fn.name,
+        setof: fn.returns.setof,
       },
     })
   }

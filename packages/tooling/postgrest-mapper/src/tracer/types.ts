@@ -299,6 +299,13 @@ export interface TraceInput {
   parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
+  /**
+   * `false` for a function that returns one value or row (`RoutineDescriptor.result.setof`), which returns the first row
+   * of its query: the NULL a row has is then the caller's only where every row has it, and what a row of the query makes
+   * NULL (`TracedColumn.queryNull`) is not told of the attributes otherwise. Absent for a view and a set, whose rows are
+   * all returned.
+   */
+  setof?: boolean
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
   predicatesUnenforced?: boolean
 }
