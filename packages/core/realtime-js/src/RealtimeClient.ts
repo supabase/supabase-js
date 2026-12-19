@@ -597,13 +597,15 @@ export default class RealtimeClient {
       const headers: Record<string, string> = {
         ...(this.headers ?? {}),
       }
+      let configuredAuthKey: string | undefined
+      let configuredAuthValue: string | undefined
       for (const existingKey of Object.keys(headers)) {
         const lower = existingKey.toLowerCase()
-        if (
-          lower === 'apikey' ||
-          lower === 'content-type' ||
-          (lower === 'authorization' && this.accessTokenValue)
-        ) {
+        if (lower === 'apikey' || lower === 'content-type') {
+          delete headers[existingKey]
+        } else if (lower === 'authorization') {
+          configuredAuthKey = existingKey
+          configuredAuthValue = headers[existingKey]
           delete headers[existingKey]
         }
       }
@@ -611,6 +613,8 @@ export default class RealtimeClient {
       headers['Content-Type'] = 'application/json'
       if (this.accessTokenValue) {
         headers['Authorization'] = `Bearer ${this.accessTokenValue}`
+      } else if (configuredAuthKey && configuredAuthValue !== undefined) {
+        headers[configuredAuthKey] = configuredAuthValue
       }
 
       const response = await Promise.race([

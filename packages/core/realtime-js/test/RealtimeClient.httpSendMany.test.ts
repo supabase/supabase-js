@@ -200,4 +200,23 @@ describe('RealtimeClient.httpSendMany', () => {
       })
     ).rejects.toThrow('Aborted')
   })
+
+  test('deduplicates case-variant configured Authorization headers when no access token exists', async () => {
+    const fetchStub = vi.fn().mockResolvedValue(createMockResponse(202))
+    const client = new RealtimeClient('https://example.supabase.co/realtime/v1', {
+      params: { apikey: 'anon-key' },
+      headers: {
+        authorization: 'Bearer legacy-configured',
+        Authorization: 'Bearer preferred-configured',
+      },
+      fetch: fetchStub,
+    })
+
+    await client.httpSendMany([{ topic: 'room', event: 'msg', payload: { ok: true } }])
+
+    const headers = fetchStub.mock.calls[0][1].headers as Record<string, string>
+    const authEntries = Object.entries(headers).filter(([k]) => k.toLowerCase() === 'authorization')
+    expect(authEntries).toHaveLength(1)
+    expect(authEntries[0][1]).toBe('Bearer preferred-configured')
+  })
 })
