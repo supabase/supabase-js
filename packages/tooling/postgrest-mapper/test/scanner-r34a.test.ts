@@ -4,7 +4,7 @@ import { scan, selects } from './helpers'
 // Round 34, argument evidence. The keys of an rpc `args` object and of a `match` object are read from the object
 // literal the call names. A literal that something else may change before the request reads it is a candidate for
 // planning, but not proof of what the request carries: the scanner warns (`escaped-builder`) at an rpc argument that
-// may change, and a `match` that is not provably empty is a change of the request like any other.
+// may change, and so it does at a `match` that is not provably empty (round 36: a warning, not a finding).
 
 type Result = ReturnType<typeof scan>
 
@@ -21,7 +21,7 @@ const widening = (...lines: number[]): [string, number][] =>
 const program = (...lines: string[]): string => lines.join('\n')
 
 describe('F1: a match object that may have changed before the call', () => {
-  it('is a change when a property is added to the object first (the witness)', () => {
+  it('is a warning when a property is added to the object first (the witness)', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -33,10 +33,11 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual(widening(5))
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
-  it('is a change when a property that was undefined is set first', () => {
+  it('is a warning when a property that was undefined is set first', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -48,10 +49,11 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual(widening(5))
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
-  it('keeps the key of an embed that was undefined when the object was written', () => {
+  it('is a warning for the key of an embed that was undefined when the object was written', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -63,10 +65,11 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual(widening(5))
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
-  it('is not proved empty by a property read from another object that may have changed', () => {
+  it('is not proved empty by a property read from another object that may have changed: a warning', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -78,7 +81,8 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual(widening(5))
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
   it.each([
@@ -105,7 +109,7 @@ describe('F1: a match object that may have changed before the call', () => {
   })
 
   // precision loss: a read after the call cannot change what it sent, but the count of reads does not tell it
-  it('is a change when the empty object is read again, even after the call', () => {
+  it('is a warning when the empty object is read again, even after the call', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -117,7 +121,8 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual(widening(4))
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([4])
   })
 })
 
@@ -218,12 +223,12 @@ describe('the evidence of an argument object is read once, per binding', () => {
     expect(escaped(r)).toEqual([3])
   })
 
-  it('does not warn for a value read through a member of an object it cannot follow', () => {
+  it('warns for a value read through a member of an object it cannot follow (round 36)', () => {
     const r = scan(
       program('function f(opts: { p?: number }) {', "  supabase.rpc('f', { p: opts.p })", '}')
     )
     expect(selects(r)).toEqual(['f|*|f(p):POST|*'])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([2])
   })
 })
 

@@ -248,8 +248,8 @@ export async function f(x: boolean) {
     ])
   })
 
-  it('reports a discarded match on an embed, whether its key is a literal or an annotated computed one', async () => {
-    const { failures } = await run({
+  it('reports a discarded match on an embed by a literal key, and warns for a computed one', async () => {
+    const { failures, result } = await run({
       'src/app.ts': `import { supabase } from './client'
 export async function f(column: 'channels.id', x: boolean) {
   const q = supabase.from('messages').select('id, channels(slug)')
@@ -262,9 +262,10 @@ export async function f(column: 'channels.id', x: boolean) {
 }
 `,
     })
-    expect(failures).toEqual([
-      'src/app.ts:5:7 discarded-widening',
-      'src/app.ts:6:7 discarded-widening',
+    // round 36: a computed key that is not a constant string (even an annotated parameter) is a warning
+    expect(failures).toEqual(['src/app.ts:6:7 discarded-widening'])
+    expect(result.warnings).toEqual([
+      expect.stringMatching(/^src\/app\.ts:5:\d+ escaped-builder: /),
     ])
   })
 

@@ -409,9 +409,12 @@ describe('a discarded chain', () => {
         q.or('id.eq.-1', { referencedTable: flag ? '' : '' }).eq('id', 1)
       }
     `)
+    // round 36: an option that is not a constant is a warning at its call, not a finding
     expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([
-      ['discarded-widening', 4],
-      ['discarded-widening', 5],
+      ['escaped-builder', 4],
+      ['escaped-builder', 5],
+      ['escaped-builder', 6],
+      ['escaped-builder', 7],
     ])
   })
 
@@ -444,15 +447,15 @@ describe('a discarded chain', () => {
 })
 
 describe('a filter on an embed whose column is resolved from a type', () => {
-  it('is still a discarded widening', () => {
+  it('is a warning: a column that is not a constant is not seen (round 36)', () => {
     const r = scan(`
       function f(col: 'id' | 'channels.slug') {
         const q = supabase.from('messages').select('id, channels(slug)')
         q.eq(col, 1)
       }
     `)
-    expect(kinds(r)).toEqual(['discarded-widening'])
-    expect(r.coverage[0]!.location.line).toBe(4)
+    expect(kinds(r)).toEqual([])
+    expect(r.coverage.map((c) => [c.kind, c.location.line])).toEqual([['escaped-builder', 4]])
     expect(operands(r)).toEqual([
       'r|*|messages|id, channels(slug)|channels.slug',
       'r|*|messages|id, channels(slug)|id',

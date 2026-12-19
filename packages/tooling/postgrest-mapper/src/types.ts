@@ -59,8 +59,10 @@ export interface RelationTarget {
  * isn't an object literal, and the one method it is planned with. `maybe` (absent when empty) lists the `keys` that may
  * be absent as well, because their value may be `undefined`: the request carries every `keys` entry that is not in
  * `maybe`, and any subset of the rest. They are the keys the object literal is written with: where something may change
- * the object before the request sends it, the scanner warns at the argument (`escaped-builder`) and the keys stay a
- * plan, a key written as `undefined` a `maybe` one, and they are not a proof of what is sent.
+ * the object before the request sends it (or its keys cannot be recovered), the scanner warns at the argument
+ * (`escaped-builder`) and the keys stay a plan, a key written as `undefined` a `maybe` one, and they are not a proof
+ * of what is sent. `maybe` is ordered, because the planner varies only its first keys: the keys read through a member of
+ * a `const` object literal come last (the likelier a key is to be present, the later it is varied), each group sorted.
  */
 export interface FunctionTarget {
   kind: 'f'
@@ -163,8 +165,11 @@ export interface FallbackPair {
  *   is not traced further: nothing is reported about it from the warned use on, a direct discard included (it is graded
  *   after the whole file is read; a finding made before the warning stands). It is also reported at the argument of
  *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
- *   another file's, a member path, or a value read through a member of another object): the call is planned for the
- *   keys the literal names.
+ *   another file's, annotated, a member path, a spread, or a value read through a member of another object): the call
+ *   is planned for the keys the literal names. The same holds for evidence that may differ from what is written where
+ *   an embed it names would matter: a `match` object that may have changed, a filter column or a computed `match` key that
+ *   is not a constant string (where the select has an embed), a `referencedTable` value that is not a constant string,
+ *   and an options object that may change.
  */
 export type CoverageKind =
   | 'unresolved-select'

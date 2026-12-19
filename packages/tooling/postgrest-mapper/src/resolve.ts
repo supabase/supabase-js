@@ -290,19 +290,62 @@ type Presence = 'defined' | 'absent' | 'maybe'
  * Whether an object literal's property value is there for sure: a literal (`null` included), a template, an object or
  * an array literal is `'defined'`; `undefined` itself, or an unannotated `const` that is (TypeScript types it
  * `undefined`, so it is as absent as the literal), is `'absent'`; any other value is `'maybe'`. A value that a member
- * reads (`opts.p`) is always `'maybe'`, whatever the object it comes from says: a change of that object since it was
- * written may have replaced the value (`member`).
+ * reads (`opts.p`, whether the scanner can follow the member or not) is always `'maybe'`, whatever the object it comes
+ * from says: a change of that object since it was written may have replaced the value (`member`). `late` is a member
+ * that only a literal property of a `const` object literal stands behind (`{ a: cfg.a }`, `const cfg = { a: 1 }`).
  */
-function presenceOf(node: Node, scope: Scope): { presence: Presence; member: boolean } {
+function presenceOf(
+  node: Node,
+  scope: Scope
+): { presence: Presence; member: boolean; late: boolean } {
   const { node: n, viaMember } = followConst(node, scope)
-  if (viaMember) return { presence: 'maybe', member: true }
-  if (isUndefinedLiteral(n)) return { presence: 'absent', member: false }
+  if (viaMember || n.type === 'MemberExpression') {
+    const literal =
+      n.type === 'Literal' ||
+      n.type === 'TemplateLiteral' ||
+      n.type === 'ObjectExpression' ||
+      n.type === 'ArrayExpression'
+    return { presence: 'maybe', member: true, late: viaMember && literal }
+  }
+  if (isUndefinedLiteral(n)) return { presence: 'absent', member: false, late: false }
   const defined =
     n.type === 'Literal' ||
     n.type === 'TemplateLiteral' ||
     n.type === 'ObjectExpression' ||
     n.type === 'ArrayExpression'
-  return { presence: defined ? 'defined' : 'maybe', member: false }
+  return { presence: defined ? 'defined' : 'maybe', member: false, late: false }
+}
+
+/** The object literal `node` reaches, and whether something may have changed it since it was written (`held`). */
+function reach(
+  node: Node,
+  scope: Scope,
+  readOnce: (binding: Binding) => boolean
+): { n: Node; s: Scope; held: boolean } {
+  const { node: n, scope: s, followed, viaMember } = followConst(node, scope)
+  // the object itself may have changed before it is read
+  return { n, s, held: viaMember || !followed.every(readOnce) }
+}
+
+/**
+ * Whether an object nothing can have changed is what `node` stands for: an object literal without a spread, written
+ * inline or reached through unannotated `const`s that the program reads once (`readOnce`), none of them exported or
+ * another file's, and no member followed. The one rule of stability for what the scanner reads from a value: anything
+ * else (an annotated `const`, a parameter, a call, a member path, an import, a `const` read elsewhere) may hold
+ * something other than what it was written with. Precision loss: an object read again is unstable, though the read may
+ * not change it.
+ */
+export function stableObject(
+  node: Node,
+  scope: Scope,
+  readOnce: (binding: Binding) => boolean
+): boolean {
+  const { n, held } = reach(node, scope, readOnce)
+  return (
+    n.type === 'ObjectExpression' &&
+    !held &&
+    !(n.properties as Node[]).some((p) => p.type === 'SpreadElement')
+  )
 }
 
 /**
@@ -310,30 +353,34 @@ function presenceOf(node: Node, scope: Scope): { presence: Presence; member: boo
  * `undefined` from the request, so a key that is `undefined` itself (or an unannotated `const` that is) is absent, a
  * key with a literal value is present for sure, and any other key may be absent, whatever its value: the scanner has
  * no types, so an identifier, a call or a member may hold `undefined`. `keys` are the keys that may be sent, `maybe` the
- * ones of them that may be absent (a subset of `keys`); both sorted and unique. `undefined` when the object has a
- * spread, a computed key that doesn't resolve, or isn't an object literal at all.
+ * ones of them that may be absent (a subset of `keys`); `keys` is sorted and unique, `maybe` is ordered (below).
+ * `undefined` when the object has a spread, a computed key that doesn't resolve, or isn't an object literal at all
+ * (an annotated `const`, a parameter, a call): its keys are not known, which is as unstable as an object that was
+ * written with them (`stable`).
  *
- * Whether the keys are what the request carries is `stable`. A POST request keeps the object it is given and
- * serializes it when it runs, and `match` reads it when it is called, so a change of the object before that moves the
- * keys. It is not stable when the object is a `const` that `readOnce` says the program reads elsewhere (or another
- * file does), when a member was followed to reach it, or when a value is read through a member of another object. The
- * keys stay a candidate then (the literal's keys, as they are written, except that a key written as `undefined` is a
- * `maybe`: it may have been set since), but they prove nothing: a caller that grades a request by them (a `match`
- * that sends nothing, the call an rpc answers with a row) must not take them for what is sent. Precision loss: an
- * object read again is unstable, though the read may not change it, and so is one that a member of a `const` object
- * holds, though nothing changes the object.
+ * `maybe` lists last the keys whose only uncertainty is a member read of a `const` object literal whose property is a
+ * literal (`{ a: cfg.a }`, `const cfg = { a: 1 }`): they are the ones a caller that cannot vary every maybe-key should
+ * vary last. The rest are sorted, and so are those.
+ *
+ * Whether the keys are what the request carries is `stable` (`stableObject`). A POST request keeps the object it is
+ * given and serializes it when it runs, and `match` reads it when it is called, so a change of the object before that
+ * moves the keys. It is not stable when the object is a `const` that `readOnce` says the program reads elsewhere (or
+ * another file does), when a member was followed to reach it, or when a value is read through a member of another
+ * object. The keys stay a candidate then (the literal's keys, as they are written, except that a key written as
+ * `undefined` is a `maybe`: it may have been set since), but they prove nothing: a caller that grades a request by them
+ * (a `match` that sends nothing, the call an rpc answers with a row) must not take them for what is sent, and warns.
+ * Precision loss: an object read again is unstable, though the read may not change it, and so is one that a member of
+ * a `const` object holds, though nothing changes the object.
  */
 export function argumentKeys(
   node: Node,
   scope: Scope,
   readOnce: (binding: Binding) => boolean
 ): { keys: string[]; maybe: string[]; stable: boolean } | undefined {
-  const { node: n, scope: s, followed, viaMember } = followConst(node, scope)
+  const { n, s, held } = reach(node, scope, readOnce)
   if (n.type !== 'ObjectExpression') return undefined
-  // the object itself may have changed before it is read
-  const held = viaMember || !followed.every(readOnce)
   let read = false
-  const state = new Map<string, Presence>()
+  const state = new Map<string, { presence: Presence; late: boolean }>()
   for (const p of n.properties as Node[]) {
     if (p.type !== 'Property') return undefined
     const k = propertyKey(p, s)
@@ -342,18 +389,23 @@ export function argumentKeys(
     const value =
       p.kind === 'init' && !p.method
         ? presenceOf(p.value as Node, s)
-        : { presence: 'maybe' as const, member: false }
+        : { presence: 'maybe' as const, member: false, late: false }
     read ||= value.member
-    state.set(k, value.presence)
+    state.set(k, value)
   }
   const keys: string[] = []
   const maybe: string[] = []
+  const late: string[] = []
   for (const [k, v] of state) {
-    if (v === 'absent' && !held) continue
+    if (v.presence === 'absent' && !held) continue
     keys.push(k)
-    if (v !== 'defined') maybe.push(k)
+    if (v.presence !== 'defined') (v.late ? late : maybe).push(k)
   }
-  return { keys: keys.sort(), maybe: maybe.sort(), stable: !held && !read }
+  return {
+    keys: keys.sort(),
+    maybe: [...maybe.sort(), ...late.sort()],
+    stable: !held && !read,
+  }
 }
 
 /**

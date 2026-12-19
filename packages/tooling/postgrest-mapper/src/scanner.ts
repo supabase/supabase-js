@@ -24,6 +24,7 @@ import {
   objectProperty,
   resolveBoolean,
   resolveStrings,
+  stableObject,
   treeColumns,
   unwrapReceiver,
 } from './resolve'
@@ -425,23 +426,47 @@ function isWidenedConst(node: Node, scope: Scope): boolean {
   }
 }
 
-/** The methods an rpc call can send, over every value its `get` / `head` options can take (head wins over get). */
-function rpcMethods(options: Node | undefined, scope: Scope): RpcMethod[] {
-  if (!options || isUndefinedLiteral(options)) return ['POST']
+/**
+ * The methods an rpc call can send, over every value its `get` / `head` options can take (head wins over get), and
+ * whether the options may differ from what is written (`unstable`): an options object that is not stable
+ * (`stableObject`), or a `head` or `count` that is not a literal (`head` changes the method, `count` the response). A
+ * flag read through a member counts both ways: the object's property is typed `boolean`, whatever it was written with,
+ * and the strict consumer asks for both methods.
+ */
+function rpcMethods(
+  options: Node | undefined,
+  scope: Scope,
+  readOnce: (binding: Binding) => boolean
+): { methods: RpcMethod[]; unstable: boolean } {
+  if (!options || isUndefinedLiteral(options)) return { methods: ['POST'], unstable: false }
   const widened = isWidenedConst(options, scope)
   const flag = (name: string): boolean[] => {
     const p = objectProperty(options, scope, name)
     if (p === 'absent') return [false]
     if (p === 'unknown') return [true, false]
     if (isUndefinedLiteral(p.value)) return [false]
-    const b = widened ? undefined : resolveBoolean(p.value, p.scope)
+    const b =
+      widened || followConst(p.value, p.scope).viaMember
+        ? undefined
+        : resolveBoolean(p.value, p.scope)
     return b === undefined ? [true, false] : [b]
+  }
+  const written = (name: string): boolean => {
+    const p = objectProperty(options, scope, name)
+    if (p === 'absent') return true
+    if (p === 'unknown') return false
+    if (isUndefinedValue(p.value, p.scope)) return true
+    const { node, viaMember } = followConst(p.value, p.scope)
+    return !viaMember && node.type === 'Literal'
   }
   const methods = new Set<RpcMethod>()
   for (const head of flag('head')) {
     for (const get of flag('get')) methods.add(head ? 'HEAD' : get ? 'GET' : 'POST')
   }
-  return [...methods].sort()
+  return {
+    methods: [...methods].sort(),
+    unstable: !stableObject(options, scope, readOnce) || !written('head') || !written('count'),
+  }
 }
 
 type RefTable =
@@ -666,12 +691,23 @@ export class FileScanner {
           !a || isUndefinedLiteral(a)
             ? { keys: [], maybe: [], stable: true }
             : argumentKeys(a, scope, (b) => this.readOnce(b))
-        if (a && names && sent && !sent.stable) {
-          this.addCoverage(
-            'escaped-builder',
-            this.locateNode(a),
-            `the argument object of ${names.join(' | ')} may change before the request sends it: the keys it is planned for are the ones it is written with`
-          )
+        const options = rpcMethods(args[2], scope, (b) => this.readOnce(b))
+        // an imported builder is followed into another file: its own walk reports what is wrong with it, here
+        if (names && scope.file === this.fileName) {
+          if (a && !sent?.stable) {
+            this.warn(
+              a,
+              call,
+              `the argument object of ${names.join(' | ')} ${sent ? 'may change before the request sends it: the keys it is planned for are the ones it is written with' : 'is not an object literal the scanner reads, or may change before the request sends it: it is planned for every key set the function takes'}`
+            )
+          }
+          if (args[2] && options.unstable) {
+            this.warn(
+              args[2],
+              call,
+              `the options of ${names.join(' | ')} may differ from what is written: the method the request is sent with is not seen`
+            )
+          }
         }
         return {
           schemas: recv.schemas,
@@ -680,7 +716,7 @@ export class FileScanner {
             names,
             keys: sent?.keys ?? null,
             maybe: sent?.maybe ?? [],
-            methods: rpcMethods(args[2], scope),
+            methods: options.methods,
           },
           select: ['*'],
           request: call,
@@ -1135,27 +1171,43 @@ export class FileScanner {
     scope: Scope,
     receiver: Node
   ): Widening | undefined {
+    // evidence that may differ from what is written (an option, a column or a `match` object that is not stable) is a
+    // warning (`checkEvidence`), never a finding
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
+      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
+      if (options && !this.tableStable(options, scope)) return undefined
+      const ref = refTableOf(options, scope)
       if ('tables' in ref) {
         return {
           reason: `\`${name}\` with referencedTable changes the request, not the builder's type`,
         }
       }
     }
-    const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
-    if ((columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
+    if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
+      const column = constantString(args[0], scope)
+      if (column !== undefined && onEmbed(column)) {
+        return {
+          reason: `a filter on an embed (\`${column}\`) changes the request, not the builder's type`,
+        }
+      }
+    } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       // `match` drops a property whose value is `undefined`, so what it sends is the keys `argumentKeys` reads; one that
       // sends nothing is no change at all, but only where nothing may have changed the object before the call. A
-      // change after it does not matter, which the count of reads does not tell: an object read again is a change.
-      // Precision loss: a value that is not literally `undefined` may still be.
-      const sent = columnMethod ? undefined : argumentKeys(args[0], scope, (b) => this.readOnce(b))
-      if (sent?.stable && sent.keys.length === 0) return undefined
-      const columns = columnMethod ? resolveStrings(args[0], scope) : sent?.keys
-      const embedded = columns?.find(onEmbed)
-      if (embedded !== undefined) {
-        return {
-          reason: `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`,
+      // change after it does not matter, which the count of reads does not tell: an object read again is unstable, and
+      // so a warning, not a finding either way. Precision loss: a value that is not literally `undefined` may still be.
+      const sent = this.matchEvidence(args[0], scope)
+      if (!sent.stable) return undefined
+      if (!sent.constant) {
+        // a computed key that is not a constant may name an embed's column: a warning where the select has one
+        // (`checkEvidence`); where it has none the call is an ordinary filter of its root, which an rpc one reports below
+        if (this.mayEmbed(this.chainOf(receiver, scope))) return undefined
+      } else {
+        if (sent.keys.length === 0) return undefined
+        const embedded = sent.keys.find(onEmbed)
+        if (embedded !== undefined) {
+          return {
+            reason: `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`,
+          }
         }
       }
     }
@@ -1181,6 +1233,90 @@ export class FileScanner {
       }
     }
     return undefined
+  }
+
+  /**
+   * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object
+   * (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`: a key read through a
+   * member may name another column by the time the call runs). `keys` are the keys it may send, none when they are not
+   * known.
+   */
+  private matchEvidence(
+    arg: Node,
+    scope: Scope
+  ): { keys: string[]; stable: boolean; constant: boolean } {
+    const sent = argumentKeys(arg, scope, (b) => this.readOnce(b))
+    if (!sent) {
+      // keys it cannot read: an object that nothing changes and has no spread has a computed key that is not a constant
+      return stableObject(arg, scope, (b) => this.readOnce(b))
+        ? { keys: [], stable: true, constant: false }
+        : { keys: [], stable: false, constant: true }
+    }
+    const { node, scope: s } = followConst(arg, scope)
+    const constant = (node.properties as Node[]).every(
+      (p) => !p.computed || constantString(p.key as Node, s) !== undefined
+    )
+    return { keys: sent.keys, stable: sent.stable, constant }
+  }
+
+  /**
+   * Whether the select the request holds may name an embed: it has a `(` (an embed, but an aggregate or a cast too) or
+   * it does not resolve. A column that is not a constant can reach an embedded relation only through such a select;
+   * `*` holds none (on an rpc or a mutation builder it is the select that `.select(q)` has yet to set).
+   */
+  private mayEmbed(chain: Chain): boolean {
+    return chain.select === undefined || chain.select.some((q) => q.includes('('))
+  }
+
+  /**
+   * Whether the table a `referencedTable` option names is what is written: the options are a stable object
+   * (`stableObject`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
+   */
+  private tableStable(options: Node, scope: Scope): boolean {
+    if (isUndefinedLiteral(options)) return true
+    if (!stableObject(options, scope, (b) => this.readOnce(b))) return false
+    return ['referencedTable', 'foreignTable'].every((name) => {
+      const p = objectProperty(options, scope, name)
+      if (p === 'absent') return true
+      return (
+        p !== 'unknown' &&
+        (isUndefinedValue(p.value, p.scope) || constantString(p.value, p.scope) !== undefined)
+      )
+    })
+  }
+
+  /**
+   * An `escaped-builder` warning at each piece of evidence of a filter call that may differ from what is written, on a
+   * traced builder: the column of a filter that is not a constant string, the `referencedTable` option or the options
+   * object that is not stable, a `match` object that is not (`matchEvidence`). Each could name an embed the request
+   * filters, which neither the builder's type nor the keys the scanner reads say; what the scanner finds out about the
+   * request from there on is no finding (`warn`). The column of an `order` is not a filter and is left alone.
+   * A column that is not a constant, and a computed `match` key, warn only where the select may name an embed
+   * (`mayEmbed`): a column outside one cannot reach an embedded relation. Precision loss: where it may, a column that a
+   * parameter annotated with literals (`by: 'id' | 'slug'`) or a member names warns though nothing changes it, and so
+   * does an options object that a parameter holds.
+   */
+  private checkEvidence(name: string, args: Node[], recv: Chain, scope: Scope): void {
+    if (!recv.root?.names) return
+    const warn = (node: Node, what: string): void =>
+      this.warn(
+        node,
+        recv.request,
+        `${what} may differ from what is written: an embed it names is not seen`
+      )
+    if (REFERENCED_TABLE_METHOD_SET.has(name)) {
+      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
+      if (options && !this.tableStable(options, scope)) warn(options, 'the referencedTable option')
+    }
+    if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
+      if (constantString(args[0], scope) === undefined && this.mayEmbed(recv)) {
+        warn(args[0], `the column of \`${name}\``)
+      }
+    } else if (MATCH_METHOD_SET.has(name) && args[0]) {
+      const sent = this.matchEvidence(args[0], scope)
+      if (!sent.stable) warn(args[0], 'the object of `match`')
+      else if (!sent.constant && this.mayEmbed(recv)) warn(args[0], 'a key of `match`')
+    }
   }
 
   /**
@@ -1519,6 +1655,7 @@ export class FileScanner {
           MATCH_METHOD_SET.has(name) ||
           REFERENCED_TABLE_METHOD_SET.has(name)
         ) {
+          this.checkEvidence(name, args, recv(), scope)
           this.recordOperands(name, args, recv(), scope)
         }
     }
