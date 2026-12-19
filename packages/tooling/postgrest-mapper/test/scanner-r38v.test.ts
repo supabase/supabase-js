@@ -323,19 +323,19 @@ describe('F7: the options an rpc call or a select is given', () => {
   const rpc = (...lines: string[]) =>
     scan(program('async function f() {', ...lines.map((l) => `  ${l}`), '}'))
 
-  it('plans every method for options read through a member of a const read once, quietly', () => {
+  it('plans every method and warns for options read through a member of a const read once', () => {
     const r = rpc(
       'const config = { options: { get: true } }',
       "await supabase.rpc('get_status', { name_param: 'x' }, config.options)"
     )
     // round 38: an object a member path reaches is not proven (`classify`: no member paths of two levels), so its flags
-    // are not either
+    // are not either; round 43: the options are then not known to be quiet, and the call warns at them
     expect(selects(r)).toEqual([
       'f|*|get_status(name_param):GET|*',
       'f|*|get_status(name_param):HEAD|*',
       'f|*|get_status(name_param):POST|*',
     ])
-    expect(escaped(r)).toEqual([])
+    expect(escaped(r)).toEqual([3])
   })
 
   it('plans every method and warns for options read through a member of a held const', () => {

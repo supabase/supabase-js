@@ -16,6 +16,14 @@ export interface Binding {
    * them; absent for every other kind of binding
    */
   init?: Node
+  /**
+   * What initialized the variable at run time, whatever `init` holds of it: the initializer of any `const`, `let` or `var`
+   * (an annotated one, one with literal types and one with `as T` included), the expression a destructured name is read
+   * out of (a member of the initializer, `?? default` for a default), a declared function or class. `id` is the
+   * identifier that declares it, which is what a read counts against (`init` is shared by every name a pattern declares).
+   * Absent for what nothing in the program gives a value: a parameter, a loop variable, an import, a `let` without one.
+   */
+  source?: { node: Node; id: Node }
   /** declared with an explicit type annotation: the literal type is gone */
   annotated: boolean
   /** the scope the initializer is evaluated in */
@@ -66,8 +74,8 @@ export class Scope {
     return this.types.has(name) || (this.parent?.hasType(name) ?? false)
   }
 
-  declare(name: string, init?: Node, annotated = false): void {
-    this.bindings.set(name, { init, annotated, scope: this })
+  declare(name: string, init?: Node, annotated = false, source?: Binding['source']): void {
+    this.bindings.set(name, { init, annotated, scope: this, source })
   }
 
   declareImport(name: string, specifier: string, imported: string): void {
@@ -172,29 +180,72 @@ export function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && typeof (value as Node).type === 'string'
 }
 
-function declarePattern(scope: Scope, pattern: Node | null | undefined): void {
-  if (!pattern) return
-  switch (pattern.type) {
+/** `from.key` as a member read: a name that is not an identifier (`'a'`, `0`) is read as a computed key. */
+function memberOf(from: Node, key: Node, computed: boolean): Node {
+  return {
+    type: 'MemberExpression',
+    start: key.start,
+    end: key.end,
+    object: from,
+    property: key,
+    computed: computed || key.type !== 'Identifier',
+    optional: false,
+  }
+}
+
+/**
+ * The identifiers a pattern declares, each with the expression it takes its value from when `from`, the expression the
+ * pattern destructures, is given: a member of it, `?? default` where the pattern has a default, and the whole of it for a
+ * rest (a copy, whose members are the same).
+ */
+function bound(pattern: Node | null | undefined, from?: Node): { id: Node; from?: Node }[] {
+  switch (pattern?.type) {
     case 'Identifier':
-      scope.declare(pattern.name)
-      break
+      return [{ id: pattern, from }]
     case 'ObjectPattern':
-      for (const p of pattern.properties as Node[]) {
-        declarePattern(scope, p.type === 'RestElement' ? p.argument : p.value)
-      }
-      break
+      return (pattern.properties as Node[]).flatMap((p) =>
+        p.type === 'RestElement'
+          ? bound(p.argument, from)
+          : bound(p.value, from && memberOf(from, p.key, p.computed))
+      )
     case 'ArrayPattern':
-      for (const e of pattern.elements as (Node | null)[]) declarePattern(scope, e)
-      break
+      return (pattern.elements as (Node | null)[]).flatMap((e, i) =>
+        bound(
+          e,
+          from &&
+            memberOf(from, { type: 'Literal', start: from.start, end: from.end, value: i }, true)
+        )
+      )
     case 'AssignmentPattern':
-      declarePattern(scope, pattern.left)
-      break
+      return bound(
+        pattern.left,
+        from && {
+          type: 'LogicalExpression',
+          start: from.start,
+          end: from.end,
+          operator: '??',
+          left: from,
+          right: pattern.right,
+        }
+      )
     case 'RestElement':
-      declarePattern(scope, pattern.argument)
-      break
+      return bound(pattern.argument, from)
     case 'TSParameterProperty':
-      declarePattern(scope, pattern.parameter)
-      break
+      return bound(pattern.parameter, from)
+    default:
+      return []
+  }
+}
+
+/** The identifiers a pattern declares. */
+export function patternIds(pattern: Node | null | undefined): Node[] {
+  return bound(pattern).map((b) => b.id)
+}
+
+function declarePattern(scope: Scope, pattern: Node | null | undefined, from?: Node): void {
+  for (const { id, from: source } of bound(pattern, from)) {
+    // `from` is null where the parser writes no initializer (`let { a }`, a parameter): no source, not a null one
+    scope.declare(id.name, undefined, false, source ? { node: source, id } : undefined)
   }
 }
 
@@ -214,30 +265,39 @@ export function declareStatements(scope: Scope, statements: readonly Node[]): vo
             stmt.kind === 'const' && id.type === 'Identifier'
               ? literalTypes(id.typeAnnotation)
               : undefined
+          const source = d.init ? { node: d.init as Node, id } : undefined
           if (types) {
-            // the declared type wins over the initializer (`const t: 'a' | 'b' = 'a'` is `'a' | 'b'`)
-            scope.declare(id.name, {
-              type: LITERAL_TYPES,
-              start: id.start,
-              end: id.end,
-              values: types,
-            })
+            // the declared type wins over the initializer (`const t: 'a' | 'b' = 'a'` is `'a' | 'b'`); what ran is the
+            // initializer, which `source` keeps
+            scope.declare(
+              id.name,
+              { type: LITERAL_TYPES, start: id.start, end: id.end, values: types },
+              false,
+              source
+            )
           } else if (stmt.kind === 'const' && id.type === 'Identifier' && d.init) {
-            scope.declare(id.name, d.init as Node, id.typeAnnotation != null)
+            scope.declare(id.name, d.init as Node, id.typeAnnotation != null, source)
           } else {
-            declarePattern(scope, id)
+            declarePattern(scope, id, d.init as Node | undefined)
           }
         }
         break
       case 'FunctionDeclaration':
-        if (stmt.id?.type === 'Identifier') scope.declare(stmt.id.name)
+        if (stmt.id?.type === 'Identifier') {
+          scope.declare(stmt.id.name, undefined, false, { node: stmt, id: stmt.id })
+        }
         break
       case 'ClassDeclaration':
       case 'TSEnumDeclaration':
       case 'TSImportEqualsDeclaration':
       case 'TSModuleDeclaration':
         if (stmt.id?.type === 'Identifier') {
-          scope.declare(stmt.id.name)
+          scope.declare(
+            stmt.id.name,
+            undefined,
+            false,
+            stmt.type === 'ClassDeclaration' ? { node: stmt, id: stmt.id } : undefined
+          )
           scope.types.add(stmt.id.name)
         }
         break

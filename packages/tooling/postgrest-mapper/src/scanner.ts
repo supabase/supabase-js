@@ -1,5 +1,13 @@
 import { visitorKeys } from 'oxc-parser'
-import { COLUMN_LIST, enterScope, isNode, type Binding, type Scope, type Node } from './ast'
+import {
+  COLUMN_LIST,
+  enterScope,
+  isNode,
+  patternIds,
+  type Binding,
+  type Scope,
+  type Node,
+} from './ast'
 import {
   BUILDER_METHODS,
   COLUMN_METHOD_SET,
@@ -29,6 +37,7 @@ import {
   resolveStrings,
   treeColumns,
   unwrapReceiver,
+  writtenKey,
   type Access,
   type Reach,
   type Sent,
@@ -953,9 +962,9 @@ export class FileScanner {
   }
 
   // -------------------------------------------------------------- reads of a variable
-  /** How often the file reads each `const` initializer, through the binding each identifier resolves to (`reach`) */
+  /** How often the file reads each variable, by the identifier that declares it, through the binding each identifier resolves to (`reach`) */
   private reads: Map<Node, number> | undefined
-  /** The `const` initializers the file exports (`reach`) */
+  /** The variables the file exports, by the identifier that declares them (`reach`) */
   private exported: Set<Node> | undefined
 
   /** `reach` as the `Access` that `classify` asks */
@@ -964,28 +973,31 @@ export class FileScanner {
   /**
    * How far the program reads the variable `binding`: `once` when the use being resolved is the only read, so no other
    * read can change the object it holds before the request that keeps it runs, `shared` when the file reads it again,
-   * and `public` when the world may: an export, a variable another file holds, or one without an initializer (a default
-   * export). Precision loss: a harmless read (`args.p`, after the request was sent too) counts like any other.
+   * and `public` when the world may: an export, a variable another file holds, or one that nothing initialized
+   * (`Binding.source`: a parameter, a default export). Precision loss: a harmless read (`args.p`, after the request was
+   * sent too) counts like any other.
    */
   private reach(binding: Binding): Reach {
-    if (binding.scope.file !== this.fileName || !binding.init) return 'public'
+    const { source } = binding
+    if (binding.scope.file !== this.fileName || !source) return 'public'
     if (!this.reads || !this.exported) {
       const reads = new Map<Node, number>()
       const exported = new Set<Node>()
       const count = (node: Node, parent: Node, outer: Scope): void => {
         const scope = enterScope(node, outer)
         if (node.type === 'Identifier' && isReference(node, parent)) {
-          const init = scope.lookup(node.name as string)?.init
-          if (init) {
-            reads.set(init, (reads.get(init) ?? 0) + 1)
-            if (EXPORTING.has(parent.type)) exported.add(init)
+          const id = scope.lookup(node.name as string)?.source?.id
+          // the identifier that declares a variable is no read of it
+          if (id && id !== node) {
+            reads.set(id, (reads.get(id) ?? 0) + 1)
+            if (EXPORTING.has(parent.type)) exported.add(id)
           }
         } else if (
           node.type === 'ExportNamedDeclaration' &&
           node.declaration?.type === 'VariableDeclaration'
         ) {
           for (const d of node.declaration.declarations as Node[]) {
-            if (d.init) exported.add(d.init as Node)
+            for (const id of patternIds(d.id as Node)) exported.add(id)
           }
         }
         for (const key of visitorKeys[node.type] ?? []) {
@@ -1001,8 +1013,8 @@ export class FileScanner {
       this.reads = reads
       this.exported = exported
     }
-    if (this.exported.has(binding.init)) return 'public'
-    return this.reads.get(binding.init) === 1 ? 'once' : 'shared'
+    if (this.exported.has(source.id)) return 'public'
+    return this.reads.get(source.id) === 1 ? 'once' : 'shared'
   }
 
   // -------------------------------------------------------------- uses of builders
@@ -1491,8 +1503,8 @@ export class FileScanner {
 
   /**
    * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object or a
-   * value or key it reads (`argumentKeys`), `constant` when every computed key is a constant string (`provenString`:
-   * a key read through a member of an object something else reads may name another column by the time the call runs).
+   * value or key it reads (`argumentKeys`), `constant` when every computed key is an inline string literal (a key read
+   * through a member or a constant may name another column by the time the call runs, or by a type the AST does not tell).
    * `keys` are the keys it may send, `null` when they are not known.
    */
   private matchEvidence(
@@ -1516,8 +1528,10 @@ export class FileScanner {
       }
     }
     const { node, scope: s } = classify(arg, scope, this.access)
+    // only a key written as an inline string literal is a name (`writtenKey`: the object-key grammar); precision loss: a
+    // key that a constant names (`[k]` of `const k = 'a.b'`) is no constant here
     const constant = (node.properties as Node[]).every(
-      (p) => !p.computed || provenString(p.key as Node, s, this.access) !== undefined
+      (p) => !p.computed || writtenKey(p, s) !== undefined
     )
     return { keys: sent.keys, maybe: sent.maybe, stable: sent.unstable === undefined, constant }
   }
