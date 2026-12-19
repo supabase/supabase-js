@@ -34,11 +34,16 @@ export type Card<M extends MState, R, Bs> = M['card'] extends 'maybe'
       : R
 // rows of a literal union share one array; an rpc's calls can differ in form, so descriptors that carry their own
 // cardinality are grouped by it
+// A call that answers with one row (`Bs` is 'one') whose chain may remove it (`drops`, set by the gate of an rpc) answers
+// with a JSON `null` body, whatever the row proves of its fields: PostgREST sends `coalesce(json_agg(...)->0, 'null')`,
+// `single()` included.
 export type OutGroup<E, F, M extends MState, Bs> = [E] extends [never]
   ? never
   : M['fmt'] extends 'csv'
     ? string
-    : Card<M, Rows<E, F, M>, Bs>
+    :
+        | Card<M, Rows<E, F, M>, Bs>
+        | (Bs extends 'one' ? (F extends { drops: true } ? null : never) : never)
 // the always-true conditional makes a hover print the union's members, not `Out<…>`: a union takes the name of the
 // alias that first builds it
 //

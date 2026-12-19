@@ -1044,6 +1044,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     }
 
     const operands: OperandInput[] = []
+    // the planner read the operand as the existence test of an embed (`Plan.hs` `addNullEmbedFilters`)
+    const embedTest = (outcome: CallOutcome): boolean =>
+      'plan' in outcome && outcome.plan.filters[0]?.kind === 'embed'
     const orderOf = (k: { via: 'column' | 'order' }): { order?: true } =>
       k.via === 'order' ? { order: true } : {}
     const rpcOperands = new Map<
@@ -1055,8 +1058,14 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       if (!outcome) continue
       if (k.kind !== 'f') {
         const columns = planned.context.plans.get(relationKey(k.schema, k.relation))
-        // a column of the row: the consumer reads the row (not that of an embed's order)
-        if (k.table === undefined && columns?.some((f) => f.name === k.operand)) continue
+        // a column of the row: the consumer reads the row (not that of an embed's order). Unless an embed of this
+        // select takes the name: PostgREST then reads the null test as that embed's existence test
+        if (
+          k.table === undefined &&
+          !embedTest(outcome) &&
+          columns?.some((f) => f.name === k.operand)
+        )
+          continue
         if ('error' in outcome) {
           if (k.select !== '*' && 'error' in (outcomeOf(k.selectEntry) ?? {})) continue // the select reports it
           if (codeOf(k.id) === 'PGRST205' && k.schemaCount > 1) continue
@@ -1081,7 +1090,11 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         outcome,
         ...(k.signature ? { signature: k.signature } : {}),
       })
-      if (k.table !== undefined || !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand))
+      if (
+        k.table !== undefined ||
+        embedTest(outcome) ||
+        !rootFieldsOf(callIdOf(k, '*'))?.has(k.operand)
+      )
         group.plain = false
     }
     for (const [key, group] of rpcOperands) {

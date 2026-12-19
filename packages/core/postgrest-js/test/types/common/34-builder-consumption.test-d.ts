@@ -102,9 +102,12 @@ statusesOfAlias(supabase.from('users').select('status').eq('username', 'x'))
 writtenOf(supabase.from('users').insert({ username: 'y' }).select('status'))
 rankedOf(supabase.rpc('rank_users', { n: 3 }))
 rankedOf(supabase.rpc('rank_users', { n: 3 }).select('*'))
-rankedOf(supabase.rpc('rank_users', { n: 3 }).eq('username', 'x'))
 // the arguments are not part of the state: the same function and the same key set
 rankedOf(supabase.rpc('rank_users', { n: 4 }))
+// a filter of an rpc may remove the one row of a call that answers with one (`null`), which the builder carries (`drops`)
+// whichever function it is called on: the filtered builder is not the bare one. Precision loss: the rows form too.
+// @ts-expect-error Argument of type 'PostgrestFilterBuilder<RpcB<
+rankedOf(supabase.rpc('rank_users', { n: 3 }).eq('username', 'x'))
 // another select, another kind of builder, another rpc call: not accepted
 // @ts-expect-error Argument of type 'PostgrestFilterBuilder<RB<
 statusesOf(supabase.from('users').select('username, status'))

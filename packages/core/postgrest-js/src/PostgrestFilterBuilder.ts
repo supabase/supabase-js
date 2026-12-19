@@ -1802,7 +1802,11 @@ export default class PostgrestFilterBuilder<
   ): PostgrestFilterBuilder<
     B,
     E,
-    F & Gate<B, OpFacts<B, C> & (Op extends 'is' ? (V extends null ? NotNullFact<B, C> : {}) : {})>,
+    F &
+      Gate<
+        B,
+        OpFacts<B, C> & (Op extends 'is' ? (V extends null ? NotNullFact<B, E, C> : {}) : {})
+      >,
     M
   >
   not(column: string, operator: string, value: unknown): any {
@@ -2025,9 +2029,11 @@ export default class PostgrestFilterBuilder<
    * }
    * ```
    */
-  or<const N extends string | readonly FilterTree[], const O extends RefOpts = {}>(
+  or<const N extends string | readonly FilterTree[], const O extends RefOpts | undefined = {}>(
     filters: OrArg<B, N, O>,
-    options?: O
+    // a rest tuple, like `.order()`: an optional parameter would drop `undefined` from the inferred `O`, and an option
+    // bag that may be absent filters the root
+    ...options: [] | [options: O]
   ): PostgrestFilterBuilder<
     B,
     E,
@@ -2162,13 +2168,14 @@ export default class PostgrestFilterBuilder<
     const C extends string,
     const Op extends `${'' | 'not.'}${FilterOperator}` | (string & {}),
     const V,
-    const O extends RefOpts = {},
+    const O extends RefOpts | undefined = {},
   >(
     // a referencedTable filter column belongs to the embed: not checked against the root
     column: HasRef<O> extends true ? C : NullTestColArg<B, C, IsNullTest<Op, V, 'is' | 'not.is'>>,
     operator: Op,
     value: V,
-    options?: O
+    // a rest tuple, like `.order()`: an option bag that may be absent filters the root
+    ...options: [] | [options: O]
   ): PostgrestFilterBuilder<
     B,
     E,

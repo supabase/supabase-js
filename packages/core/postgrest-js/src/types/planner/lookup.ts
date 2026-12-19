@@ -494,15 +494,17 @@ export type IsNullTest<Op, V, Ops extends string = 'is'> = string extends Op
 // ---------------------------------------------------------------- order columns
 // an `.order()` column has the grammar of an order (`channels(id)` is a to-one embed's column, not a filter), so it is
 // planned as an order and read from its own entries; an entry only says whether the planner accepts the column
+// `unchecked` marks an entry that no planner entry stands behind: the order is accepted, and nothing is known of what it
+// removes (a dynamic select, the `*` of a builder whose `.select()` is to come, an untyped database)
 export type OrderEntry<B extends BState, C extends string, T extends string = ''> =
   IsUntyped<B> extends true
-    ? { ok: true }
+    ? { ok: true; unchecked: true }
     : true extends IsDynamic<B['q']>
-      ? { ok: true }
+      ? { ok: true; unchecked: true }
       : B['q'] extends infer Q extends string
         ? Q extends unknown
           ? EmbedOnStar<B, Q, T> extends true
-            ? { ok: true }
+            ? { ok: true; unchecked: true }
             : Resolve<B, StoredOpFor<B, OrdKey<B, Q, C, T>>>
           : never
         : never
