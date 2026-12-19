@@ -8,6 +8,7 @@ import type {
   IsAny,
   Q0,
   ReturnsBase,
+  ScalarSet,
   StrictOf,
   Unplanned,
   Untyped,
@@ -187,7 +188,12 @@ type Returns<D> = D extends { Returns: infer R }
     ? S extends { isSetofReturn: true }
       ? S extends { isOneToOne: true }
         ? R[]
-        : R
+        : // `to: ''` is a set of scalars (an array of arrays is one too), not of rows of a relation
+          S extends { to: '' }
+          ? R extends readonly (infer U)[]
+            ? ScalarSet<U>
+            : R
+          : R
       : S extends { isSetofReturn: false }
         ? R extends readonly unknown[]
           ? ValueArray<R>
