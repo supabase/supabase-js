@@ -6,6 +6,33 @@ import { SUPPLEMENTARY_FORMAT } from './types'
 import type { DbClient, Supplementary, SupplementaryRelation } from './types'
 import { createWriteTargets } from './write-chain'
 
+/** The names of the referencing (`conkey`) or the referenced (`confkey`) columns of the foreign key `k`, in key order */
+const keyColumns = (k: string, side: 'referencing' | 'referenced'): string => {
+  const [attnums, relation] =
+    side === 'referencing' ? ['conkey', 'conrelid'] : ['confkey', 'confrelid']
+  return `(select jsonb_agg(a.attname order by u.o)
+           from unnest(${k}.${attnums}) with ordinality as u(n, o)
+           join pg_attribute a on a.attrelid = ${k}.${relation} and a.attnum = u.n)`
+}
+
+/**
+ * Whether the foreign key `k` compares every pair of its columns by the equality of their exact types: the operator the
+ * key checks the pair with (`conpfeqop`) is one of `pg_catalog` whose operands are the referencing column's type and the
+ * referenced column's type, as declared (`atttypid`). `text`/`text` with `texteq` and `int8`/`int8` with `int8eq` are;
+ * `varchar`/`varchar` (checked by `texteq`), a domain, an enum, `citext`, and `text` columns whose referenced index uses
+ * `bpchar_ops` (checked by `bpchareq`) are not. The ordinary `=` of a join of the two columns, which is what PostgREST
+ * writes, is the key's equality only then. It takes no operator resolution, and is the one fact every proof that a key
+ * finds its row reads (`provesMatch`).
+ */
+const keyComparable = (k: string): string => `not exists (
+  select 1
+  from unnest(${k}.conkey, ${k}.confkey, ${k}.conpfeqop) as u(r, f, o)
+  left join pg_attribute ra on ra.attrelid = ${k}.conrelid and ra.attnum = u.r
+  left join pg_attribute fa on fa.attrelid = ${k}.confrelid and fa.attnum = u.f
+  left join pg_operator op on op.oid = u.o
+  where op.oid is null or op.oprnamespace <> 'pg_catalog'::regnamespace
+    or op.oprleft is distinct from ra.atttypid or op.oprright is distinct from fa.atttypid)`
+
 /**
  * The supplementary catalog query. `$1` is the exposed schema list (`text[]`), `$2` the `db-extra-search-path` list
  * (`text[]`); `search_path` must be empty so that `format_type`, `pg_get_viewdef` and `pg_get_constraintdef` qualify
@@ -216,13 +243,10 @@ rel as (
       -- the whole table, not in that partition, so only the key of the table itself is kept.
       'enforcedKeys', case when c.relkind = 'p' or (c.relkind = 'r' and not exists (select 1 from pg_inherits i where i.inhparent = c.oid)) then
         (select coalesce(jsonb_agg(jsonb_build_object(
-           'columns', (select jsonb_agg(a.attname order by u.o)
-                       from unnest(k.conkey) with ordinality as u(n, o)
-                       join pg_attribute a on a.attrelid = k.conrelid and a.attnum = u.n),
+           'columns', ${keyColumns('k', 'referencing')},
            'referencedSchema', rn.nspname, 'referencedTable', rc.relname,
-           'referencedColumns', (select jsonb_agg(a.attname order by u.o)
-                                 from unnest(k.confkey) with ordinality as u(n, o)
-                                 join pg_attribute a on a.attrelid = k.confrelid and a.attnum = u.n)
+           'referencedColumns', ${keyColumns('k', 'referenced')},
+           'comparable', ${keyComparable('k')}
          ) order by k.conname), '[]')
          from pg_constraint k
          join pg_class rc on rc.oid = k.confrelid
@@ -245,7 +269,9 @@ select jsonb_build_object(
   -- key a view extends (a view's relationship carries the base table's constraint name) is declared there
   'referencedForeignKeys', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', r.nspname, 'table', r.relname, 'constraint', k.conname, 'validated', k.convalidated
+      'schema', r.nspname, 'table', r.relname, 'constraint', k.conname, 'validated', k.convalidated,
+      'columns', ${keyColumns('k', 'referencing')}, 'referencedColumns', ${keyColumns('k', 'referenced')},
+      'comparable', ${keyComparable('k')}
     ) order by r.nspname, r.relname, k.conname)
     from pg_constraint k
     join rel r on r.oid = k.conrelid
@@ -306,7 +332,9 @@ select jsonb_build_object(
   ), '[]'),
   'foreignKeys', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated
+      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated,
+      'columns', ${keyColumns('k', 'referencing')}, 'referencedColumns', ${keyColumns('k', 'referenced')},
+      'comparable', ${keyComparable('k')}
     ) order by n.nspname, c.relname, k.conname)
     from pg_constraint k
     join pg_class c on c.oid = k.conrelid

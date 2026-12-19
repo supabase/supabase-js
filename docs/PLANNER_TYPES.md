@@ -544,7 +544,9 @@ type Rows = { id: number; org: { slug: string } }[]
 ```
 
 It stays nullable when the key column comes from the nullable side of a `LEFT JOIN`, the foreign key is `NOT VALID` or
-composite with a nullable column, the view is a materialized view (its stored rows are not traced), or the embed targets
+composite with a nullable column, the key does not compare its columns by the equality of their exact types (it is
+checked by `pg_constraint.conpfeqop`: `varchar`, a domain, `citext` and a `text` column indexed with `bpchar_ops` do not
+qualify, since the join PostgREST writes is not the key's equality there), the view is a materialized view (its stored rows are not traced), or the embed targets
 a view. A write that embeds from a view keeps the `write` reason.
 
 Two limits of that proof hold on purpose:

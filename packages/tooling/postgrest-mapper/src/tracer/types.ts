@@ -14,8 +14,9 @@ export interface TracedColumn {
   /**
    * Set when the column is a plain pass-through of a base-table column (through views, subqueries, CTEs, joins and
    * set operations that agree on it), whatever its nullability. A cast, COALESCE, aggregate or any other
-   * expression has no source, and neither has a column a correlated CTE or subquery imports from the query around it
-   * (its stored origin is the outer query's, which the CTE does not read again).
+   * expression has no source, and neither has a column a correlated CTE body imports from the query around it (its
+   * stored origin is the outer query's, which the CTE does not read again). A plain `LATERAL` subquery keeps the source
+   * of what it references (scheduled work).
    */
   source?: ColumnSource
   /**
@@ -135,6 +136,12 @@ export interface CatalogForeignKey {
   referencedTable: string
   /** The referenced columns, aligned with `columns` */
   referencedColumns: string[]
+  /**
+   * Every pair is compared by the `pg_catalog` equality of the columns' exact types (`conpfeqop`), so the key's equality is
+   * the ordinary `=` of a join of the two columns. Only then does the key prove a join finds its row; absent (a snapshot
+   * taken before it was acquired), it proves nothing.
+   */
+  comparable?: boolean
 }
 
 export interface CatalogRelation {

@@ -20,7 +20,6 @@ import {
   type FunctionRows,
 } from './function-rows'
 import { classifyType, isJsonType, normalizeType, rememberDomain, tsTypeOf } from './pg-types'
-import { isKeyType } from '../tracer/builtin-types'
 import { NO_FLOOR, under, type Application, type RoutineColumn } from './overrides'
 import { leavesOutNullDefault, resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
@@ -474,31 +473,9 @@ class ShapePrinter {
       return embed.nullable
     }
     const key = this.storedKey(embed, rows)
-    const proven = key !== undefined && !key.nullable && this.keyComparable(embed, rows)
+    const proven = key !== undefined && !key.nullable
     if (proven) overrides.provedEmbed(parent, embed, FUNCTION_TRACE)
     return !proven
-  }
-
-  /**
-   * Whether the foreign key of a to-one embed of the rows of a function compares its columns by the equality of their
-   * type: both are of one `pg_catalog` type that is no array (`isKeyType`), which the catalog says of the table that
-   * holds the key and of the one it references. PostgREST joins with the ordinary `=`, which the key's own equality
-   * agrees with only then (`char(1)` = `text`, or `citext` read outside its schema's search path, match no row the key
-   * does). A type the catalog does not say proves nothing.
-   */
-  private keyComparable(embed: ShapeEmbed, rows: FunctionRows | undefined): boolean {
-    const column = embed.relationship?.columns[0]
-    if (!rows?.table || !column) return false
-    const types = this.context.columnTypes
-    const holder = types.get(
-      columnKey({ schema: rows.table.schema, relation: rows.table.name, column: column.from })
-    )
-    const referenced = types.get(
-      columnKey({ schema: embed.target.schema, relation: embed.target.name, column: column.to })
-    )
-    if (holder === undefined || holder !== referenced) return false
-    const { schema, name, dims, unreadable } = normalizeType(holder)
-    return !unreadable && isKeyType({ schema: schema ?? 'pg_catalog', name, dims })
   }
 
   /**
@@ -574,18 +551,28 @@ class ShapePrinter {
     ) {
       return false
     }
-    const traced = this.context.traces
-      .get(relationKey(parent.schema, parent.name))
-      ?.get(relationship.columns[0]!.from)
+    const [pair] = relationship.columns
+    const traced = this.context.traces.get(relationKey(parent.schema, parent.name))?.get(pair!.from)
     const base = traced?.source
+    if (
+      traced === undefined ||
+      traced.nullable ||
+      base === undefined ||
+      this.context.inheritanceParents.has(relationKey(base.schema, base.relation))
+    ) {
+      return false
+    }
+    // the key of the base table that proves a match (`provesMatch`), for the base column the view column is, and the
+    // column of the target the relationship pairs it with (the view column's own name may be another)
+    const key = this.context.provenForeignKeys.get(
+      foreignKeyKey(base.schema, base.relation, relationship.constraint)
+    )
     return (
-      traced !== undefined &&
-      !traced.nullable &&
-      base !== undefined &&
-      !this.context.inheritanceParents.has(relationKey(base.schema, base.relation)) &&
-      this.context.validatedForeignKeys.has(
-        foreignKeyKey(base.schema, base.relation, relationship.constraint)
-      )
+      key !== undefined &&
+      key.columns?.length === 1 &&
+      key.columns[0] === base.column &&
+      key.referencedColumns?.length === 1 &&
+      key.referencedColumns[0] === pair!.to
     )
   }
 
