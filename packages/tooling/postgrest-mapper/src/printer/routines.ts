@@ -59,7 +59,8 @@ export interface RoutineDescriptor {
    * whatever its volatility (PostgREST plans a GET or HEAD call read-only, `REST/Plan.hs` `callReadPlan`), unless one
    * is VARIADIC: PostgREST reads each occurrence of a variadic key as one element, and the SDK sends an array as one
    * `{1,2}` value (precision loss: the array is one element), so only a POST carries it. So does a lone unnamed
-   * parameter, which takes the request body.
+   * parameter, which takes the request body, except that a GET or HEAD that sends no key calls it with an empty body
+   * when the parameter has a default value (`printer/rpc.ts`, `tailOf`).
    */
   methods: readonly RpcMethod[]
   /**

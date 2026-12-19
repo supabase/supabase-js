@@ -300,7 +300,13 @@ function tailOf(
   if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
   // a method the SDK cannot call the overload with (a VARIADIC argument or a body is POST only, whatever the volatility: `RoutineDescriptor.methods`)
   const routine = routineOfCall(context.routines, outcome.plan)
-  if (routine && !routine.methods.includes(call.method)) {
+  // except that a GET or HEAD without a key matches PostgREST's empty key set before its POST-only body fallback, and
+  // calls an unnamed body parameter that has a default value with an empty JSONB argument (`REST/Plan.hs`)
+  const emptyRead =
+    call.keys.length === 0 &&
+    routine?.transport.body != null &&
+    routine.args[0]?.hasDefault === true
+  if (routine && !emptyRead && !routine.methods.includes(call.method)) {
     const error = `${routine.signature.id} cannot be called with ${call.method}`
     return { tail: [`error: ${quoteDouble(error)}`], applied: [] }
   }
