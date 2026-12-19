@@ -56,8 +56,9 @@ import type {
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 /**
  * `head`: a select of the request has a `head` option that is a proven literal `true`, so the SDK sends HEAD for what
- * would be a GET (a relation read, an rpc call that sends GET). The planned methods stay the ones the call is typed
- * with: only the grading of a discarded change reads it (`discardedWidening`).
+ * would be a GET (a relation read, an rpc call that sends GET). `sentHead` (an rpc call): its own options have a
+ * literal `head: true`, so every method it is planned for is sent as HEAD (`head` wins over `get`). The planned methods
+ * stay the ones the call is typed with: only the grading of a discarded change reads them (`discardedWidening`).
  */
 type Root =
   | { type: 'relation'; names: string[] | undefined; method: HttpMethod; head?: true }
@@ -68,6 +69,7 @@ type Root =
       maybe: string[]
       methods: RpcMethod[]
       head?: true
+      sentHead?: true
     }
 
 /**
@@ -440,29 +442,41 @@ function isBranch(parent: Node, child: Node): boolean {
  * changes the method, `count` the response). A flag counts only where the object and the flag are proven (`classify`),
  * and TypeScript widens a flag that a `const` object holds, or a member of one, to `boolean`, so the strict consumer
  * asks for both methods when the options are read through a `const` (or a member) that is not `as const`, or when the
- * flag is read through a member that is not.
+ * flag is read through a member that is not. `head` is the proof of the method the request is sent with, apart from
+ * those alternatives: a `head: true` that is written as a literal is sent as HEAD whatever the types widen it to.
  */
 function optionsEvidence(
   options: Node | undefined,
   scope: Scope,
   access: Access
-): { methods: RpcMethod[]; unstable: boolean } {
+): { methods: RpcMethod[]; unstable: boolean; head: boolean } {
   if (!options || provenUndefined(options, scope, access)) {
-    return { methods: ['POST'], unstable: false }
+    return { methods: ['POST'], unstable: false, head: false }
   }
   const object = classify(options, scope, access)
   const widenedObject = object.via !== 'inline' && !object.asConst
-  const flag = (name: string): boolean[] => {
+  // what a flag is proven to hold, `'absent'` when the object proves it is not written; `widened` when TypeScript widens
+  // it to `boolean` (only the types of the strict consumer see that, not the request)
+  const proven = (name: string): { value: boolean; widened: boolean } | 'absent' | undefined => {
     const p = provenProperty(options, scope, name)
-    if (object.kind !== 'literal' || p === 'unknown') return [true, false]
-    if (p === 'absent' || provenUndefined(p.value, p.scope, access)) return [false]
+    if (object.kind !== 'literal' || p === 'unknown') return undefined
+    if (p === 'absent' || provenUndefined(p.value, p.scope, access)) return 'absent'
     const value = classify(p.value, p.scope, access)
-    if (value.kind !== 'literal') return [true, false]
+    if (
+      value.kind !== 'literal' ||
+      value.node.type !== 'Literal' ||
+      typeof value.node.value !== 'boolean'
+    ) {
+      return undefined
+    }
     // a flag written `true as const` is not widened, whatever object holds it
     const widened = !value.asConst && (widenedObject || value.via === 'member')
-    return value.node.type === 'Literal' && typeof value.node.value === 'boolean' && !widened
-      ? [value.node.value]
-      : [true, false]
+    return { value: value.node.value, widened }
+  }
+  const flag = (name: string): boolean[] => {
+    const f = proven(name)
+    if (f === 'absent') return [false]
+    return !f || f.widened ? [true, false] : [f.value]
   }
   const written = (name: string): boolean => {
     const p = provenProperty(options, scope, name)
@@ -475,12 +489,16 @@ function optionsEvidence(
   for (const head of flag('head')) {
     for (const get of flag('get')) methods.add(head ? 'HEAD' : get ? 'GET' : 'POST')
   }
+  const head = proven('head')
   return {
     methods: [...methods].sort(),
     unstable:
       argumentKeys(options, scope, access).unstable !== undefined ||
       !written('head') ||
       !written('count'),
+    // the request is sent HEAD when a literal `head: true` is written, as it is for the SDK whatever the types widen:
+    // the planned methods keep the alternatives the strict consumer asks for, this says which one is sent
+    head: typeof head === 'object' && head.value,
   }
 }
 
@@ -791,6 +809,7 @@ export class FileScanner {
             keys: sent.keys,
             maybe: sent.maybe,
             methods: options.methods,
+            ...(options.head ? { sentHead: true as const } : {}),
           },
           select: ['*'],
           request: call,
@@ -830,9 +849,10 @@ export class FileScanner {
         const select = selectValues(args[0], scope, this.access)
         const request = recv.request ?? call
         if (!recv.request) this.startHeld(request, recv.held, scope)
+        // whether or not the candidate resolves (`select(columns[0])` of a held array does not): a warned request is
+        // not graded by the select it may have lost (`WarnedRequests`)
         if (
           args[0] &&
-          select &&
           scope.file === this.fileName &&
           classify(args[0], scope, this.access).kind === 'changed'
         ) {
@@ -855,9 +875,13 @@ export class FileScanner {
           )
         }
         // a head that is proven `true` is the only value that sends HEAD (a non-literal one keeps today's grading, a
-        // warning of the request); an earlier select's head stays
-        const head = options?.methods.length === 1 && options.methods[0] === 'HEAD'
-        return { ...recv, root: head ? { ...recv.root, head: true } : recv.root, select, request }
+        // warning of the request), whether the types widen it or not; an earlier select's head stays
+        return {
+          ...recv,
+          root: options?.head ? { ...recv.root, head: true } : recv.root,
+          select,
+          request,
+        }
       }
       default:
         return recv
@@ -1365,11 +1389,14 @@ export class FileScanner {
     receiver: Node
   ): Widening | undefined {
     // a read that sends HEAD has no body: its data is `null` whatever the change does to the rows, the embeds or the
-    // format, and none of them touches the count the type reads. A reselection may (its `count` option), so it stays
-    // a finding. Precision loss: a head option set after the change is not seen (the change reads the builder it names)
+    // format, and none of them touches the count the type reads. A reselection may (its `count` option) and so may
+    // `explain`, which replaces `Accept`: the plan response has no `Content-Range`, so a count becomes `null`; both stay
+    // a finding. Precision loss: a head option set after the change is not seen (the change reads the builder it names),
+    // and an `explain` is a finding where no count is asked for
     const chain = this.chainOf(receiver, scope)
     const { root, request } = chain
-    if (root?.type === 'relation' && root.method === 'GET' && root.head && name !== 'select') {
+    const metadata = name === 'select' || name === 'explain'
+    if (root?.type === 'relation' && root.method === 'GET' && root.head && !metadata) {
       return undefined
     }
     // the argument of a `match` whose every key may be `undefined`, which then sends nothing
@@ -1427,6 +1454,8 @@ export class FileScanner {
     }
     if (!root || !request || createdIn(receiver, request)) return undefined
     if (RESPONSE_MODIFIERS.has(name)) {
+      // an rpc call whose own options send HEAD reads no body: a modifier of the body changes nothing it reads
+      if (root.type === 'function' && root.sentHead && !metadata) return undefined
       return { reason: `\`${name}\` changes the response, not the builder's type` }
     }
     if (name === 'select') {
@@ -1438,12 +1467,14 @@ export class FileScanner {
         MATCH_METHOD_SET.has(name) ||
         REFERENCED_TABLE_METHOD_SET.has(name))
     ) {
-      // the calls as the request sends them: a select with a proven head turns a GET into a HEAD (the generator grades
-      // a call sent with HEAD alone by what it does not have, a body)
+      // the calls as the request sends them: options with a literal head send every call as HEAD, and a select with a
+      // proven head turns a GET into a HEAD (the generator grades a call sent with HEAD alone by what it does not
+      // have, a body)
       const rpc = this.targets(chain)
         .filter((t): t is FunctionTarget => t.kind === 'f')
         .map(
-          (t): FunctionTarget => (root.head && t.method === 'GET' ? { ...t, method: 'HEAD' } : t)
+          (t): FunctionTarget =>
+            root.sentHead || (root.head && t.method === 'GET') ? { ...t, method: 'HEAD' } : t
         )
       const reason = `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`
       // a `match` that may send nothing removes no row then: the generator grades it by the functions, as it does a
@@ -1569,8 +1600,9 @@ export class FileScanner {
       for (const [i, operand] of args.slice(1, name === 'not' ? 3 : 2).entries()) {
         // a spread stands for operands the scanner does not read, and none after it is where it is written: what it
         // spreads is graded as a value is, so one read out of an object that something else holds warns at the
-        // spread, and the loop stops either way (precision loss: a spread of a value nothing holds is quiet, though
-        // it may stand for any number of operands)
+        // spread. The loop goes on past a quiet spread, since a later operand may be held, and ends at the first
+        // warning (precision loss: a spread of a value nothing holds is quiet, though it may stand for any number of
+        // operands, and the operand read after it is the one written there, not the one the call reads)
         const spread = operand.type === 'SpreadElement'
         const {
           kind,
@@ -1593,7 +1625,7 @@ export class FileScanner {
             `the ${name === 'not' && i === 0 ? 'operator' : 'value'} of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer narrows on it`
           )
         }
-        if (spread) break
+        if (held) break
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
@@ -2060,7 +2092,34 @@ export class FileScanner {
         ) {
           this.checkEvidence(name, args, recv(), scope)
           this.recordOperands(name, args, recv(), scope)
+        } else if (name === 'explain') {
+          this.checkExplain(args[0], recv(), scope)
         }
+    }
+  }
+
+  /**
+   * The options of `explain` that change the response, a `format` that may change between a JSON plan and text: the
+   * consumer types the body from the one written. A warning where the options bag is held (`classify`: `changed`) or the
+   * `format` is read out of an object that something else holds; the other flags change the contents of the plan only,
+   * and a bag or a format the scanner does not see (a parameter) is quiet, as any such value is. Precision loss: a held
+   * bag warns though the change may leave `format` alone.
+   */
+  private checkExplain(options: Node | undefined, recv: Chain, scope: Scope): void {
+    if (!options || !recv.request || scope.file !== this.fileName) return
+    const bag = classify(options, scope, this.access)
+    const format = provenProperty(options, scope, 'format')
+    const held =
+      bag.kind === 'changed' ||
+      (format !== 'absent' &&
+        format !== 'unknown' &&
+        classify(format.value, format.scope, this.access).kind === 'changed')
+    if (held) {
+      this.warn(
+        options,
+        recv.request,
+        'the options of `explain` may differ from what is written: the format of the plan is not seen, and the consumer types the body from it'
+      )
     }
   }
 

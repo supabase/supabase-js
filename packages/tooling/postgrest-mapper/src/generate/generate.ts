@@ -246,8 +246,9 @@ export function judgeCoverage(
   const warnings: string[] = []
   const used = new Set<number>()
   // a call sent with HEAD alone has no body: its consumer's data is `null` and the SDK reads none, so no row a filter
-  // removes can contradict a type (precision loss: a head set by a select option, not a literal one of `rpc`, is not
-  // known); a call of another method is graded as before, and the plan of the call itself stays its own
+  // removes can contradict a type (the scanner maps a head that is a proven literal, written in the options of `rpc` or
+  // of a select on a call that sends GET, to HEAD; precision loss: one that is not a literal is not known); a call of
+  // another method is graded as before, and the plan of the call itself stays its own
   const answered = entries.map((entry) =>
     entry.rpc?.map((call) => (call.method === 'HEAD' ? 'rows' : answerOf(call)))
   )
