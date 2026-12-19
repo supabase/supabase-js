@@ -85,8 +85,8 @@ describe('embeds that share a key without an alias', () => {
       `supabase.from('messages').select('...users(username, data), ...channels(data)')`
     )
     const entry = onlyEntry(text)
-    // the key `data` is the value of the later spread
-    expect(entry).toContain("path: ['users']; outputs: [['username']]")
+    // the key `data` is the value of either spread: a referenced operation can move the earlier one to the back
+    expect(entry).toContain("path: ['users']; outputs: [['username'], ['data']]")
     expect(entry).toContain("path: ['channels']; outputs: [['data']]")
     expect(typecheckConsumer({ files: { 'db.d.ts': text } }).byFile.get('db.d.ts') ?? []).toEqual(
       []
