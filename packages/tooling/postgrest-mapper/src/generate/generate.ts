@@ -57,7 +57,12 @@ import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
 import type { Tracer } from '../tracer'
-import { FAILING_COVERAGE, type CoverageEntry, type CoverageKind } from '../types'
+import {
+  FAILING_COVERAGE,
+  type CoverageEntry,
+  type CoverageKind,
+  type FunctionTarget,
+} from '../types'
 import {
   CACHE_FORMAT,
   cacheDirectoryOf,
@@ -82,6 +87,7 @@ import {
   planRequestOf,
   planRpcOf,
   rpcRequestOf,
+  variantsOf,
 } from './requests'
 import type { RpcPlanKey } from './requests'
 
@@ -212,14 +218,14 @@ export interface CoverageFinding {
  * the `unresolved` option accepts (same file, same kind) is reported as accepted. An acceptance that matches nothing is
  * reported too: it outlived the code it was for.
  *
- * A finding that names rpc functions (`CoverageEntry.rpc`) is dropped when `answersWithRows` says every call planned
- * for each of them answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type.
+ * A finding that names the calls of its rpc root (`CoverageEntry.rpc`) is dropped when `answersWithRows` says each of
+ * them is planned and answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type.
  */
 export function judgeCoverage(
   entries: readonly CoverageEntry[],
   dispositions: NonNullable<PostgrestMapperOptions['unresolved']>,
   projectDir: string,
-  answersWithRows: (fn: string) => boolean
+  answersWithRows: (call: FunctionTarget) => boolean
 ): { failures: CoverageFinding[]; warnings: string[] } {
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
@@ -972,16 +978,33 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
-    /** Whether every call planned for the function answers with a set (a plan that failed, or none, does not say so) */
-    const answersWithRows = (fn: string): boolean => {
+    const rpcKeyById = new Map(rpcKeys.map((k) => [k.id, k]))
+    /**
+     * Whether every call of an rpc root answers with a set: the calls planned for its own schemas, key-set variants
+     * (`variantsOf`, as `planRpcOf` planned them) and method, each with the root's default select. A plan that failed,
+     * none for a variant, or no function of that name in any of the schemas does not say so: another overload, method or
+     * schema of the same name is another call, and says nothing about this one.
+     */
+    const answersWithRows = (target: FunctionTarget): boolean => {
+      if (target.schemas === 'exposed') return false
       let planned = false
-      for (const k of rpcKeys) {
-        if (k.function !== fn) continue
-        const outcome = outcomeOf(k.id)
-        if (outcome && 'error' in outcome && dropped(k.id, k.exact, k.schemaCount)) continue
-        const form = outcome && 'plan' in outcome ? outcome.plan.form : null
-        if (form !== 'rowset' && form !== 'setof-scalar') return false
-        planned = true
+      for (const schema of target.schemas) {
+        const overloads = signatures.get(relationKey(schema, target.function))
+        if (!overloads) continue
+        for (const variant of variantsOf(target.keys, overloads)) {
+          const k = rpcKeyById.get(
+            callIdOf(
+              { schema, function: target.function, keys: variant.keys, method: target.method },
+              '*'
+            )
+          )
+          if (!k) return false
+          const outcome = outcomeOf(k.id)
+          if (outcome && 'error' in outcome && dropped(k.id, k.exact, k.schemaCount)) continue
+          const form = outcome && 'plan' in outcome ? outcome.plan.form : null
+          if (form !== 'rowset' && form !== 'setof-scalar') return false
+          planned = true
+        }
       }
       return planned
     }

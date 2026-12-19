@@ -66,7 +66,8 @@ async function generate(...extra: string[]) {
     env: { ...process.env },
     ...(wasm ? { deps: { wasmPath: wasm } } : {}),
   })
-  return { code, stdout, stderr }
+  // the fixtures export their builders: that is an `escaped-builder` warning, which this suite does not look at
+  return { code, stdout, stderr: stderr.replace(/^warning: \S+ escaped-builder: .*\n/gm, '') }
 }
 
 const read = (name: string): string => readFileSync(join(project.dir, name), 'utf8')
