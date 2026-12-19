@@ -151,15 +151,47 @@ export interface CallVariant {
 }
 
 /**
+ * The key sets a call with several overloads can serialize that an overload takes, and whether this lists all of them.
+ *
+ * The call carries the keys written for sure and any subset of `maybe`, the keys whose value may be `undefined` and so
+ * be dropped from the request. An overload selects a key set `K` when `required <= K <= required + optional`, or
+ * whatever `K` is when it takes the whole body. So a maybe-key that the overload requires is sent whenever it is
+ * selected, one it does not take is dropped whenever it is selected, and only its optional keys that may be absent
+ * vary: the sets are the overload's fixed keys plus any subset of those. Only these are planned (any other subset
+ * selects no overload, an error that is not planned for a guessed key set either), so the bound counts the keys that
+ * vary, not the keys the scanner could not prove defined. Precision loss: more than `MAX_MAYBE_KEYS` varying keys of one
+ * overload are not all enumerated, the first ones only (`complete` is false).
+ */
+function serializedKeySets(
+  literal: readonly string[],
+  maybe: readonly string[],
+  signatures: readonly RoutineSignature[]
+): { sets: string[][]; complete: boolean } {
+  const absent = maybe.filter((k) => literal.includes(k))
+  const sure = literal.filter((k) => !absent.includes(k))
+  const sets: string[][] = []
+  let complete = true
+  for (const s of signatures) {
+    if (!s.body && !sure.every((k) => s.required.includes(k) || s.optional.includes(k))) continue
+    const need = s.body ? [] : s.required.filter((k) => !sure.includes(k))
+    if (!need.every((k) => absent.includes(k))) continue
+    const vary = absent.filter((k) => !need.includes(k) && (s.body || s.optional.includes(k)))
+    if (vary.length > MAX_MAYBE_KEYS) complete = false
+    sets.push(...subsetsOf([...sure, ...need], vary.slice(0, MAX_MAYBE_KEYS)))
+  }
+  return { sets, complete }
+}
+
+/**
  * The key sets to plan for an rpc target. A function with one overload is planned at the two ends of its signature,
  * its required keys and all of its keys, whatever the call passes; a literal key set outside that range (which no
  * overload takes) is planned as written, to say why. A function with several overloads is planned per key set, as
- * PostgREST picks the overload by it: every key set the call can serialize, which is the keys it carries for sure plus
- * any subset of `maybe`, the keys whose value may be `undefined` and so be dropped from the request (the consumer looks
- * up the same sets); an unknown key set per overload, its required keys plus every subset of its optional ones. Whether
- * the overloads a key may stand for are optional says nothing about the call: a key written with a literal value is
- * always sent. Only the set with every key is exact (a smaller one is a guess that need not match any overload).
- * Precision loss: more than `MAX_MAYBE_KEYS` maybe-keys are not enumerated, the rest are taken as sent (`canEnumerate`).
+ * PostgREST picks the overload by it: the key set as written, and every other key set the call can serialize that an
+ * overload takes (`serializedKeySets`: the keys it carries for sure plus any subset of `maybe`, the keys whose value may
+ * be `undefined`; the consumer looks up the same sets); an unknown key set per overload, its required keys plus every
+ * subset of its optional ones. Whether the overloads a key may stand for are optional says nothing about the call: a
+ * key written with a literal value is always sent. Only the set with every key is exact (a smaller one is a guess that
+ * need not match any overload).
  */
 export function variantsOf(
   keys: readonly string[] | null,
@@ -199,9 +231,8 @@ export function variantsOf(
     }
   } else {
     const literal = [...keys].sort()
-    const absent = maybe.filter((k) => literal.includes(k)).slice(0, MAX_MAYBE_KEYS)
-    const rest = literal.filter((k) => !absent.includes(k))
-    for (const set of subsetsOf(rest, absent))
+    add({ keys: literal, exact: true })
+    for (const set of serializedKeySets(literal, maybe, signatures).sets)
       add({ keys: set, exact: set.length === literal.length })
   }
   return [...seen.values()].sort((a, b) => {
@@ -212,17 +243,21 @@ export function variantsOf(
 }
 
 /**
- * Whether `variantsOf` lists every key set a call can serialize. A function with one overload answers the same
- * whatever the key set (a set outside its signature is an error), so its ends say it all. With several overloads the
- * answer depends on the key set, which needs the key set written as an object literal with at most `MAX_MAYBE_KEYS`
- * keys that may be absent: an unknown key set, or more maybe-keys, leave dispatches out.
+ * Whether `variantsOf` lists every key set a call can serialize that an overload takes. A function with one overload
+ * answers the same whatever the key set (a set outside its signature is an error), so its ends say it all. With
+ * several overloads the answer depends on the key set: an unknown key set is listed per overload, which needs each to
+ * have at most `MAX_MAYBE_KEYS` optional keys; a key set written as an object literal is listed unless an overload has
+ * more keys that vary than that (`serializedKeySets`).
  */
 export function canEnumerate(
   keys: readonly string[] | null,
   maybe: readonly string[],
   signatures: readonly RoutineSignature[]
 ): boolean {
-  return signatures.length === 1 || (keys !== null && maybe.length <= MAX_MAYBE_KEYS)
+  if (signatures.length === 1) return true
+  return keys === null
+    ? signatures.every((s) => s.optional.length <= MAX_MAYBE_KEYS)
+    : serializedKeySets(keys, maybe, signatures).complete
 }
 
 /** One (key set, method) of an rpc `SupabaseSelects` entry to plan. */

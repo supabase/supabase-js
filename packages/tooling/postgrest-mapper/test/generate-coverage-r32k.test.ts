@@ -1,0 +1,126 @@
+import type { AcquiredSchema } from '../src'
+import { acquireFromStack } from './support/acquired'
+import { TYPE_HELPERS, typecheckConsumer } from './support/consumer'
+import { generateResult } from './support/declarations'
+
+/**
+ * Round 32, scanner coverage of rpc calls (`s112_search`, migration 112, and the earlier `s106_pick`, one row for no
+ * key and a set for `p`; `get_user_recent_messages`, two overloads that both answer with a set).
+ * - F4: seven keys written as identifiers are all maybe-keys, more than the six the planner enumerates. The call is
+ *   still planned for the key sets that select an overload, as the strict consumer asks for them.
+ * - F5: an unknown `args` object dispatches to one of the overloads, which are all listed.
+ * - F12: the POST body is serialized when the request runs, so an `args` object that is read again may have changed.
+ */
+let acquired: AcquiredSchema
+beforeAll(async () => {
+  acquired = await acquireFromStack()
+}, 120_000)
+
+/** `<line> <kind>` of every finding that fails the run for `body`, written in a function of `supabase` */
+async function findings(body: string, params = 'name: string'): Promise<string[]> {
+  const source = `declare const supabase: any
+export async function f(${params}) {
+${body}
+}
+`
+  const { coverage } = await generateResult(acquired, source)
+  return coverage.map((c) => `${c.line} ${c.kind}`)
+}
+
+const HELPERS = `${TYPE_HELPERS}
+type Ok<P> = Awaited<P> extends infer R ? (R extends { error: null } ? R : never) : never
+export type Data<P> = Ok<P> extends { data: infer D } ? D : never
+`
+
+describe('F4: more maybe-keys than the planner enumerates', () => {
+  const APP = `import type { PostgrestClient } from '@supabase/postgrest-js'
+import type { Data, Equal, Expect } from './helpers'
+declare const supabase: PostgrestClient
+declare const a: number, b: number, c: number, d: number, e: number, f: number
+declare const z: number | undefined
+// a..f are required, z has a default: z is the only key the consumer may find absent, and the only call asks for both sets
+const seven = supabase.rpc('s112_search', { a, b, c, d, e, f, z })
+export type Seven = Expect<Equal<Data<typeof seven> extends { username: string }[] ? true : false, true>>
+`
+
+  it('plans the six-key and the seven-key calls a strict consumer asks for', async () => {
+    const result = await generateResult(acquired, APP)
+    expect(result.diagnostics).toEqual([])
+    const checked = typecheckConsumer({
+      files: { 'db.d.ts': result.text, 'helpers.ts': HELPERS, 'app.ts': APP },
+    })
+    expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
+    expect(checked.byFile.get('app.ts') ?? []).toEqual([])
+    const keys = [...result.text.matchAll(/^\s+keys: ('a' \| 'b'[^\n]*)$/gm)].map((m) => m[1])
+    expect(keys.sort()).toEqual([
+      "'a' | 'b' | 'c' | 'd' | 'e' | 'f'",
+      "'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'z'",
+    ])
+  }, 240_000)
+
+  it('is not a finding when every key set that selects an overload answers with a set', async () => {
+    expect(
+      await findings(
+        `  const q = supabase.rpc('s112_search', { a, b, c, d, e, f, z })
+  q.limit(0)
+  await q`,
+        'a: number, b: number, c: number, d: number, e: number, f: number, z: number | undefined'
+      )
+    ).toEqual([])
+  }, 120_000)
+})
+
+describe('F5: an unknown args object whose overloads are all listed', () => {
+  it('is not a finding when every overload answers with a set', async () => {
+    expect(
+      await findings(
+        `  const q = supabase.rpc('get_user_recent_messages', args)
+  q.limit(10)
+  return await q`,
+        'args: { user_id: number } | { user_name: string }'
+      )
+    ).toEqual([])
+  }, 120_000)
+
+  it('is one when an overload answers with a row', async () => {
+    expect(
+      await findings(
+        `  const q = supabase.rpc('s106_pick', args)
+  q.limit(0)
+  return await q`,
+        'args: { p: number } | Record<string, never>'
+      )
+    ).toEqual(['4 discarded-widening'])
+  }, 120_000)
+})
+
+describe('F12: the argument object a POST request keeps', () => {
+  it('is not evidence once it is changed before the request runs', async () => {
+    expect(
+      await findings(`  const args = { p: 1 }
+  const q = supabase.rpc('s106_pick', args)
+  Object.assign(args, { p: undefined })
+  q.limit(0)
+  await q.throwOnError()`)
+    ).toEqual(['6 discarded-widening'])
+  }, 120_000)
+
+  it('is not evidence when it is also handed on', async () => {
+    expect(
+      await findings(`  const args = { p: 1 }
+  const q = supabase.rpc('s106_pick', args)
+  JSON.parse(name, () => args)
+  q.limit(0)
+  await q`)
+    ).toEqual(['6 discarded-widening'])
+  }, 120_000)
+
+  it('is evidence while the call is the only use of it', async () => {
+    expect(
+      await findings(`  const args = { p: 1 }
+  const q = supabase.rpc('s106_pick', args)
+  q.limit(0)
+  await q`)
+    ).toEqual([])
+  }, 120_000)
+})
