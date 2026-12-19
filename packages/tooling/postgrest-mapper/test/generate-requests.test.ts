@@ -240,7 +240,10 @@ describe('the key sets planned for an rpc target', () => {
     expect(canEnumerate(seven, seven, overloads)).toBe(true)
     const optional = [sig([], seven), sig(['x'], [])]
     expect(canEnumerate(seven.slice(0, 6), seven.slice(0, 6), optional)).toBe(true)
-    expect(canEnumerate(seven, seven, optional)).toBe(false)
+    // one tail key past the bound is fully enumerated; two are not (generate-requests-r38e)
+    expect(canEnumerate(seven, seven, optional)).toBe(true)
+    const eight = [...seven, 'h']
+    expect(canEnumerate(eight, eight, [sig([], eight), sig(['x'], [])])).toBe(false)
     expect(canEnumerate(null, [], overloads)).toBe(true)
     expect(canEnumerate(null, [], optional)).toBe(false)
     // one overload answers the same whatever is sent

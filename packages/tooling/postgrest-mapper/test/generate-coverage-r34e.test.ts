@@ -58,13 +58,29 @@ export type Search = Expect<Equal<Data<typeof q> extends { username: string }[] 
 })
 
 describe('F9: a set whose other key sets are dispatch errors', () => {
-  it('is not a finding when an unknown object may carry no key of two overloads that default every argument', async () => {
+  // `s114_both(a)` and `s114_both(b)` are two set-returning overloads that default every argument: a call without a key
+  // is ambiguous (PGRST203). `{ a }` with `a` possibly `undefined` is the call of the integer overload or that
+  // ambiguous one, and the ambiguous one is a guessed key set: it answers with an error, not a row, so it is left out of
+  // the grading of the set-only coverage (`answersWithRows`). A stable literal, not an unknown object: that one warns
+  // (generate-coverage-r36e), which suppresses the finding before any key set is graded.
+  it('is not a finding when the key of the overload that answers a set may be absent', async () => {
     expect(
       await findings(
-        `  const q = supabase.rpc('s114_both', args)
+        `  const q = supabase.rpc('s114_both', { a })
   q.limit(0)
   return await q`,
-        'args: { a: number } | { b: string }'
+        'a: number | undefined'
+      )
+    ).toEqual([])
+  }, 120_000)
+
+  it('is not a finding when a conditional value of a literal may leave the key out', async () => {
+    expect(
+      await findings(
+        `  const q = supabase.rpc('s114_both', { a: flag ? 1 : undefined })
+  q.limit(0)
+  return await q`,
+        'flag: boolean'
       )
     ).toEqual([])
   }, 120_000)

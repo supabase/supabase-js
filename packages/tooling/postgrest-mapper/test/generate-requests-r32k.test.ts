@@ -33,10 +33,13 @@ describe('F4: the key sets a call can serialize that select an overload', () => 
     ])
   })
 
-  it('keeps the dispatch incomplete when one overload has more than six optional maybe-keys', () => {
+  it('keeps the dispatch incomplete when one overload has more than seven optional maybe-keys', () => {
     const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
     const many = [sig([], optional), sig(['x'], [])]
-    expect(canEnumerate(optional, optional, many)).toBe(false)
+    // seven varying keys leave one tail key, which is fully enumerated (generate-requests-r38e); eight do not
+    expect(canEnumerate(optional, optional, many)).toBe(true)
+    const eight = [...optional, 'h']
+    expect(canEnumerate(eight, eight, [sig([], eight), sig(['x'], [])])).toBe(false)
     // the first six vary with the last one sent or absent, and each key that is the one left out (see
     // generate-requests-r34e and generate-requests-r36e)
     const sets = keysOf(optional, many, optional)

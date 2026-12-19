@@ -159,9 +159,10 @@ export interface CallVariant {
  * selected, one it does not take is dropped whenever it is selected, and only its optional keys that may be absent
  * vary: the sets are the overload's fixed keys plus any subset of those. Only these are planned (any other subset
  * selects no overload, an error that is not planned for a guessed key set either), so the bound counts the keys that
- * vary, not the keys the scanner could not prove defined. Precision loss: with more than `MAX_MAYBE_KEYS` varying keys
- * the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is false);
- * a call that sends some of the later ones and leaves out two or more of the others is not planned.
+ * vary, not the keys the scanner could not prove defined. With `MAX_MAYBE_KEYS + 1` varying keys the one tail key is
+ * sent or absent next to every subset of the first ones: every key set, so `complete`. Precision loss: with more than
+ * that the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is
+ * false); a call that sends some of the later ones and leaves out two or more of the others is not planned.
  */
 function serializedKeySets(
   literal: readonly string[],
@@ -182,7 +183,8 @@ function serializedKeySets(
     const tail = vary.slice(MAX_MAYBE_KEYS)
     sets.push(...subsetsOf([...fixed, ...tail], head))
     if (tail.length > 0) {
-      complete = false
+      // one tail key is fully enumerated (sent or absent next to every subset of the head); more are not
+      if (tail.length > 1) complete = false
       sets.push(...subsetsOf(fixed, head))
       for (const k of vary) sets.push([...fixed, ...vary.filter((v) => v !== k)].sort())
     }
@@ -255,7 +257,7 @@ export function variantsOf(
  * answers the same whatever the key set (a set outside its signature is an error), so its ends say it all. With
  * several overloads the answer depends on the key set: an unknown key set is listed per overload, which needs each to
  * have at most `MAX_MAYBE_KEYS` optional keys and none to take the whole body; a key set written as an object literal
- * is listed unless an overload has more keys that vary than that (`serializedKeySets`).
+ * is listed unless an overload has more than `MAX_MAYBE_KEYS + 1` keys that vary (`serializedKeySets`).
  */
 export function canEnumerate(
   keys: readonly string[] | null,

@@ -187,9 +187,10 @@ describe('a routine is described once, for the database type and the planned cal
     expect(partial.requiredKeys).toEqual(['', 'n'])
     expect(partial.allowedKeys).toEqual(['', 'n', 'm'])
 
-    // transport: a stable function takes GET and HEAD, a volatile one POST; a lone unnamed json parameter is the body
+    // transport: a function takes GET and HEAD whatever its volatility (a read-only plan), a lone unnamed json parameter
+    // is the body and a POST
     expect(only('get_status').methods).toEqual(['GET', 'HEAD', 'POST'])
-    expect(only('set_users_offline').methods).toEqual(['POST'])
+    expect(only('set_users_offline').methods).toEqual(['GET', 'HEAD', 'POST'])
     expect(only('int_array_upto').methods).toEqual(['GET', 'HEAD', 'POST'])
     const body = only('polymorphic_function_with_unnamed_jsonb')
     expect(body.transport.body).toBe('jsonb')
