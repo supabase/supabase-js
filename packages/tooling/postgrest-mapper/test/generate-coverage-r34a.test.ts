@@ -31,13 +31,14 @@ ${body}
 }
 
 describe('F1: a match object that may have changed before the call', () => {
-  it('is a finding when a property is added to it first', async () => {
-    const { findings } = await generate(`  const filters = {}
+  it('is a warning (round 36, no longer a finding) when a property is added to it first', async () => {
+    const { findings, warnings } = await generate(`  const filters = {}
   Object.assign(filters, { username: 'missing' })
   const q = supabase.rpc('function_returning_row')
   q.match(filters)
   await q.throwOnError()`)
-    expect(findings).toEqual(['6 discarded-widening'])
+    expect(findings).toEqual([])
+    expect(warnings).toEqual([expect.stringMatching(/:6:\d+ escaped-builder: /)])
   }, 120_000)
 
   it('is no change while it is the empty literal, nothing else reads it', async () => {
