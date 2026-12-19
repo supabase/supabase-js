@@ -262,6 +262,10 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
 // rebuilt from its element. The row the descriptor keeps is the list that holds `T` (`Listed`), because `Card` takes
 // the element out of a one-cardinality row again: an element that is an array (a document `[[1]]`) must not lose a level.
 // A descriptor that inherits its base (a dynamic projection) takes the base of the call (`Base`, `M['base']`).
+// That descriptor is marked (`listed`), so a second replacement states the element again instead of reading the list as a
+// set of scalars (`cast<number[]>().cast<number[]>()` stays `number[] | null`). A replacement of a call whose forms differ
+// in cardinality (`Base` is not 'one') gives `unknown` to a member that is one value that may be an array: the element the
+// declaration states is not the document that member answers with. Precision loss.
 // Precision loss: a row that proves nothing (`unknown`, an opaque projection) may be an array, so a dynamic projection of
 // one value that is no scalar (a composite row) answers `unknown` after the same replacement.
 // An untyped call (an `any` row, as `rpc()` on an untyped client) is that same one value that may be an array, but it
@@ -273,14 +277,24 @@ export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
   ? E extends Scalars
     ? [Card] extends ['one']
       ? Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
-      : Desc<T, {}, {}, Bs> & (E extends { one: infer W } ? ScalarOne<W> : Scalars)
+      : E extends { listed: true }
+        ? // the listed descriptor made after `maybeSingle()` is no set of scalars: replacing it again states the element again
+          Desc<Listed<T>, {}, {}, Bs> &
+            (E extends { one: infer W } ? ScalarOne<W> : Scalars) & { listed: true }
+        : Desc<T, {}, {}, Bs> & (E extends { one: infer W } ? ScalarOne<W> : Scalars)
     : [Card, Bs extends 'inherit' ? Base : Bs] extends ['maybe', 'one']
       ? MayBeArray<E> extends true
-        ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<unknown>
+        ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<unknown> & { listed: true }
         : AnyRow<E> extends true
-          ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<any>
+          ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<any> & { listed: true }
           : Desc<T, {}, {}, Bs>
-      : Desc<T, {}, {}, Bs>
+      : [Card, Bs, [Base] extends ['one'] ? true : false] extends ['default', 'one', false]
+        ? // a call whose forms differ in cardinality (`Base` is not 'one') states the element of an array, which is not
+          // the document a member that is one value answers with: an array may be that document
+          MayBeArray<E> extends true
+          ? Desc<unknown, {}, {}, Bs>
+          : Desc<T, {}, {}, Bs>
+        : Desc<T, {}, {}, Bs>
   : Desc<T>
 // an `any` row (an untyped client) is no array: `MayBeArray` stays false for it (a `single()` there says `any`)
 type AnyRow<E> = E extends { row: infer W } ? IsAny<W> : false

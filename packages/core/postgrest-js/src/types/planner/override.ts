@@ -4,17 +4,31 @@ import type { MState } from './lookup'
 // ---------------------------------------------------------------- overrideTypes
 // `overrideTypes` works on the result as the caller sees it: an array for rows, one object after `.single()`, and
 // `| null` after `.maybeSingle()`. An array result takes an array override and a single row an object. A `null` on
-// either side is set aside, and the check is not distributive: a nullable array stays one array. A result that proves
-// nothing (`unknown`: a dynamic projection, a function that returns `unknown`) has nothing to contradict, so it takes any.
+// either side is set aside, and the check is not distributive: a nullable array stays one array. A declaration of
+// `null` alone says nothing of a shape, and a readonly array is an array. A result that proves nothing (`unknown`: a
+// dynamic projection, a function that returns `unknown`) has nothing to contradict, so it takes any; so does one that
+// admits arrays and other values (the generated `Json`, a dispatch between a set and one value): the declaration is
+// kept whole there, `Shape` being the only thing a refusal looks at.
+type Shape<T> = [NonNullable<T>] extends [never]
+  ? 'none'
+  : [NonNullable<T>] extends [readonly unknown[]]
+    ? 'array'
+    : [Extract<NonNullable<T>, readonly unknown[]>] extends [never]
+      ? 'plain'
+      : 'mixed'
 export type OverrideValid<Result, New> = unknown extends Result
   ? true
-  : [NonNullable<Result>] extends [any[]]
-    ? [NonNullable<New>] extends [any[]]
+  : Shape<New> extends 'none'
+    ? true
+    : Shape<Result> extends 'mixed'
       ? true
-      : false
-    : [NonNullable<New>] extends [any[]]
-      ? false
-      : true
+      : Shape<Result> extends 'array'
+        ? Shape<New> extends 'array'
+          ? true
+          : false
+        : Shape<New> extends 'array'
+          ? false
+          : true
 
 export type OverrideMismatch<Result> = [NonNullable<Result>] extends [any[]]
   ? InvalidMethodError<'Type mismatch: Cannot cast array result to a single object. Use .overrideTypes<Array<YourType>> for array results or .single() to convert the result to a single object'>
@@ -32,7 +46,7 @@ type MergeExplicit<New, Row> = {
       ? // an embedded relation (array)
         New[K] extends any[]
         ? Row[K] extends any[]
-          ? Array<Simplify<MergeDeep<NonNullable<New[K][number]>, NonNullable<Row[K][number]>>>>
+          ? Array<MergeElem<New[K][number], Row[K][number]>>
           : New[K]
         : // both objects, a possible null aside: the override decides the nullability
           IsPlainObject<NonNullable<New[K]>> extends true
@@ -50,15 +64,31 @@ type MergeExplicit<New, Row> = {
 type MergeDeep<New, Row> = Simplify<
   MergeExplicit<New, Row> & (string extends keyof Row ? { [K: string]: Row[string] } : {})
 >
+// only an object row merges, with the null it admits aside: an element that is a primitive, an array, null or a union of
+// those is the declaration's, whole (the object-key merge would collapse `number[] | null` to an object without null)
+type IsRow<T> = [T] extends [never]
+  ? false
+  : [T] extends [readonly unknown[]]
+    ? false
+    : [T] extends [object]
+      ? true
+      : false
+type MergeElem<N, R> =
+  IsRow<NonNullable<N>> extends true
+    ? Simplify<MergeDeep<NonNullable<N>, NonNullable<R>>> | Extract<N, null | undefined>
+    : N
 
-// `merge: false` replaces the result, anything else merges: an array override merges element by element
+// `merge: false` replaces the result, anything else merges: an array override merges element by element. A result that
+// admits arrays and other values (`Shape` 'mixed') has no one shape to merge with: the declaration is kept whole.
 type MergePartial<New, Result, Options> = Options extends { merge: false }
   ? New
-  : Result extends any[]
-    ? New extends any[]
-      ? Array<Simplify<MergeDeep<New[number], Result[number]>>>
-      : never
-    : Simplify<MergeDeep<New, Result>>
+  : Shape<Result> extends 'mixed'
+    ? New
+    : Result extends any[]
+      ? New extends readonly unknown[]
+        ? Array<MergeElem<New[number], Result[number]>>
+        : never
+      : MergeElem<New, Result>
 
 // the new result: the override over a result that may be `null`, which stays. A result that proves nothing (`any`,
 // `unknown`) has nothing to merge with: the override applies as is.
@@ -75,7 +105,9 @@ export type OverrideData<Result, New, Options> = unknown extends Result
 // `Result` is the result the override replaces (omitted for an untyped one, whose shape is unknown). After
 // `.maybeSingle()` a result that is an array is one element that is an array (a set of arrays), and an override over a
 // result that proves nothing states the element: the list's array is already gone, so the array stays, whole.
-// `OverrideValid` makes the override an array for a result that is one too.
+// `OverrideValid` makes the override an array for a result that is one too. A result that admits arrays and other values
+// (`Shape` 'mixed': the generated `Json`) has no element to take out of the declaration, which stays whole: a declaration
+// of `number[] | number` keeps its array.
 // `E` is the descriptor replaced: an element it can carry as NULL (a set of `int4` that holds one, one nullable scalar,
 // the one-value member of a dispatch) stays one where the override admits `null`, which `.maybeSingle()` takes for its
 // own (no row) and strips. A row that cannot be NULL keeps the strip, so a later `single()` still proves it. Precision
@@ -90,7 +122,7 @@ export type OverrideRow<
 > = M['card'] extends 'maybe'
   ? unknown extends Result
     ? KeepsNull<NonNullable<Data>, New, E>
-    : [NonNullable<Result>] extends [readonly unknown[]]
+    : Shape<Result> extends 'array' | 'mixed' | 'none'
       ? KeepsNull<NonNullable<Data>, New, E>
       : KeepsNull<RowOf<NonNullable<Data>>, New, E>
   : [KeepsWhole<M>] extends [true]
@@ -103,7 +135,7 @@ type KeepsWhole<M extends MState> = M['card'] extends 'one'
   : [M['base']] extends ['one']
     ? true
     : false
-type RowOf<D> = D extends (infer U)[] ? U : D
+type RowOf<D> = D extends readonly (infer U)[] ? U : D
 type KeepsNull<Row, New, E> = [null] extends [E extends { row: infer W } ? W : never]
   ? [null] extends [New]
     ? Row | null

@@ -797,6 +797,14 @@ element, and an element that can itself be `NULL` (a set of `int4` that holds on
 scalar) keeps it when the replacement admits `null`: `.maybeSingle().returns<number | null>().single()` is
 `{ pgrst_scalar: number | null }`. One value that may be an array (a scalar array, a `jsonb` document) replaced after
 `.maybeSingle()` has its element as the data, which cannot rebuild the value, so a later `.single()` is `unknown`.
+A result that admits arrays and other values (the generated `Json`, a dispatch between a set and one value) contradicts no
+declaration: it is taken as written, with its array alternative whole (`.returns<number[] | number | null>()` keeps
+`number[]`), and a readonly array or `null` is accepted wherever the mutable array is. A known array or one value still
+refuses the other shape. The default `overrideTypes` merge applies only to object rows: an element that is a primitive,
+`null`, an array or a union of those is the declaration's, whole, with its `null`. Replacing the same call twice after
+`.maybeSingle()` states the element again (`.maybeSingle().cast<number[]>().cast<number[]>()` stays `number[] | null`).
+Precision loss: a replacement over a call whose forms differ in cardinality gives `unknown` to a member that is one value
+that may be an array, because the element the declaration states is not the document that member answers with.
 
 ```ts
 const { data } = await supabase
