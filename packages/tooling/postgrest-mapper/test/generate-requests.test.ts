@@ -220,33 +220,29 @@ describe('the key sets planned for an rpc target', () => {
     ])
     // a key written with a literal value is always sent, whatever an overload says about it
     expect(keysOf(['a', 'b'], overloads)).toEqual([[['a', 'b'], false]])
-    // a key whose value may be undefined may be dropped from the request: every subset of them
+    // a key whose value may be undefined may be dropped from the request: the key sets an overload takes
     expect(keysOf(['a', 'b'], overloads, ['b'])).toEqual([
       [['a', 'b'], false],
       [['a'], false],
     ])
+    // (`b` and `[]` select no overload: `a` is required, `c` is not a key of the call)
     expect(keysOf(['a', 'b'], overloads, ['a', 'b'])).toEqual([
       [['a', 'b'], false],
       [['a'], false],
-      [['b'], false],
-      [[], false],
     ])
   })
 
   it('lists every key set of a call only when the overloads need it and it can', () => {
     const overloads = [sig(['a'], []), sig([], [])]
     expect(canEnumerate(['a'], [], overloads)).toBe(true)
-    expect(
-      canEnumerate(['a', 'b', 'c', 'd', 'e', 'f'], ['a', 'b', 'c', 'd', 'e', 'f'], overloads)
-    ).toBe(true)
-    expect(
-      canEnumerate(
-        ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
-        ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
-        overloads
-      )
-    ).toBe(false)
-    expect(canEnumerate(null, [], overloads)).toBe(false)
+    // the keys that vary are the optional keys an overload takes, however many keys may be absent
+    const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    expect(canEnumerate(seven, seven, overloads)).toBe(true)
+    const optional = [sig([], seven), sig(['x'], [])]
+    expect(canEnumerate(seven.slice(0, 6), seven.slice(0, 6), optional)).toBe(true)
+    expect(canEnumerate(seven, seven, optional)).toBe(false)
+    expect(canEnumerate(null, [], overloads)).toBe(true)
+    expect(canEnumerate(null, [], optional)).toBe(false)
     // one overload answers the same whatever is sent
     expect(canEnumerate(null, [], [sig(['a'], [])])).toBe(true)
   })

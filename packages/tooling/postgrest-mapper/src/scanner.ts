@@ -552,7 +552,10 @@ export class FileScanner {
         if (!args[0]) return recv
         const names = resolveStrings(args[0], scope)
         const a = args[1]
-        const sent = !a || isUndefinedLiteral(a) ? { keys: [], maybe: [] } : argumentKeys(a, scope)
+        const sent =
+          !a || isUndefinedLiteral(a)
+            ? { keys: [], maybe: [] }
+            : argumentKeys(a, scope, (b) => this.readOnce(b))
         return {
           schemas: recv.schemas,
           root: {
@@ -608,6 +611,45 @@ export class FileScanner {
         })
       )
     )
+  }
+
+  // -------------------------------------------------------------- reads of a variable
+  /** How often the file reads each variable name, every scope together (`readOnce`); an exported one counts twice */
+  private reads: Map<string, number> | undefined
+
+  /**
+   * Whether the program reads the variable `binding` once, which is the use being resolved: no other read can change
+   * the object it holds before the request that keeps it runs. Another file or a binding without a name in its scope
+   * (a default export) is read elsewhere for all this knows. Precision loss: the reads are counted by name over the
+   * whole file, so a name another scope reuses (or a harmless read, `args.p`) makes the variable read more than once.
+   */
+  private readOnce(binding: Binding): boolean {
+    if (binding.scope.file !== this.fileName) return false
+    let name: string | undefined
+    for (const [n, b] of binding.scope.bindings) if (b === binding) name = n
+    if (name === undefined) return false
+    if (!this.reads) {
+      const reads = new Map<string, number>()
+      const count = (node: Node, parent: Node | undefined): void => {
+        if (node.type === 'Identifier' && isReference(node, parent)) {
+          reads.set(node.name, (reads.get(node.name) ?? 0) + 1)
+        } else if (
+          node.type === 'ExportNamedDeclaration' &&
+          node.declaration?.type === 'VariableDeclaration'
+        ) {
+          for (const d of node.declaration.declarations as Node[]) {
+            if (d.id.type === 'Identifier') reads.set(d.id.name, (reads.get(d.id.name) ?? 0) + 2)
+          }
+        }
+        for (const key of visitorKeys[node.type] ?? []) {
+          const child = node[key] as unknown
+          for (const c of Array.isArray(child) ? child : [child]) if (isNode(c)) count(c, node)
+        }
+      }
+      count(this.graph.module(this.fileName)!.program, undefined)
+      this.reads = reads
+    }
+    return this.reads.get(name) === 1
   }
 
   // -------------------------------------------------------------- uses of builders

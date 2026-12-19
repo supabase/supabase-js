@@ -297,15 +297,19 @@ function isDefinedValue(node: Node, scope: Scope): boolean {
  * for sure, and any other key may be absent, whatever its value: the scanner has no types, so an identifier, a call or
  * a member may hold `undefined`. `keys` are the keys that may be sent, `maybe` the ones of them that may be absent (a
  * subset of `keys`); both sorted and unique. `undefined` when the object has a spread, a computed key that doesn't
- * resolve, or isn't an object literal at all. Precision loss: a value that no literal shows is a `maybe`, whatever its
- * type says.
+ * resolve, or isn't an object literal at all. A POST request keeps the object it is given and serializes it when it
+ * runs, so an object that a `const` holds is evidence only while `readOnce` says the program reads the `const` just
+ * here (nothing can change the object before the request runs): any other use makes the keys unknown. Precision loss:
+ * a value that no literal shows is a `maybe`, whatever its type says; an object read again is unknown, though the
+ * read may not change it.
  */
 export function argumentKeys(
   node: Node,
-  scope: Scope
+  scope: Scope,
+  readOnce: (binding: Binding) => boolean
 ): { keys: string[]; maybe: string[] } | undefined {
-  const { node: n, scope: s } = followConst(node, scope)
-  if (n.type !== 'ObjectExpression') return undefined
+  const { node: n, scope: s, followed } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression' || !followed.every(readOnce)) return undefined
   const keys = new Set<string>()
   const maybe = new Set<string>()
   for (const p of n.properties as Node[]) {
