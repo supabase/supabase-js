@@ -81,6 +81,11 @@ interface Chain {
    * request of its own. Two chains with the same request are one builder, however many variables hold it.
    */
   request: Node | undefined
+  /**
+   * Where a relation or schema name of the chain was read out of an object that something else holds (`holdsName`): the
+   * request the chain starts is created later (`select`, `insert`, ...), so it warns from there when it is created.
+   */
+  held?: number
 }
 /**
  * The select strings an argument stands for. No argument, or one that is `undefined` for sure (`provenUndefined`: an
@@ -715,7 +720,7 @@ export class FileScanner {
     switch (name) {
       case 'schema': {
         const schemas = args[0] ? (resolveStrings(args[0], scope) ?? 'unresolved') : undefined
-        return { ...recv, schemas }
+        return { ...recv, schemas, held: this.holdsName(args[0], scope, 'schema name', recv.held) }
       }
       case 'from': {
         if (!args[0]) return recv
@@ -725,6 +730,7 @@ export class FileScanner {
           root: { type: 'relation', names, method: 'GET' },
           select: ['*'],
           request: undefined,
+          held: this.holdsName(args[0], scope, 'relation name', recv.held),
         }
       }
       case 'rpc': {
@@ -779,19 +785,34 @@ export class FileScanner {
       case 'insert':
       case 'upsert':
       case 'update':
-      case 'delete':
-        return recv.root?.type === 'relation'
-          ? {
-              ...recv,
-              root: { ...recv.root, method: MUTATION_METHODS[name] },
-              select: ['*'],
-              request: recv.request ?? call,
-            }
-          : recv
+      case 'delete': {
+        if (recv.root?.type !== 'relation') return recv
+        const created = recv.request ?? call
+        if (!recv.request && recv.held !== undefined) this.warned.warn(created, recv.held)
+        return {
+          ...recv,
+          root: { ...recv.root, method: MUTATION_METHODS[name] },
+          select: ['*'],
+          request: created,
+        }
+      }
       case 'select': {
         if (!recv.root) return recv
         const select = selectValues(args[0], scope, this.access)
         const request = recv.request ?? call
+        if (!recv.request && recv.held !== undefined) this.warned.warn(request, recv.held)
+        if (
+          args[0] &&
+          select &&
+          scope.file === this.fileName &&
+          classify(args[0], scope, this.access).kind === 'changed'
+        ) {
+          this.warn(
+            args[0],
+            request,
+            'the select string may differ from what is written: it is read out of an object that something else holds'
+          )
+        }
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
         if (mayEmbed(select)) this.embedding.add(request)
         // the head and count of a select change the method and the response of the request, not its builder's type
@@ -813,6 +834,26 @@ export class FileScanner {
       default:
         return recv
     }
+  }
+
+  /**
+   * The position a relation or schema name read out of an object that something else holds warns at (`classify`:
+   * `changed`), as the function name of `rpc` does; `before` when an earlier name of the chain already did. The names
+   * are still planned as written (precision loss: what the object holds now is not seen).
+   */
+  private holdsName(arg: Node | undefined, scope: Scope, what: string, before: number | undefined) {
+    if (
+      !arg ||
+      scope.file !== this.fileName ||
+      classify(arg, scope, this.access).kind !== 'changed'
+    )
+      return before
+    this.warn(
+      arg,
+      undefined,
+      `the ${what} may differ from what is written: it is read out of an object that something else holds`
+    )
+    return Math.min(arg.start, before ?? arg.start)
   }
 
   private targets(chain: Chain): PlanTarget[] {
