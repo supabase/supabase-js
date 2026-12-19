@@ -699,9 +699,11 @@ function withKeyProofs(
 /**
  * The plan side of a withdrawal: the embed reason `view-origin-traceable` (a plain view whose base key a printer can
  * restore) becomes `view-origin`, at every depth of the shape. Nothing else changes: the planner decides `filtered`,
- * `nested-inner` and `inner-join` before it reaches the traceable proof, so a filtered or `!inner`-bearing embed keeps
- * the reason that no declaration may remove, and `nullable` and `fkProven` already hold the withdrawal. The only
- * place a plan carries an embed reason is its `shape` tree.
+ * `nested-inner` and `inner-join` before it reaches any proof reason, so a filtered or `!inner`-bearing embed keeps its
+ * own reason, and `nullable` and `fkProven` already hold the withdrawal. `filtered` is protected without condition: no
+ * declaration removes it. `nested-inner` is not: a declaration that lists every `!inner` descendant (`requires`) still
+ * restores the embed, for the claim of the relationship stands for its key. The only place a plan carries an embed
+ * reason is its `shape` tree.
  */
 function withdrawTraceableProofs(shape: ResultShape | null | undefined): void {
   for (const embed of shape?.embeds ?? []) {
@@ -709,6 +711,19 @@ function withdrawTraceableProofs(shape: ResultShape | null | undefined): void {
     withdrawTraceableProofs(embed.shape)
   }
 }
+
+/**
+ * Whether `handle` can be one `load` returned: the registry of the wasm is keyed by an `Int32`, and a call converts its
+ * argument to one, so `1.5` would reach the entry `1` while a set of numbers (the withdrawn handles) tells them apart.
+ */
+const isHandle = (handle: number): boolean => Number.isInteger(handle) && handle === (handle | 0)
+
+/** What the reactor answers for a handle it does not hold (`PLANNER_BAD_HANDLE`), for one it was never asked about. */
+const badHandle = (): PlannerError => ({
+  ok: false,
+  status: 0,
+  error: { code: 'PLANNER_BAD_HANDLE', message: 'no schema cache loaded under that handle' },
+})
 
 export interface Planner {
   info(): PlannerInfo
@@ -824,10 +839,13 @@ export async function loadPlanner(options: LoadPlannerOptions = {}): Promise<Pla
       })
     },
     freeCache(handle) {
+      // not a handle `load` returned, so nothing to release: the registry would convert it to an Int32 and free another entry
+      if (!isHandle(handle)) return
       withdrawn.delete(handle)
       x.planner_free_cache(handle)
     },
     plan(handle, request) {
+      if (!isHandle(handle)) return badHandle()
       const bytes = enc.encode(JSON.stringify(request))
       const plan = withBuffers(
         [bytes],

@@ -175,7 +175,6 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
   // the plain view of migration 98 projects `root_id` of `s96_nest_child` unchanged: the ordinary pass-through trace of
   // the one column the key is of
   const base = { schema: 'public', relation: 's96_nest_child', column: 'root_id' }
-  const VIEW_KEY = KEYS.view
 
   let planner: Planner
   beforeAll(async () => {
@@ -185,12 +184,13 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
 
   /**
    * What `printSelects` prints for the view's embed, from the plan of a planner loaded with `config` over the schema
-   * dump of `from` and nothing else; `query` is added to the select (`&s96_nest_root.limit=0`), `claims` are the embed
-   * declarations of the overrides file the printer reads
+   * dump of `from` and nothing else; `origin` is the relation the embed hangs from (the view, or the table of the same
+   * key), `query` is added to the select (`&s96_nest_root.limit=0`), `claims` are the embed declarations of the
+   * overrides file the printer reads
    */
   function printedEmbed(
     config: Record<string, unknown>,
-    { from = acquired, query = '', claims = false } = {}
+    { from = acquired, query = '', claims = false, origin = 's98_nest_view' } = {}
   ): string {
     const loaded = planner.load({
       config: { ...from.config, ...config },
@@ -203,7 +203,7 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
         planner.plan(loaded.handle, { method: 'GET', url }) as PlanSuccess
       const fieldsOf = (relation: string): readonly ShapeField[] =>
         plan(`/${relation}?select=*`).shape!.fields
-      const shape = plan(`/s98_nest_view?select=${NEST_SELECT}${query}`).shape!
+      const shape = plan(`/${origin}?select=${NEST_SELECT}${query}`).shape!
       // `PrintedOverrides` as the declarations of a caller build it: the relationship is present, nothing else is said
       const overrides = new PrintedOverrides(
         './supabase.overrides.js',
@@ -211,7 +211,7 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
         claims
           ? [
               {
-                origin: relationKey('public', 's98_nest_view'),
+                origin: relationKey('public', origin),
                 via: shape.embeds[0]!.relationship!.constraint!,
                 target: relationKey('public', 's96_nest_root'),
                 requires: [],
@@ -237,7 +237,8 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
         jsonSchemas: new Map(),
         overrides,
       })
-      return nestRoot(printSelects(context, [{ key: VIEW_KEY, shape }]), VIEW_KEY)
+      const key = `r|public|${origin}|${NEST_SELECT}`
+      return nestRoot(printSelects(context, [{ key, shape }]), key)
     } finally {
       planner.freeCache(loaded.handle)
     }
@@ -290,6 +291,38 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
         )
       ).toBe(kept)
       expect(printedEmbed({}, { from: hoistedSchema, query: LIMIT_0, claims: true })).toBe(kept)
+    })
+
+    describe('on the table of the same key', () => {
+      const table = { origin: 's96_nest_child' }
+      const kept = `${NEST_INT} | null`
+      // the schema dump is read when a test runs: the acquisitions exist only after `beforeAll`
+      const withdrawals: [string, () => [Record<string, unknown>, { from?: AcquiredSchema }]][] = [
+        [
+          '`pg_catalog` in `db-extra-search-path`',
+          () => [{ 'db-extra-search-path': 's82_ops,pg_catalog' }, {}],
+        ],
+        ['a hoisted `search_path` in the schema dump', () => [{}, { from: hoistedSchema }]],
+      ]
+
+      it('proves the embed with no withdrawal, a `limit=0` still makes it nullable (controls)', () => {
+        expect(printedEmbed({}, table)).toBe(NEST_INT)
+        expect(printedEmbed({}, { ...table, query: LIMIT_0, claims: true })).toBe(kept)
+      })
+
+      it.each(withdrawals)(
+        'removes the null the withdrawn key leaves when the relationship is declared present: %s (control)',
+        (_, setup) => {
+          const [config, from] = setup()
+          expect(printedEmbed(config, { ...table, ...from })).toBe(kept)
+          expect(printedEmbed(config, { ...table, ...from, claims: true })).toBe(NEST_INT)
+        }
+      )
+
+      it.each(withdrawals)('cannot remove the null of a `limit=0` on the embed: %s', (_, setup) => {
+        const [config, from] = setup()
+        expect(printedEmbed(config, { ...table, ...from, query: LIMIT_0, claims: true })).toBe(kept)
+      })
     })
   })
 })

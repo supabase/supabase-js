@@ -366,12 +366,13 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | pFunctionRows par, filtered = (True, "filtered")
       | pFunctionRows par, nestedInner = (True, "nested-inner")
       | pFunctionRows par = (True, "function-rows")
-      -- a view origin whose key only a printer that traces the view can prove: its own row can still go away
-      | Left "view-origin-traceable" <- proof, filtered = (True, "filtered")
-      | Left "view-origin-traceable" <- proof, nestedInner = (True, "nested-inner")
-      | Left r <- proof = (True, r)
+      -- Whatever the key proves, the embed's own row can go away: a filter, an offset or a limit of 0 (no declaration
+      -- may remove it) or a !inner child (only one that lists the child). They outrank every reason the key leaves, a
+      -- withdrawn proof (@fk-not-validated@) or a view origin a printer traces (@view-origin-traceable@) included:
+      -- the key says what the data decides, never what the query itself removes
       | filtered = (True, "filtered")
       | nestedInner = (True, "nested-inner")
+      | Left r <- proof = (True, r)
       | otherwise = (False, "fk-proven")
     -- Inside a to-one spread that can be null, the values are merged into the parent: they inherit it.
     nullable = ownNullable || isJust (pInherited par)

@@ -198,6 +198,37 @@ describe('postgrest-planner', () => {
     expect(res).toMatchObject({ error: { code: 'PGRST205', hint: null } }) // 16.7 dropped the fuzzy 'Perhaps you meant' hint
   })
 
+  it('answers PLANNER_BAD_HANDLE for a handle that is not an Int32, and releases nothing for it', () => {
+    // the registry of the wasm converts a handle to an Int32 (`h + 2 ** 32` and `h + 0.5` reach the entry `h`), a set
+    // of numbers does not: such a handle is refused before either sees it
+    const h = loaded(
+      planner.load({
+        ...baseInput(),
+        config: { ...baseInput().config, 'db-extra-search-path': 'public,pg_catalog' },
+        supplementary: supplementaryText(),
+      })
+    ).handle
+    const request: PlanRequest = {
+      method: 'GET',
+      url: '/recent_messages?select=id,users(username)',
+    }
+    const reason = (res: PlanResult) => ok(res).shape!.embeds[0].reason
+    try {
+      for (const bad of [h + 0.5, h + 2 ** 32, h - 2 ** 32, Number.NaN, Infinity]) {
+        expect(planner.plan(bad, request)).toMatchObject({
+          ok: false,
+          error: { code: 'PLANNER_BAD_HANDLE' },
+        })
+        planner.freeCache(bad)
+      }
+      // the handle itself is still loaded, and still withdrawn
+      expect(reason(planner.plan(h, request))).toBe('view-origin')
+    } finally {
+      planner.freeCache(h)
+    }
+    expect(planner.plan(h, request)).toMatchObject({ error: { code: 'PLANNER_BAD_HANDLE' } })
+  })
+
   describe('supplementary catalog', () => {
     it('reports a missing catalog as degraded', () => {
       const res = loaded(planner.load(baseInput()))
@@ -1330,6 +1361,22 @@ describe('postgrest-planner', () => {
             ).toEqual(['users:nested-inner', 'users.messages:array'])
           })
 
+          it('keeps filtered and nested-inner on a table embed whose key is no longer proven', () => {
+            // the key itself: not validated for the request side, so only a declaration may restore it
+            expect(reasons('/messages?select=id,users(username)')).toEqual([
+              'users:fk-not-validated',
+            ])
+            // what no declaration may remove outranks the withdrawn key
+            for (const filter of ['limit=0', 'offset=1', 'username=eq.supabot']) {
+              expect(reasons(`/messages?select=id,users(username)&users.${filter}`)).toEqual([
+                'users:filtered',
+              ])
+            }
+            expect(
+              reasons('/messages?select=id,channels(id,channel_details!inner(details))')
+            ).toEqual(['channels:nested-inner', 'channels.channel_details:inner-join'])
+          })
+
           it('keeps an `!inner` embed as it is', () => {
             expect(reasons('/recent_messages?select=id,users!inner(username)')).toEqual([
               'users:inner-join',
@@ -1398,7 +1445,7 @@ describe('postgrest-planner', () => {
         ['id', 'int8', true],
         ['username', 'text', true],
       ])
-      // a filter on the embed can still drop its row (it is nullable as any computed to-one), !inner is non-null
+      // a filter on the embed can still drop its row (reason `filtered`, whatever the relationship), !inner is non-null
       expect(
         verdict(
           only(
@@ -1408,7 +1455,7 @@ describe('postgrest-planner', () => {
             )
           )
         )
-      ).toEqual(['function_using_table_returns', 'one', true, 'computed', false])
+      ).toEqual(['function_using_table_returns', 'one', true, 'filtered', false])
       expect(
         verdict(
           only(plan(catalog, '/users?select=username,function_using_table_returns!inner(*)'))
