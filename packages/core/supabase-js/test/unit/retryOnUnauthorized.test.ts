@@ -1,0 +1,302 @@
+import { createClient } from '../../src/index'
+import { fetchWithAuth } from '../../src/lib/fetch'
+
+const URL = 'https://example.supabase.co'
+const KEY = 'test-anon-key'
+
+function makeSessionPayload(accessToken: string, refreshToken: string) {
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: {
+      id: 'user-1',
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'user@example.com',
+      app_metadata: {},
+      user_metadata: {},
+      created_at: new Date(0).toISOString(),
+    },
+  }
+}
+
+function createMemoryStorage(initialSession: ReturnType<typeof makeSessionPayload>) {
+  const map = new Map<string, string>([['sb-example-auth-token', JSON.stringify(initialSession)]])
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value)
+    },
+    removeItem: (key: string) => {
+      map.delete(key)
+    },
+  }
+}
+
+describe('global.retryOnUnauthorized', () => {
+  test('is disabled by default and does not refresh on 401', async () => {
+    const storage = createMemoryStorage(makeSessionPayload('expired-jwt', 'refresh-1'))
+    const mockFetch = jest.fn().mockResolvedValue(
+      new Response(JSON.stringify({ message: 'JWT expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const client = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage, persistSession: true },
+      global: { fetch: mockFetch },
+    })
+
+    const res = await client.from('items').select('*')
+    expect(res.status).toBe(401)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  test('refreshes once across concurrent 401s and retries PostgREST, Storage, and Functions', async () => {
+    const storage = createMemoryStorage(makeSessionPayload('stale-jwt', 'refresh-1'))
+    let refreshCalls = 0
+    const seenAuthHeaders: Array<{ url: string; auth: string | null }> = []
+
+    const mockFetch = jest
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        const headers = new Headers(init?.headers)
+        const auth = headers.get('Authorization')
+
+        if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
+          refreshCalls += 1
+          await new Promise((r) => setTimeout(r, 15))
+          return new Response(JSON.stringify(makeSessionPayload('fresh-jwt', 'refresh-2')), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+
+        seenAuthHeaders.push({ url, auth })
+
+        if (auth !== 'Bearer fresh-jwt') {
+          return new Response(JSON.stringify({ message: 'JWT expired' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+
+        if (url.includes('/rest/v1/')) {
+          return new Response(JSON.stringify([{ id: 1 }]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+
+        if (url.includes('/storage/v1/')) {
+          return new Response('ok', { status: 200 })
+        }
+
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+
+    const client = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage, persistSession: true },
+      global: { fetch: mockFetch, retryOnUnauthorized: true },
+    })
+
+    const [dbRes, storageRes, fnRes] = await Promise.all([
+      client.from('items').select('*'),
+      client.storage.from('avatars').download('a.txt'),
+      client.functions.invoke('hello', { body: { name: 'ada' } }),
+    ])
+
+    expect(refreshCalls).toBe(1)
+    expect(dbRes.data).toEqual([{ id: 1 }])
+    expect(storageRes.error).toBeNull()
+    expect(fnRes.data).toEqual({ ok: true })
+    expect(seenAuthHeaders.filter((h) => h.auth === 'Bearer stale-jwt')).toHaveLength(3)
+    expect(seenAuthHeaders.filter((h) => h.auth === 'Bearer fresh-jwt')).toHaveLength(3)
+  })
+
+  test('returns second 401 to caller without looping', async () => {
+    const storage = createMemoryStorage(makeSessionPayload('stale-jwt', 'refresh-1'))
+    let restCalls = 0
+    let refreshCalls = 0
+
+    const mockFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
+        refreshCalls += 1
+        return new Response(JSON.stringify(makeSessionPayload('fresh-jwt', 'refresh-2')), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      restCalls += 1
+      return new Response(JSON.stringify({ message: 'Still unauthorized' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+
+    const client = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage, persistSession: true },
+      global: { fetch: mockFetch, retryOnUnauthorized: true },
+    })
+
+    const res = await client.from('items').select('*')
+    expect(res.status).toBe(401)
+    expect(refreshCalls).toBe(1)
+    expect(restCalls).toBe(2)
+  })
+
+  test('uses single-flight third-party accessToken callback instead of refreshSession', async () => {
+    let returnFresh = false
+    const accessToken = jest.fn(async () => {
+      if (!returnFresh) {
+        return 'third-party-old'
+      }
+      await new Promise((r) => setTimeout(r, 15))
+      return 'third-party-fresh'
+    })
+
+    const seenAuthHeaders: Array<string | null> = []
+    const mockFetch = jest
+      .fn()
+      .mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const auth = new Headers(init?.headers).get('Authorization')
+        seenAuthHeaders.push(auth)
+        if (auth === 'Bearer third-party-fresh') {
+          return new Response(JSON.stringify([{ ok: true }]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        returnFresh = true
+        return new Response(JSON.stringify({ message: 'expired' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      })
+
+    const client = createClient(URL, KEY, {
+      accessToken,
+      global: { fetch: mockFetch, retryOnUnauthorized: true },
+    })
+    // Wait for constructor's initial realtime.setAuth read to settle.
+    await new Promise((r) => setTimeout(r, 0))
+    accessToken.mockClear()
+
+    const [a, b] = await Promise.all([
+      client.from('items').select('*'),
+      client.from('other').select('*'),
+    ])
+
+    expect(a.data).toEqual([{ ok: true }])
+    expect(b.data).toEqual([{ ok: true }])
+    // 2 initial reads + 1 shared single-flight refresh read
+    expect(accessToken).toHaveBeenCalledTimes(3)
+    expect(seenAuthHeaders.filter((h) => h === 'Bearer third-party-old')).toHaveLength(2)
+    expect(seenAuthHeaders.filter((h) => h === 'Bearer third-party-fresh')).toHaveLength(2)
+  })
+
+  test('retries replayable bodies and skips streams, non-project URLs, and explicit Authorization', async () => {
+    const refreshAccessToken = jest.fn().mockResolvedValue('fresh-token')
+    const baseFetch = jest.fn().mockImplementation(async (_input: RequestInfo | URL, init) => {
+      const auth = new Headers(init?.headers).get('Authorization')
+      if (auth === 'Bearer fresh-token') {
+        return new Response('ok', { status: 200 })
+      }
+      return new Response('unauthorized', { status: 401 })
+    })
+
+    const wrapped = fetchWithAuth(
+      KEY,
+      `${URL}/api`,
+      async () => 'old-token',
+      baseFetch,
+      undefined,
+      {
+        retryOnUnauthorized: true,
+        refreshAccessToken,
+      }
+    )
+
+    const formData = new FormData()
+    formData.append('name', 'file')
+    formData.append('file', new Blob(['hello']))
+
+    const replayableBodies: Array<BodyInit | undefined> = [
+      undefined,
+      'text-body',
+      new URLSearchParams({ a: '1' }),
+      new ArrayBuffer(4),
+      new Uint8Array([1, 2]),
+      new Blob(['blob-data']),
+      formData,
+    ]
+
+    for (const body of replayableBodies) {
+      baseFetch.mockClear()
+      refreshAccessToken.mockClear()
+      const res = await wrapped(`${URL}/api/rest/v1/items`, { method: 'POST', body })
+      expect(res.status).toBe(200)
+      expect(refreshAccessToken).toHaveBeenCalledTimes(1)
+      expect(baseFetch).toHaveBeenCalledTimes(2)
+    }
+
+    // ReadableStream body must not be retried
+    baseFetch.mockClear()
+    refreshAccessToken.mockClear()
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3]))
+        controller.close()
+      },
+    })
+    const streamRes = await wrapped(`${URL}/api/storage/v1/object/a/b`, {
+      method: 'POST',
+      body: stream,
+    })
+    expect(streamRes.status).toBe(401)
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+    expect(baseFetch).toHaveBeenCalledTimes(1)
+
+    // External origin and path outside baseUrl must not refresh or retry
+    baseFetch.mockClear()
+    refreshAccessToken.mockClear()
+    const externalRes = await wrapped('https://evil.example/rest/v1/items')
+    expect(externalRes.status).toBe(401)
+    const outsideBasePathRes = await wrapped(`${URL}/other/rest/v1/items`)
+    expect(outsideBasePathRes.status).toBe(401)
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+
+    // Explicit caller Authorization header must not trigger refresh or overwrite
+    baseFetch.mockClear()
+    refreshAccessToken.mockClear()
+    const customAuthRes = await wrapped(`${URL}/api/rest/v1/items`, {
+      headers: { Authorization: 'Bearer custom-caller-jwt' },
+    })
+    expect(customAuthRes.status).toBe(401)
+    expect(refreshAccessToken).not.toHaveBeenCalled()
+  })
+
+  test('does not retry when refresh returns the same token', async () => {
+    const refreshAccessToken = jest.fn().mockResolvedValue('same-token')
+    const baseFetch = jest.fn().mockResolvedValue(new Response('unauthorized', { status: 401 }))
+
+    const wrapped = fetchWithAuth(KEY, URL, async () => 'same-token', baseFetch, undefined, {
+      retryOnUnauthorized: true,
+      refreshAccessToken,
+    })
+
+    const res = await wrapped(`${URL}/rest/v1/items`)
+    expect(res.status).toBe(401)
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1)
+    expect(baseFetch).toHaveBeenCalledTimes(1)
+  })
+})

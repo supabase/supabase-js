@@ -323,3 +323,17 @@ const supabase = createClient<Database>(URL, KEY)
   expectError(supabase.from('users', { retry: 'never' }))
   expectError(supabase.from('users', { unknownOption: true }))
 }
+
+// global.retryOnUnauthorized option
+{
+  const withRetry = createClient<Database>(URL, KEY, {
+    global: { retryOnUnauthorized: true },
+  })
+  expectType<SupabaseClient<Database>>(withRetry)
+
+  expectError(
+    createClient<Database>(URL, KEY, {
+      global: { retryOnUnauthorized: 'yes' },
+    })
+  )
+}

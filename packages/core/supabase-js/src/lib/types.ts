@@ -265,6 +265,18 @@ export type SupabaseClientOptions<SchemaName> = {
      * Invalid entries throw when the client is created.
      */
     clientInfo?: Record<string, string>
+    /**
+     * Retry a request once after refreshing the access token when a project API
+     * responds with HTTP `401`.
+     *
+     * Only requests targeting the project's `supabaseUrl` with replayable bodies
+     * (`undefined`, `null`, `string`, `URLSearchParams`, `ArrayBuffer`, typed
+     * views, `Blob`, or `FormData` with string/`Blob` entries) are retried.
+     * Requests with a caller-supplied `Authorization` header are not retried.
+     *
+     * @default false
+     */
+    retryOnUnauthorized?: boolean
   }
   /**
    * Optional function for using a third-party authentication system with
