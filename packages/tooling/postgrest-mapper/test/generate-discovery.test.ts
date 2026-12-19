@@ -83,7 +83,11 @@ supabase.from(\`\${T.users}\`).select('status')
     })
     expect(selects).toEqual(['channels|slug', 'messages|id', 'users|status', 'users|username'])
     expect(failures).toEqual([])
-    expect(result.warnings).toEqual([])
+    // an exported object is held (the frozen proof contract): a relation name read out of it is planned as written and
+    // warns, as an rpc name does; an imported primitive const (CH, USER_COLS) is opaque and quiet
+    const held = (line: number): string =>
+      `src/app.ts:${line}:15 escaped-builder: the relation name may differ from what is written: it is read out of an object that something else holds`
+    expect(result.warnings).toEqual([held(5), held(7), held(8)])
   })
 
   it('resolves a template over finitely many values and reports one that has too many', async () => {
