@@ -107,13 +107,25 @@ export type Control = Expect<Equal<Data<typeof control>, { id: number; x: { id: 
 `
 
   it('is not applied to the other owner (the witnesses)', async () => {
-    // the spread wins `x` in the response, and the friends it lists have no third wheel
-    const spread = await (
-      await fetch(
-        `${REST}/messages?select=id,x:channels(id,foo:channel_details(id)),...users(x:best_friends!first_user(foo:third_wheel))&order=id&limit=1`
-      )
-    ).text()
-    expect(spread).toContain('"foo": null')
+    // the spread wins `x` in the response, and the friends it lists have no third wheel. The request is the typed one,
+    // with its predicate; the body is parsed, as the consumer reads it (a key written twice is the last one), and the
+    // raw text is kept to tell the order of the duplicate keys
+    const url = new URL(`${REST}/messages`)
+    url.searchParams.set(
+      'select',
+      'id,x:channels(id,foo:channel_details(id)),...users(x:best_friends!first_user(foo:third_wheel))'
+    )
+    url.searchParams.set('x.foo', 'not.is.null')
+    url.searchParams.set('order', 'id')
+    url.searchParams.set('limit', '1')
+    const raw = await (await fetch(url)).text()
+    const rows = JSON.parse(raw) as { x: unknown }[]
+    const x = rows[0]?.x
+    expect({ raw, x: Array.isArray(x) }).toEqual({ raw, x: true })
+    expect({ raw, friends: (x as { foo: unknown }[]).some((f) => f.foo === null) }).toEqual({
+      raw,
+      friends: true,
+    })
     // the quoted alias holds the dot of the key of the embed below `friend`: the leaf is null for the second friend
     const dotted = await (
       await fetch(

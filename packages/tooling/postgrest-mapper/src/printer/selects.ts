@@ -186,8 +186,12 @@ function rowColumnName(prov: FieldProvenance): string | undefined {
         : undefined
 }
 
-/** The key an embed is printed under in `embeds`. */
-const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
+/**
+ * The key an embed is printed under in `embeds`. A `shadow` has a key no embed can have (it starts with a quote, which
+ * no alias or relation name holds), one per path.
+ */
+const embedKey = (embed: EmbedInfo): string =>
+  embed.shadow ? `"${embed.path.join('"')}` : embed.path.join('.')
 /** The identity of a path: its segments, which the dots of the key do not tell apart */
 const pathId = (path: readonly string[]): string => path.join('\0')
 
@@ -222,7 +226,7 @@ const sameSegments = (a: readonly string[], b: readonly string[]): boolean =>
  * The `!inner` joins of a shape whose key another embed prints too with other segments, and the paths of the embeds
  * above them. The key joins the segments of a path with dots, so a quoted alias that holds some (`"a.b":x(...)` and
  * `a(...b!inner())`) is the key of the join below `a`, and `mergeEmbeds` refuses the two. A join that outputs nothing has
- * no entry then (the one of the alias is the key's), so the consumer cannot find that a filter on it removes the rows
+ * no entry of its key then (a `shadow`; the alias has it), so the consumer cannot find that a filter on it removes the rows
  * above it: those to-one embeds are nullable (precision lost: nullable even where nothing removes them).
  */
 function clashingJoins(shape: ResultShape): { joins: Set<string>; shielded: Set<string> } {
@@ -324,6 +328,10 @@ export class EntryError extends Error {}
  */
 export const SET_FUNCTION_REASON = /^function .+ returns a set$/s
 
+/** The reason of an aggregate (`count`, `n.count()`) that a user aggregate of the search path may answer instead */
+const AGGREGATE_REASON =
+  /^a function named .+ of the search path may be called instead of the builtin aggregate$/s
+
 export interface EmbedInfo {
   path: string[]
   /**
@@ -348,6 +356,13 @@ export interface EmbedInfo {
    * value, so it is printed as a spread: there the consumer's existence proof only cancels the widening.
    */
   contested?: true
+  /**
+   * An embed that outputs nothing, whose key another embed's path prints (`"a.b":users()` and `a(b(...))`): it has no
+   * key of its own, but the request can bind a name to it (it moves the first embed that answers to the name first), so
+   * it is kept as a candidate only, under a key nothing can write (`embedKey`). Precision lost: a name that it and
+   * another embed answer to proves no embed present and no order harmless.
+   */
+  shadow?: true
 }
 
 export interface PrintedShape {
@@ -438,15 +453,24 @@ class ShapePrinter {
     const shown = [...new Set(members.flatMap((m) => m.embeds))]
     const seen = new Set(shown.map((e) => pathId(e.path)))
     // a join that clashes has no entry of its own unless an embed of its very path has. A left join has none when an
-    // embed has its path (it is that one), nor when another path has its key (the entries would merge, `mergeEmbeds`)
+    // embed has its path (it is that one); when another path has its key (the entries would merge, `mergeEmbeds`) it is
+    // a `shadow`: no entry of its key, but still a candidate for the names it answers to. So is an `!inner` join that
+    // `clashingJoins` found (its filters' effect on the rows above is `shielded`; the names it answers to are not)
     const every = joinsOf(shape, [])
-    const invisible = every.filter((j) =>
+    const invisible = every.flatMap((j) =>
       j.join === 'inner'
         ? !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
-        : !seen.has(pathId(j.path)) &&
-          ![...shown, ...every].some(
-            (e) => embedKey(e) === embedKey(j) && !sameSegments(e.path, j.path)
-          )
+          ? [j]
+          : [{ ...j, shadow: true as const }]
+        : seen.has(pathId(j.path))
+          ? []
+          : [
+              [...shown, ...every].some(
+                (e) => embedKey(e) === embedKey(j) && !sameSegments(e.path, j.path)
+              )
+                ? { ...j, shadow: true as const }
+                : j,
+            ]
     )
     const clashes = [...clashingKeys(shape)]
     const embeds = mergeEmbeds([...shown, ...invisible]).map((e) =>
@@ -805,6 +829,9 @@ class ShapePrinter {
   ): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
+      // A user aggregate of the search path can answer the call instead of the builtin: the select is valid and the
+      // value is opaque (precision loss: not the bigint the builtin returns)
+      if (AGGREGATE_REASON.test(prov.reason)) return 'unknown'
       // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong. An
       // item known to return a set is not one of them: another item's note does not make it unknown (the enclosing
       // embed's row removal is the planner's to report)
