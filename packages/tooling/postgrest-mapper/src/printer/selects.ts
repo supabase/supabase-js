@@ -226,7 +226,7 @@ const sameSegments = (a: readonly string[], b: readonly string[]): boolean =>
  * The `!inner` joins of a shape whose key another embed prints too with other segments, and the paths of the embeds
  * above them. The key joins the segments of a path with dots, so a quoted alias that holds some (`"a.b":x(...)` and
  * `a(...b!inner())`) is the key of the join below `a`, and `mergeEmbeds` refuses the two. A join that outputs nothing has
- * no entry then (the one of the alias is the key's), so the consumer cannot find that a filter on it removes the rows
+ * no entry of its key then (a `shadow`; the alias has it), so the consumer cannot find that a filter on it removes the rows
  * above it: those to-one embeds are nullable (precision lost: nullable even where nothing removes them).
  */
 function clashingJoins(shape: ResultShape): { joins: Set<string>; shielded: Set<string> } {
@@ -454,13 +454,14 @@ class ShapePrinter {
     const seen = new Set(shown.map((e) => pathId(e.path)))
     // a join that clashes has no entry of its own unless an embed of its very path has. A left join has none when an
     // embed has its path (it is that one); when another path has its key (the entries would merge, `mergeEmbeds`) it is
-    // a `shadow`: no entry of its key, but still a candidate for the names it answers to
+    // a `shadow`: no entry of its key, but still a candidate for the names it answers to. So is an `!inner` join that
+    // `clashingJoins` found (its filters' effect on the rows above is `shielded`; the names it answers to are not)
     const every = joinsOf(shape, [])
     const invisible = every.flatMap((j) =>
       j.join === 'inner'
         ? !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
           ? [j]
-          : []
+          : [{ ...j, shadow: true as const }]
         : seen.has(pathId(j.path))
           ? []
           : [

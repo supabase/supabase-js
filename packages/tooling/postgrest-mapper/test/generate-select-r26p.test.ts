@@ -128,4 +128,28 @@ export type Control = Expect<Equal<null extends Status<typeof control> ? true : 
     // the key of the candidate cannot be an alias: it holds a quote
     expect(embeds).toMatch(/'"a\.b': \{ path: \['a\.b'\]; rels: \['users'\]; outputs: \[\]/)
   }, 180_000)
+
+  const INNER = SELECT.replace('"a.b":users()', '"a.b":users!inner()')
+  const INNER_APP = `
+type Status<P> = Data<P> extends (infer R)[] ? (R extends { users: infer U } ? (U extends { status: infer S } ? S : never) : never) : never
+const collided = supabase.from('messages').select('${INNER}').not('users.status', 'is', null).eq('"a.b".username', 'supabot')
+export type Collided = Expect<Equal<null extends Status<typeof collided> ? true : false, true>>
+`
+
+  it('binds the name to the invisible inner join in the request too (the witness)', async () => {
+    const url = new URL(`${REST}/messages`)
+    url.searchParams.set('select', INNER)
+    url.searchParams.set('users.status', 'not.is.null')
+    url.searchParams.set('"a.b".username', 'eq.supabot')
+    url.searchParams.set('order', 'id')
+    const rows = (await (await fetch(url)).json()) as {
+      users: { status: unknown } | null
+    }[]
+    expect(rows.some((r) => r.users !== null && r.users.status === null)).toBe(true)
+  })
+
+  it('withholds the existence proof for an inner join that was left out as well', async () => {
+    const { rejected } = await check(plain, INNER_APP)
+    expect(rejected).toEqual([])
+  }, 180_000)
 })
