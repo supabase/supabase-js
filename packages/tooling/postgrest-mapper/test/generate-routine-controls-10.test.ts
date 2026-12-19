@@ -247,6 +247,18 @@ describe('F3: a preserved row is NULL-extended only where the other side can hav
     expect(refusals(valid, 'public.s88_join_limit()')).toEqual([])
   })
 
+  // a filtered list of refusals could stay green while an unrelated error suppresses the whole file: the group has no
+  // diagnostic at all, and each of its declarations is applied
+  it('accepts every valid declaration of the group with no diagnostic at all, and applies each', () => {
+    expect(valid.diagnostics).toEqual([])
+    for (const [fn, field] of Object.entries(NEVER_NULL)) {
+      const row = rowOf(valid.text, fn)
+      const printed = field === '*' ? row : row.split('; ').find((c) => c.startsWith(`${field}: `))
+      expect([fn, printed]).not.toEqual([fn, undefined])
+      expect([fn, printed]).not.toEqual([fn, expect.stringContaining('| null')])
+    }
+  })
+
   // the table has no row in some state, and every owner is then NULL-extended: a side that can be empty keeps the NULL
   it('does not refuse it where the other side reads a table, which has no row in some state (missed refusals)', async () => {
     expect(await emptied('s74_item', 's88_join_table')).toEqual([null, null])

@@ -244,14 +244,26 @@ describe('a LIMIT on an arm of a UNION, or on an EXCEPT, leaves the rows it remo
 })
 
 describe('a NULL the query makes in a row that a LIMIT leaves out, outside a set operation', () => {
-  // corrected: valid declaration. The NULL of an outer join's nullable side is no certificate, so the declaration of a
-  // query whose ORDER BY and LIMIT return the one row that matched is accepted (the old tracer refused it)
-  it('returns the matched row', async () => {
+  // the NULL of an outer join's nullable side is no certificate. An owner may have no item (the foreign key runs the other
+  // way), so while `s74_item` is empty every row of the join has a NULL `i.id`, and the one row the LIMIT returns is one
+  // of them: the seeded data alone returns the matched row
+  it('returns the matched row on the seeded data, and the NULL while no item exists', async () => {
     expect(await execute('s77_limited_outer_join', 'id')).toEqual({ rows: 1, nulls: 0 })
+    await db.query('begin')
+    try {
+      await db.query('delete from public.s74_item')
+      expect(await execute('s77_limited_outer_join', 'id')).toEqual({ rows: 1, nulls: 1 })
+    } finally {
+      await db.query('rollback')
+    }
   })
 
-  it('accepts the declaration that the field is never NULL', async () => {
+  // missed refusal (outside the refusal grammar): the certifier reads no join and no stored relation, so the declaration
+  // that holds of the seeded data is accepted and applied, and does not hold of every state of the table
+  it('accepts the declaration that the field is never NULL, and applies it (missed refusal)', async () => {
     const declared = await run(declaring({ s77_limited_outer_join: 'id' }))
     expect(declared.diagnostics).toEqual([])
+    expect(rowOf(plain.text, 's77_limited_outer_join')).toBe('id: number | null')
+    expect(rowOf(declared.text, 's77_limited_outer_join')).toBe('id: number')
   }, 120_000)
 })

@@ -204,8 +204,7 @@ const VALID: Record<string, string[]> = {
   's90_inherited_join()': ['name'],
   // the cast function maps the first NULL to `ONLINE`: no value is NULL
   's66_values_converted_null()': ['k'],
-  // a scalar function returns the first row
-  's90_scalar_rows()': ['*'],
+  // a scalar function returns the first row: the sort says which one it is (a UNION ALL does not, see MISSED)
   's90_scalar_ordered()': ['*'],
   's73_scalar_first_row()': ['*'],
   // the datum is behind a filter no row passes
@@ -227,6 +226,9 @@ const MISSED: Record<string, string[]> = {
   's90_null_pair_table()': ['a', 'b'],
   // a scalar function over a sort: only one row of literals is told
   's73_scalar_first_null()': ['*'],
+  // a scalar function over rows no sort orders: which of them is the first is unspecified, so the certifier tells no row
+  // of it (a withheld certificate, the NULL row may or may not be the one returned)
+  's90_scalar_rows()': ['*'],
   // the rows of a computed relationship, behind a relation
   's90_boxes_missed(public.s74_owner)': ['id'],
 }
@@ -360,7 +362,8 @@ describe('grammar: the statement the certifier tells, and the same wrapper over 
 
 describe('consumption: the certificate is read the way the consumer reads the rows', () => {
   it('returns the first row to a scalar function, and every row to a set', async () => {
-    expect(await scalar('s90_scalar_rows')).toBe(1)
+    // the first row of an unordered UNION ALL is not guaranteed: either of its rows is returned
+    expect([1, null]).toContain(await scalar('s90_scalar_rows'))
     expect(await values('s90_set_rows', 's90_set_rows')).toEqual([1, null])
     expect(await scalar('s73_scalar_first_row')).toBe(1)
     expect(await values('s73_table_all_rows', 'x')).toEqual([1, null])
@@ -373,10 +376,20 @@ describe('consumption: the certificate is read the way the consumer reads the ro
     expect(refusals(refused, 'public.s90_scalar_one_row()')).toHaveLength(1)
   })
 
-  it('accepts the declaration over a scalar function whose first row is not NULL, with or without a sort (controls)', () => {
-    expect(refusals(valid, 'public.s90_scalar_rows()')).toEqual([])
+  it('accepts the declaration over a scalar function whose sort puts a value, not the NULL, first (controls)', async () => {
+    expect(await scalar('s90_scalar_ordered')).toBe(1)
+    expect(await scalar('s73_scalar_first_row')).toBe(1)
     expect(refusals(valid, 'public.s90_scalar_ordered()')).toEqual([])
     expect(refusals(valid, 'public.s73_scalar_first_row()')).toEqual([])
+    expect(rowOf(valid.text, 's90_scalar_ordered')).toBe('number')
+    expect(rowOf(valid.text, 's73_scalar_first_row')).toBe('number')
+  })
+
+  // withheld: the rows of an unordered UNION ALL have no first one, so the declaration is neither refused nor guaranteed
+  it('withholds the certificate over a scalar function of several rows no sort orders', () => {
+    expect(refusals(missed, 'public.s90_scalar_rows()')).toEqual([])
+    expect(rowOf(plain.text, 's90_scalar_rows')).toBe('number | null')
+    expect(rowOf(missed.text, 's90_scalar_rows')).toBe('number')
   })
 
   // missed refusal (outside the refusal grammar): the first row is the NULL, and a scalar function over a sort is no

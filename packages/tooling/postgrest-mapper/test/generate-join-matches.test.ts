@@ -160,6 +160,8 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
       // certificate. The tracer proves nothing here either, and the declaration narrows the generated type
       const r = await run(claim(signature))
       expect(messages(r)).toEqual([])
+      // no diagnostic of any other kind suppresses the file, and the declaration is applied
+      expect(r.diagnostics).toEqual([])
       const fn = signature.replace(/^public\./, '').replace(/\(\)$/, '')
       expect(plannedRow(r.text, `f|public|${fn}|*`)).toBe('repo_name: string')
     },
@@ -182,6 +184,10 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
     async (signature) => {
       const r = await run(claim(signature))
       expect(messages(r)).toEqual([])
+      // no other diagnostic suppresses the file, and the declaration is applied
+      expect(r.diagnostics).toEqual([])
+      const fn = signature.replace(/^public\./, '').replace(/\(\)$/, '')
+      expect(plannedRow(r.text, `f|public|${fn}|*`)).toBe('repo_name: string')
     },
     180_000
   )
@@ -192,6 +198,8 @@ describe('a LEFT JOIN on a foreign key that always matches', () => {
   it('F5: does not refuse nullable: false for the count of s59_matched', async () => {
     const r = await run(claimColumn('public.s59_matched.n'))
     expect(messages(r)).toEqual([])
+    expect(r.diagnostics).toEqual([])
+    expect(plannedRow(r.text, 'r|public|s59_matched|a, b, c, n')).toMatch(/(^|; )n: number(;|$)/)
   }, 180_000)
 
   it.each(['a', 'b', 'c'])(
