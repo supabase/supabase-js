@@ -126,14 +126,16 @@ export interface FallbackPair {
  * - `unresolved-select` / `-relation` / `-function` / `-operand`: a call on a PostgREST builder whose select,
  *   `.from()` name, `.rpc()` name, or filter / order column (or `referencedTable`) does not resolve to a finite set of
  *   strings, so nothing is planned for it;
- * - `discarded-widening`: an expression statement drops the result of an operation that changes the builder in place
- *   but not its type (a dotted filter key on an embed, an embedded `limit` / `range` / `order`, any filter, `limit`,
- *   `range`, `order` or `select` of an rpc call, which may remove the one row of a call that answers with one);
+ * - `discarded-widening`: an operation changes a builder in place but not its type, and the result is dropped (an
+ *   expression statement, a sequence, `&&`, `? :`, `void`) or the builder is used afterwards: a dotted filter key on an
+ *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
+ *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
+ *   one);
  * - `unresolved-schema`: a `.schema()` argument that does not resolve; the chain is planned in every exposed schema;
  * - `unconnected-select`: a select on a builder the scanner could not trace to a relation or function;
  * - `speculative-select`: an unconnected select that was paired with the relations and functions of its file;
  * - `escaped-builder`: a builder with a known relation or function is handed out (returned, passed as an argument,
- *   stored in an object or array), so what the receiver does with it is not seen.
+ *   stored in an object, array, field or a variable the scanner does not follow), so what is done with it is not seen.
  */
 export type CoverageKind =
   | 'unresolved-select'
@@ -159,6 +161,12 @@ export interface CoverageEntry {
   location: SourceLocation
   /** why it is not planned, or what it is */
   reason: string
+  /**
+   * The functions of the rpc root, on a `discarded-widening` that only a call answering with one row can suffer: a root
+   * filter, `limit`, `range` or `order` of a held rpc builder. The scanner cannot tell what a function returns, so the
+   * generator drops the finding when every planned call of these functions answers with a set.
+   */
+  rpc?: string[]
 }
 
 export interface FileScan {

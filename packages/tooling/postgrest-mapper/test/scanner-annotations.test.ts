@@ -431,10 +431,12 @@ describe('a discarded chain', () => {
   it('reports nothing for a chain that is used', () => {
     const r = scan(`
       async function f() {
+        const p = supabase.from('messages').select('id, channels(id)')
+        const a = p.match({ 'channels.id': -1 }).eq('id', 1)
         const q = supabase.from('messages').select('id, channels(id)')
-        const a = q.match({ 'channels.id': -1 }).eq('id', 1)
         await q.match({ 'channels.id': -1 }).eq('id', 1)
-        return q.match({ 'channels.id': -1 }).eq('id', 1)
+        const r = supabase.from('messages').select('id, channels(id)')
+        return r.match({ 'channels.id': -1 }).eq('id', 1)
       }
     `)
     expect(kinds(r)).toEqual([])

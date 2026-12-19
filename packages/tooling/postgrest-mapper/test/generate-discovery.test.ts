@@ -221,6 +221,8 @@ export async function b() {
       'src/app.ts:5:37 speculative-select',
       'src/app.ts:5:37 unconnected-select',
       'src/app.ts:9:10 escaped-builder',
+      // a `let` holds the builder where the scanner does not follow it
+      'src/app.ts:13:12 escaped-builder',
       'src/app.ts:14:19 speculative-select',
       'src/app.ts:14:19 unconnected-select',
     ])
