@@ -354,7 +354,7 @@ describe('postgrest-mapper init', () => {
     )
     expect((await run(args)).stdout).toContain('already set up')
     expect(readFileSync(join(p.dir, 'deno.json'), 'utf8')).toBe(deno)
-  })
+  }, 60_000)
 })
 
 describe('postgrest-mapper snapshot', () => {

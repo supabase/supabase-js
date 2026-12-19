@@ -52,7 +52,11 @@ describe('planner ABI', () => {
         }) as unknown as WorkerLike,
     })
   }
-  const NOTHING = { config: {}, dump: '', supplementary: {} } as unknown as AcquiredSchema
+  const NOTHING = {
+    config: {},
+    dump: '',
+    supplementary: { foreignKeys: [] },
+  } as unknown as AcquiredSchema
 
   it('reports the planner build of the real wasm', async () => {
     const host = createPlannerHost({

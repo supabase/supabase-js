@@ -404,6 +404,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         referencedSchema: 's29_integrations',
         referencedTable: 's29_pair_repositories',
         referencedColumns: ['org_id', 'repo_id'],
+        comparable: true,
       },
     ])
     expect(find('s29_unvalidated_connections')?.enforcedKeys).toEqual([])
@@ -423,6 +424,7 @@ describe('schema acquisition from the supabase-local stack', () => {
         referencedSchema: 's31_parts',
         referencedTable: 's31_repos',
         referencedColumns: ['id'],
+        comparable: true,
       },
     ])
   })

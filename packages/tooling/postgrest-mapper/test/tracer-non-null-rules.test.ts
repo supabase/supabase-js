@@ -745,7 +745,13 @@ describe('NULLs the query makes, through a `*`, a CASE with no ELSE and a matche
         kind: 'table',
         columns: [column('org_id'), column('repo_id')],
         enforcedKeys: [
-          { columns, referencedSchema: 'pg_temp', referencedTable: 'refs', referencedColumns },
+          {
+            columns,
+            referencedSchema: 'pg_temp',
+            referencedTable: 'refs',
+            referencedColumns,
+            comparable: true,
+          },
         ],
       },
     ]
