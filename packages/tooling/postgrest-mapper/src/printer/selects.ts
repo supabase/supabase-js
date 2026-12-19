@@ -531,7 +531,9 @@ class ShapePrinter {
    * column is NOT NULL) proves the row of the table it targets. A view extends the foreign key of its base table
    * (the relationship carries the base constraint's name), so it holds when the trace proves the key column non-null
    * and a pass-through of a column of a base table, and that table's key is validated and held by every row a scan of
-   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner left out the
+   * the table returns (a table with children by ordinary inheritance returns rows its key never checked). The planner decides
+   * whether the request may restore a key at all (it answers `view-origin-traceable` only then: not under a `pg_catalog` in
+   * `db-extra-search-path` or a hoisted `search_path`), and left out the
    * cases the embed's own row can go away (a filter, `!inner`); a spread merges its fields into the parent, where
    * they are already widened. Anything the trace does not say stays nullable.
    */

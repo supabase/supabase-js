@@ -1,13 +1,6 @@
 import { ExecTimeoutError, SchemaAcquisitionError, messageOf, timeoutError } from './errors'
 import type { Deadline } from './deadline'
-import type {
-  AcquiredSchema,
-  ExecFn,
-  ExecOptions,
-  SchemaFs,
-  SchemaLogger,
-  SupplementaryForeignKey,
-} from './types'
+import type { ExecFn, ExecOptions, SchemaFs, SchemaLogger } from './types'
 
 /** What a source gives before the database is asked anything. */
 export interface PostgrestDumps {
@@ -119,37 +112,6 @@ export function extraSearchPath(config: Record<string, unknown>): string[] {
   const raw = config['db-extra-search-path']
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : ['public']
   return list.map((s) => String(s).trim()).filter(Boolean)
-}
-
-/**
- * Whether `db-extra-search-path` names `pg_catalog` (any position, quoted or not, any case): a request then searches it
- * where the config puts it, so a user `=` ahead of it can be the equality PostgREST's join resolves to rather than the one a
- * foreign key checks with, and no key proves a match (the planner reads the same fact of the config: `listsPgCatalog`).
- */
-export function listsPgCatalog(config: Record<string, unknown>): boolean {
-  return extraSearchPath(config).some(
-    (name) => name.replace(/^"(.*)"$/, '$1').toLowerCase() === 'pg_catalog'
-  )
-}
-
-/**
- * The acquired schema as a request sees its foreign keys: when `db-extra-search-path` names `pg_catalog` no key is
- * `comparable` (the printers' proofs read `provesMatch`; the planner is sent the same verdict by its own load). The keys
- * `enforcedKeys` lists belong to function bodies, which resolve operators on their own path and are guarded by the tracer.
- */
-export function withRequestKeyProofs(acquired: AcquiredSchema): AcquiredSchema {
-  if (!listsPgCatalog(acquired.config)) return acquired
-  const withdrawn = (keys: SupplementaryForeignKey[]): SupplementaryForeignKey[] =>
-    keys.map((key) => ({ ...key, comparable: false }))
-  const { supplementary } = acquired
-  return {
-    ...acquired,
-    supplementary: {
-      ...supplementary,
-      foreignKeys: withdrawn(supplementary.foreignKeys),
-      referencedForeignKeys: withdrawn(supplementary.referencedForeignKeys),
-    },
-  }
 }
 
 /** Parses `postgrest --version`, for example `PostgREST 16.8` or `PostgREST 14.4.1 (a1b2c3d)`. */

@@ -214,9 +214,10 @@ export interface SupplementaryJsonSchemaCheck {
 }
 
 /**
- * A foreign key as the catalog lists it. `columns`, `referencedColumns` and `comparable` (every pair is compared by the
- * `pg_catalog` equality of the columns' one shared type, see `SUPPLEMENTARY_SQL`) are mapper-only. A snapshot taken before they
- * were acquired has none, and proves nothing: absent evidence is the conservative one.
+ * A foreign key as the catalog lists it. `comparable` (every pair is compared by the `pg_catalog` equality of the columns'
+ * one shared type, see `SUPPLEMENTARY_SQL`) is shared with the planner, whose load reads it with `validated` (a key
+ * proves an embed only when both are `true`). `columns` and `referencedColumns` are mapper-only. A snapshot taken before
+ * `comparable` was acquired has none, and proves nothing: absent evidence is the conservative one.
  */
 export interface SupplementaryForeignKey extends PlannerForeignKey {
   columns?: string[]
@@ -226,9 +227,10 @@ export interface SupplementaryForeignKey extends PlannerForeignKey {
 
 /**
  * Whether the foreign key proves that every row of its table finds the row it names, under the ordinary `=` that a join
- * of its columns uses: validated, and compared by the equality of its columns' one shared type. The one predicate of every
- * such proof: the planner reads it the same way (its load keeps `validated` for such a key only), and the printers read it
- * from here. A flag that is not exactly `true` is no evidence.
+ * of its columns uses: validated, and compared by the equality of its columns' one shared type. The planner reads the
+ * same fact (its load keeps `validated` for such a key only) and alone decides whether the request side may use it at
+ * all (`db-extra-search-path`, hoisted `search_path`): a printer asks `provesMatch` of the base key of a view embed the
+ * planner has already allowed it to restore. A flag that is not exactly `true` is no evidence.
  */
 export const provesMatch = (key: SupplementaryForeignKey): boolean =>
   key.validated === true && key.comparable === true

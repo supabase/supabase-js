@@ -173,7 +173,8 @@ export interface SupplementaryForeignKey {
   /**
    * Whether every pair of the key's columns is compared by the `pg_catalog` equality of their one shared type
    * (`conpfeqop`: its operands are both that type), so the ordinary `=` of the join PostgREST writes is the key's own
-   * equality. A key proves a to-one embed only when it is `validated` and `comparable`: absent, it proves nothing.
+   * equality. A key proves a to-one embed only when it is `validated` and `comparable`: absent, it proves nothing. The
+   * planner's own `foreignKeys` fact, shared with the mapper (whose column arrays `columns`/`referencedColumns` the planner ignores).
    */
   comparable?: boolean
   [k: string]: unknown
@@ -615,11 +616,46 @@ export function listsPgCatalog(config: Record<string, unknown>): boolean {
 }
 
 /**
- * The one place a foreign key's eligibility is decided, for both forms of `LoadInput.supplementary` (an object, or
- * a JSON document). The decoder reads a key's `validated` and nothing else of its comparison, so it is sent `validated`
- * only when the key proves its match under the ordinary `=` of a join: validated, `comparable` (a key without the fact
- * proves nothing) and, when the request's search path names `pg_catalog` (`listsPgCatalog`), never. A document that is
- * not a JSON object goes through unchanged, for the decoder to refuse.
+ * Whether a function setting that PostgREST hoists to the whole transaction can be `search_path`. PostgREST reads
+ * `db-hoisted-tx-settings` as a comma list of regular expressions and hoists the function settings (`name=value`) one of
+ * them matches, so a request that calls such a function resolves the unqualified `=` of its joins on the function's own
+ * path. Each entry is tried (trimmed, any case) against a `search_path` setting; an entry that is no regular expression is
+ * taken to match, the conservative reading (so is an empty entry, as upstream's empty pattern hoists every setting; an empty
+ * value is upstream's default list, which hoists none of them). A pattern that can only match the value of a setting (`public`) is not
+ * seen: a known miss, the key proof stays.
+ */
+function hoistsSearchPath(config: Record<string, unknown>): boolean {
+  const raw = config['db-hoisted-tx-settings']
+  return (
+    typeof raw === 'string' &&
+    raw !== '' &&
+    raw.split(',').some((entry) => {
+      try {
+        return new RegExp(entry.trim(), 'i').test('search_path=public')
+      } catch {
+        return true
+      }
+    })
+  )
+}
+
+/**
+ * The one place the planner decides whether the request side may prove anything of a foreign key: the key's own
+ * equality must be the `=` of the join PostgREST writes. It is not when `db-extra-search-path` lists `pg_catalog`
+ * (`listsPgCatalog`) or when a hoisted function setting can replace the request's path (`hoistsSearchPath`).
+ */
+function requestProofsPermitted(config: Record<string, unknown>): boolean {
+  return !listsPgCatalog(config) && !hoistsSearchPath(config)
+}
+
+/**
+ * The normalized supplementary document, or the JSON string untouched when it needs no change. The decoder reads a key's
+ * `validated` and nothing else of its comparison, so it is sent `validated` only when the key proves its match under the
+ * ordinary `=` of a join: validated, `comparable` (a key without the fact proves nothing) and the request-side proofs
+ * permitted. When they are not, no key is `validated` and no relation is a plain view (`kind` is the only thing that
+ * makes `relProof` answer `view-origin-traceable`, which a printer restores from the base key: it answers `view-origin`
+ * instead), so the one decision reaches every printer through the plan. A string that is not a JSON object goes through
+ * unchanged, for the decoder to refuse; the caller serializes an object once.
  */
 function withKeyProofs(
   config: Record<string, unknown>,
@@ -633,20 +669,29 @@ function withKeyProofs(
       return supplementary
     }
   }
-  if (
-    typeof doc !== 'object' ||
-    doc === null ||
-    !Array.isArray((doc as Supplementary).foreignKeys)
-  ) {
-    return supplementary
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) return supplementary
+  const permitted = requestProofsPermitted(config)
+  const catalog = doc as Supplementary
+  const { foreignKeys, relations } = catalog
+  const withdrawRelations = !permitted && Array.isArray(relations)
+  if (!Array.isArray(foreignKeys) && !withdrawRelations) return supplementary
+  return {
+    ...catalog,
+    ...(Array.isArray(foreignKeys) && {
+      foreignKeys: foreignKeys.map((key) =>
+        typeof key === 'object' && key !== null
+          ? { ...key, validated: permitted && key.validated === true && key.comparable === true }
+          : key
+      ),
+    }),
+    ...(withdrawRelations && {
+      relations: relations.map((relation) =>
+        typeof relation === 'object' && relation !== null
+          ? { ...relation, kind: undefined }
+          : relation
+      ),
+    }),
   }
-  const request = !listsPgCatalog(config)
-  const keys = (doc as Supplementary).foreignKeys!.map((key) =>
-    typeof key === 'object' && key !== null
-      ? { ...key, validated: request && key.validated === true && key.comparable === true }
-      : key
-  )
-  return { ...(doc as Supplementary), foreignKeys: keys }
 }
 
 export interface Planner {
@@ -738,10 +783,12 @@ export async function loadPlanner(options: LoadPlannerOptions = {}): Promise<Pla
     load({ config, schema, supplementary }) {
       const cfg = enc.encode(JSON.stringify(config))
       const sch = enc.encode(schema)
+      const document =
+        supplementary === undefined ? undefined : withKeyProofs(config, supplementary)
       const supp =
-        supplementary === undefined
+        document === undefined
           ? undefined
-          : enc.encode(JSON.stringify(withKeyProofs(config, supplementary)))
+          : enc.encode(typeof document === 'string' ? document : JSON.stringify(document))
       // No supplementary catalog is an empty buffer pair.
       return withBuffers(supp === undefined ? [cfg, sch] : [cfg, sch, supp], ([cp, sp, xp]) => {
         const res = x.planner_load(cp, cfg.length, sp, sch.length, xp ?? 0, supp?.length ?? 0)
