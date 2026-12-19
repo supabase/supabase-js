@@ -1,5 +1,5 @@
 import { visitorKeys } from 'oxc-parser'
-import { COLUMN_LIST, enterScope, isNode, type Binding, type Scope, type Node } from './ast'
+import { COLUMN_LIST, enterScope, isNode, type Scope, type Node } from './ast'
 import {
   BUILDER_METHODS,
   COLUMN_METHOD_SET,
@@ -61,10 +61,12 @@ interface Chain {
   /** the current select: `['*']` until a `.select(q)`; `undefined` when it doesn't resolve */
   select: string[] | undefined
   /**
-   * Whether the chain is a filter builder, which a call changes in place, and not the bare query builder `.from()`
-   * returns, whose `.select()` / `.insert()` / ... start a new builder.
+   * The call that created the request the chain is a builder of, when it is a filter builder, which a call changes in
+   * place: `rpc()` returns one, and the first `.select()` / `.insert()` / ... of the bare query builder `.from()` returns
+   * clones its state into a new one. A bare relation builder has none: it is reusable, and each such call starts a
+   * request of its own. Two chains with the same request are one builder, however many variables hold it.
    */
-  built: boolean
+  request: Node | undefined
 }
 /**
  * The select strings an argument stands for. A column list (`.select(['id', 'name'] as const)`, a parameter annotated
@@ -78,7 +80,7 @@ function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined
   return resolveStrings(arg, scope)
 }
 
-const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], built: false }
+const EMPTY: Chain = { schemas: undefined, root: undefined, select: ['*'], request: undefined }
 
 interface NameUse {
   /** The schemas of every use (`scopeOf` of each): `'exposed'` once one of them is any exposed schema */
@@ -91,15 +93,15 @@ interface Unconnected {
   location: SourceLocation
 }
 
-/** A call that changes a held builder in place, with the end of the call and why it matters (`Widening`). */
+/** A call that changes the request of a held builder in place, and why it matters (`Widening`). */
 interface Change extends Widening {
-  end: number
+  call: Node
 }
 
 /** Why a call changes the request of a builder without changing its type; `rpc` as in `CoverageEntry.rpc`. */
 interface Widening {
   reason: string
-  rpc?: string[]
+  rpc?: FunctionTarget[]
 }
 
 /** Methods that change what the response is (a header, a mode) and that the builder's type follows only in the result. */
@@ -209,29 +211,19 @@ function isForeignReceiver(receiver: Node): boolean {
 }
 
 /**
- * Whether a builder chain is written out from its `rpc()` or `from()` call (`supabase.rpc('f').eq(...)`) rather than
- * held in a variable: a statement that drops one sends nothing, so only a held builder can be discarded and awaited
- * later.
+ * Whether the call that created a request is written out in the expression (`supabase.rpc('f').eq(...)`,
+ * `users.select('a').single()`) rather than held in a variable: no other use holds that request yet, so what the
+ * expression does to it cannot reach one (a statement that drops it sends nothing).
  */
-function startsAtRootCall(receiver: Node): boolean {
-  let node = unwrapReceiver(receiver)
+function createdIn(expression: Node, request: Node): boolean {
+  let node = unwrapReceiver(expression)
   while (node.type === 'CallExpression') {
+    if (node === request) return true
     const callee = unwrapReceiver(node.callee as Node)
-    const name = memberName(callee)
-    if (name === 'rpc' || name === 'from') return true
     if (callee.type !== 'MemberExpression') return false
     node = unwrapReceiver(callee.object as Node)
   }
   return false
-}
-
-/** The expression a call chain starts from: `q` in `q.limit(1).eq('id', 1)`. */
-function chainBase(node: Node): Node {
-  let base = unwrapReceiver(node)
-  while (base.type === 'CallExpression' || base.type === 'MemberExpression') {
-    base = unwrapReceiver((base.type === 'CallExpression' ? base.callee : base.object) as Node)
-  }
-  return base
 }
 
 /**
@@ -322,8 +314,11 @@ export class FileScanner {
   private readonly parents = new WeakMap<Node, Node>()
   /** The calls of the discarded chains (`checkDiscarded`): reported there, so not read again as changes of a builder */
   private readonly discarded = new Set<Node>()
-  /** What changed a traced `const` builder in place, where its result did not replace it (`noteChange`) */
-  private readonly changes = new Map<Binding, Change[]>()
+  /**
+   * What changed a request held in a traced `const` in place, where the result of the call did not replace it, by the
+   * call that created the request (`Chain.request`), whichever variable the call went through (`noteChange`)
+   */
+  private readonly changes = new Map<Node, Change[]>()
 
   constructor(
     private readonly acc: Accumulator,
@@ -387,7 +382,7 @@ export class FileScanner {
     kind: CoverageKind,
     location: SourceLocation,
     reason: string,
-    rpc?: string[]
+    rpc?: FunctionTarget[]
   ): void {
     this.acc.coverage.set(`${kind}|${location.fileName}|${location.start}`, {
       kind,
@@ -455,7 +450,7 @@ export class FileScanner {
           schemas: recv.schemas,
           root: { type: 'relation', names, method: 'GET' },
           select: ['*'],
-          built: false,
+          request: undefined,
         }
       }
       case 'rpc': {
@@ -467,7 +462,7 @@ export class FileScanner {
           schemas: recv.schemas,
           root: { type: 'function', names, keys, methods: rpcMethods(args[2], scope) },
           select: ['*'],
-          built: true,
+          request: call,
         }
       }
       case 'insert':
@@ -479,13 +474,13 @@ export class FileScanner {
               ...recv,
               root: { ...recv.root, method: MUTATION_METHODS[name] },
               select: ['*'],
-              built: true,
+              request: recv.request ?? call,
             }
           : recv
       case 'select': {
         if (!recv.root) return recv
         const a = args[0]
-        return { ...recv, select: selectValues(a, scope), built: true }
+        return { ...recv, select: selectValues(a, scope), request: recv.request ?? call }
       }
       default:
         return recv
@@ -523,7 +518,7 @@ export class FileScanner {
       return
     }
     if (node.type !== 'CallExpression' && node.type !== 'Identifier') return
-    const how = this.escapeContext(node)
+    const how = this.escapeContext(node, scope)
     if (how === undefined) return
     if (node.type === 'CallExpression') {
       const name = memberName(unwrapReceiver(node.callee as Node))
@@ -543,7 +538,7 @@ export class FileScanner {
   }
 
   /** How the value of `node` leaves the code that built it, if it does. */
-  private escapeContext(node: Node): string | undefined {
+  private escapeContext(node: Node, scope: Scope): string | undefined {
     let child = node
     let parent = this.parents.get(child)
     while (
@@ -553,7 +548,9 @@ export class FileScanner {
         parent.type === 'TSAsExpression' ||
         parent.type === 'TSSatisfiesExpression' ||
         parent.type === 'LogicalExpression' ||
-        (parent.type === 'ConditionalExpression' && parent.test !== child))
+        (parent.type === 'ConditionalExpression' && parent.test !== child) ||
+        // the value of a sequence is its last expression
+        (parent.type === 'SequenceExpression' && parent.expressions.at(-1) === child))
     ) {
       child = parent
       parent = this.parents.get(child)
@@ -566,6 +563,11 @@ export class FileScanner {
         return parent.body === child && !this.isSettled(parent) ? 'returned' : undefined
       case 'ExportDefaultDeclaration':
         return 'exported'
+      // `export { q }`: the local binding of a specifier that does not re-export another module's
+      case 'ExportSpecifier':
+        return parent.local === child && this.parents.get(this.parents.get(parent)!)?.source == null
+          ? 'exported'
+          : undefined
       case 'CallExpression':
       case 'NewExpression':
         return parent.callee === child || this.isSettled(child)
@@ -575,9 +577,14 @@ export class FileScanner {
         return parent.value === child ? 'stored in an object' : undefined
       // a binding the scanner has no initializer for (`let`, annotated, destructured), a field, an assignment target
       case 'VariableDeclarator':
-        return parent.init === child && !this.isFollowed(parent)
-          ? 'held in a variable the scanner does not follow'
-          : undefined
+        if (parent.init !== child) return undefined
+        // `export const q = ...`
+        if (this.parents.get(this.parents.get(parent)!)?.type === 'ExportNamedDeclaration') {
+          return 'exported'
+        }
+        return this.isFollowed(parent, scope)
+          ? undefined
+          : 'held in a variable the scanner does not follow'
       case 'AssignmentExpression':
         return parent.right === child ? 'assigned, where the scanner does not follow it' : undefined
       case 'PropertyDefinition':
@@ -589,13 +596,19 @@ export class FileScanner {
     }
   }
 
-  /** Whether the scanner follows the builder a declarator holds: an unannotated `const` (`ast.ts` keeps its initializer). */
-  private isFollowed(declarator: Node): boolean {
+  /**
+   * Whether the scanner follows the builder a declarator holds: an unannotated `const` (`ast.ts` keeps its initializer)
+   * whose initializer `chainOf` resolves. A conditional, logical or sequence initializer does not (`signal ? a.abortSignal(s) : a`):
+   * the variable has no chain, so the uses of it are not read. Precision loss: such a builder is reported where it
+   * leaves the code that built it, whatever the other branches do.
+   */
+  private isFollowed(declarator: Node, scope: Scope): boolean {
     const id = declarator.id as Node
     return (
       this.parents.get(declarator)?.kind === 'const' &&
       id.type === 'Identifier' &&
-      id.typeAnnotation == null
+      id.typeAnnotation == null &&
+      this.chainOf(declarator.init as Node, scope).root !== undefined
     )
   }
 
@@ -667,13 +680,14 @@ export class FileScanner {
 
   /**
    * What a call does to its builder that the builder's type does not say. Always: a dotted filter key (`eq`, `match`)
-   * on an embed, an embedded `limit` / `range` / `order` / `filter` / `or` with `referencedTable`. On a builder held in
-   * a variable (a chain written out from its `from()` / `rpc()` call is never awaited later): a modifier that changes
-   * the response (`single`, `maybeSingle`, `csv`, ...), a `select` after the select or the mutation (it replaces what
-   * the type read), and, on an rpc call, any filter, `limit`, `range` or `order`: it may remove the one row of a call
-   * that answers with one (the response is then `null`), which only the type the call returns says. That last one
-   * names the functions (`rpc`) so the generator can drop it for a function that always answers with a set. A
-   * root-column filter of a relation narrows rows, not the shape the planner types: it is not reported.
+   * on an embed, an embedded `limit` / `range` / `order` / `filter` / `or` with `referencedTable`. On a request a
+   * variable holds (one created in the expression itself, `supabase.rpc('f').single()` or `users.select('a').single()`,
+   * is never awaited later): a modifier that changes the response (`single`, `maybeSingle`, `csv`, ...), a `select`
+   * after the select or the mutation (it replaces what the type read), and, on an rpc call, any filter, `limit`,
+   * `range` or `order`: it may remove the one row of a call that answers with one (the response is then `null`), which
+   * only the type the call returns says. That last one names the planned calls of the root (`rpc`) so the generator can
+   * drop it for a call that always answers with a set. A root-column filter of a relation narrows rows, not the shape
+   * the planner types: it is not reported.
    */
   private discardedWidening(
     name: string,
@@ -699,13 +713,13 @@ export class FileScanner {
         }
       }
     }
-    if (startsAtRootCall(receiver)) return undefined
-    const { root, built } = this.chainOf(receiver, scope)
-    if (!root) return undefined
+    const chain = this.chainOf(receiver, scope)
+    const { root, request } = chain
+    if (!root || !request || createdIn(receiver, request)) return undefined
     if (RESPONSE_MODIFIERS.has(name)) {
       return { reason: `\`${name}\` changes the response, not the builder's type` }
     }
-    if (name === 'select' && built) {
+    if (name === 'select') {
       return { reason: "`select` replaces the select the builder's type reads" }
     }
     if (
@@ -714,18 +728,24 @@ export class FileScanner {
         MATCH_METHOD_SET.has(name) ||
         REFERENCED_TABLE_METHOD_SET.has(name))
     ) {
+      const rpc = this.targets(chain).filter((t): t is FunctionTarget => t.kind === 'f')
       return {
         reason: `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`,
-        ...(root.names ? { rpc: [...root.names] } : {}),
+        ...(rpc.length > 0 ? { rpc } : {}),
       }
     }
     return undefined
   }
 
   /**
-   * A call on a builder held in a traced `const` that changes it in place, whose result is not dropped here (that is
-   * `checkDiscarded`'s): the result is used elsewhere, but the variable keeps the type it had. Any later use of the
-   * variable, in source order, is then reported at `useOfChanged`.
+   * A call on a request that a traced `const` holds, which changes it in place and whose result is not dropped here
+   * (that is `checkDiscarded`'s): the result is used elsewhere, but every variable that holds the request keeps the
+   * type it had, unless the call is in its own chain. The request is identified by the call that created it
+   * (`Chain.request`), so a change made through an alias is a change of the variable it aliases, and the other way
+   * round, whichever of them was declared first. A later use of such a variable is reported at `useOfChanged`; a
+   * sibling input of a promise combinator, which source order does not show, at `checkSiblings`. A request created in
+   * the receiver itself is held by no one yet. The transition from a bare `from()` builder to its first select or
+   * mutation is such a creation, so a change made to that new request does not reach the bare builder.
    */
   private noteChange(node: Node, scope: Scope): void {
     if (node.type === 'Identifier') return this.useOfChanged(node, scope)
@@ -733,26 +753,67 @@ export class FileScanner {
     const callee = unwrapReceiver(node.callee as Node)
     const name = memberName(callee)
     if (!name || RESULT_METHODS.has(name)) return
-    const base = chainBase(callee.object as Node)
-    const binding = base.type === 'Identifier' ? scope.resolve(base.name) : undefined
-    if (!binding?.init || binding.annotated) return
-    if (!this.chainOf(base, scope).root) return
     const receiver = unwrapReceiver(callee.object as Node)
+    const { request } = this.chainOf(receiver, scope)
+    if (!request || createdIn(receiver, request)) return
     const widening = this.discardedWidening(name, node.arguments as Node[], scope, receiver)
-    if (widening) {
-      const list = this.changes.get(binding) ?? []
-      this.changes.set(binding, list)
-      list.push({ ...widening, end: node.end })
-    }
+    if (!widening) return
+    const list = this.changes.get(request) ?? []
+    this.changes.set(request, list)
+    list.push({ ...widening, call: node })
+    this.checkSiblings(node, request, widening, scope)
   }
 
   /**
-   * A use of a builder variable after a call changed it in place, wherever the result of that call went
-   * (`const a = q.eq(...)`, `await q.eq(...)`, `cond ? q.eq(...) : q`): the use has the type the variable had before the
-   * call. Precision losses: any later use counts, harmless calls included (a second `q.eq(...)`, a use in another
-   * branch than the call), and so does one in a callback or a loop, which the scanner reads in source order only.
+   * `Promise.all([q.throwOnError(), q.limit(0)])`: the inputs of a combinator are built before any is sent, so a change
+   * made by one is made to the request of the inputs before it too, which source order does not show (the inputs after
+   * it are read at `useOfChanged`). Precision losses: only an array literal is read (not `xs.map(...)`), and any
+   * earlier input that holds the request counts, whatever it does to it.
+   */
+  private checkSiblings(call: Node, request: Node, widening: Widening, scope: Scope): void {
+    let input = call
+    for (;;) {
+      const parent = this.parents.get(input)
+      if (!parent) return
+      if (
+        parent.type === 'ChainExpression' ||
+        parent.type === 'TSNonNullExpression' ||
+        parent.type === 'TSAsExpression' ||
+        parent.type === 'TSSatisfiesExpression'
+      ) {
+        input = parent
+      } else if (parent.type === 'MemberExpression' && parent.object === input) {
+        const outer = this.parents.get(parent)
+        if (outer?.type !== 'CallExpression' || outer.callee !== parent) return
+        input = outer
+      } else {
+        break
+      }
+    }
+    const array = this.parents.get(input)
+    if (array?.type !== 'ArrayExpression' || !this.isSettled(input)) return
+    const inputs = array.elements as (Node | null)[]
+    const holds = inputs
+      .slice(0, inputs.indexOf(input))
+      .some((earlier) => earlier && this.chainOf(earlier, scope).request === request)
+    if (!holds) return
+    this.addCoverage(
+      'discarded-widening',
+      this.locateCall(call),
+      `${widening.reason}: an earlier input of the same combinator holds the request, so it keeps its old type`,
+      widening.rpc
+    )
+  }
+
+  /**
+   * A use of a builder variable after a call changed its request in place, wherever the result of that call went
+   * (`const a = q.eq(...)`, `await q.eq(...)`, `cond ? q.eq(...) : q`) and through whichever variable: the use has the
+   * type the variable had, which reads the calls of its own chain only (`reflects`). Precision losses: any later use
+   * counts, harmless calls included (a second `q.eq(...)`, a use in another branch than the call), and so does one in a
+   * callback or a loop, which the scanner reads in source order only.
    */
   private useOfChanged(node: Node, scope: Scope): void {
+    if (this.changes.size === 0) return
     const parent = this.parents.get(node)
     if (
       (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
@@ -763,23 +824,52 @@ export class FileScanner {
       ((parent?.type === 'PropertyDefinition' || parent?.type === 'MethodDefinition') &&
         parent.key === node &&
         !parent.computed) ||
+      (parent?.type === 'VariableDeclarator' && parent.id === node) ||
+      (parent?.type === 'ExportSpecifier' && parent.exported === node && parent.local !== node) ||
       parent?.type === 'TSTypeQuery'
     ) {
       return
     }
     const binding = scope.resolve(node.name as string)
-    const before = binding && this.changes.get(binding)?.filter((c) => c.end <= node.start)
-    if (!before?.length) return
-    // a function name is known only when every change names one: one that changes the shape fails whatever it returns
-    const rpc = before.every((c) => c.rpc)
-      ? [...new Set(before.flatMap((c) => c.rpc!))].sort()
+    if (!binding?.init || binding.annotated) return
+    const { request } = this.chainOf(node, scope)
+    const stale = request
+      ? this.changes
+          .get(request)
+          ?.filter(
+            (c) => c.call.end <= node.start && !this.reflects(binding.init!, binding.scope, c.call)
+          )
+      : undefined
+    if (!stale?.length) return
+    // a call is known only when every change names its own: one that changes the shape fails whatever it returns
+    const rpc = stale.every((c) => c.rpc)
+      ? [...new Map(stale.flatMap((c) => c.rpc!).map((t) => [JSON.stringify(t), t])).values()]
       : undefined
     this.addCoverage(
       'discarded-widening',
       this.locateNode(node),
-      `\`${node.name}\` is used after a call changed it in place (${before[0]!.reason}): it keeps its old type`,
+      `\`${node.name}\` is used after a call changed it in place (${stale[0]!.reason}): it keeps its old type`,
       rpc
     )
+  }
+
+  /** Whether `call` is in the chain a variable was made by (through the variables it aliases): its type reads that call. */
+  private reflects(expression: Node, scope: Scope, call: Node): boolean {
+    const e = unwrapReceiver(expression)
+    if (e.type === 'Identifier') {
+      const b = scope.resolve(e.name)
+      if (!b?.init || b.annotated || this.aliasing.has(b.init)) return false
+      this.aliasing.add(b.init)
+      try {
+        return this.reflects(b.init, b.scope, call)
+      } finally {
+        this.aliasing.delete(b.init)
+      }
+    }
+    if (e.type !== 'CallExpression') return false
+    if (e === call) return true
+    const callee = unwrapReceiver(e.callee as Node)
+    return callee.type === 'MemberExpression' && this.reflects(callee.object as Node, scope, call)
   }
 
   // -------------------------------------------------------------- recording

@@ -246,7 +246,8 @@ describe('a discarded root operation on an rpc builder', () => {
         await q
       }
     `)
-    const rpcs = (line: number) => r.coverage.find((c) => c.location.line === line)?.rpc
+    const rpcs = (line: number) =>
+      r.coverage.find((c) => c.location.line === line)?.rpc?.map((t) => t.function)
     for (const line of [4, 5, 6, 7, 8, 9]) {
       expect(rpcs(line)).toEqual(['function_returning_set_of_rows'])
     }
@@ -267,8 +268,11 @@ describe('a discarded root operation on an rpc builder', () => {
         return [a, b, c]
       }
     `)
-    expect(failing(r)).toEqual(widening(5, 8, 9))
-    const rpcs = (line: number) => r.coverage.find((c) => c.location.line === line)?.rpc
+    // line 10: `b` and `c` share the request of `p` and each misses a change the other made (r28s: a request is what
+    // changes, not a binding), so a use of either is reported as well
+    expect(failing(r)).toEqual(widening(5, 8, 9, 10, 10))
+    const rpcs = (line: number) =>
+      r.coverage.find((c) => c.location.line === line)?.rpc?.map((t) => t.function)
     expect(rpcs(5)).toEqual(['function_returning_set_of_rows'])
     expect(rpcs(8)).toEqual(['function_returning_set_of_rows'])
     expect(rpcs(9)).toBeUndefined()
