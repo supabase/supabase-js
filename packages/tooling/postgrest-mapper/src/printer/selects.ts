@@ -187,11 +187,11 @@ function rowColumnName(prov: FieldProvenance): string | undefined {
 }
 
 /**
- * The key an embed is printed under in `embeds`. A `shadow` has a key no embed can have (it starts with a quote, which
- * no alias or relation name holds), one per path.
+ * The key an embed is printed under in `embeds`. A `shadow` has a key no embed can have, one per path: it starts with
+ * NUL, which no alias holds (PostgREST lets a quoted alias hold quotes, so a quote does not tell them apart).
  */
 const embedKey = (embed: EmbedInfo): string =>
-  embed.shadow ? `"${embed.path.join('"')}` : embed.path.join('.')
+  embed.shadow ? `\0${embed.path.join('\0')}` : embed.path.join('.')
 /** The identity of a path: its segments, which the dots of the key do not tell apart */
 const pathId = (path: readonly string[]): string => path.join('\0')
 
@@ -332,6 +332,10 @@ export const SET_FUNCTION_REASON = /^function .+ returns a set$/s
 const AGGREGATE_REASON =
   /^a function named .+ of the search path may be called instead of the builtin aggregate$/s
 
+/** A field the planner left unresolved because an aggregate of the search path may answer the call instead of the builtin */
+const mayReturnSet = (field: ShapeField): boolean =>
+  field.provenance.kind === 'unresolved' && AGGREGATE_REASON.test(field.provenance.reason)
+
 export interface EmbedInfo {
   path: string[]
   /**
@@ -359,7 +363,8 @@ export interface EmbedInfo {
   /**
    * An embed that outputs nothing, whose key another embed's path prints (`"a.b":users()` and `a(b(...))`): it has no
    * key of its own, but the request can bind a name to it (it moves the first embed that answers to the name first), so
-   * it is kept as a candidate only, under a key nothing can write (`embedKey`). Precision lost: a name that it and
+   * it is kept as a candidate only, under a key nothing can write (`embedKey`), with the relation names of its path
+   * (`rels`) printed whatever they are: the consumer finds it by its segments. Precision lost: a name that it and
    * another embed answer to proves no embed present and no order harmless.
    */
   shadow?: true
@@ -535,9 +540,14 @@ class ShapePrinter {
       }
       // an embed that outputs nothing is no member's: a left join of it changes no row, and every embed is in `joinsOf`
       if (embed.empty) continue
-      const declared = this.declared(embed, shape.relation, rows, ofFunction)
+      // an aggregate that a function of the search path may answer can return no row, and removes the row of the join
+      // (precision lost: nullable wherever the planner cannot rule such a function out; `filtered`: no declaration
+      // or proof removes the null)
+      const sets = embed.cardinality === 'one' && embed.shape.fields.some(mayReturnSet)
+      const checked: ShapeEmbed = sets ? { ...embed, nullable: true, reason: 'filtered' } : embed
+      const declared = this.declared(checked, shape.relation, rows, ofFunction)
       const intercepted = root && this.triggerRoot
-      const planned = this.embedNullable(embed, shape.relation, rows, intercepted)
+      const planned = this.embedNullable(checked, shape.relation, rows, intercepted)
       const present =
         embed.cardinality === 'one' && this.shielded.has(pathId(embed.path))
           ? { value: true, applied: [] }
@@ -1206,10 +1216,13 @@ export function printSources(sources: readonly { name: string; type: string }[])
     : `{ ${sources.map((s) => `${memberName(s.name)}: ${s.type}`).join('; ')} }`
 }
 
-/** `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. */
+/**
+ * `rels: [...]; ` for an embed that a relation name differing from its key reaches, else nothing. A `shadow` always
+ * has them: its key is no name, so the consumer finds it by its segments only.
+ */
 function printRels(embed: EmbedInfo): string {
   const differs = embed.rels.some((names, i) => names.length !== 1 || names[0] !== embed.path[i])
-  if (!differs) return ''
+  if (!differs && !embed.shadow) return ''
   return `rels: [${embed.rels.map((names) => names.map(quote).join(' | ')).join(', ')}]; `
 }
 

@@ -125,8 +125,8 @@ export type Control = Expect<Equal<null extends Status<typeof control> ? true : 
     const { text } = await check(plain, `supabase.from('messages').select('${SELECT}')`)
     const start = text.indexOf('embeds:', text.indexOf('interface SupabaseSelects {'))
     const embeds = text.slice(start, text.indexOf('\n  }', start))
-    // the key of the candidate cannot be an alias: it holds a quote
-    expect(embeds).toMatch(/'"a\.b': \{ path: \['a\.b'\]; rels: \['users'\]; outputs: \[\]/)
+    // the key of the candidate cannot be an alias: it holds NUL
+    expect(embeds).toMatch(/'\\u0000a\.b': \{ path: \['a\.b'\]; rels: \['users'\]; outputs: \[\]/)
   }, 180_000)
 
   const INNER = SELECT.replace('"a.b":users()', '"a.b":users!inner()')
