@@ -307,6 +307,8 @@ declare global {
         // sets of scalars (test/types/common/65-r26w.test-d.ts)
         r26w_ints: { Args: Record<string, never>; Returns: number[] }
         r26w_arrays: { Args: Record<string, never>; Returns: (number[] | null)[] }
+        // a set of scalars whose one element is NULL (test/types/common/70-r32w.test-d.ts)
+        r32w_null_ints: { Args: Record<string, never>; Returns: (number | null)[] }
       }
       Enums: { user_status: Status }
     }
@@ -1702,6 +1704,19 @@ declare global {
           row: unknown
           scalar: true
           one: unknown
+          source: never
+        },
+      ]
+    }
+    // round 32 (rpc wire): a set of scalars whose element can be NULL
+    'f|public|r32w_null_ints|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: number | null
+          scalar: true
           source: never
         },
       ]

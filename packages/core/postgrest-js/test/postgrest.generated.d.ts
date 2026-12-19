@@ -21,6 +21,13 @@ declare global {
             extensions?: JsonIn
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
       }
       Enums: { [_ in never]: never }
@@ -193,6 +200,13 @@ declare global {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         message_ids: {
           Args: Record<string, never>
@@ -210,12 +224,26 @@ declare global {
         underscore_mood: {
           Args: Record<string, never>
           Returns: SupabasePrivateTypes['und_a']['_mood']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         username_label: {
           Args: {
             user_row: { username: string | null; data: JsonIn | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
       }
       Enums: {
@@ -6599,6 +6627,13 @@ declare global {
             item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         arity_child: {
           Args: {
@@ -6671,6 +6706,13 @@ declare global {
             n?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_partial: {
           Args: {
@@ -6679,6 +6721,13 @@ declare global {
             m?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_required: {
           Args: {
@@ -6686,6 +6735,13 @@ declare global {
             n: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         da_same_schema: {
           Args: {
@@ -6693,18 +6749,39 @@ declare global {
             n?: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         describe_remote_user: {
           Args: {
             remote_row: { username: string | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         describe_status_count: {
           Args: {
             count_row: { status: SupabaseDatabase['public']['Enums']['user_status'] | null; total: number | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         echo_address: {
           Args: {
@@ -6717,12 +6794,26 @@ declare global {
             bigint_param: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         extract_jsonb_bigint_as_text: {
           Args: {
             payload: JsonIn
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_addresses: {
           Args: Record<string, never>
@@ -6795,18 +6886,39 @@ declare global {
             org: { id: number | null; name: string | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_org_profile: {
           Args: {
             org: { id: number | null; name: string | null } | null
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         fc_settings: {
           Args: {
             owner_name: string | null
           }
           Returns: Json | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         function_returning_row: {
           Args: Record<string, never>
@@ -6880,6 +6992,13 @@ declare global {
             param?: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         get_active_user_messages: {
           Args: {
@@ -7009,6 +7128,13 @@ declare global {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         get_user_first_message: {
           Args: {
@@ -7141,6 +7267,13 @@ declare global {
             inference_row: { id: number | null; sequence_id: number | null; price: number | null; quantity: number | null; total: number | null; note: string | null; required_payload: JsonIn | null; optional_payload: JsonIn | null; tags: string[] | null; scores: number[] | null; shipping_address: SupabaseDatabase['public']['CompositeTypes']['address'] | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null } | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         int_array_upto: {
           Args: {
@@ -7152,6 +7285,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         message_channel: {
@@ -7174,12 +7308,26 @@ declare global {
         note: {
           Args: Record<string, never>
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         offline_user: {
           Args: {
             name_param: string | null
           }
           Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         out_composite: {
           Args: Record<string, never>
@@ -7292,6 +7440,13 @@ declare global {
             '': string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_named_and_unnamed_jsonb: 
           | {
@@ -7299,57 +7454,127 @@ declare global {
               n: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_no_params_or_unnamed: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_default: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_default_overload: 
           | {
             Args: Record<string, never>
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_json: {
           Args: {
             '': JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_jsonb: {
           Args: {
             '': JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_jsonb_and_text_default: 
           | {
@@ -7357,30 +7582,65 @@ declare global {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               ''?: string
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         polymorphic_function_with_unnamed_jsonb_default: {
           Args: {
             ''?: JsonIn
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_text: {
           Args: {
             '': string
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         polymorphic_function_with_unnamed_xml: {
           Args: {
             '': unknown
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         postgrest_resolvable_with_override_function: 
           | {
@@ -7428,6 +7688,13 @@ declare global {
               b: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
@@ -7453,6 +7720,13 @@ declare global {
               a: string | null
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         postgrest_unresolvable_function: 
           | {
@@ -7464,52 +7738,122 @@ declare global {
               a: number | null
             }
             Returns: string
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               a: string | null
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         proof_coalesce_default: {
           Args: {
             n: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_count_messages: {
           Args: {
             search_username: string | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_exists_and_flag: {
           Args: {
             flag: boolean | null
           }
           Returns: boolean | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_grouped_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_has_messages: {
           Args: Record<string, never>
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_having_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_is_not_three: {
           Args: {
             n: number | null
           }
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_limited_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_message_ids: {
           Args: Record<string, never>
@@ -7536,18 +7880,39 @@ declare global {
         proof_plpgsql_count: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_size_label: {
           Args: {
             n: number | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         proof_strict_count: {
           Args: {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         result_form_ints: {
           Args: Record<string, never>
@@ -7563,6 +7928,13 @@ declare global {
         result_form_record: {
           Args: Record<string, never>
           Returns: Record<string, unknown> | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         result_form_records: {
           Args: Record<string, never>
@@ -7580,10 +7952,24 @@ declare global {
             item: { id: number | null; qty: number | null } | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         return_only_amount_of_one: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         return_only_amounts: {
           Args: Record<string, never>
@@ -7593,6 +7979,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         s14_active_bypassing_view: {
@@ -7756,6 +8143,13 @@ declare global {
             prefix?: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s18_all_subscriptions: {
           Args: Record<string, never>
@@ -7899,6 +8293,13 @@ declare global {
         s21_first_account_name: {
           Args: Record<string, never>
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s23_owner: {
           Args: {
@@ -7950,6 +8351,13 @@ declare global {
             t: string | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_default_arg: {
           Args: {
@@ -7957,24 +8365,52 @@ declare global {
             b?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_domain_arg: {
           Args: {
             d: string
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_domain_chain_arg: {
           Args: {
             d: string
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_strict_double: {
           Args: {
             n: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s24_strict_rows: {
           Args: {
@@ -7994,12 +8430,26 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s26_checked_label: {
           Args: {
             n: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s26_flag_rows: {
           Args: Record<string, never>
@@ -8078,6 +8528,13 @@ declare global {
             n: number | null
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s27_f: {
           Args: {
@@ -8551,48 +9008,104 @@ declare global {
             p: NonNullable<unknown>
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_domain_json: {
           Args: {
             j: NonNullable<JsonIn>
           }
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_plain_ip: {
           Args: {
             p: unknown | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_plain_json: {
           Args: {
             j: JsonIn
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_strict_ip: {
           Args: {
             p: NonNullable<unknown>
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s33_strict_json: {
           Args: {
             j: NonNullable<JsonIn>
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_domain_amount: {
           Args: {
             a: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_plain_null_default: {
           Args: {
             n?: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_mixed: {
           Args: {
@@ -8602,24 +9115,52 @@ declare global {
             d: SupabaseDatabase['public']['Enums']['s34_color']
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_null_default: {
           Args: {
             n: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_open_default: {
           Args: {
             n?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s34_strict_value_default: {
           Args: {
             n?: number
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s35_case_mixed_types: {
           Args: Record<string, never>
@@ -8669,6 +9210,13 @@ declare global {
             prefix?: string | null
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_org_tag: {
           Args: {
@@ -8676,6 +9224,13 @@ declare global {
             prefix: string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_org_value: {
           Args: {
@@ -8683,6 +9238,13 @@ declare global {
             prefix?: string
           }
           Returns: string
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s36_strict_body: 
           | {
@@ -8690,12 +9252,26 @@ declare global {
               n: number
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
           | {
             Args: {
               '': JsonIn
             }
             Returns: number
+            SetofOptions: {
+              from: '*'
+              to: ''
+              isOneToOne: false
+              isSetofReturn: false
+              isScalar: true
+            }
           }
         s37_class_row: {
           Args: Record<string, never>
@@ -9312,6 +9888,13 @@ declare global {
             s: SupabaseDatabase['public']['Enums']['user_status'] | null
           }
           Returns: boolean
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s48_typmod_dropped: {
           Args: Record<string, never>
@@ -12214,12 +12797,26 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_count_ordered: {
           Args: {
             n: number | null
           }
           Returns: number
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_except_recovered_marker: {
           Args: Record<string, never>
@@ -12265,6 +12862,13 @@ declare global {
             n: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_plain_boxed_status: {
           Args: Record<string, never>
@@ -12444,30 +13048,65 @@ declare global {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_for_distinct: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_ordered: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_windowed: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_status_windowed_plain: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s70_table_of_composite: {
           Args: Record<string, never>
@@ -12527,12 +13166,26 @@ declare global {
             flag: boolean | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_case_same: {
           Args: {
             flag: boolean | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_cast_after_join: {
           Args: Record<string, never>
@@ -12609,12 +13262,26 @@ declare global {
             p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_coalesce_same: {
           Args: {
             p: SupabaseDatabase['public']['Enums']['s70_dst'] | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s71_except_then_join: {
           Args: Record<string, never>
@@ -13001,12 +13668,26 @@ declare global {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst']
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s72_status_for_operator: {
           Args: {
             n: number | null
           }
           Returns: SupabaseDatabase['public']['Enums']['s70_dst'] | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s72_value_users: {
           Args: Record<string, never>
@@ -13077,10 +13758,24 @@ declare global {
         s73_scalar_first_null: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s73_scalar_first_row: {
           Args: Record<string, never>
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s73_table_all_rows: {
           Args: Record<string, never>
@@ -13117,10 +13812,24 @@ declare global {
         s74_chain_near: {
           Args: Record<string, never>
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s74_chain_null: {
           Args: Record<string, never>
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s74_chain_set: {
           Args: Record<string, never>
@@ -13164,6 +13873,13 @@ declare global {
         s74_chain_value: {
           Args: Record<string, never>
           Returns: string | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         s74_deep_far: {
           Args: Record<string, never>
@@ -13289,6 +14005,13 @@ declare global {
             offset_by?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         ten_default_args: {
           Args: {
@@ -13305,6 +14028,13 @@ declare global {
             d9?: number | null
           }
           Returns: number | null
+          SetofOptions: {
+            from: '*'
+            to: ''
+            isOneToOne: false
+            isSetofReturn: false
+            isScalar: true
+          }
         }
         unnamed_out: {
           Args: {
@@ -13323,6 +14053,7 @@ declare global {
             to: ''
             isOneToOne: false
             isSetofReturn: false
+            isScalar: true
           }
         }
         user_statuses_online_set: {

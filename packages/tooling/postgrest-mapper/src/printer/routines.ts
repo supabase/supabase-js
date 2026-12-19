@@ -68,7 +68,10 @@ export interface RoutineDescriptor {
    * nothing was
    */
   proof?: ProofResult
-  /** `SetofOptions`: null when the function returns neither a set nor an array. `elementType` is the returned type, null for a table's columns */
+  /**
+   * `SetofOptions`: null when the function returns none of a set, an array and one scalar (a row, nothing). `elementType` is
+   * the returned type, null for a table's columns
+   */
   setof: { isSetofReturn: boolean; elementType: string | null } | null
 }
 
@@ -264,9 +267,10 @@ export function buildRoutineDescriptors(
       result,
       ...(proof ? { proof } : {}),
       // what `Returns` alone can't say (`SetofOptions`, as `supabase gen types` names it): a set of values is an array
-      // with a row per element, while an array is the one value of a function returning it
+      // with a row per element, while an array is the one value of a function returning it, and so is any one scalar
+      // (a `jsonb` document of any shape, which a declaration of the result can type as an array or an object)
       setof:
-        !setof && dims === 0
+        !setof && dims === 0 && !(result.form === 'single-scalar' && result.kind !== 'void')
           ? null
           : { isSetofReturn: setof, elementType: wire.form === 'columns' ? null : type },
     })

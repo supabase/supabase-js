@@ -95,7 +95,7 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M, R>, M['card']>,
+              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M, R, E>, M['card']>,
               F,
               M
             >
