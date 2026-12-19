@@ -1,6 +1,6 @@
 import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
-import { BUILTIN_TYPES, NO_ORDINARY_VALUE_TYPES } from './builtin-types'
+import { BUILTIN_TYPES, NO_ORDINARY_VALUE_TYPES, isKeyType } from './builtin-types'
 import { aggregateOverloaded } from './overloads'
 import { certifyNullDatum, certifyRows, type RefusalEnv } from './refusal'
 import type { RoutineOutput, RoutineOverload } from '../schema/routines'
@@ -2006,8 +2006,12 @@ class Run {
           : [own(equality.rexpr, preserved, nullable), own(equality.lexpr, nullable, preserved)]
       if (!from?.source || from.nullable || !to?.source) return false
       // the foreign key's equality is that of the type of its columns: two different types may be compared by another
-      // (`char(1)` = `text` is `text`'s, which tells `'A '` from `'A'`)
-      if (!sameExact(from.exact, to.exact)) return false
+      // (`char(1)` = `text` is `text`'s, which tells `'A '` from `'A'`), and a type that is not a plain built-in one
+      // (`citext`, a domain) may have an equality the query's operator is not
+      if (!sameExact(from.exact, to.exact) || !from.exact || !isKeyType(from.exact)) return false
+      // a column a retrace of the body assumed NOT NULL (`CatalogColumn.assumedNotNull`) is nullable: no row of it is known
+      const stored = this.catalog.lookup(from.source.schema, from.source.relation)
+      if (stored?.columns.find((c) => c.name === from.source!.column)?.assumedNotNull) return false
       if (
         holder &&
         (holder.schema !== from.source.schema || holder.relation !== from.source.relation)

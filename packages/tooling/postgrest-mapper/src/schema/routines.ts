@@ -55,7 +55,8 @@ export interface RoutineOverload {
   /** The function's own `SET search_path`, as stored; null when it sets none */
   searchPath: string | null
   /**
-   * Another function of the same schema and name exists. A call of one then may resolve to another (a sibling with
+   * Another function of the same schema and name exists, or its sibling count is missing (a snapshot taken before the
+   * mapper kept it), which is not known to be none. A call of one then may resolve to another (a sibling with
    * defaults takes the same arguments), so no call is known to run this body
    */
   overloaded?: true

@@ -19,7 +19,8 @@ import {
   rowNulls,
   type FunctionRows,
 } from './function-rows'
-import { classifyType, isJsonType, rememberDomain, tsTypeOf } from './pg-types'
+import { classifyType, isJsonType, normalizeType, rememberDomain, tsTypeOf } from './pg-types'
+import { isKeyType } from '../tracer/builtin-types'
 import { NO_FLOOR, under, type Application, type RoutineColumn } from './overrides'
 import { leavesOutNullDefault, resultRowType } from './routines'
 import { foreignKeyKey, type SelectsContext } from './selects-context'
@@ -473,9 +474,31 @@ class ShapePrinter {
       return embed.nullable
     }
     const key = this.storedKey(embed, rows)
-    const proven = key !== undefined && !key.nullable
+    const proven = key !== undefined && !key.nullable && this.keyComparable(embed, rows)
     if (proven) overrides.provedEmbed(parent, embed, FUNCTION_TRACE)
     return !proven
+  }
+
+  /**
+   * Whether the foreign key of a to-one embed of the rows of a function compares its columns by the equality of their
+   * type: both are of one `pg_catalog` type that is no array (`isKeyType`), which the catalog says of the table that
+   * holds the key and of the one it references. PostgREST joins with the ordinary `=`, which the key's own equality
+   * agrees with only then (`char(1)` = `text`, or `citext` read outside its schema's search path, match no row the key
+   * does). A type the catalog does not say proves nothing.
+   */
+  private keyComparable(embed: ShapeEmbed, rows: FunctionRows | undefined): boolean {
+    const column = embed.relationship?.columns[0]
+    if (!rows?.table || !column) return false
+    const types = this.context.columnTypes
+    const holder = types.get(
+      columnKey({ schema: rows.table.schema, relation: rows.table.name, column: column.from })
+    )
+    const referenced = types.get(
+      columnKey({ schema: embed.target.schema, relation: embed.target.name, column: column.to })
+    )
+    if (holder === undefined || holder !== referenced) return false
+    const { schema, name, dims, unreadable } = normalizeType(holder)
+    return !unreadable && isKeyType({ schema: schema ?? 'pg_catalog', name, dims })
   }
 
   /**

@@ -18,3 +18,12 @@ export const BUILTIN_TYPES = new Set([
  * listed). An array of one is the empty array.
  */
 export const NO_ORDINARY_VALUE_TYPES: ReadonlySet<string> = new Set(['gtsvector'])
+
+/**
+ * Whether a key column of this type is compared by the equality its type alone names: a `pg_catalog` type that is not an
+ * array (a domain, enum, composite, extension type such as `citext`, or a type the catalog does not say, may compare by
+ * an operator class of its own). Every proof that a foreign key finds its row takes the two columns' identical type and
+ * this: the tracer's `alwaysMatches` and the printer's restoration of the embed of a function's rows.
+ */
+export const isKeyType = (t: { schema: string; name: string; dims: number }): boolean =>
+  t.schema === 'pg_catalog' && t.dims === 0 && BUILTIN_TYPES.has(t.name)

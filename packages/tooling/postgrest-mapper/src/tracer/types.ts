@@ -14,7 +14,8 @@ export interface TracedColumn {
   /**
    * Set when the column is a plain pass-through of a base-table column (through views, subqueries, CTEs, joins and
    * set operations that agree on it), whatever its nullability. A cast, COALESCE, aggregate or any other
-   * expression has no source.
+   * expression has no source, and neither has a column a correlated CTE or subquery imports from the query around it
+   * (its stored origin is the outer query's, which the CTE does not read again).
    */
   source?: ColumnSource
   /**
@@ -113,6 +114,11 @@ export interface CatalogColumn {
   name: string
   /** `pg_attribute.attnotnull`. Ignored for views, whose columns are traced. */
   notNull: boolean
+  /**
+   * `notNull` is a retrace's assumption, not the catalog's (`storedNulls`): the column is nullable. No foreign key match
+   * is proven through it, as the trace of the stored declaration may not establish a match with a value it made up
+   */
+  assumedNotNull?: boolean
   /**
    * `format_type` with every type outside `pg_catalog` schema qualified (`public.money`, `public.money[]`). A cast of
    * a non-null value stays non-null only between `pg_catalog` types (a cast function of another type may return
@@ -310,7 +316,8 @@ export interface TraceInput {
   /**
    * Another function of the same schema and name exists (`RoutineOverload.overloaded`): a call may resolve to it instead
    * (a sibling with defaults takes the same arguments), so no legal call is known to run this body and the trace
-   * certifies no NULL
+   * certifies no NULL. A function whose sibling count is missing (a snapshot taken before the mapper kept it) is
+   * taken to be overloaded
    */
   overloaded?: boolean
   /**

@@ -1,5 +1,5 @@
 import type { ShapeField } from '@supabase/postgrest-planner'
-import { relationKey } from '../keys'
+import { columnKey, relationKey } from '../keys'
 import type { Supplementary } from '../schema'
 import type { TracedColumn, TracedFunction } from '../tracer'
 import { triggerViewsOf, writeTraceKey } from './column-facts'
@@ -43,6 +43,8 @@ export interface SelectsContext {
   routines: RoutineDescriptors
   /** `relationKey(schema, name)` of the ordinary and partitioned tables (not views, materialized or foreign tables) */
   tables: ReadonlySet<string>
+  /** `columnKey` of the columns of the ordinary and partitioned tables the catalog lists to their `format_type` */
+  columnTypes: ReadonlyMap<string, string>
   /** `foreignKeyKey` of the validated foreign keys of the tables the catalog lists, the referenced ones included */
   validatedForeignKeys: ReadonlySet<string>
   /**
@@ -109,6 +111,16 @@ export function createSelectsContext(input: SelectsContextInput): SelectsContext
       supplementary.relations
         .filter((r) => r.kind === 'r' || r.kind === 'p')
         .map((r) => relationKey(r.schema, r.name))
+    ),
+    columnTypes: new Map(
+      [...supplementary.relations, ...supplementary.referencedRelations]
+        .filter((r) => r.kind === 'r' || r.kind === 'p')
+        .flatMap((r) =>
+          r.columns.map(
+            (c) =>
+              [columnKey({ schema: r.schema, relation: r.name, column: c.name }), c.type] as const
+          )
+        )
     ),
     unenforcedViews: new Set(
       supplementary.relations

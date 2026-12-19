@@ -77,7 +77,8 @@ export interface DatabaseInputs extends DatabasePlanContext {
 /**
  * The columns of `traced` whose NULLs are all a stored column's own (`TracedColumn.storedNull`): the body traced again
  * with every table column NOT NULL still finds them non-null, so no NULL is the query's. A column the second trace
- * leaves nullable (a NULL-extended outer join, a set operation arm) keeps its verdict.
+ * leaves nullable (a NULL-extended outer join, a set operation arm) keeps its verdict. A column that was nullable
+ * proves no foreign key match in that trace (`CatalogColumn.assumedNotNull`): the assumption is not a fact of the data.
  */
 async function storedNulls(
   tracer: Tracer,
@@ -90,7 +91,12 @@ async function storedNulls(
     catalog: {
       ...input.catalog,
       relations: input.catalog.relations.map((r) =>
-        r.kind === 'table' ? { ...r, columns: r.columns.map((c) => ({ ...c, notNull: true })) } : r
+        r.kind === 'table'
+          ? {
+              ...r,
+              columns: r.columns.map((c) => ({ ...c, notNull: true, assumedNotNull: !c.notNull })),
+            }
+          : r
       ),
     },
   })
