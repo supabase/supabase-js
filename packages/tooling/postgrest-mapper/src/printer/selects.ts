@@ -158,6 +158,34 @@ function rowColumnName(prov: FieldProvenance): string | undefined {
 const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
 
 /**
+ * Every `!inner` embed of a shape, at any depth, as an embed that outputs nothing: the join is in the request whatever
+ * becomes of its output (an empty embed or spread, a spread whose members a later field replaced, a descendant of
+ * either), and a filter that removes its rows removes those of the embed above it, which the consumer finds by walking
+ * the joins up from the one the filter names.
+ */
+function innerJoinsOf(shape: ResultShape, parents: readonly string[][]): EmbedInfo[] {
+  return shape.embeds.flatMap((embed) => {
+    const rels = [...parents, [embed.name]]
+    const below = innerJoinsOf(embed.shape, rels)
+    return embed.join === 'inner'
+      ? [
+          {
+            path: embed.path,
+            rels,
+            outputs: [],
+            join: embed.join,
+            cardinality: embed.cardinality,
+          },
+          ...below,
+        ]
+      : below
+  })
+}
+
+const sameSegments = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((segment, i) => segment === b[i])
+
+/**
  * One entry per printed key: embeds that share one (the same relation spread twice, a spread and an embed of the
  * relation) merge into an entry that lists the outputs of both. The merged join and cardinality are the widest of the
  * two (`left`, `one`): a fact the consumer applies to a `left` / `one` entry only widens the type. The key joins the
@@ -184,6 +212,7 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
       outputs: [...earlier.outputs, ...embed.outputs.filter((o) => !seen.has(JSON.stringify(o)))],
       join: earlier.join === 'inner' && embed.join === 'inner' ? 'inner' : 'left',
       cardinality: earlier.cardinality === 'many' && embed.cardinality === 'many' ? 'many' : 'one',
+      ...(earlier.spread || embed.spread ? { spread: true as const } : {}),
     })
   }
   return [...byKey.values()]
@@ -207,6 +236,12 @@ export interface EmbedInfo {
   outputs: string[][]
   join: 'inner' | 'left'
   cardinality: 'one' | 'many'
+  /**
+   * The embed is a spread with an output at the very path of its key (`...channels(channels:slug)`): the value there
+   * is the field, and the consumer, which tells a spread output from the embed itself by comparing the two, cannot.
+   * Set for no other embed.
+   */
+  spread?: true
 }
 
 export interface PrintedShape {
@@ -280,16 +315,18 @@ class ShapePrinter {
 
   print(shape: ResultShape): PrintedShape {
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
-    const joins: EmbedInfo[] = []
     const members = uniqueMembers(
-      this.members(shape, [], true, 0, this.rootRows, this.functionRoot, [], joins),
+      this.members(shape, [], true, 0, this.rootRows, this.functionRoot, []),
       0
     )
     const sources = members.flatMap((m) =>
       m.column === undefined ? [] : [{ name: m.name, type: quote(m.column) }]
     )
-    // the embed of a member a later one replaced is not in the row, so it is not in the metadata either
-    const embeds = mergeEmbeds([...new Set([...members.flatMap((m) => m.embeds), ...joins])])
+    // the embed of a member a later one replaced is not in the row, so it is not in the metadata either, but an `!inner`
+    // join is in the request whatever it outputs, and a filter that removes its rows removes those of its parent
+    const embeds = mergeEmbeds([
+      ...new Set([...members.flatMap((m) => m.embeds), ...innerJoinsOf(shape, [])]),
+    ])
     return {
       row: inlineObject(members),
       sources,
@@ -302,9 +339,7 @@ class ShapePrinter {
    * The members a shape adds to the object it is part of; `ops` are the spreads between it and that object. `rows` is
    * what the trace proved about the function the rows of this very node come from (the RPC at the root, a computed
    * relationship below): a node of a table or a foreign key embed has none, whatever encloses it. `ofFunction` is whether
-   * they come from a function at all, which `rows` cannot say for a body nothing is known of. The `!inner()` embeds
-   * that output nothing are no member's, and the rows of the node they join are still the ones they leave: `joins` is
-   * where they go, with the spreads that hold them.
+   * they come from a function at all, which `rows` cannot say for a body nothing is known of.
    */
   private members(
     shape: ResultShape,
@@ -313,8 +348,7 @@ class ShapePrinter {
     depth: number,
     rows: FunctionRows | undefined,
     ofFunction: boolean,
-    parents: readonly string[][],
-    joins: EmbedInfo[]
+    parents: readonly string[][]
   ): Member[] {
     const members: Member[] = []
     // the star lists the columns of one name in order, and the response presents the last (`presents`): its position
@@ -346,12 +380,12 @@ class ShapePrinter {
         outputs: embed.outputs,
         join: embed.join,
         cardinality: embed.cardinality,
+        ...(embed.spread && embed.outputs.some((o) => sameSegments(o, embed.path))
+          ? { spread: true as const }
+          : {}),
       }
-      if (embed.empty) {
-        // a left join that outputs nothing changes no row: the inner one drops the rows of its parent that it does not match
-        if (embed.join === 'inner') joins.push(info)
-        continue
-      }
+      // an embed that outputs nothing is no member's: a left join of it changes no row, an inner one is in `innerJoinsOf`
+      if (embed.empty) continue
       const declared = this.declared(embed, rows, ofFunction)
       const intercepted = root && this.triggerRoot
       const planned = this.embedNullable(embed, shape.relation, rows, intercepted)
@@ -368,7 +402,6 @@ class ShapePrinter {
       if (embed.spread) {
         const op: SpreadOp | undefined =
           embed.cardinality === 'many' ? 'array' : nullable ? 'null' : undefined
-        const inner: EmbedInfo[] = []
         for (const member of this.members(
           embed.shape,
           op ? [...ops, op] : ops,
@@ -376,8 +409,7 @@ class ShapePrinter {
           depth,
           embedRows,
           embed.relationship?.kind === 'computed',
-          info.rels,
-          inner
+          info.rels
         )) {
           // the declaration about the spread embed is in the row as long as one of the members it merges is
           members.push({
@@ -386,8 +418,6 @@ class ShapePrinter {
             applied: [...under([member.name], present.applied), ...member.applied],
           })
         }
-        // the spread joins its parent whatever it outputs, and the outputs of it that are replaced are not its to list
-        if (inner.length > 0) joins.push({ ...info, outputs: [] }, ...inner)
         continue
       }
       const value = this.embed(embed, nullable, depth + 1, embedRows, info.rels)
@@ -410,7 +440,6 @@ class ShapePrinter {
     rows: FunctionRows | undefined,
     parents: readonly string[][]
   ): { type: string; embeds: EmbedInfo[]; applied: Application[] } {
-    const joins: EmbedInfo[] = []
     const members = uniqueMembers(
       this.members(
         embed.shape,
@@ -419,13 +448,12 @@ class ShapePrinter {
         depth,
         rows,
         embed.relationship?.kind === 'computed',
-        parents,
-        joins
+        parents
       ),
       depth
     )
     const object = inlineObject(members)
-    const embeds = [...members.flatMap((m) => m.embeds), ...joins]
+    const embeds = members.flatMap((m) => m.embeds)
     const applied = members.flatMap((m) => m.applied)
     if (embed.cardinality === 'many') {
       return { type: nullable ? orNull(array(object)) : array(object), embeds, applied }
@@ -512,7 +540,9 @@ class ShapePrinter {
    * and `nested-inner`, which a declaration removes, hides `function-rows` where both hold: the rows of a function are
    * rows of the table the relationship is about only where the trace of its body says the key is the stored column
    * with no NULL the query adds (an outer join, a set operation). Without that the relationship says nothing of the
-   * rows, and the null of `function-rows` is not the declaration's to remove.
+   * rows, and the null of `function-rows` is not the declaration's to remove. Nor is it where the function is
+   * `VOLATILE`: each of its statements takes a snapshot of its own, so it can return a row the joins of the calling
+   * statement, which keep theirs, cannot see (the row it inserts), and the nested `!inner` join then drops the parent.
    */
   private declared(
     embed: ShapeEmbed,
@@ -521,7 +551,9 @@ class ShapePrinter {
   ): ShapeEmbed {
     if (!ofFunction || embed.reason !== 'nested-inner') return embed
     const key = this.storedKey(embed, rows)
-    return key !== undefined && (!key.nullable || key.storedNull === true)
+    return rows?.snapshot === true &&
+      key !== undefined &&
+      (!key.nullable || key.storedNull === true)
       ? embed
       : { ...embed, reason: 'function-rows' }
   }
@@ -1001,7 +1033,7 @@ export function printEmbeds(embeds: readonly EmbedInfo[], indent: string): strin
   if (embeds.length === 0) return '{}'
   const lines = embeds.map(
     (e) =>
-      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
+      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; ${e.spread ? 'spread: true; ' : ''}join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
   )
   return `{\n${lines.join('\n')}\n${indent}}`
 }
