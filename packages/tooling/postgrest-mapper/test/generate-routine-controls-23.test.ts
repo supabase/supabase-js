@@ -74,12 +74,12 @@ async function generate(app: string, declaration = DECLARATION) {
  * The names of the `export type Name = Expect<...>` assertions of `app` that the program of a consumer built from the
  * declarations the generator makes for `app` and the declaration rejects, and the other errors of the program
  */
-async function rejected(app: string): Promise<string[]> {
-  const { text, source } = await generate(app)
+async function rejected(app: string, declaration = DECLARATION): Promise<string[]> {
+  const { text, source } = await generate(app, declaration)
   const checked = typecheckConsumer({
     files: {
       'db.d.ts': text,
-      'supabase.overrides.ts': DECLARATION,
+      'supabase.overrides.ts': declaration,
       'helpers.ts': HELPERS,
       'app.ts': source,
     },
@@ -167,6 +167,21 @@ const byColumn = supabase.from('best_friends').select('id,friend:users!second_us
     expect(text).toContain(
       "'order@friend|r|public|best_friends|id,friend:users!second_user(username)|username': { ok: true }"
     )
+  }, 180_000)
+
+  it('keeps the embed nullable in the client type of the order by it, and not in that of an order by a column', async () => {
+    // the witness above: the embed is null for a user with no messages, so the type of the query says so
+    expect(
+      await rejected(
+        `
+const ordered = supabase.from('best_friends').select('id,friend:users!second_user(username)').order('get_user_messages', { referencedTable: 'friend' })
+export type Ordered = Expect<Equal<Data<typeof ordered>, { id: number; friend: { username: string } | null }[]>>
+const byColumn = supabase.from('best_friends').select('id,friend:users!second_user(username)').order('username', { referencedTable: 'friend' })
+export type ByColumn = Expect<Equal<Data<typeof byColumn>, { id: number; friend: { username: string } }[]>>
+`,
+        NO_DECLARATION
+      )
+    ).toEqual([])
   }, 180_000)
 })
 

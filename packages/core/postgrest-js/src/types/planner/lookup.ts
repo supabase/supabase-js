@@ -536,7 +536,7 @@ export type OrderArg<B extends BState, C extends string> =
 // the server)
 type RefOrderArg<B extends BState, C extends string, T extends string> =
   true extends IsDynamic<C> ? C : [OrderReject<B, C, T>] extends [never] ? C : OrderReject<B, C, T>
-type IsOne<T extends string, U extends string = T> = T extends unknown
+export type IsOne<T extends string, U extends string = T> = T extends unknown
   ? [U] extends [T]
     ? true
     : false

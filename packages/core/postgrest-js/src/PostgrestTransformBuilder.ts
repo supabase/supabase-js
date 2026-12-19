@@ -5,7 +5,7 @@ import type { InvalidMethodError } from './PostgrestFilterBuilder'
 import { serializeColumns } from './selectColumns'
 import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
-import type { Gate, RefFacts, ReselectFacts } from './types/planner/facts'
+import type { Gate, OrderFacts, RefFacts, ReselectFacts } from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
 import type {
   BState,
@@ -395,7 +395,7 @@ export default class PostgrestTransformBuilder<
     // a rest tuple: an optional parameter would drop `undefined` from the inferred `O`, and an option bag that may be
     // absent orders the root
     ...options: [] | [options: O]
-  ): PostgrestFilterBuilder<B, E, F, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OrderFacts<B, C, O>>, M>
   order(
     column: string,
     {

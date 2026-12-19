@@ -1,4 +1,12 @@
-import type { BState, Dynamic, IsDynamic, OperandEntry, Unbranded } from './lookup'
+import type {
+  BState,
+  Dynamic,
+  IsDynamic,
+  IsOne,
+  OperandEntry,
+  OrderEntry,
+  Unbranded,
+} from './lookup'
 
 // ---------------------------------------------------------------- §6.3 facts
 // F is an intersection of { cols?, embeds?, wide? }
@@ -196,6 +204,32 @@ export type RefFacts<O> =
         ? { wide: true }
         : { embeds: { [P in T]: { widen: true } } }
     : {}
+
+// An order of an embed by a set-returning computed field removes the embedded row when its set is empty: the planner's
+// entry for the order says so (`removes`), and the embed is widened like the one a filter names. The entry is the one
+// `OrderColumn` looks up, so it exists for the same case only: the column of one literal table of the select (an order
+// that can't be pinned to an embed is not planned, and the root's removes nothing). A union of entries removes when any
+// member does.
+export type OrderFacts<B extends BState, C extends string, O> =
+  HasRef<O> extends false
+    ? {}
+    : HitsRoot<O> extends true
+      ? {}
+      : RefTables<O> extends infer T extends string
+        ? true extends IsDynamic<T>
+          ? {}
+          : IsOne<T> extends true
+            ? true extends (
+                OrderEntry<B, C, T> extends infer En
+                  ? En extends { removes: true }
+                    ? true
+                    : false
+                  : never
+              )
+              ? RefFacts<O>
+              : {}
+            : {}
+        : {}
 
 // A `filter` written under `referencedTable` T filters the embed its column names below T: PostgREST reads the key
 // `T.org.slug` as the field `slug` of the embed path `T.org`, so the embed is T plus the dotted prefix of the column (a

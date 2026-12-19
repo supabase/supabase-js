@@ -1478,6 +1478,24 @@ declare global {
     'order@messages.channels|r|public|users|username, messages(id, channels(id))|message': {
       error: 'unresolved order column `message`: no column or computed field message on public.channels'
     }
+    // a set-returning computed field (`srf`) ordering an embed removes the embed's row when its set is empty
+    // (`removes`); the same field orders the root without removing anything
+    'order|r|public|messages|id, channels(id)|id': { ok: true }
+    'order|r|public|messages|id, channels(id)|srf': { ok: true }
+    'order@channels|r|public|messages|id, channels(id)|srf': { ok: true; removes: true }
+    'order@channels|r|public|messages|id, c:channels(id, channel_details(id))|srf': {
+      ok: true
+      removes: true
+    }
+    'order@c|r|public|messages|id, c:channels(id, channel_details(id))|srf': {
+      ok: true
+      removes: true
+    }
+    'order@channels|r|public|messages|id, c:channels(id, channel_details(id))|slug': { ok: true }
+    'order@channels.channel_details|r|public|messages|id, channels(id, channel_details!inner(id))|srf': {
+      ok: true
+      removes: true
+    }
     // an order through a `referencedTable` on an rpc or a mutation builder: `*` is the select it carries before its
     // `.select()`, which the mapper doesn't plan (the entries at `*` are here to show that the type doesn't read them)
     'order@channels|f|public|get_user_messages|*|nope': {
