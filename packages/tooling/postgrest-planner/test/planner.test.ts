@@ -1168,7 +1168,9 @@ describe('postgrest-planner', () => {
             body: JSON.stringify({ message: 'a' }),
           })
         )
-        expect(verdict(only(write))).toEqual(['users', 'one', true, 'inherited-source', false])
+        // the statement writes the children through their parent too (an update can change the key a child row joins
+        // by, which the physical scan of the other relation still reads under the old one): `write` outranks the key
+        expect(verdict(only(write))).toEqual(['users', 'one', true, 'write', false])
         // the key of another table is untouched
         expect(verdict(only(plan(inherited, '/channel_details?select=id,channels(slug)')))).toEqual(
           ['channels', 'one', false, 'fk-proven', true]
@@ -2000,6 +2002,33 @@ describe('postgrest-planner', () => {
         ).not.toContain('channels:write')
       })
 
+      it('hides the `!inner` descendants of a single composite: its row can be all NULL', () => {
+        // a function that returns one composite finds a row whatever it reads, but one that cannot see what the
+        // statement writes returns a composite of NULLs: a required descendant joined on its attributes finds nothing
+        const leaf = 'id,function_returning_single_row(username)'
+        expect(reasonsOf(post('messages', leaf))).toEqual([
+          'function_returning_single_row:single-composite',
+        ])
+        const inner = 'id,function_returning_single_row(username,user_profiles!inner(username))'
+        expect(reasonsOf(post('messages', inner))).toEqual([
+          'function_returning_single_row:write',
+          'function_returning_single_row.user_profiles:array',
+        ])
+        expect(reasonsOf(read('messages', inner))).toEqual([
+          'function_returning_single_row:nested-inner',
+          'function_returning_single_row.user_profiles:array',
+        ])
+        // inside a chain of consecutive `!inner` joins, the embed above the chain is hidden
+        const chain =
+          'id,channels(id,messages!inner(id,function_returning_single_row!inner(username,user_profiles!inner(username))))'
+        expect(reasonsOf(post('channel_details', chain))[0]).toBe('channels:write')
+        expect(reasonsOf(read('channel_details', chain))[0]).toBe('channels:nested-inner')
+        // a single composite that is a leaf of that chain is still no hiding
+        const leafChain =
+          'id,channels(id,messages!inner(id,function_returning_single_row!inner(username)))'
+        expect(reasonsOf(post('channel_details', leafChain))[0]).toBe('channels:nested-inner')
+      })
+
       it('counts the junction table of a many-to-many `!inner` descendant as read', () => {
         const select = 'product_id,products(id,categories!inner(id))'
         const row = { product_id: 1, category_id: 1 }
@@ -2032,6 +2061,24 @@ describe('postgrest-planner', () => {
               ...(method === 'POST' ? { body: JSON.stringify({ id: 3 }) } : {}),
             })
           )
+
+        it('makes every embed of a mutation of such a table `write`: a child can change its key through it', () => {
+          // an update through the parent updates the child row whose key joins a relation the statement did not write,
+          // and the physical scan of the child still reads the old key
+          const select = 'id,channels(id,messages!inner(id))'
+          expect(reasonsOf(run('POST', 'channel_details', select))).toEqual([
+            'channels:write',
+            'channels.messages:array',
+          ])
+          expect(reasonsOf(run('GET', 'channel_details', select))).toEqual([
+            'channels:nested-inner',
+            'channels.messages:array',
+          ])
+          // a mutation of a table that is not the parent is as visible as before
+          expect(
+            reasonsOf(run('POST', 'messages', 'id,users(username,user_profiles!inner(username))'))
+          ).toEqual(['users:nested-inner', 'users.user_profiles:array'])
+        })
 
         it('makes the embed of such a table, and the one above its `!inner` chain, `write`', () => {
           expect(reasonsOf(run('POST', 'channels', 'id,channel_details(id)'))).toEqual([
@@ -2111,6 +2158,84 @@ describe('postgrest-planner', () => {
         expect(embedsOf(chain)[0].shape.embeds.map(verdict)).toEqual([
           ['c.channel_details', 'one', true, 'filtered', false],
         ])
+      })
+    })
+
+    describe('a computed field the lookup cannot place', () => {
+      // a field of the select list that can be a function returning a set removes the row of the embed that selects it
+      // when its set is empty, whatever the lookup finds: the planner cannot claim the embed present when the
+      // function is one it only may call (VARIADIC, polymorphic, record, inheritance-compatible arguments)
+      let open: number
+      beforeAll(() => {
+        const supp = JSON.parse(supplementaryText())
+        const set = (name: string, arg: string) => ({
+          name,
+          schema: 'public',
+          returns: { kind: 'scalar', type: 'text', setof: true },
+          argTypes: [arg],
+          defaults: 0,
+          outColumns: null,
+          volatility: 's',
+        })
+        supp.functions.push(
+          set('empty_values', 'public.users[]'),
+          set('poly_values', 'anyelement'),
+          set('rec_values', 'record'),
+          set('inh_values', 'public.inh_projects'),
+          set('msg_values', 'public.messages'),
+          // a function of another table is no candidate for a field of `users`
+          set('other_values', 'public.channels')
+        )
+        open = loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+      })
+      afterAll(() => planner.freeCache(open))
+      const friend = (items: string, extra = '') =>
+        plan(open, `/best_friends?select=id,friend:users!second_user(${items})${extra}`)
+
+      it('makes the embed `filtered` for a candidate that may be called', () => {
+        for (const name of ['empty_values', 'poly_values', 'rec_values', 'inh_values']) {
+          expect(verdict(only(friend(`username,${name}::text`)))).toEqual([
+            'friend',
+            'one',
+            true,
+            'filtered',
+            true,
+          ])
+        }
+      })
+
+      it('keeps the embed when the select list names no field a function may return', () => {
+        // a function of another table is no candidate, a column of that name wins and a star names no function
+        for (const items of ['username,other_values::text', 'username,status::text', '*']) {
+          expect(verdict(only(friend(items)))).toEqual(['friend', 'one', false, 'fk-proven', true])
+        }
+      })
+
+      it('carries the removal to the embed above an `!inner` chain', () => {
+        const chain = plan(
+          open,
+          '/messages?select=id,c:channels(id,channel_details(id,channels!inner(id,messages!inner(id,users!inner(username,empty_values::text)))))'
+        )
+        expect(embedsOf(chain)[0].shape.embeds.map(verdict)).toEqual([
+          ['c.channel_details', 'one', true, 'filtered', false],
+        ])
+      })
+
+      it('counts the extra order projection of a to-many spread: the `!inner` above it is `filtered`', () => {
+        // addToManyOrderSelects moves the order term of a to-many spread into the select of its subquery, and clears
+        // the order of the plan: an empty set in that projection removes every row of the spread
+        const spread = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/channel_details?select=id,channels(id,...messages!inner(id))&channels.messages.order=${order}.asc`
+              )
+            )
+          )
+        expect(spread('msg_values')).toEqual(['channels', 'one', true, 'filtered', true])
+        // a column removes nothing: the `!inner` child is what it was
+        expect(spread('id')).toEqual(['channels', 'one', true, 'nested-inner', true])
       })
     })
 

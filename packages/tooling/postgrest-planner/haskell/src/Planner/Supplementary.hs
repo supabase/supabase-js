@@ -298,6 +298,13 @@ covers supp schema = schema == "pg_catalog" || schema `elem` suppSchemas supp
 -- a candidate of an earlier schema beats a plain one of a later schema. The catalog does not carry which argument
 -- is variadic, so a function of one argument that is an array of the row type ('MaybeVariadic') leaves the answer
 -- open when no plain candidate of its schema decides (in one schema a plain candidate beats a variadic one).
+--
+-- Precision loss, on purpose: a function whose first argument is not the row type but one PostgreSQL may still
+-- accept for it leaves the answer open the same way, whatever it would really cost in the ranking of candidates
+-- (@parse_func.c@, @parse_coerce.c@). Those are a polymorphic or @record@ argument (@anyelement@, @anycompatible@,
+-- @record@, ...), and a table that has children by ordinary inheritance: the catalog lists the parents and not their
+-- children, so a function of such a parent may be called for the row of any relation (an array of either is a
+-- candidate when its argument is @VARIADIC@).
 findComputedField :: Supplementary -> [Text] -> QualifiedIdentifier -> Text -> Lookup SuppFunction
 findComputedField supp searchPath (QualifiedIdentifier schema rel) name = go searchPath
   where
@@ -305,16 +312,23 @@ findComputedField supp searchPath (QualifiedIdentifier schema rel) name = go sea
     candidate f = case sfArgTypes f of
       a : extra -> length extra <= sfDefaults f && parseTypeName a == Just relationType
       [] -> False
-    -- one argument, an array of the row type: a candidate when that argument is VARIADIC
+    -- an argument type that is the row type, or one PostgreSQL may call for it (see above)
+    mayTake a = polymorphicType a || maybe False (\t -> t == relationType || isInheritanceParent supp t) (parseTypeName a)
+    -- one argument that is an array of such a type: a candidate when that argument is VARIADIC
     arrayOfRelation f = case sfArgTypes f of
-      [a] -> maybe False ((== Just relationType) . parseTypeName) (T.stripSuffix "[]" a)
+      [a] -> maybe False mayTake (T.stripSuffix "[]" a)
       _ -> False
+    -- not the row type exactly, but a type PostgreSQL may accept for it: a polymorphic or record argument, or the parent
+    -- of an inheritance hierarchy (the other arguments, if any, have defaults)
+    broader f = case sfArgTypes f of
+      a : extra -> length extra <= sfDefaults f && mayTake a
+      [] -> False
     go [] = Absent
     go (s : rest) = case [f | f <- inSchema s, candidate f] of
       [f] -> Found f
       _ : _ -> Ambiguous
       []
-        | any arrayOfRelation (inSchema s) -> MaybeVariadic
+        | any (\f -> arrayOfRelation f || broader f) (inSchema s) -> MaybeVariadic
         | covers supp s -> go rest
         | otherwise -> Uncovered
     inSchema s = [f | f <- suppFunctions supp, sfSchema f == s, sfName f == name]
@@ -344,14 +358,17 @@ aggregateOverloaded supp searchPath name operand =
         Nothing -> True
         Just ops' -> accepts ops' arg || maybe False (accepts ops') (T.stripSuffix "[]" arg)
     accepts ops arg =
-      polymorphic arg
+      polymorphicType arg
         || case baseChain supp arg of
           Nothing -> True
           Just ts -> or [sameTypeRef o t || implicit o t | o <- ops, t <- ts]
     implicit o t = case suppImplicitCasts supp of
       Nothing -> True
       Just casts -> or [True | (s, c) <- casts, sameTypeRef s o, sameTypeRef c t]
-    polymorphic t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
+
+-- | A polymorphic or pseudo type that accepts a row of any relation: @anyelement@, @anycompatible@, @any@, @record@.
+polymorphicType :: Text -> Bool
+polymorphicType t = let u = T.filter (/= '"') t in not (T.any (== '.') u) && ("any" `T.isPrefixOf` u || u == "record")
 
 -- | What the catalog says a type is, to follow a domain chain: 'Nothing' for a type it does not describe, 'Just'
 -- 'Nothing' for one it confirms is no domain, else the type it is a domain over. The types of the covered schemas

@@ -228,19 +228,29 @@ data Env = Env
 -- embed nullable. A relation the cache does not know is treated alike. So is a table with children by ordinary
 -- inheritance (when the catalog lists them): a scan of it returns the rows of its children, and the statement may be
 -- writing one of those, whose table the parent does not name.
+--
+-- The same holds the other way round: a mutation directed at such a table writes the rows of its children too (an
+-- update changes the key a child row joins another relation by, and the physical scan of that child still reads the
+-- old one). The catalog lists the parents and not their children, so every embed of such a mutation is hidden.
+-- Precision loss, on purpose: the embeds of a mutation of an inheritance parent that read no child are @write@ too.
 embedHidden :: Ctx -> QualifiedIdentifier -> QualifiedIdentifier -> Bool
 embedHidden Ctx{cxTables, cxSupp} mutated target =
-  target == mutated || isViewOrUnknown mutated || isViewOrUnknown target || maybe False (`isInheritanceParent` target) cxSupp
+  target == mutated
+    || isViewOrUnknown mutated
+    || isViewOrUnknown target
+    || maybe False (\supp -> isInheritanceParent supp target || isInheritanceParent supp mutated) cxSupp
   where
     isViewOrUnknown qi = maybe True tableIsView (HM.lookup qi cxTables)
 
 -- | Whether the join of a node of a mutation's read plan can miss the row the statement writes: the relation it
 -- reads can be hidden (see 'embedHidden'), and so can what its relationship reads besides. A computed relationship
 -- calls a function that can read any table, the written one included, whatever relation it returns (only a function
--- that returns one composite yields a row whatever it reads). A many-to-many embed reads its junction table too.
-nodeHidden :: Ctx -> QualifiedIdentifier -> RP.ReadPlan -> Bool
-nodeHidden ctx mutated rp = embedHidden ctx mutated (RP.from rp) || case RP.relToParent rp of
-  Just r@ComputedRelationship{} -> not (computedReturnsSingleComposite ctx r)
+-- that returns one composite yields a row whatever it reads, and then only for a leaf: the row can be a composite of
+-- NULLs when the function cannot see what the statement writes, and an @!inner@ child joined on its attributes finds
+-- no row). A many-to-many embed reads its junction table too.
+nodeHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
+nodeHidden ctx mutated (Node rp kids) = embedHidden ctx mutated (RP.from rp) || case RP.relToParent rp of
+  Just r@ComputedRelationship{} -> not (computedReturnsSingleComposite ctx r) || any ((== Just JTInner) . RP.relJoinType . rootLabel) kids
   Just Relationship{relCardinality = M2M Junction{junTable}} -> embedHidden ctx mutated junTable
   _ -> False
 
@@ -338,29 +348,50 @@ entryCount JsonEmbed{} _ = 1
 entryCount Spread{} (Node rp kids) = length (RP.select rp) + sum [entryCount s k | (s, k) <- pairKids (RP.relSelect rp) kids]
 
 -- | Whether the rows of a read plan can be removed by the request itself: a filter, an offset or a limit of 0.
--- An order term that is a computed field returning a set removes the row too: a set-returning function in the ORDER BY
--- of the subquery of an embed makes the row appear once per element, and none for an empty set (a function the catalog
--- does not tell is treated as one).
+-- A computed field that returns a set removes the row too, in the order or in the select list: a set-returning function
+-- in the ORDER BY or the projection of the subquery of an embed makes the row appear once per element, and none for an
+-- empty set (a function the catalog does not tell, or may not be the one PostgreSQL calls, is treated as one).
+-- The select list counts whatever the lookup resolves it to and whatever wraps it (a cast, a JSON path, an
+-- aggregate): an item the planner leaves unresolved for another reason than a set is no less a set. So do the order
+-- terms a to-many spread moves into its select list (@stExtraSelect@; @addToManyOrderSelects@ clears the order).
 removesRows :: Ctx -> RP.ReadPlan -> Bool
 removesRows ctx rp =
   not (null (RP.where_ rp))
     || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
-    || any (orderRemovesRows ctx (RP.from rp)) (RP.order rp)
+    || any (orderRemovesRows ctx rel) (RP.order rp)
+    || any (selectRemovesRows ctx rel) (RP.select rp)
+    || case RP.relSpread rp of
+      Just ToManySpread{stExtraSelect} -> any (selectRemovesRows ctx rel . snd) stExtraSelect
+      _ -> False
+  where
+    rel = RP.from rp
 
--- | Whether an order term of a read of @rel@ can be a set-returning computed field. A column of that name wins.
+-- | Whether an order term of a read of @rel@ can be a set-returning computed field.
 orderRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleOrderTerm -> Bool
-orderRemovesRows Ctx{cxTables, cxSupp, cxSearchPath} rel = \case
-  CoercibleOrderTerm{coField = CoercibleField{cfName}} -> case HM.lookup rel cxTables of
-    Nothing -> True
-    Just table
-      | isJust (HMI.lookup cfName (tableColumns table)) -> False
-      | otherwise -> case cxSupp of
-          Nothing -> True
-          Just supp -> case findComputedField supp cxSearchPath rel cfName of
-            Absent -> False
-            Found SuppFunction{sfReturns = SuppReturn{srSetof}} -> srSetof
-            _ -> True
+orderRemovesRows ctx rel = \case
+  CoercibleOrderTerm{coField = CoercibleField{cfName}} -> fieldMaySet ctx rel cfName
   _ -> False
+
+-- | Whether an item of the select list of a read of @rel@ can be a set-returning computed field. A star and the row
+-- of a spread (a count over it) name no field.
+selectRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleSelectField -> Bool
+selectRemovesRows ctx rel CoercibleSelectField{csField = CoercibleField{cfName, cfFullRow}}
+  | cfFullRow || cfName == "*" = False
+  | otherwise = fieldMaySet ctx rel cfName
+
+-- | Whether the field @name@ of @rel@ can be a computed field that returns a set. A column of that name wins; without
+-- an entry for the relation or a catalog the answer is yes, and so it is for every lookup that leaves it open.
+fieldMaySet :: Ctx -> QualifiedIdentifier -> Text -> Bool
+fieldMaySet Ctx{cxTables, cxSupp, cxSearchPath} rel name = case HM.lookup rel cxTables of
+  Nothing -> True
+  Just table
+    | isJust (HMI.lookup name (tableColumns table)) -> False
+    | otherwise -> case cxSupp of
+        Nothing -> True
+        Just supp -> case findComputedField supp cxSearchPath rel name of
+          Absent -> False
+          Found SuppFunction{sfReturns = SuppReturn{srSetof}} -> srSetof
+          _ -> True
 
 -- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, removes rows: its
 -- INNER JOIN carries the removal up to the embed that is left-joined above the chain.
@@ -373,8 +404,8 @@ innerRemovesRows ctx (Node rp kids)
 -- the statement of a mutation of @mutated@ can hide (see 'embedHidden'): the INNER JOIN of that descendant finds no
 -- row for what the statement writes, and carries the removal up to the embed that is left-joined above the chain.
 innerHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
-innerHidden ctx mutated (Node rp kids)
-  | RP.relJoinType rp == Just JTInner = nodeHidden ctx mutated rp || any (innerHidden ctx mutated) kids
+innerHidden ctx mutated node@(Node rp kids)
+  | RP.relJoinType rp == Just JTInner = nodeHidden ctx mutated node || any (innerHidden ctx mutated) kids
   | otherwise = False
 
 -- | One embed: how it is joined, whether its value can be null, what it merges or nests, and its own shape.
@@ -417,7 +448,7 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
       -- the embed reads the written relation, or an @!inner@ descendant of its chain does: that join drops the row of
       -- this embed (a declaration cannot say what the statement hides, so @write@ is not claimable)
-      | Just mutated <- evWrite, nodeHidden ctx mutated rp || any (innerHidden ctx mutated) kids = (True, "write")
+      | Just mutated <- evWrite, nodeHidden ctx mutated node || any (innerHidden ctx mutated) kids = (True, "write")
       -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
       -- from the trace (only reason @function-rows@) must not see these
       | pFunctionRows par, filtered = (True, "filtered")
