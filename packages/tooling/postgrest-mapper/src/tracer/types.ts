@@ -137,7 +137,7 @@ export interface CatalogForeignKey {
   /** The referenced columns, aligned with `columns` */
   referencedColumns: string[]
   /**
-   * Every pair is compared by the `pg_catalog` equality of the columns' exact types (`conpfeqop`), so the key's equality is
+   * Every pair has one type on both columns and is compared by the `pg_catalog` equality of that type (`conpfeqop`), so the key's equality is
    * the ordinary `=` of a join of the two columns. Only then does the key prove a join finds its row; absent (a snapshot
    * taken before it was acquired), it proves nothing.
    */

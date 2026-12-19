@@ -51,6 +51,7 @@ import {
   connectPg,
   exposedSchemas,
   schemaInputFingerprint,
+  withRequestKeyProofs,
 } from '../schema'
 import { computedVias, readRelationships, readTables } from '../schema/relationships'
 import { defaultFs } from '../schema/snapshot'
@@ -427,7 +428,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
         fs,
         ...(onDbUrl ? { onResolvedDbUrl: onDbUrl } : {}),
       })
-      return { ok: true, acquired, id: hashOptions(acquired), watched }
+      const proven = withRequestKeyProofs(acquired)
+      return { ok: true, acquired: proven, id: hashOptions(proven), watched }
     } catch (error) {
       const message = messageOf(error)
       if (error instanceof SchemaAcquisitionError && error.code.startsWith('snapshot-')) {

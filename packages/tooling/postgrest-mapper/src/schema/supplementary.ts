@@ -16,13 +16,14 @@ const keyColumns = (k: string, side: 'referencing' | 'referenced'): string => {
 }
 
 /**
- * Whether the foreign key `k` compares every pair of its columns by the equality of their exact types: the operator the
- * key checks the pair with (`conpfeqop`) is one of `pg_catalog` whose operands are the referencing column's type and the
- * referenced column's type, as declared (`atttypid`). `text`/`text` with `texteq` and `int8`/`int8` with `int8eq` are;
+ * Whether the foreign key `k` compares every pair of its columns by the equality of one shared type: both columns have the
+ * same type as declared (`atttypid`), and the operator the key checks the pair with (`conpfeqop`, PK = FK) is one of
+ * `pg_catalog` whose two operands are that type. `text`/`text` with `texteq` and `int8`/`int8` with `int8eq` are;
  * `varchar`/`varchar` (checked by `texteq`), a domain, an enum, `citext`, and `text` columns whose referenced index uses
- * `bpchar_ops` (checked by `bpchareq`) are not. The ordinary `=` of a join of the two columns, which is what PostgREST
- * writes, is the key's equality only then. It takes no operator resolution, and is the one fact every proof that a key
- * finds its row reads (`provesMatch`).
+ * `bpchar_ops` (checked by `bpchareq`) are not, and neither is a key between two types (`int4` to `int8`, `timestamp` to
+ * `timestamptz`, whose comparison reads the session time zone). The ordinary `=` of a join of the two columns, which is
+ * what PostgREST writes, is the key's equality only then. It takes no operator resolution, and is the one fact every
+ * proof that a key finds its row reads (`provesMatch`).
  */
 const keyComparable = (k: string): string => `not exists (
   select 1
@@ -31,7 +32,8 @@ const keyComparable = (k: string): string => `not exists (
   left join pg_attribute fa on fa.attrelid = ${k}.confrelid and fa.attnum = u.f
   left join pg_operator op on op.oid = u.o
   where op.oid is null or op.oprnamespace <> 'pg_catalog'::regnamespace
-    or op.oprleft is distinct from ra.atttypid or op.oprright is distinct from fa.atttypid)`
+    or ra.atttypid is distinct from fa.atttypid
+    or op.oprleft is distinct from ra.atttypid or op.oprright is distinct from ra.atttypid)`
 
 /**
  * The supplementary catalog query. `$1` is the exposed schema list (`text[]`), `$2` the `db-extra-search-path` list

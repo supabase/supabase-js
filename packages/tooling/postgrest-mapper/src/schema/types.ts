@@ -215,7 +215,7 @@ export interface SupplementaryJsonSchemaCheck {
 
 /**
  * A foreign key as the catalog lists it. `columns`, `referencedColumns` and `comparable` (every pair is compared by the
- * `pg_catalog` equality of the columns' exact types, see `SUPPLEMENTARY_SQL`) are mapper-only. A snapshot taken before they
+ * `pg_catalog` equality of the columns' one shared type, see `SUPPLEMENTARY_SQL`) are mapper-only. A snapshot taken before they
  * were acquired has none, and proves nothing: absent evidence is the conservative one.
  */
 export interface SupplementaryForeignKey extends PlannerForeignKey {
@@ -226,11 +226,12 @@ export interface SupplementaryForeignKey extends PlannerForeignKey {
 
 /**
  * Whether the foreign key proves that every row of its table finds the row it names, under the ordinary `=` that a join
- * of its columns uses: validated, and compared by the equality of its columns' exact types. The one predicate of every such
- * proof: the planner is sent it as `validated` (`plannerSupplementary`), and the printers read it from here.
+ * of its columns uses: validated, and compared by the equality of its columns' one shared type. The one predicate of every
+ * such proof: the planner reads it the same way (its load keeps `validated` for such a key only), and the printers read it
+ * from here. A flag that is not exactly `true` is no evidence.
  */
 export const provesMatch = (key: SupplementaryForeignKey): boolean =>
-  key.validated && key.comparable === true
+  key.validated === true && key.comparable === true
 
 /**
  * The supplementary catalog: the planner's format-1 document plus keys only the mapper reads. The planner ignores

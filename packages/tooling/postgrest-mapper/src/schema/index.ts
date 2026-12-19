@@ -27,9 +27,11 @@ export {
   containerDbUrl,
   exposedSchemas,
   extraSearchPath,
+  listsPgCatalog,
   parseConfigDump,
   parseVersion,
   redactConfig,
+  withRequestKeyProofs,
 } from './postgrest'
 export { createScrubber } from './scrub'
 export {

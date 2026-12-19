@@ -170,6 +170,12 @@ export interface SupplementaryForeignKey {
   constraint: string
   /** `pg_constraint.convalidated`. */
   validated: boolean
+  /**
+   * Whether every pair of the key's columns is compared by the `pg_catalog` equality of their one shared type
+   * (`conpfeqop`: its operands are both that type), so the ordinary `=` of the join PostgREST writes is the key's own
+   * equality. A key proves a to-one embed only when it is `validated` and `comparable`: absent, it proves nothing.
+   */
+  comparable?: boolean
   [k: string]: unknown
 }
 
@@ -589,6 +595,60 @@ export type PlanSuccess =
 export type LoadResult = LoadSuccess | PlannerError
 export type PlanResult = PlanSuccess | PlannerError
 
+/**
+ * Whether `db-extra-search-path` names `pg_catalog` (any position, quoted or not, any case). A request then searches
+ * `pg_catalog` where the config puts it rather than first, so an operator of another schema ahead of it can be the `=`
+ * PostgREST's join resolves to instead of the one a foreign key checks with.
+ */
+export function listsPgCatalog(config: Record<string, unknown>): boolean {
+  const raw = config['db-extra-search-path']
+  return (
+    typeof raw === 'string' &&
+    raw.split(',').some(
+      (name) =>
+        name
+          .trim()
+          .replace(/^"(.*)"$/, '$1')
+          .toLowerCase() === 'pg_catalog'
+    )
+  )
+}
+
+/**
+ * The one place a foreign key's eligibility is decided, for both forms of `LoadInput.supplementary` (an object, or
+ * a JSON document). The decoder reads a key's `validated` and nothing else of its comparison, so it is sent `validated`
+ * only when the key proves its match under the ordinary `=` of a join: validated, `comparable` (a key without the fact
+ * proves nothing) and, when the request's search path names `pg_catalog` (`listsPgCatalog`), never. A document that is
+ * not a JSON object goes through unchanged, for the decoder to refuse.
+ */
+function withKeyProofs(
+  config: Record<string, unknown>,
+  supplementary: Supplementary | string
+): Supplementary | string {
+  let doc: unknown = supplementary
+  if (typeof supplementary === 'string') {
+    try {
+      doc = JSON.parse(supplementary)
+    } catch {
+      return supplementary
+    }
+  }
+  if (
+    typeof doc !== 'object' ||
+    doc === null ||
+    !Array.isArray((doc as Supplementary).foreignKeys)
+  ) {
+    return supplementary
+  }
+  const request = !listsPgCatalog(config)
+  const keys = (doc as Supplementary).foreignKeys!.map((key) =>
+    typeof key === 'object' && key !== null
+      ? { ...key, validated: request && key.validated === true && key.comparable === true }
+      : key
+  )
+  return { ...(doc as Supplementary), foreignKeys: keys }
+}
+
 export interface Planner {
   info(): PlannerInfo
   load(input: LoadInput): LoadResult
@@ -681,9 +741,7 @@ export async function loadPlanner(options: LoadPlannerOptions = {}): Promise<Pla
       const supp =
         supplementary === undefined
           ? undefined
-          : enc.encode(
-              typeof supplementary === 'string' ? supplementary : JSON.stringify(supplementary)
-            )
+          : enc.encode(JSON.stringify(withKeyProofs(config, supplementary)))
       // No supplementary catalog is an empty buffer pair.
       return withBuffers(supp === undefined ? [cfg, sch] : [cfg, sch, supp], ([cp, sp, xp]) => {
         const res = x.planner_load(cp, cfg.length, sp, sch.length, xp ?? 0, supp?.length ?? 0)

@@ -1,8 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import type { LoadSuccess, PlannerError } from '@supabase/postgrest-planner'
 import type { AcquiredSchema } from '../schema'
-import { provesMatch } from '../schema/types'
-import type { Supplementary } from '../schema/types'
 import { PLANNER_ABI } from './compat'
 import { WORKER_SOURCE } from './worker-source'
 import {
@@ -25,16 +23,6 @@ export const DEFAULT_PLAN_TIMEOUT_MS = 2_000
 function failure(code: string, message: string): PlannerError {
   return { ok: false, error: { code, message } }
 }
-
-/**
- * The supplementary catalog the planner reads: a foreign key is `validated` only when it proves a match (`provesMatch`),
- * so that the planner's own proof of an embed (`fk-proven`) holds for the ordinary `=` PostgREST joins with, as the
- * printers' proofs do. The planner reads nothing else of a key's comparison.
- */
-const plannerSupplementary = (supplementary: Supplementary): Supplementary => ({
-  ...supplementary,
-  foreignKeys: supplementary.foreignKeys.map((key) => ({ ...key, validated: provesMatch(key) })),
-})
 
 type Outcome =
   | { kind: 'response'; response: WorkerResponse }
@@ -241,7 +229,7 @@ export function createPlannerHost(options: PlannerHostOptions = {}): PlannerHost
         input = {
           config: acquired.config,
           schema: acquired.dump,
-          supplementary: JSON.stringify(plannerSupplementary(acquired.supplementary)),
+          supplementary: JSON.stringify(acquired.supplementary),
         }
         const result = await loadInput()
         if (!result.ok) {
