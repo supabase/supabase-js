@@ -159,8 +159,9 @@ export interface CallVariant {
  * selected, one it does not take is dropped whenever it is selected, and only its optional keys that may be absent
  * vary: the sets are the overload's fixed keys plus any subset of those. Only these are planned (any other subset
  * selects no overload, an error that is not planned for a guessed key set either), so the bound counts the keys that
- * vary, not the keys the scanner could not prove defined. Precision loss: more than `MAX_MAYBE_KEYS` varying keys of one
- * overload are not all enumerated, the first ones only (`complete` is false).
+ * vary, not the keys the scanner could not prove defined. Precision loss: with more than `MAX_MAYBE_KEYS` varying keys
+ * the first ones vary and the rest are sent, plus every set that omits one key (`complete` is false); a call that
+ * leaves out two of the later ones, or a later one with another, is not planned.
  */
 function serializedKeySets(
   literal: readonly string[],
@@ -176,8 +177,14 @@ function serializedKeySets(
     const need = s.body ? [] : s.required.filter((k) => !sure.includes(k))
     if (!need.every((k) => absent.includes(k))) continue
     const vary = absent.filter((k) => !need.includes(k) && (s.body || s.optional.includes(k)))
-    if (vary.length > MAX_MAYBE_KEYS) complete = false
-    sets.push(...subsetsOf([...sure, ...need], vary.slice(0, MAX_MAYBE_KEYS)))
+    const fixed = [...sure, ...need]
+    const head = vary.slice(0, MAX_MAYBE_KEYS)
+    const tail = vary.slice(MAX_MAYBE_KEYS)
+    sets.push(...subsetsOf([...fixed, ...tail], head))
+    if (tail.length > 0) {
+      complete = false
+      for (const k of vary) sets.push([...fixed, ...vary.filter((v) => v !== k)].sort())
+    }
   }
   return { sets, complete }
 }

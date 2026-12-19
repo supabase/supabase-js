@@ -37,8 +37,13 @@ describe('F4: the key sets a call can serialize that select an overload', () => 
     const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
     const many = [sig([], optional), sig(['x'], [])]
     expect(canEnumerate(optional, optional, many)).toBe(false)
-    // six of them are still planned
-    expect(keysOf(optional, many, optional)).toHaveLength(1 + 2 ** 6)
+    // the first six vary with the last one sent, and each key that is the one left out (see generate-requests-r34e)
+    const sets = keysOf(optional, many, optional)
+    expect(sets).toContainEqual(optional)
+    expect(sets).toContainEqual(['g'])
+    expect(sets).toContainEqual(['b', 'c', 'd', 'e', 'f', 'g'])
+    expect(sets).toContainEqual(['a', 'b', 'c', 'd', 'e', 'f'])
+    expect(sets).not.toContainEqual(['a', 'b', 'c', 'd', 'e'])
   })
 
   it('treats an unnamed json overload as one any key set selects', () => {
