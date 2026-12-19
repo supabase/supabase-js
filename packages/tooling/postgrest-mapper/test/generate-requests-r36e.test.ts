@@ -27,7 +27,8 @@ describe('F5: more varying keys than the planner enumerates', () => {
       ['f', 'g', 'a', 'b', 'c', 'd', 'e'],
       ['a', 'b', 'c', 'd', 'e', 'g', 'f'],
     ]) {
-      expect(canEnumerate(SEVEN, maybe, SEARCH)).toBe(false)
+      // exactly seven varying keys are fully enumerated (round 38)
+      expect(canEnumerate(SEVEN, maybe, SEARCH)).toBe(true)
       expect(keysOf(SEVEN, SEARCH, maybe)).toContainEqual(['a', 'b', 'c', 'd', 'e'])
     }
   })

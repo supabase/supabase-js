@@ -15,7 +15,8 @@ describe('F5: an overload with more varying keys than the planner enumerates', (
 
   it('keeps the tail keys present, and every single omission', () => {
     const sets = keysOf(SEVEN, overloads, SEVEN)
-    expect(canEnumerate(SEVEN, SEVEN, overloads)).toBe(false)
+    // exactly one tail key (round 38): both six-key power sets are every key set, so the list is complete
+    expect(canEnumerate(SEVEN, SEVEN, overloads)).toBe(true)
     // the seven-key call, and the six-key call of each key being the one that is `undefined`
     expect(sets).toContainEqual(SEVEN)
     for (const k of SEVEN) expect(sets).toContainEqual(without(SEVEN, k))

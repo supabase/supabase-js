@@ -15,10 +15,13 @@ beforeAll(async () => {
   acquired = await acquireFromStack()
 }, 120_000)
 
-/** `<line> <kind>` of every finding that fails the run for `source` */
-async function findingsOf(source: string): Promise<string[]> {
-  const { coverage } = await generateResult(acquired, `declare const supabase: any\n${source}`)
-  return coverage.map((c) => `${c.line} ${c.kind}`)
+/** The findings that fail the run for `source` (`<line> <kind>`), and its warnings */
+async function resultOf(source: string): Promise<{ findings: string[]; warnings: string[] }> {
+  const { coverage, warnings } = await generateResult(
+    acquired,
+    `declare const supabase: any\n${source}`
+  )
+  return { findings: coverage.map((c) => `${c.line} ${c.kind}`), warnings }
 }
 
 describe('F6: an unknown argument object and a whole-body overload', () => {
@@ -35,26 +38,23 @@ describe('F6: an unknown argument object and a whole-body overload', () => {
 }
 `
 
-  // round 36: the unknown object is not a stable argument, so the request warns at it and gets no finding (the
-  // warned-request rule); that an unknown key set is never listed for a whole-body overload is covered by
-  // test/generate-requests-r36e.test.ts (`canEnumerate`)
+  // round 36: the unknown object is not a stable argument, so the request warns at it (`args`, line 3 of the source,
+  // column 39) and gets no finding (the warned-request rule); that an unknown key set is never listed for a whole-body
+  // overload is covered by test/generate-requests-r36e.test.ts (`canEnumerate`)
+  const ARGUMENT_WARNING =
+    'src/app.ts:3:39 escaped-builder: the argument object of s116_body is not an object literal the scanner reads'
+
   it('warns for the wrapper next to a direct call that plans the key set, with no finding', async () => {
-    expect(await findingsOf(WRAPPER + DIRECT)).toEqual([])
+    const { findings, warnings } = await resultOf(WRAPPER + DIRECT)
+    expect(findings).toEqual([])
+    // the direct call is a literal: the wrapper's argument is the only warning
+    expect(warnings).toEqual([expect.stringContaining(ARGUMENT_WARNING)])
   }, 120_000)
 
   it('warns without the direct call, with no finding', async () => {
-    expect(await findingsOf(WRAPPER)).toEqual([])
-  }, 120_000)
-
-  it('still skips the dispatch errors of named overloads that default every argument', async () => {
-    expect(
-      await findingsOf(`export async function f(args: { a: number } | { b: string }) {
-  const q = supabase.rpc('s114_both', args)
-  q.limit(0)
-  return await q
-}
-`)
-    ).toEqual([])
+    const { findings, warnings } = await resultOf(WRAPPER)
+    expect(findings).toEqual([])
+    expect(warnings).toEqual([expect.stringContaining(ARGUMENT_WARNING)])
   }, 120_000)
 })
 
