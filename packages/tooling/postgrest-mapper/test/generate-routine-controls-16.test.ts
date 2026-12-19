@@ -143,8 +143,8 @@ afterAll(async () => {
   await db.end()
 })
 
-const rows = async (fn: string): Promise<Record<string, unknown>[]> =>
-  (await db.query<Record<string, unknown>>(`select * from public.${fn}()`)).rows
+const rows = async (fn: string, order = ''): Promise<Record<string, unknown>[]> =>
+  (await db.query<Record<string, unknown>>(`select * from public.${fn}() ${order}`)).rows
 
 describe('a foreign key between two types does not prove a join of the other equality', () => {
   it('returns the NULL of the join: `char(1)` accepts the key `A ` that `text` tells from `A`', async () => {
@@ -178,7 +178,10 @@ describe('a foreign key between two types does not prove a join of the other equ
 
 describe('a declaration about a stored column is no declaration about a join read through a CTE', () => {
   it('returns the NULL of the join: the NULL key still makes its one row', async () => {
-    expect(await rows('s94_cte_s73_label')).toEqual([{ label: 'one' }, { label: null }])
+    expect(await rows('s94_cte_s73_label', 'order by label nulls last')).toEqual([
+      { label: 'one' },
+      { label: null },
+    ])
   })
 
   it('keeps the label nullable without the declaration and with it, in the call and in `Returns`', () => {

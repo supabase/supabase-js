@@ -130,7 +130,7 @@ describe('F2: a declaration about a stored column removes that column, not the N
     expect(rowOf(storedLabel.text, 's73_required_child_labels')).toBe('label: string')
   })
 
-  it.failing('F2: keeps the NULL of the left join through a nullable foreign key', () => {
+  it('F2: keeps the NULL of the left join through a nullable foreign key', () => {
     expect(rowOf(storedLabel.text, 's73_child_labels')).toBe('label: string | null')
   })
 })
