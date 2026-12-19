@@ -823,10 +823,11 @@ describe('a declaration over the result of a function is checked against the one
         // a member that is no column: the columns are the attributes, not the name of the OUT column
         's72_name()': ['boxed'],
         's72_near()': ['boxed'],
-        // a NULL whole datum, and a set of them: every attribute is NULL
-        's74_boxed_item_null()': ['id'],
+        // a set of NULL whole data: every attribute is NULL (refused)
         's74_owner_nulls(public.s74_owner)': ['id'],
-        // a branch of the query is NULL behind a domain chain of ten links
+        // missed refusals (outside the refusal grammar): a NULL whole datum of a domain over the row type, and a branch of the
+        // query that is NULL behind a domain chain of ten links, which reads a stored table
+        's74_boxed_item_null()': ['id'],
         's74_deep_null()': ['v'],
         // a row type the catalog does not describe has no column to declare
         's37_class_rows()': ['relname'],
@@ -836,13 +837,9 @@ describe('a declaration over the result of a function is checked against the one
         's74_owner_items(public.s74_owner)': ['id'],
       })
     )
-    expect(messages(refused, DiagnosticCode.OverridesConflict)).toEqual(
-      [
-        refusedNull('s74_boxed_item_null()', 'id'),
-        refusedNull('s74_deep_null()', 'v'),
-        refusedNull('s74_owner_nulls(public.s74_owner)', 'id'),
-      ].sort()
-    )
+    expect(messages(refused, DiagnosticCode.OverridesConflict)).toEqual([
+      refusedNull('s74_owner_nulls(public.s74_owner)', 'id'),
+    ])
     expect(messages(refused, DiagnosticCode.OverridesUnknownMember)).toEqual([
       "'public.s72_name()': 'public.s72_name()' has no output column 'boxed' ('id', 's72_name', 's72_near')",
       "'public.s72_near()': 'public.s72_near()' has no output column 'boxed' ('id', 's72_name', 's72_near')",
@@ -850,8 +847,8 @@ describe('a declaration over the result of a function is checked against the one
     expect(messages(refused, DiagnosticCode.OverridesResultForm)).toEqual([
       "'public.s37_class_rows()': the columns of 'pg_class' are not known, so none can be declared",
     ])
-    // each refusal is one, and the controls raise none
-    expect(refused.diagnostics).toHaveLength(6)
+    // each refusal is one, the missed refusals and the controls raise none
+    expect(refused.diagnostics).toHaveLength(4)
   }, 300_000)
 
   it('accepts what the rows can hold, keeps a claim a whole datum or a single row cannot back, and narrows a set', async () => {

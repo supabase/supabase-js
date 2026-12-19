@@ -96,7 +96,8 @@ const VALID = {
   // the controls: a UNION of a deep chain and a constant, with no NULL arm
   s74_deep_far: 'v',
 }
-// the declarations that are false: a row has a NULL the declaration says it has not. The NULL here is the query's own
+// the declarations that are false: a row has a NULL the declaration says it has not. The NULL here is the query's own, and
+// each is a missed refusal now (outside the refusal grammar): the first arm casts to a domain, or the statement reads a table
 const REFUSED = {
   s77_ordered_union: 'v',
   s74_deep_null: 'v',
@@ -205,12 +206,13 @@ describe('a NULL the query makes in a row that LIMIT, OFFSET or FETCH leaves out
       expect([fn, rowOf(valid.text, fn)]).toEqual([fn, 'v: string'])
   })
 
-  it('still refuses the declaration where nothing leaves the NULL out (controls)', () => {
-    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain (the EXCEPT with no LIMIT is
-    // a control of its own below, and since round 9 F5 a missed refusal)
-    expect(refusals(refused, 'public.s77_ordered_union()')).toHaveLength(1)
-    expect(refusals(refused, 'public.s74_deep_null()')).toHaveLength(1)
-    expect(refused.diagnostics).toHaveLength(2)
+  it('accepts the declaration where nothing leaves the NULL out (missed refusals)', () => {
+    // the sort alone returns the NULL, and so does the unbounded UNION of the deep chain. Missed refusals (outside the
+    // refusal grammar): the first arm of the sort casts to a domain, and the deep chain reads a stored table
+    expect(refusals(refused, 'public.s77_ordered_union()')).toEqual([])
+    expect(refusals(refused, 'public.s74_deep_null()')).toEqual([])
+    expect(refused.diagnostics).toEqual([])
+    expect(rowOf(refused.text, 's77_ordered_union')).toBe('v: string')
   })
 })
 
@@ -234,28 +236,22 @@ describe('a LIMIT on an arm of a UNION, or on an EXCEPT, leaves the rows it remo
     expect(rowOf(valid.text, 's80_limited_except')).toBe('x: number')
   })
 
-  // precision loss (round 9 F5): the WHERE reads `s.y`, a column that carries the NULL of the outer join, so it may reject
-  // the rows of any NULL of the query the tracer holds, the NULL constant of `x` included: the refusal is withheld (a
-  // documented missed refusal of `s80_unlimited_except`, which does return the NULL of the constant per the test above)
-  it('no longer refuses the declaration where a WHERE reads a column the outer join made NULL (missed refusal)', () => {
+  // missed refusal (outside the refusal grammar): the statement joins and filters stored relations, which the certifier does
+  // not read (`s80_unlimited_except` does return the NULL of the constant, per the test above)
+  it('does not refuse the declaration where a WHERE reads a column the outer join made NULL (missed refusal)', () => {
     expect(refusals(refused, 'public.s80_unlimited_except()')).toHaveLength(0)
   })
 })
 
-describe('residual: a NULL the query makes in a row that a LIMIT leaves out, outside a set operation', () => {
-  // `Run.simple` reads LIMIT for the row guarantee only: the NULL of an outer join's nullable side refuses the
-  // declaration of a query whose ORDER BY and LIMIT return the one row that matched (the same defect as above, not one
-  // of a set operation arm or a VALUES row, and older than the routine descriptor)
+describe('a NULL the query makes in a row that a LIMIT leaves out, outside a set operation', () => {
+  // corrected: valid declaration. The NULL of an outer join's nullable side is no certificate, so the declaration of a
+  // query whose ORDER BY and LIMIT return the one row that matched is accepted (the old tracer refused it)
   it('returns the matched row', async () => {
     expect(await execute('s77_limited_outer_join', 'id')).toEqual({ rows: 1, nulls: 0 })
   })
 
-  it.failing(
-    'accepts the declaration that the field is never NULL',
-    async () => {
-      const declared = await run(declaring({ s77_limited_outer_join: 'id' }))
-      expect(declared.diagnostics).toEqual([])
-    },
-    120_000
-  )
+  it('accepts the declaration that the field is never NULL', async () => {
+    const declared = await run(declaring({ s77_limited_outer_join: 'id' }))
+    expect(declared.diagnostics).toEqual([])
+  }, 120_000)
 })

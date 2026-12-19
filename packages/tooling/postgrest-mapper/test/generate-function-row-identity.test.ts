@@ -129,16 +129,19 @@ describe('F9: a file declares the field of a traced SQL function nothing stored 
     ])
   }, 180_000)
 
-  it('still refuses a NULL the query makes', async () => {
+  it('accepts a NULL the query makes where the statement reads a stored relation (a missed refusal)', async () => {
     const r = await run(`export type Overrides = {
   functions: {
     'public.s21_account_rows()': { returns: { fields: { constant_null: { nullable: false } } }, reason: 'r' },
   }
 }
 `)
-    expect(messages(r, DiagnosticCode.OverridesConflict)).toEqual([
-      expect.stringMatching(/constant_null.*query/),
-    ])
+    // missed refusal (outside the refusal grammar): the statement joins stored tables, and the certifier reads neither
+    expect(messages(r, DiagnosticCode.OverridesConflict)).toEqual([])
+    expect(plannedRow(r.text, 'f|public|s21_account_rows|*')).toContain('constant_null: string')
+    expect(plannedRow(r.text, 'f|public|s21_account_rows|*')).not.toContain(
+      'constant_null: string | null'
+    )
   }, 180_000)
 
   it('keeps the null row of a single composite', async () => {

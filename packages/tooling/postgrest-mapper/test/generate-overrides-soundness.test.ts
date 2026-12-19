@@ -161,8 +161,8 @@ export type Table = Expect<Equal<Data<typeof table>[number]['channel'], Details>
 })
 
 describe('soundness: a function field claim respects the null a join of its body adds', () => {
-  // the same declaration about `message` for three bodies: one that outer joins the column's table (refused: the query
-  // makes that null), one that does not and one nothing is known of (both kept)
+  // the same declaration about `message` for three bodies: one that outer joins the column's table (a missed refusal: the
+  // query makes that null, and a join has no certificate), one that does not and one nothing is known of (both kept)
   const KEPT_TEXT = `export type Overrides = {
   functions: {
     'public.get_messages(public.users)': { returns: { fields: { message: { nullable: false } } }, reason: 'r' },
@@ -185,11 +185,16 @@ export type JoinedReturns = Expect<Equal<Returned['message'], string | null>>
   }, 180_000)
 
   it.each([
-    ['nullable only', '{ nullable: false }'],
-    ['a value as well', "{ value: 'a' | 'b', nullable: false }"],
+    ['nullable only', '{ nullable: false }', 'string'],
+    // a declared value prints as a reference to the overrides file
+    [
+      'a value as well',
+      "{ value: 'a' | 'b', nullable: false }",
+      "import\\(.*\\)\\.Overrides.*\\['message'\\]\\['value'\\]",
+    ],
   ])(
-    'refuses nullable: false over the null the outer join makes (%s)',
-    async (_name, field) => {
+    'accepts nullable: false over the null the outer join makes (%s), a missed refusal',
+    async (_name, field, narrowed) => {
       const overrides = `export type Overrides = {
   functions: {
     'public.claim_joined_messages(public.users)': { returns: { fields: { message: ${field} } }, reason: 'r' },
@@ -212,15 +217,16 @@ export type JoinedReturns = Expect<Equal<Returned['message'], string | null>>
       } finally {
         p.remove()
       }
+      // missed refusal (outside the refusal grammar): the certifier reads no join, so the NULL of the outer join is no
+      // certificate, and the declaration narrows the generated type
       const conflicts = result.diagnostics.filter(
         (d) => d.code === DiagnosticCode.OverridesConflict
       )
-      expect(conflicts.map((d) => String(d.messageText))).toEqual([
-        expect.stringMatching(
-          /'message' NULL whatever the data holds \(nullable side of a LEFT JOIN\)/
-        ),
-      ])
-      expect(result.diagnostics).toHaveLength(1)
+      expect(conflicts).toEqual([])
+      expect(result.diagnostics).toEqual([])
+      expect(result.text).toMatch(
+        new RegExp(`claim_joined_messages: \\{[\\s\\S]*?message: ${narrowed}\n`)
+      )
     },
     180_000
   )

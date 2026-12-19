@@ -2,6 +2,7 @@ import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
 import { BUILTIN_TYPES } from './builtin-types'
 import { aggregateOverloaded } from './overloads'
+import { certifyNullDatum, certifyRows, type RefusalEnv } from './refusal'
 import type { RoutineOutput, RoutineOverload } from '../schema/routines'
 import type {
   AggregateOverloads,
@@ -61,43 +62,12 @@ interface Col {
    */
   guarded?: number[]
   /**
-   * The outer joins that are the reason for `queryNull` of a column that is nullable anyway (a nullable stored column on
-   * the nullable side of an outer join). A row where every one of them matched has the data's own NULL only, so the
-   * column keeps its nullability and loses `queryNull` there (`Facts.joins`). Numbered like `guarded`.
+   * The outer joins whose NULL-extended rows are one reason this column is nullable, on a column that is nullable
+   * anyway (a nullable stored column on the nullable side of an outer join): a row where it is not NULL is a row where
+   * every one of them matched, which `Facts.joins` records. Unlike `guarded`, the column does not become non-null in a row
+   * where they matched: the data's own NULL stays. Numbered like `guarded`.
    */
   joinNull?: number[]
-  /**
-   * The NULL of the column's own that `queryNull` held before an outer join made it the nullable side (a CASE's, a set
-   * operation arm's), on a column that has `joinNull`. The join's NULL is on top of it: `queryNull` is the whole column's
-   * now, unconditional, and a row where every one of the joins matched has this alone (`Facts.joins`), as the column was
-   * read before the join.
-   */
-  own?: { queryNull: string; conditional?: true }
-  /**
-   * Why the query itself makes this column NULL, set only on a nullable column: a NULL the data cannot take away (a NULL
-   * constant, a CASE with no ELSE, the nullable side of an outer join, a set operation arm that has one), whatever the
-   * stored columns hold. A nullable stored column and the result of a function or operator that
-   * can return NULL for non-NULL input are the data's, and do not set it.
-   */
-  queryNull?: string
-  /**
-   * Every NULL the query makes of this column (`queryNull`) is a CASE condition's: the rows where the condition fails.
-   * Another CASE can have a value there, so two such columns need not be NULL together, as two outer joins' or a
-   * constant's are (a COALESCE of them is NULL where neither side matches).
-   */
-  conditional?: true
-  /**
-   * The value is NULL in every row, whatever the data: a NULL constant, and what only NULL gives (a CASE of NULL results,
-   * an operator or a cast of a NULL, a column of a CTE or a subquery that is one). A NULL some rows have (an absent ELSE
-   * next to a value) is only `queryNull`.
-   */
-  alwaysNull?: true
-  /**
-   * The query made this column NULL where `withoutNulls` took the evidence away (a selection or a conversion that may leave
-   * the row out): its NULL is still the query's, in a row no other column's NULL is known to be in, whatever stored
-   * column is behind it. A nullable column with this flag is no NULL of the data (`unknownNull`)
-   */
-  lostNull?: true
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -110,14 +80,6 @@ interface Rel {
    * the table, which a foreign key of several columns needs to name one row
    */
   plain?: boolean
-  /**
-   * The entry is positively known to return its rows: a stored table, or a derived table, CTE or view whose query does
-   * (`Run.returnsRows`). Absent is the default and says nothing is known: a function in FROM, a sampled table, a
-   * materialized view or a relation the catalog does not list, an input the tracer could not read, a selection (LIMIT,
-   * OFFSET, FETCH), a filter that reads no data, a side of an outer join that may have no match. A SELECT over an entry
-   * without it makes no NULL of its own that the refusal of a declaration can rest on (`Run.simple`).
-   */
-  rows?: true
   cols: Col[] | null
 }
 
@@ -171,35 +133,13 @@ const NO_GROUPING: Grouping = { nonEmpty: false }
 
 type Verdict = Pick<
   Col,
-  | 'nullable'
-  | 'reason'
-  | 'source'
-  | 'via'
-  | 'type'
-  | 'queryNull'
-  | 'conditional'
-  | 'exact'
-  | 'alwaysNull'
-  | 'guarded'
-  | 'joinNull'
-  | 'own'
-  | 'lostNull'
+  'nullable' | 'reason' | 'source' | 'via' | 'type' | 'exact' | 'guarded' | 'joinNull'
 >
 
 const EMPTY: Scope = { rels: [], visible: [], open: false }
 const NON_NULL: Verdict = { nullable: false }
 const nullable = (reason: string, source?: ColumnSource): Verdict =>
   source ? { nullable: true, reason, source } : { nullable: true, reason }
-/** A NULL the query makes itself (`Col.queryNull`) */
-const queryNull = (reason: string): Verdict => ({ nullable: true, reason, queryNull: reason })
-/** A NULL in every row (`Col.alwaysNull`) */
-const alwaysNull = (reason: string): Verdict => ({ ...queryNull(reason), alwaysNull: true })
-/** The NULLs the query makes of `v` (`queryNull`, `alwaysNull`), as the fields of a verdict whose value is NULL where `v` is */
-const nulls = (v: Verdict): Pick<Verdict, 'queryNull' | 'conditional' | 'alwaysNull'> => ({
-  ...(v.queryNull ? { queryNull: v.queryNull } : {}),
-  ...(v.queryNull && v.conditional ? { conditional: true as const } : {}),
-  ...(v.alwaysNull ? { alwaysNull: v.alwaysNull } : {}),
-})
 /**
  * A type as `format_type` spells it: its schema and name, its modifier (`''` for none, else `(10,2)`) and its array
  * dimensions. Two types are the same one when `sameExact`; `typeKey` is what a lookup of the type, whatever its
@@ -709,7 +649,7 @@ function exactOf(type: string | undefined): ExactType | undefined {
   if (type === undefined) return undefined
   const { schema, name, dims } = normalizeType(type)
   if (schema === undefined && !BUILTIN_TYPES.has(name)) return undefined
-  // The type stays unread, so that no provenance or conditional NULL crosses the conversion (a precision loss: a domain
+  // The type stays unread, so that no provenance crosses the conversion (a precision loss: a domain
   // or cast over a field-qualified interval is unread too, and `castMayApply` treats it as any type). `typeOf` agrees
   if (fieldedInterval(type)) return undefined
   // a quoted name may hold anything, a modifier is what stays in parentheses outside quotes
@@ -882,36 +822,11 @@ function sameSource(a?: ColumnSource, b?: ColumnSource): ColumnSource | undefine
     : undefined
 }
 
-/** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`, `own`) */
-const joinRecovery = (
-  c: Pick<Col, 'guarded' | 'joinNull' | 'own'>
-): Pick<Col, 'guarded' | 'joinNull' | 'own'> => ({
+/** What lets a proof that an outer join matched recover the column `c` (`Col.guarded`, `joinNull`) */
+const joinRecovery = (c: Pick<Col, 'guarded' | 'joinNull'>): Pick<Col, 'guarded' | 'joinNull'> => ({
   ...(c.guarded ? { guarded: c.guarded } : {}),
   ...(c.joinNull ? { joinNull: c.joinNull } : {}),
-  ...(c.own ? { own: c.own } : {}),
 })
-
-/**
- * Whether the query makes `v` NULL in the row it is read in, whatever the data holds: a constant's or an arm's NULL, and no
- * CASE's (`conditional`). The NULLs of two columns are one NULL of a row only where one row has both.
- */
-const nullInRow = (v: Pick<Col, 'queryNull' | 'conditional' | 'alwaysNull'>): boolean =>
-  v.alwaysNull === true || (v.queryNull !== undefined && v.conditional !== true)
-
-/**
- * A NULL that nothing says is the query's or the data's: a nullable column with no evidence and no stored column behind
- * it. The query may make it in the very row where another column has its NULL (a CASE whose evidence a conversion lost),
- * so a row or an arm that has one cannot be said to have the NULLs of its other columns alone: they stay conditional,
- * where the columns of the row are summed up (`Run.setOperation`, `Run.values`). A refusal missed, never a valid
- * declaration refused.
- */
-const unknownNull = (
-  v: Pick<Col, 'nullable' | 'queryNull' | 'alwaysNull' | 'source' | 'lostNull'>
-): boolean =>
-  v.nullable &&
-  v.queryNull === undefined &&
-  v.alwaysNull !== true &&
-  (v.source === undefined || v.lostNull === true)
 
 /** `*` or `rel.*` */
 const starRef = (node: Node): boolean => node?.ColumnRef?.fields?.at(-1)?.A_Star !== undefined
@@ -925,59 +840,10 @@ const expandsRow = (node: Node): boolean => {
   return indirection !== undefined && indirection.at(-1)?.A_Star !== undefined
 }
 
-/**
- * Whether the two columns of an INTERSECT can hold one value in some data, so that a row of one arm is a row of the
- * other. A NULL the query makes, and a nullable stored column, can be NULL (`INTERSECT` compares NULLs as equal); a stored
- * column can be any value another expression has. Two constants meet only where they are NULL: `SELECT 1 INTERSECT SELECT
- * 1` returns a row, and is a missed refusal, accepted (the tracer does not compare constants).
- */
-const meets = (a: Col, b: Col): boolean => {
-  const canBeNull = (c: Col) =>
-    c.alwaysNull === true || c.queryNull !== undefined || (c.nullable && c.source !== undefined)
-  return (
-    (canBeNull(a) && canBeNull(b)) ||
-    ((a.source !== undefined || b.source !== undefined) && !a.alwaysNull && !b.alwaysNull)
-  )
-}
-
-/** Whether `c` carries a NULL the query made (an outer join's, a CASE without a value, a literal), not one the data holds */
-const carriesQueryNull = (c: Col): boolean => c.queryNull !== undefined || c.alwaysNull === true
-
-/** `scope` with no entry known to return its rows (`Rel.rows`): what a filter or a sample may leave none of */
-const withoutRows = (scope: Scope): Scope => ({
-  ...scope,
-  rels: scope.rels.map(({ rows: _rows, ...rel }) => rel),
-})
-
-/**
- * Whether a value of the data decides `node`: a column, a parameter, a stored relation or the number of rows of a group.
- * What reads none is decided by the query alone (`WHERE false`, `CASE WHEN true`, `EXISTS (SELECT 1 WHERE false)`), and
- * its outcome is the same for any data: the tracer does not evaluate it, so nothing it removes or selects is established.
- */
-function readsData(node: Node): boolean {
-  if (node === null || typeof node !== 'object') return false
-  if (Array.isArray(node)) return node.some(readsData)
-  if ('ColumnRef' in node || 'ParamRef' in node || 'RangeVar' in node) return true
-  if ('FuncCall' in node && node.FuncCall.agg_star) return true
-  return Object.values(node).some(readsData)
-}
-
-/** The columns `node` names, a subquery's included: what a predicate can reject the NULLs of */
-function columnRefs(node: Node, found: Node[] = []): Node[] {
-  if (node === null || typeof node !== 'object') return found
-  if (Array.isArray(node)) {
-    for (const item of node) columnRefs(item, found)
-    return found
-  }
-  if ('ColumnRef' in node) found.push(node.ColumnRef)
-  else for (const value of Object.values(node)) columnRefs(value, found)
-  return found
-}
-
 /** The reason of a column of a SELECT with GROUPING SETS, ROLLUP or CUBE (`Run.simple`) */
 const GROUPING_BOUNDARY = 'output of a SELECT with GROUPING SETS, ROLLUP or CUBE'
 
-/** `c` as a SELECT with GROUPING SETS, ROLLUP or CUBE outputs it: nullable, with its type, and no proof or refusal */
+/** `c` as a SELECT with GROUPING SETS, ROLLUP or CUBE outputs it: nullable, with its type, and no proof */
 const opaque = ({ name, type, exact }: Col): Col => ({
   name,
   nullable: true,
@@ -994,49 +860,18 @@ const mapColumns = (scope: Scope, f: (c: Col) => Col): Scope => ({
 })
 
 /**
- * `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended. The NULL is the query's
- * (`queryNull`) only where the join is known to find no match for a row some data has (`mayBeEmpty`: its side can return
- * none, and then every row of the preserved side is extended). Otherwise the columns are as nullable, and a match
- * proves a column that was proven before as it did, but no refusal rests on the join: a side that returns a row for any
- * data (`SELECT count(*) ...`, `SELECT 'b' LIMIT 1`) matches a condition that reads no column of the other side whatever
- * the data is. A precision loss, accepted: the condition that reads the preserved side and fails for some of its rows
- * (`ON o.id = 1` over a constant) extends them, and withholds a refusal that is valid
+ * `scope` as the nullable side of the outer join `join`: its columns can be NULL-extended. A column proven non-null
+ * before the join is nullable only through it (`guarded`), and non-null again in a row where it matched; a column that is
+ * nullable anyway keeps the join as one reason (`joinNull`), so that a row where it is not NULL is known to have matched
+ * (`nonNullColumn`), whichever the column is and whatever the declaration says of it.
  */
-function nullify(scope: Scope, reason: string, join: number, established: boolean): Scope {
-  // the join's NULL is no CASE's: a column that had only a CASE's has another now, and where no row matches every column
-  // of the entry is NULL. The column's own NULL stays apart from the join's (`own`), for a proof that the join matched
-  // takes the join's alone and leaves the column what it was
-  const mark = (col: Col): Col => {
-    const { conditional, ...c } = col
-    if (!established)
-      return c.guarded
-        ? { ...col, guarded: [...c.guarded, join] }
-        : c.nullable
-          ? col
-          : { ...col, nullable: true, reason, guarded: [join] }
-    return c.guarded
-      ? // a column that lost its NULL (an EXCEPT removes the row) has this join's, which a match of this join alone removes:
-        // the joins the proof needs stay the ones it did
-        c.queryNull === undefined
-        ? {
-            ...c,
-            queryNull: reason,
-            joinNull: [...(c.joinNull ?? []), join],
-            guarded: [...c.guarded, join],
-          }
-        : { ...c, guarded: [...c.guarded, join] }
-      : c.nullable
-        ? c.queryNull === undefined
-          ? { ...c, queryNull: reason, joinNull: [join] }
-          : c.joinNull
-            ? { ...c, joinNull: [...c.joinNull, join] }
-            : {
-                ...c,
-                joinNull: [join],
-                own: { queryNull: c.queryNull, ...(conditional ? { conditional } : {}) },
-              }
-        : { ...c, nullable: true, reason, queryNull: reason, guarded: [join] }
-  }
+function nullify(scope: Scope, reason: string, join: number): Scope {
+  const mark = (col: Col): Col =>
+    col.guarded
+      ? { ...col, guarded: [...col.guarded, join] }
+      : col.nullable
+        ? { ...col, joinNull: [...(col.joinNull ?? []), join] }
+        : { ...col, nullable: true, reason, guarded: [join] }
   return mapColumns(scope, mark)
 }
 
@@ -1054,23 +889,13 @@ function assume(scope: Scope, facts: Facts): Scope {
   const prove = (c: Col): Col => {
     if (!c.nullable) return c
     if (known(c)) {
-      const {
-        reason: _reason,
-        guarded: _guarded,
-        joinNull: _joinNull,
-        own: _own,
-        queryNull: _queryNull,
-        conditional: _conditional,
-        alwaysNull: _alwaysNull,
-        lostNull: _lostNull,
-        ...rest
-      } = c
+      const { reason: _reason, guarded: _guarded, joinNull: _joinNull, ...rest } = c
       return { ...rest, nullable: false }
     }
-    // the data's own NULLs stay, the outer joins' do not
+    // the data's own NULLs stay: only the joins' reason goes
     if (c.joinNull === undefined || !c.joinNull.every((j) => facts.joins.has(j))) return c
-    const { joinNull: _joinNull, queryNull: _queryNull, own, ...rest } = c
-    return own ? { ...rest, ...own } : rest
+    const { joinNull: _joinNull, ...rest } = c
+    return rest
   }
   return mapColumns(scope, prove)
 }
@@ -1280,25 +1105,6 @@ function baseType(index: CatalogIndex, type: ExactType): ExactType | undefined {
     : undefined
 }
 
-/**
- * `v` without the NULLs the query makes of it (`queryNull`, `alwaysNull`): a value the conversion it is read through may
- * map NULL to, or a selection may leave out, which is no NULL of the result. The copy that a proof of an outer join's
- * match restores (`own`) is one of them: it would bring the NULL back.
- */
-function withoutNulls<T extends Verdict>(v: T): T {
-  const {
-    queryNull: _queryNull,
-    conditional: _conditional,
-    alwaysNull: _alwaysNull,
-    own: _own,
-    ...rest
-  } = v
-  // the column stays the query's NULL where it was one, whatever stored column it is: `lostNull` says so, for the
-  // columns of a row or an arm that sum up what is NULL together (`unknownNull`)
-  const lost = v.queryNull !== undefined || v.alwaysNull === true || v.lostNull === true
-  return (lost ? { ...rest, lostNull: true } : rest) as T
-}
-
 /** A bare NULL or string literal: it has no type until the conversion it is read through gives it one */
 const undecided = (v: Pick<Verdict, 'type' | 'exact'>): boolean =>
   v.type === UNKNOWN && v.exact === undefined
@@ -1333,16 +1139,15 @@ function castMayApply(
  * - `identity`: the value is the one it was, so what says which one it is holds (`source`, `via`): both types are known
  *   and the same one, a target with no modifier changing nothing;
  * - `transparent`: the conversion keeps NULL as NULL and a value as a value, so what only says when the value is NULL
- *   holds (the NULLs the query makes, `nullable: false`, and the outer joins whose match recovers a value, which cross
- *   together): identity, or both types known and no cast function of a user can be the conversion (`castMayApply`; a
+ *   holds (`nullable: false`, and the outer joins whose match recovers a value, which cross together): identity, or both types known and no cast function of a user can be the conversion (`castMayApply`; a
  *   cast between two `pg_catalog` types never is one). A bare NULL or literal has no type until it is converted, and its
  *   NULL is the result's;
  * - `keepsNonNull`: a value that is not NULL is not after the conversion: transparent, or no cast function of a user can
  *   be the conversion (a type the tracer does not read matches any type, so it cannot tell). That function may return NULL
  *   for a value that is not.
  *
- * A conversion that is none of these reads the value as converted: the NULLs it makes are no longer told of (a refusal
- * missed, never a value proven that PostgreSQL can make NULL).
+ * A conversion that is none of these reads the value as converted: the NULLs it makes are no longer followed (a precision
+ * loss, never a value proven that PostgreSQL can make NULL).
  */
 function crossing(
   index: CatalogIndex,
@@ -1367,31 +1172,26 @@ function crossing(
 
 /**
  * `v` as the conversion to the exact type `to` leaves it (`crossing`): itself for an identity. Else without what says
- * which value it is, and, unless the conversion is transparent, without the NULLs the query makes of it and the outer
- * joins that recover it (a value that a conversion may map NULL to is no NULL of the result, and the join facts say when
- * a NULL it was is one). A value that was not NULL is nullable where a cast function may convert it.
+ * which value it is, and, unless the conversion is transparent, without the outer joins that recover it (a value that
+ * a conversion may map NULL to is no longer the column whose NULL a join made). A value that was not NULL is nullable
+ * where a cast function may convert it.
  */
 function cross<T extends Verdict>(index: CatalogIndex, v: T, to: ExactType | undefined): T {
   const { identity, transparent, keepsNonNull } = crossing(index, v, to)
   if (identity) return v
   const { source: _source, via: _via, ...converted } = v
   if (transparent) return converted as T
-  const { guarded: _guarded, joinNull: _joinNull, own: _own, ...plain } = converted
-  const read = withoutNulls(plain as T)
-  return v.nullable || keepsNonNull
-    ? read
-    : { ...read, nullable: true, reason: 'converted by a cast function that may return NULL' }
+  const { guarded: _guarded, joinNull: _joinNull, ...read } = converted
+  return (
+    v.nullable || keepsNonNull
+      ? read
+      : { ...read, nullable: true, reason: 'converted by a cast function that may return NULL' }
+  ) as T
 }
 
 class Run {
   /** Traced views, shared by every reference within one `trace` call. */
   private readonly views = new Map<string, Promise<Col[]>>()
-  /** The views whose query is positively known to return its rows (`Rel.rows`), by key: known once `relationCols` has read them */
-  private readonly rowViews = new Set<string>()
-  /** The SELECTs, VALUES lists and set operations positively known to return their rows (`Run.returnsRows`) */
-  private readonly rowsStmts = new WeakSet<Node>()
-  /** The views whose query can return no row for some data (`mayBeEmpty`), by `relationKey` */
-  private readonly emptyViews = new Set<string>()
   private columnIds = 0
   private joinIds = 0
   /** What each SELECT (or VALUES) the run read guarantees about its rows; see `rowGuarantee` */
@@ -1426,15 +1226,6 @@ class Run {
     return this.guarantees.get(select)
   }
 
-  /**
-   * Whether the query returns exactly one row for any data (a query without FROM or WHERE, an ungrouped aggregate: a
-   * VALUES list guarantees only its first), so that the first row a function that returns one value or row consumes is
-   * the only one, and a NULL the query makes of it is the call's
-   */
-  returnsOneRow(select: Node): boolean {
-    return this.rowGuarantee(select) !== undefined && !select.valuesLists?.length
-  }
-
   // ---- query context --------------------------------------------------------------------------------------------
 
   /**
@@ -1447,62 +1238,14 @@ class Run {
     if (op !== 'SETOP_NONE') {
       const left = await this.select(stmt.larg, inner, true)
       const right = await this.select(stmt.rarg, inner, true)
-      const cols = this.setOperation(op, left, right)
-      // The rows the evidence of the columns is in are returned only where the operation is known to keep them. An arm
-      // that is not known to return its rows has no evidence left (`simple`), so each rule asks for what it keeps:
-      //  - UNION returns every row of its arms, so the evidence of one arm that returns its own is returned;
-      //  - INTERSECT returns the rows both arms have: both must return theirs, and one tuple must be in both. The tracer
-      //    follows the columns one by one, which is no tuple (`VALUES (NULL, 1), (1, NULL) INTERSECT SELECT NULL, NULL`
-      //    returns none though each column meets), so only a single column is one: the NULL it has in the row of one arm is
-      //    in the row of the intersection where the other arm can have the same value there (`meets`: `SELECT 1 INTERSECT
-      //    SELECT 2` returns none). A precision loss, accepted: the several columns of the tuple both arms have;
-      //  - EXCEPT returns the rows of the left arm that the right arm has not: a column that keeps a NULL says it
-      //    (`setOperation`: the right arm cannot have that NULL), and no other is known to return any row.
-      const [leftRows, rightRows] = [this.returnsRows(stmt.larg), this.returnsRows(stmt.rarg)]
-      const rows =
-        op === 'SETOP_UNION'
-          ? leftRows || rightRows
-          : op === 'SETOP_INTERSECT'
-            ? leftRows && rightRows && left.length === 1 && meets(left[0]!, right[0]!)
-            : leftRows && cols.some((c) => c.queryNull !== undefined || c.alwaysNull === true)
-      if (rows && !(stmt.limitCount || stmt.limitOffset)) this.rowsStmts.add(stmt)
-      return this.selected(stmt, rows ? cols : cols.map(withoutNulls))
+      return this.setOperation(op, left, right)
     }
     if (stmt.valuesLists?.length) {
       const guarantee = await this.guaranteesRow(stmt, EMPTY, inner)
       if (guarantee) this.guarantees.set(stmt, guarantee)
-      const cols = await this.values(stmt, inner)
-      // a VALUES list lists at least one row, and every row of it is returned
-      if (!(stmt.limitCount || stmt.limitOffset)) this.rowsStmts.add(stmt)
-      return this.selected(stmt, cols)
+      return this.values(stmt, inner)
     }
-    // an arm that is no set operation has its own LIMIT too: `(SELECT NULL LIMIT 0)` leaves none of its rows to the union.
-    // A SELECT that is no arm keeps what it had (the residual of `s77_limited_outer_join`)
-    const cols = await this.simple(stmt, inner, arm)
-    return arm ? this.selected(stmt, cols) : cols
-  }
-
-  /**
-   * `cols`, the columns of a set operation, a VALUES list or an arm of a set operation, as `stmt`'s own LIMIT, OFFSET or
-   * FETCH leaves them. The NULL a column has in the rows of one arm or one row is the query's only where that row is
-   * returned, and the selection may leave it out (the sort that goes with it can put it last): the column is as nullable
-   * as it was, and no NULL of the query is left to refuse a declaration with. `guaranteesRow` reads the same clauses.
-   * The columns a derived table or a CTE exports are such columns whatever its query is: the outer query reads the rows
-   * the LIMIT kept.
-   */
-  private selected(stmt: Node, cols: Col[]): Col[] {
-    return stmt.limitCount || stmt.limitOffset ? cols.map(withoutNulls) : cols
-  }
-
-  /**
-   * Whether `stmt` is positively known to return its rows, for some data: the rows the columns it exports carry a NULL of
-   * the query in. Nothing says it by default (`rowsStmts` holds the ones the tracer established): a selection (LIMIT,
-   * OFFSET, FETCH), an input that returns no row (a function in FROM, a sampled table, a materialized view, an input
-   * that could not be read), a filter that reads no data or that no stored column decides, a call that may return a set,
-   * a DISTINCT ON, or an intersection or a difference that no tuple of the arms is known to survive is not known to.
-   */
-  returnsRows(stmt: Node): boolean {
-    return this.rowsStmts.has(stmt)
+    return this.simple(stmt, inner, arm)
   }
 
   /**
@@ -1521,15 +1264,6 @@ class Run {
     const read = (cols: Col[]) =>
       cols.map(({ id: _id, ...col }, i) => cross(this.catalog, col, common[i]!.exact))
     const [lefts, rights] = [read(left), read(right)]
-    // an arm has the NULLs of the query in one row where it makes the NULL of every column that either arm does. A column
-    // counts by what its arms made before the conversion: where the conversion lost its NULLs (`cross`) the arm cannot
-    // be said to have them in one row, and its other columns' NULLs stay conditional (a refusal missed, never a valid
-    // declaration refused). So do a column that is nullable for no reason the tracer reads (`unknownNull`): the NULL of
-    // a CASE the conversion made no longer evidence is in some row of its arm. A precision loss, accepted
-    const made = (i: number) =>
-      [left[i]!, right[i]!].some((c) => c.queryNull || c.alwaysNull || unknownNull(c))
-    const nulls = (cols: Verdict[]) => cols.every((c, i) => !made(i) || nullInRow(c))
-    const together = nulls(lefts) || nulls(rights)
     return left.map((arm, i): Col => {
       const { type, ...shared } = common[i]!
       const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...shared }
@@ -1540,21 +1274,10 @@ class Run {
         case 'SETOP_UNION': {
           const isNullable = l.nullable || r.nullable
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
-          const own = l.queryNull ?? r.queryNull
-          // the NULLs the query makes are a CASE's condition's where the arms that make any have them so, and where no
-          // arm has them in one row: the NULLs of two columns are one NULL only where one row of the union has both
-          const conditional =
-            ((!l.queryNull || l.conditional) && (!r.queryNull || r.conditional)) || !together
           return {
             name: arm.name,
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
-            ...(own ? { queryNull: own } : {}),
-            ...(own && !(l.alwaysNull && r.alwaysNull) && conditional
-              ? { conditional: true as const }
-              : {}),
-            ...(l.alwaysNull && r.alwaysNull ? { alwaysNull: true as const } : {}),
-            ...(isNullable && (l.lostNull || r.lostNull) ? { lostNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
@@ -1562,53 +1285,19 @@ class Run {
         }
         case 'SETOP_INTERSECT': {
           const isNullable = l.nullable && r.nullable
-          // a column that one arm has NULL in every row is NULL in every row that survives, whatever the other arm says
-          // of it: that outranks a NULL that is only a CASE's
-          const lSure = l.alwaysNull === true
-          const sure = isNullable && (lSure || r.alwaysNull === true)
-          // else a row is NULL only where both arms have it, and the NULLs of the rows are among those of each arm, so
-          // those of either arm being a condition's are enough
-          const own = sure ? (lSure ? l.queryNull : r.queryNull) : l.queryNull && r.queryNull
           return {
             name: arm.name,
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
-            ...(own ? { queryNull: own } : {}),
-            ...(own && !sure && (l.conditional || r.conditional)
-              ? { conditional: true as const }
-              : {}),
-            ...(sure ? { alwaysNull: true as const } : {}),
-            ...(isNullable && (l.lostNull || r.lostNull) ? { lostNull: true as const } : {}),
             ...(source ? { source } : {}),
             ...(via ? { via } : {}),
             ...typed,
           }
         }
         default: {
-          // a NULL the query makes is one of the rows of the left arm, which the right arm removes where it has the row
-          // too: a NULL in the right arm's column can be that row's, so only a column that cannot be NULL leaves it (and
-          // the copy of the column's own that a proof of a match restores with it)
-          const {
-            type: _type,
-            exact: _exact,
-            queryNull,
-            conditional,
-            own,
-            alwaysNull,
-            ...column
-          } = l
-          const keeps = queryNull !== undefined && !r.nullable
-          return {
-            ...column,
-            ...(keeps ? { queryNull } : {}),
-            ...(keeps && conditional ? { conditional } : {}),
-            ...(keeps && own ? { own } : {}),
-            ...(keeps && alwaysNull ? { alwaysNull } : {}),
-            ...(!keeps && (queryNull !== undefined || alwaysNull)
-              ? { lostNull: true as const }
-              : {}),
-            ...typed,
-          }
+          // the rows are some of the left arm's
+          const { type: _type, exact: _exact, ...column } = l
+          return { ...column, ...typed }
         }
       }
     })
@@ -1638,30 +1327,14 @@ class Run {
         read: verdicts.map((v) => cross(this.catalog, v, column.exact)),
       })
     }
-    // the NULL of a column is in its row: the NULLs of two columns are one NULL only where a row has both. A column counts
-    // by the NULLs its rows made before the conversion: where it lost them (`cross`) no row of it is a NULL row, and the
-    // NULLs of the other columns stay conditional (a refusal missed, never a valid declaration refused). So do a column
-    // whose NULL nothing reads (`unknownNull`). A precision loss, accepted
-    const made = columns.filter(({ verdicts }) =>
-      verdicts.some((v) => v.queryNull || v.alwaysNull || unknownNull(v))
-    )
-    const nullRow = rows.some((_, r) => made.every(({ read }) => nullInRow(read[r]!)))
     return columns.map(({ column, read }, i): Col => {
       const bad = read.find((v) => v.nullable)
-      const own = read.find((v) => v.queryNull)?.queryNull
-      const alwaysNull = read.every((v) => v.alwaysNull)
       const { type, ...common } = column
       const typed = { ...(type === undefined ? {} : { type: settle(type) }), ...common }
       return {
         name: `column${i + 1}`,
         nullable: !!bad,
         ...(bad ? { reason: bad.reason } : {}),
-        ...(own ? { queryNull: own } : {}),
-        ...(own && !alwaysNull && (!nullRow || read.every((v) => !v.queryNull || v.conditional))
-          ? { conditional: true as const }
-          : {}),
-        ...(alwaysNull ? { alwaysNull: true as const } : {}),
-        ...(bad && read.some((v) => v.lostNull) ? { lostNull: true as const } : {}),
         ...typed,
       }
     })
@@ -1675,18 +1348,10 @@ class Run {
     const guarantee = await this.guaranteesRow(stmt, scope, ctx)
     if (guarantee) this.guarantees.set(stmt, guarantee)
 
-    // Whether the rows of every input are positively known to be returned (`returnsRows`): the NULLs the query makes of
-    // its columns are the query's only in rows that are
-    let rows = scope.rels.every((r) => r.rows === true)
-
     // A WHERE whose conjuncts reject the NULLs of a column proves it non-null in the rows that remain, and says the
-    // outer joins that column guards matched. Whether it keeps the rows the NULLs of the query are in is read from the
-    // columns as they enter it: the facts it holds are the rows that remain, and the NULL of another column is in a row
-    // the predicate may have removed (`keepsRows`)
-    if (stmt.whereClause) {
-      rows &&= this.keepsRows(stmt.whereClause, scope)
-      if (!ctx.predicatesUnenforced)
-        scope = assume(scope, await this.nonNullWhenTrue(stmt.whereClause, scope, ctx))
+    // outer joins that column guards matched
+    if (stmt.whereClause && !ctx.predicatesUnenforced) {
+      scope = assume(scope, await this.nonNullWhenTrue(stmt.whereClause, scope, ctx))
     }
 
     // GROUPING SETS, ROLLUP and CUBE make a boundary: a set leaves out the items it does not keep, so a column that reads
@@ -1717,128 +1382,7 @@ class Run {
           : {}),
       })
     }
-    const cols = boundary ? out.map(opaque) : out
-    // A NULL the query makes is a refusal's only in a row the query returns, and a SELECT is known to return one only
-    // where nothing that decides it is unknown (`returnsRows`): every input returns its rows, no HAVING removes them or
-    // selects among them (DISTINCT ON) or calls a function that may return a set (any call but an aggregate and a window
-    // function: a row it generates none for is a row removed), and neither do the WHERE and the ON of an inner join
-    // (`keepsRows`). Otherwise the columns are as nullable as they were and have no NULL of the query's (a refusal
-    // missed, never a value proven). A precision loss, accepted: it withholds the refusal for an input a LIMIT leaves a
-    // row (`SELECT NULL FROM (SELECT 1 LIMIT 1) q`), for an ungrouped aggregate that returns its row whatever the input,
-    // for a filter that reads no data (`WHERE true AND false`), for a call that is no set (`lower(x)`), and for every
-    // view the caller traced itself; a query that knew which rows an input keeps could recover them
-    if (stmt.havingClause) rows &&= this.keepsRows(stmt.havingClause, scope)
-    // DISTINCT ON keeps the first row of each group the sort puts first: the row a NULL is in may be the one it leaves out
-    const distinctOn = (stmt.distinctClause ?? []).some((n: Node) => n && Object.keys(n).length > 0)
-    if (rows && (boundary || distinctOn || (await this.callsSet(stmt, scope, ctx)))) rows = false
-    if (!rows) return cols.map(withoutNulls)
-    if (!(stmt.limitCount || stmt.limitOffset)) this.rowsStmts.add(stmt)
-    return cols
-  }
-
-  /**
-   * Whether the rows a WHERE, a HAVING or the ON of an inner join lets through are known to be some of the rows that the
-   * columns' NULLs are in, for some data. `scope` is read as the columns enter the predicate, before the facts it holds
-   * are assumed: a column that carries a NULL of the query is rejected in the rows that NULL is in (the outer join's
-   * NULL-extended rows, a CASE without a value), and the facts that remove the evidence of that column leave the NULL
-   * another column has in the row it was in. Each conjunct must be decided by the data, and by stored columns alone
-   * (`readsStoredData`): one that reads none is the same for any data (`WHERE false` returns no row, `WHERE true` removes
-   * none) and is not evaluated here, except the constant `true`, and one that reads the columns of a VALUES list, a
-   * constant or an expression selects among rows that no data changes. And no conjunct may read a column that carries a
-   * NULL of the query, nor one whose NULL the tracer lost: the predicate that no rule of the tracer reads
-   * (`nonNullWhenTrue`: an operator or a conversion whose type it lost) may be one that rejects exactly those rows. The
-   * two that keep them are the test that selects them (`col IS NULL` of a stored column: the anti-join) and an `OR` one of
-   * whose operands keeps them (`a.id IS NOT NULL OR o.id = 3` keeps the row of `o` that no `a` matched). Whether the
-   * conjuncts can all hold in one row is not asked (`WHERE o.id = 1 AND o.id = 2` returns none whatever the data): a
-   * contradictory filter, the contrived edge the tracer does not model anywhere. A precision loss, accepted: the evidence
-   * of a column that is not read is withheld with the one that is (`WHERE i.id IS NOT NULL` over the outer join that made
-   * `i.id` NULL)
-   */
-  private keepsRows(quals: Node, scope: Scope): boolean {
-    return conjuncts(quals).every((conjunct) => this.keeps(conjunct, scope))
-  }
-
-  private keeps(node: Node, scope: Scope): boolean {
-    if (node?.A_Const?.boolval?.boolval === true) return true
-    if (!readsData(node)) return false
-    const or = node?.BoolExpr?.boolop === 'OR_EXPR'
-    if (or) return (node.BoolExpr.args ?? []).some((arg: Node) => this.keeps(arg, scope))
-    const and = node?.BoolExpr?.boolop === 'AND_EXPR'
-    if (and) return (node.BoolExpr.args ?? []).every((arg: Node) => this.keeps(arg, scope))
-    const test = node?.NullTest
-    if (test?.nulltesttype === 'IS_NULL' && test.arg?.ColumnRef) {
-      const found = this.findColumn(scope, strings(test.arg.ColumnRef.fields))
-      // a column that is never NULL has no row to select; a stored one that is NULL in some rows selects exactly those
-      if (typeof found === 'object') return found.nullable && found.source !== undefined
-    }
-    return this.readsStoredData(node, scope)
-  }
-
-  /**
-   * Whether every column or row `node` names is a stored column that carries no NULL of the query (`Col.queryNull`,
-   * `alwaysNull`), a subquery's included: the rows it lets through are the data's choice, and the NULL of any other
-   * column is in a row the data can choose. A column with no `source` (a VALUES list's, a constant's, an expression's, a
-   * set operation's of arms that read different columns) has the values the query gave it, whatever the data holds
-   */
-  private readsStoredData(node: Node, scope: Scope): boolean {
-    const stored = (c: Col): boolean =>
-      c.source !== undefined && !carriesQueryNull(c) && !c.lostNull
-    return columnRefs(node).every((ref) => {
-      const fields: Node[] = ref.fields ?? []
-      const names = strings(fields)
-      if (fields[fields.length - 1]?.A_Star) {
-        const rels = names.length === 1 ? scope.rels : [this.findRel(scope, names.slice(0, -1))]
-        return rels.every((r) => r?.cols?.every(stored) ?? false)
-      }
-      const found = this.findColumn(scope, names)
-      if (typeof found === 'object') return stored(found)
-      // a name that is no column may be a row of an entry (`WHERE r IS NOT NULL`)
-      if (found !== undefined) return false
-      const rel = this.findRel(scope, names)
-      return rel === undefined || (rel.cols?.every(stored) ?? false)
-    })
-  }
-
-  /**
-   * Whether the target list, the sort, DISTINCT ON or a window of `stmt` calls a function that may return a set. A call
-   * that does turns a row into as many as its set has elements, and into none where the set is empty: the row a NULL is in
-   * can be the one that leaves (`generate_series(1, n)` of a row where `n` is 0), whether or not the arguments read data.
-   * The tracer does not know which functions return sets, so every call is one but a builtin aggregate and a window
-   * function, which return the one value of their group. A precision loss, accepted: a call that is no set (`lower(x)`,
-   * `now()`) withholds the NULLs of its query too.
-   */
-  private async callsSet(stmt: Node, scope: Scope, ctx: Ctx): Promise<boolean> {
-    const found = { set: false }
-    await this.scanForCalls(
-      [stmt.targetList, stmt.sortClause, stmt.distinctClause, stmt.windowClause],
-      scope,
-      ctx,
-      found
-    )
-    return found.set
-  }
-
-  private async scanForCalls(
-    node: Node,
-    scope: Scope,
-    ctx: Ctx,
-    found: { set: boolean }
-  ): Promise<void> {
-    if (node === null || typeof node !== 'object' || found.set) return
-    if (Array.isArray(node)) {
-      for (const item of node) await this.scanForCalls(item, scope, ctx, found)
-      return
-    }
-    // a subquery is its own query level: only its test expression belongs to this one
-    if ('SubLink' in node) return this.scanForCalls(node.SubLink.testexpr, scope, ctx, found)
-    if ('FuncCall' in node) {
-      const call = node.FuncCall
-      if (!call.over && !(await this.isBuiltinAggregate(call, scope, ctx))) {
-        found.set = true
-        return
-      }
-    }
-    for (const value of Object.values(node)) await this.scanForCalls(value, scope, ctx, found)
+    return boundary ? out.map(opaque) : out
   }
 
   /**
@@ -1980,32 +1524,19 @@ class Run {
 
   private async fromItem(node: Node, ctx: Ctx, acc: Scope): Promise<Scope> {
     if (node.RangeVar) return this.rangeVar(node.RangeVar, ctx)
-    // a sample reads some pages of the table (`TABLESAMPLE SYSTEM (0)` reads none): its columns are the table's, and its
-    // rows are not known to be returned. A precision loss, accepted
+    // a sample reads some pages of the table: its columns are the table's
     if (node.RangeTableSample) {
-      const sampled = await this.fromItem(
-        { RangeVar: node.RangeTableSample.relation?.RangeVar },
-        ctx,
-        acc
-      )
-      return withoutRows(sampled)
+      return this.fromItem({ RangeVar: node.RangeTableSample.relation?.RangeVar }, ctx, acc)
     }
     if (node.JoinExpr) return this.joinExpr(node.JoinExpr, ctx, acc)
     if (node.RangeSubselect) {
       const rs = node.RangeSubselect
       const alias: string = rs.alias?.aliasname ?? ''
       const sub = rs.subquery?.SelectStmt
-      if (!sub) return this.single(alias, null, undefined, undefined, true)
+      if (!sub) return this.single(alias, null)
       const subCtx = rs.lateral ? { ...ctx, outer: [acc, ...ctx.outer] } : ctx
-      // the columns a LIMIT, OFFSET or FETCH exports leave out the rows that made them NULL (`selected`)
-      const cols = this.selected(sub, await this.select(sub, subCtx))
-      return this.single(
-        alias,
-        rename(cols, strings(rs.alias?.colnames)),
-        undefined,
-        undefined,
-        this.returnsRows(sub)
-      )
+      const cols = await this.select(sub, subCtx)
+      return this.single(alias, rename(cols, strings(rs.alias?.colnames)))
     }
     if (node.RangeFunction) {
       const rf = node.RangeFunction
@@ -2032,13 +1563,7 @@ class Run {
     return this.single(node[Object.keys(node)[0]]?.alias?.aliasname ?? '', null)
   }
 
-  private single(
-    alias: string,
-    cols: Col[] | null,
-    schema?: string,
-    plain?: boolean,
-    rows?: boolean
-  ): Scope {
+  private single(alias: string, cols: Col[] | null, schema?: string, plain?: boolean): Scope {
     // the outer joins inside the entry are renumbered: they match per row of this entry alone, so a column of another
     // use of the same CTE or view must not recover through them
     const joins = new Map<number, number>()
@@ -2056,7 +1581,7 @@ class Run {
         ...(c.joinNull ? { joinNull: c.joinNull.map(renumber) } : {}),
       }))
     return {
-      rels: [{ alias, schema, plain, ...(rows ? { rows: true as const } : {}), cols: stamped }],
+      rels: [{ alias, schema, plain, cols: stamped }],
       visible: stamped ?? [],
       open: cols === null,
     }
@@ -2071,35 +1596,25 @@ class Run {
     let cols: Col[] | null = null
     let schema = schemaName
     let plain = false
-    // Only what the tracer read and knows to return its rows is one that does (`Rel.rows`): a CTE or a view whose query
-    // is, and a stored table. A CTE or view it cannot read, a relation the catalog does not list (a private view no
-    // exposed relation reads) and one that is neither a table nor a view (a materialized view holds the rows of its last
-    // refresh, which no data of the tables changes) are not. A precision loss, accepted
-    let rows = false
     const cte = schemaName ? undefined : ctx.ctes.get(relname)
     if (cte) {
       cols = await this.cte(cte).catch((e) => {
         if (e instanceof Unsupported) return null
         throw e
       })
-      rows = cols !== null && !!cte.query?.SelectStmt && this.returnsRows(cte.query.SelectStmt)
     } else {
       const found = this.findRelation(schemaName, relname)
       if (found) {
         schema = found.schema
         plain = found.kind === 'table'
         cols = await this.relationCols(found, ctx)
-        rows =
-          found.kind === 'table' ||
-          (found.kind === 'view' && this.rowViews.has(relationKey(found.schema, found.name)))
       }
     }
     return this.single(
       alias ?? relname,
       cols && rename(cols, colAliases),
       alias ? undefined : schema,
-      plain,
-      rows
+      plain
     )
   }
 
@@ -2182,11 +1697,7 @@ class Run {
         arrays: ctx.arrays,
         listed: ctx.listed,
       }
-      const { select, cols: read } = await this.body(rel.definition as string, viewCtx)
-      // the columns the view exports leave out what its LIMIT, OFFSET or FETCH removes, as a derived table's do
-      if (this.returnsRows(select)) this.rowViews.add(key)
-      if (this.stmtMayBeEmpty(select, viewCtx)) this.emptyViews.add(key)
-      const cols = this.selected(select, read)
+      const { cols } = await this.body(rel.definition as string, viewCtx)
       if (cols.length !== rel.columns.length) {
         throw new Unsupported(
           `the definition returns ${cols.length} columns, the catalog lists ${rel.columns.length}`
@@ -2250,7 +1761,7 @@ class Run {
     if (!query) throw new Unsupported(`CTE ${entry.name} is not a SELECT`)
     // SEARCH adds a column to the CTE, and CYCLE two (the mark and the path), after the columns of the query: a position
     // counted over the query's columns alone names another column than the one PostgreSQL does. The CTE is opaque, as one
-    // of unknown columns is (a refusal and a proof missed)
+    // of unknown columns is (a proof missed)
     if (entry.extended) throw new Unsupported(`CTE ${entry.name} has a SEARCH or CYCLE clause`)
     let ctx = entry.ctx
     if (entry.recursive && query.larg) {
@@ -2264,7 +1775,7 @@ class Run {
       const self: CteEntry = { ...entry, cols: Promise.resolve(placeholder) }
       ctx = { ...ctx, ctes: new Map(ctx.ctes).set(entry.name, self) }
     }
-    return rename(this.selected(query, await this.select(query, ctx)), entry.aliasNames)
+    return rename(await this.select(query, ctx), entry.aliasNames)
   }
 
   // ---- joins ----------------------------------------------------------------------------------------------------
@@ -2273,34 +1784,13 @@ class Run {
     let left = await this.fromItem(join.larg, ctx, acc)
     let right = await this.fromItem(join.rarg, ctx, concat(acc, left))
     const type: string = join.jointype ?? 'JOIN_INNER'
-    // An outer join returns a row for each row of the side it preserves, whether or not the other side returns any (a
-    // `LEFT JOIN` over an empty side NULL-extends every row): the NULLs its nullable side makes are in the rows the
-    // preserved side returns, so that side needs its rows known and the other does not. A FULL JOIN preserves both, each
-    // NULL-extended by the rows of the other, so both do.
-    const known = (scope: Scope): Scope => ({
-      ...scope,
-      rels: scope.rels.map((r) => ({ ...r, rows: true as const })),
-    })
-    const returns = (scope: Scope): boolean => scope.rels.every((r) => r.rows === true)
-    if (type === 'JOIN_LEFT' && returns(left)) right = known(right)
-    if (type === 'JOIN_RIGHT' && returns(right)) left = known(left)
     const matched = (preserved: Scope, nullable: Scope, item: Node): boolean =>
       this.alwaysMatches(join.quals, preserved, nullable, item, ctx)
     // one id per side, shared by all its columns: either its rows matched or the side is NULL-extended
     if (type === 'JOIN_FULL' || (type === 'JOIN_LEFT' && !matched(left, right, join.rarg)))
-      right = nullify(
-        right,
-        `nullable side of a ${type.slice(5)} JOIN`,
-        ++this.joinIds,
-        this.mayBeEmpty(join.rarg, ctx)
-      )
+      right = nullify(right, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
     if (type === 'JOIN_FULL' || (type === 'JOIN_RIGHT' && !matched(right, left, join.larg)))
-      left = nullify(
-        left,
-        `nullable side of a ${type.slice(5)} JOIN`,
-        ++this.joinIds,
-        this.mayBeEmpty(join.larg, ctx)
-      )
+      left = nullify(left, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
 
     let using: string[] = strings(join.usingClause)
     if (join.isNatural) {
@@ -2312,9 +1802,8 @@ class Run {
 
     // USING / NATURAL merge each shared column into one: the left value, the right one for a RIGHT JOIN, and
     // COALESCE of both (never provably non-null here) for a FULL JOIN. A column PostgreSQL converts is another value than
-    // the one it came from: it is nullable where its side is, with no NULL the query made of it, no stored column it
-    // is and no outer join that matched to recover it, and an id of its own so that a predicate on it proves it and
-    // nothing else
+    // the one it came from: it is nullable where its side is, with no stored column it is and no outer join that
+    // matched to recover it, and an id of its own so that a predicate on it proves it and nothing else
     const merged: Col[] = using.map((name) => {
       const l = left.visible.find((c) => c.name === name)
       const r = right.visible.find((c) => c.name === name)
@@ -2352,99 +1841,17 @@ class Run {
       ],
       open: left.open || right.open,
     }
-    // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side. An ON
-    // that is not known to keep the rows the NULLs are in leaves no entry known to return its rows (`keepsRows`). USING
+    // The surviving rows of an inner join satisfy its ON; an outer join's ON keeps the rows of its preserved side. USING
     // and NATURAL have no ON in the tree but are the same filter, an equality of each merged column: not assumed (the
-    // columns merge into one), and where a side's column carries a NULL of the query the equality rejects the very rows
-    // that NULL is in, so no entry is known to return its rows then. A precision loss, accepted: the evidence of every
-    // column is withheld, though only that of the rows the equality rejects is gone
-    if (type === 'JOIN_INNER') {
-      if (join.quals) {
-        if (!this.keepsRows(join.quals, result)) result = withoutRows(result)
-        if (!ctx.predicatesUnenforced)
-          result = assume(result, await this.nonNullWhenTrue(join.quals, result, ctx))
-      } else if (
-        using.some((name) =>
-          [left, right].some((side) =>
-            side.visible.some((c) => c.name === name && carriesQueryNull(c))
-          )
-        )
-      )
-        result = withoutRows(result)
+    // columns merge into one)
+    if (type === 'JOIN_INNER' && join.quals && !ctx.predicatesUnenforced) {
+      result = assume(result, await this.nonNullWhenTrue(join.quals, result, ctx))
     }
     if (join.alias?.aliasname) {
       const cols = rename(result.visible, strings(join.alias.colnames))
-      result = this.single(
-        join.alias.aliasname,
-        result.open ? null : cols,
-        undefined,
-        undefined,
-        result.rels.every((r) => r.rows === true)
-      )
+      result = this.single(join.alias.aliasname, result.open ? null : cols)
     }
     return result
-  }
-
-  /**
-   * Whether the FROM item `item` can return no row for some data, as the tracer reads it: a table (it can hold none), a
-   * view, CTE or derived table whose query reads one and returns a row for no input alone (`stmtMayBeEmpty`), a join that
-   * has no row where its side that decides it has none. A function in FROM, a sampled one, and what the tracer did not
-   * read are not known to: the NULLs of an outer join over it are no refusal's (`nullify`)
-   */
-  private mayBeEmpty(item: Node, ctx: Ctx): boolean {
-    if (item?.RangeTableSample)
-      return this.mayBeEmpty({ RangeVar: item.RangeTableSample.relation?.RangeVar }, ctx)
-    if (item?.RangeSubselect) {
-      const sub = item.RangeSubselect.subquery?.SelectStmt
-      return !!sub && this.stmtMayBeEmpty(sub, ctx)
-    }
-    if (item?.JoinExpr) {
-      const [l, r] = [
-        this.mayBeEmpty(item.JoinExpr.larg, ctx),
-        this.mayBeEmpty(item.JoinExpr.rarg, ctx),
-      ]
-      switch (item.JoinExpr.jointype ?? 'JOIN_INNER') {
-        case 'JOIN_LEFT':
-          return l
-        case 'JOIN_RIGHT':
-          return r
-        case 'JOIN_FULL':
-          return l && r
-        default:
-          return l || r
-      }
-    }
-    const range = item?.RangeVar
-    if (!range) return false
-    const cte = range.schemaname ? undefined : ctx.ctes.get(range.relname)
-    if (cte) {
-      // a recursive one reads itself
-      return (
-        !cte.recursive &&
-        !!cte.query?.SelectStmt &&
-        this.stmtMayBeEmpty(cte.query.SelectStmt, cte.ctx)
-      )
-    }
-    const found = this.findRelation(range.schemaname || undefined, range.relname)
-    return (
-      found?.kind === 'table' ||
-      (found?.kind === 'view' && this.emptyViews.has(relationKey(found.schema, found.name)))
-    )
-  }
-
-  /**
-   * Whether `stmt`, a query the tracer has read, can return no row for some data: it reads an input that can return none
-   * and returns a row for no input alone (`guarantees`: a query without FROM, an ungrouped aggregate, a VALUES list). A
-   * UNION returns none where both its arms do; any other set operation is not known to. A query with its own WITH is not
-   * either: its names are no ones of the caller's
-   */
-  private stmtMayBeEmpty(stmt: Node, ctx: Ctx): boolean {
-    if (stmt.withClause) return false
-    const op: string = stmt.op ?? 'SETOP_NONE'
-    if (op === 'SETOP_UNION')
-      return this.stmtMayBeEmpty(stmt.larg, ctx) && this.stmtMayBeEmpty(stmt.rarg, ctx)
-    if (op !== 'SETOP_NONE' || stmt.valuesLists?.length || this.guarantees.has(stmt)) return false
-    return (stmt.fromClause ?? []).some((item: Node) => this.mayBeEmpty(item, ctx))
   }
 
   /**
@@ -2545,7 +1952,7 @@ class Run {
       case 'ColumnRef':
         return this.columnRef(n, scope, ctx)
       case 'A_Const': {
-        if (n.isnull) return { ...alwaysNull('NULL constant'), type: UNKNOWN }
+        if (n.isnull) return { ...nullable('NULL constant'), type: UNKNOWN }
         const type = literalType(n)
         return type === undefined ? NON_NULL : { nullable: false, type, ...exactOfType(type) }
       }
@@ -2561,10 +1968,9 @@ class Run {
           return { nullable: false, ...typed }
         }
         const inner = await this.expr(n.arg, scope, ctx, grouping)
-        // The cast replaces the value, so the inner provenance is dropped. What says when the value is NULL crosses a
-        // transparent cast, and so does what says when an outer join recovers it, together, where the cast never makes a
-        // NULL of a value. A cast that may (`timestamptz` to `time`) keeps neither of an outer join's: the join that
-        // matched is no proof of the value, and its NULL is no refusal of a declaration the cast's value may satisfy
+        // The cast replaces the value, so the inner provenance is dropped. What says when an outer join recovers the value
+        // crosses a transparent cast that never makes a NULL of a value. A cast that may (`timestamptz` to `time`) keeps
+        // none: the join that matched is no proof of the value
         if (inner.nullable) {
           const transparent = crossing(this.catalog, inner, exact).transparent
           const keeps =
@@ -2572,12 +1978,9 @@ class Run {
             target !== undefined &&
             inner.type !== undefined &&
             castKeepsNonNull(settle(inner.type), target)
-          const recovery = joinRecovery(inner)
-          const carries = transparent && (keeps || Object.keys(recovery).length === 0)
           return {
             ...nullable(inner.reason ?? 'cast of a nullable expression'),
-            ...(carries ? nulls(inner) : {}),
-            ...(keeps ? recovery : {}),
+            ...(keeps ? joinRecovery(inner) : {}),
             ...typed,
           }
         }
@@ -2598,8 +2001,6 @@ class Run {
       case 'CoalesceExpr': {
         let reason = 'COALESCE without a non-null argument'
         let proven = false
-        // the arguments that are not NULL in every row: an argument that is leaves the others to decide
-        const live: Verdict[] = []
         const verdicts: Verdict[] = []
         for (const arg of n.args ?? []) verdicts.push(await this.expr(arg, scope, ctx, grouping))
         // each argument as the result reads it, through the conversion to the type of the result
@@ -2608,25 +2009,9 @@ class Run {
         for (const v of read) {
           if (!v.nullable) proven = true
           else if (!proven) reason = v.reason ?? reason
-          if (!v.alwaysNull) live.push(v)
         }
         if (proven) return { nullable: false, ...typed }
-        // The NULL the query makes is the one every argument that can be NULL has: of two that are a CASE condition's one
-        // can have a value where the other has not (two CASE without an ELSE), which an outer join's or a constant's NULL
-        // has not, so those make no NULL of the COALESCE. A single argument's NULLs are the COALESCE's, a condition's
-        // included.
-        const reason0 = (live[0] ?? read[0]!).queryNull
-        const sure =
-          reason0 && live.every((v) => v.queryNull && (live.length === 1 || !v.conditional))
-        return {
-          ...nullable(reason),
-          ...(sure ? { queryNull: reason0 } : {}),
-          ...(sure && live.length === 1 && live[0]!.conditional
-            ? { conditional: true as const }
-            : {}),
-          ...(live.length === 0 ? { alwaysNull: true as const } : {}),
-          ...typed,
-        }
+        return { ...nullable(reason), ...typed }
       }
       case 'FuncCall': {
         const names = strings(n.funcname)
@@ -2690,23 +2075,8 @@ class Run {
         // (`CASE x WHEN ...`) compares values, which proves nothing about columns.
         const searched = !n.arg
         const before = noFacts()
-        // The NULL a CASE makes, and the NULLs of its results, are in a row only where its conditions go one way or the
-        // other, which is established where every condition reads the data (a column, a parameter or a table): a constant
-        // one (`WHEN true`) takes its branch or none in every row, so that CASE makes no NULL of its own and a branch
-        // behind it may never be read. Otherwise it is possibly NULL and no more: evidence withheld, never a valid
-        // declaration refused (`s87_case_const_*`). A precision loss, accepted: `WHEN false THEN ... ELSE NULL`
-        const reachable = (n.args ?? []).every(
-          (w: Node) => readsData(w.CaseWhen?.expr) || (!searched && readsData(n.arg))
-        )
-        // An absent ELSE is a NULL the query makes, of no type of its own: the branches still give the result its type
-        let bad: Verdict | undefined = n.defresult
-          ? undefined
-          : reachable
-            ? queryNull('CASE without an ELSE')
-            : nullable('CASE without an ELSE')
-        let own: string | undefined = bad?.queryNull
-        // whether every result is NULL in every row
-        let always = true
+        // An absent ELSE is a NULL of no type of its own: the branches still give the result its type
+        let bad: Verdict | undefined = n.defresult ? undefined : nullable('CASE without an ELSE')
         const written: Verdict[] = []
         const branches: [result: Node, when?: Node][] = [
           ...(n.args ?? []).map((w: Node): [Node, Node] => [w.CaseWhen?.result, w.CaseWhen?.expr]),
@@ -2728,30 +2098,11 @@ class Run {
           !n.defresult
         )
         // each result as the CASE reads it, through the conversion to the type of the result
-        const results = written.map((v) => {
-          const converted = cross(this.catalog, v, typed.exact)
-          return reachable ? converted : withoutNulls(converted)
-        })
-        for (const v of results) {
-          if (v.nullable) {
-            bad ??= v
-            own ??= v.queryNull
-          }
-          always &&= v.alwaysNull === true
+        for (const v of written.map((w) => cross(this.catalog, w, typed.exact))) {
+          if (v.nullable) bad ??= v
         }
-        // A NULL of the CASE is only where its conditions go the way that gives it (an absent ELSE: where none holds; a
-        // result: where its own does), so it is the NULL of a row only if there is an ELSE and every result has its NULL
-        // in a row whichever branch the row takes. An absent ELSE, or a result whose NULL is the data's, a join's or
-        // another CASE's, leaves it conditional, which `nullInRow` and the combining of arms read
-        const conditional = !(n.defresult && results.every(nullInRow))
         return bad
-          ? {
-              ...nullable(bad.reason ?? 'CASE branch is nullable'),
-              ...(own ? { queryNull: own } : {}),
-              ...(own && conditional ? { conditional: true as const } : {}),
-              ...(always ? { alwaysNull: true as const } : {}),
-              ...typed,
-            }
+          ? { ...nullable(bad.reason ?? 'CASE branch is nullable'), ...typed }
           : { nullable: false, ...typed }
       }
       case 'BoolExpr': {
@@ -2766,11 +2117,7 @@ class Run {
           const v = await this.expr(arg, assume(scope, earlier), ctx, grouping)
           if (v.nullable) {
             const verdict = nullable(v.reason ?? 'operand of a boolean operator is nullable')
-            // NOT of NULL is NULL, so a boolean operand's NULL, the query's included, goes through it (AND and OR may
-            // decide without the NULL operand)
-            return n.boolop === 'NOT_EXPR' && v.type === 'bool'
-              ? { ...verdict, ...BOOL, ...nulls(v) }
-              : verdict
+            return n.boolop === 'NOT_EXPR' && v.type === 'bool' ? { ...verdict, ...BOOL } : verdict
           }
           // an operand of another type is coerced to boolean by a cast, which may return NULL for a value that is not
           if (v.type !== 'bool') {
@@ -2788,8 +2135,7 @@ class Run {
       case 'A_Expr':
         if (n.kind === 'AEXPR_DISTINCT' || n.kind === 'AEXPR_NOT_DISTINCT') {
           // a NULL operand is decided without a call, but two that are not are compared by the equality operator, and
-          // the NULL it returns is the result's (execExprInterp.c, EEOP_DISTINCT). No evidence of a NULL: unknown
-          // is not one
+          // the NULL it returns is the result's (execExprInterp.c, EEOP_DISTINCT)
           const left = await this.expr(n.lexpr, scope, ctx, grouping)
           const right = await this.expr(n.rexpr, scope, ctx, grouping)
           return builtinEquality(this.catalog, ctx, [left, right])
@@ -2828,20 +2174,7 @@ class Run {
     // the result type is known whether or not the value is NULL: the next operator needs it, and an operator's result
     // has no modifier
     const typed = type === undefined ? {} : { type, ...exactOfType(type) }
-    if (bad) {
-      // The operators of `operatorType` return NULL for a NULL operand: one the query makes NULL makes the result NULL
-      const own = type === undefined ? undefined : verdicts.find((v) => v.queryNull)?.queryNull
-      const conditional = verdicts.every((v) => !v.queryNull || v.conditional)
-      return {
-        ...nullable(bad.reason ?? `operand of ${op} is nullable`),
-        ...(own ? { queryNull: own } : {}),
-        ...(own && conditional ? { conditional: true as const } : {}),
-        ...(type !== undefined && verdicts.some((v) => v.alwaysNull)
-          ? { alwaysNull: true as const }
-          : {}),
-        ...typed,
-      }
-    }
+    if (bad) return { ...nullable(bad.reason ?? `operand of ${op} is nullable`), ...typed }
     return type === undefined
       ? nullable(`operator ${op} over operands that are not known to be of one built-in type`)
       : { nullable: false, ...typed }
@@ -2975,10 +2308,7 @@ class Run {
       if (found === 'open') return nullable('column of a relation with unknown columns')
       if (found === 'ambiguous') return nullable('ambiguous column reference')
       if (found) {
-        // the join ids are those of this scope: an outer scope's are no fact of this query's conditions. So the NULL an
-        // outer join of an enclosing query makes of the column is left behind: nothing here could say the join matched
-        const outerJoin =
-          candidate !== scope && (found.guarded !== undefined || found.joinNull !== undefined)
+        // the join ids are those of this scope: an outer scope's are no fact of this query's conditions
         return {
           nullable: found.nullable,
           reason: found.reason,
@@ -2986,9 +2316,6 @@ class Run {
           via: found.via,
           type: found.type,
           exact: found.exact,
-          ...(outerJoin ? {} : { queryNull: found.queryNull, conditional: found.conditional }),
-          alwaysNull: found.alwaysNull,
-          ...(found.lostNull ? { lostNull: true as const } : {}),
           ...(candidate === scope ? joinRecovery(found) : {}),
         }
       }
@@ -3043,7 +2370,7 @@ function fallback(input: TraceInput, error: string): TraceResult {
 export async function runTrace(parse: ParseSql, input: TraceInput): Promise<TraceResult> {
   const run = new Run(parse, indexCatalog(input.catalog))
   try {
-    const { select, cols } = await run.body(input.sql, {
+    const ctx: Ctx = {
       ctes: new Map(),
       outer: [],
       params: (input.parameters ?? []).filter((p) => p !== ''),
@@ -3061,7 +2388,9 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       userDefinitions: input.catalog.userDefinitions,
       arrays: run.catalog.arrays,
       listed: run.catalog.listed,
-    })
+    }
+    const { select, cols } = await run.body(input.sql, ctx)
+    const refusal = refusalEnv(run.catalog, ctx)
     const body = input.body
     if (body?.mode === 'unknown') return fallback(input, 'the columns of the result are not known')
     // the row type the one selected expression converts to as a whole, and the type each column converts to
@@ -3071,32 +2400,29 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
       body?.mode === 'datum' ? [body.type] : body?.mode === 'attributes' ? body.types : undefined
     // One selected expression of a function that returns a row type is one whole datum where it is that type or converts
     // to it, which is the only reading of a domain over one and of an expression when the attributes are not one: the
-    // attributes are not followed, so none is proven or has a source. The NULLs the query makes of the datum are still
-    // told: where the datum is NULL, the row the caller reads has every attribute NULL. So is one expression of a
-    // function of two or more declared columns (OUT, `RETURNS TABLE`): PostgreSQL accepts the body only where that is a
-    // composite or a `record`, and the columns are its attributes.
-    // Only a NULL that is positively in a row returned is told: a datum that is NULL whatever the data holds (`alwaysNull`)
-    // of a query that returns its row for any data (`rowGuarantee`). `SELECT NULL LIMIT 0` and `SELECT NULL WHERE false`
-    // return no row, and a CASE or a VALUES list may make a NULL the rows returned do not have: a refusal missed where the
-    // NULL is in a row the query selects out or makes conditionally, never a valid declaration refused. A precision loss,
-    // accepted.
+    // attributes are not followed, so none is proven or has a source. So is one expression of a function of two or more
+    // declared columns (OUT, `RETURNS TABLE`): PostgreSQL accepts the body only where that is a composite or a `record`,
+    // and the columns are its attributes. Only a lone `NULL::composite` is told to be NULL (`certifyNullDatum`): where the
+    // datum is NULL the row the caller reads has every attribute NULL.
     if (
       cols.length === 1 &&
       (body?.mode === 'whole' ||
         (body?.mode === 'attributes' &&
           (composite !== undefined ? input.columns.length !== 1 : input.columns.length > 1)))
     ) {
-      const datum =
-        composite !== undefined ? cross(run.catalog, cols[0]!, exactOf(composite)) : cols[0]!
+      const reason =
+        body.mode === 'attributes'
+          ? certifyNullDatum(select, refusal, {
+              composite: body.composite,
+              types: body.types,
+              width: input.columns.length,
+            })
+          : undefined
       return {
         adaptation: 'whole',
-        columns: input.columns
-          .map((name) => ({
-            name,
-            ...nullable('the value is one whole row: its attributes are not followed'),
-            ...(datum.alwaysNull && run.rowGuarantee(select) !== undefined ? nulls(datum) : {}),
-          }))
-          .map(toTraced),
+        columns: input.columns.map(() =>
+          toTraced(nullable('the value is one whole row: its attributes are not followed'), reason)
+        ),
       }
     }
     if (cols.length !== input.columns.length) {
@@ -3112,25 +2438,27 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // type or a cast to it can apply: what the tracer follows of the value is then not what the attributes hold
     const whole =
       composite !== undefined && cols.length === 1 && mayBeWhole(run.catalog, cols[0]!, composite)
-    // No NULL of the query is told of the attribute. A datum of the row type that is NULL is a row NULL in it, but the datum
-    // is the expression, and it may be no row returned (a CASE leaves it out, a LIMIT removes its row): a refusal of the
-    // declaration that the attribute is never NULL would then refuse a valid one. A missed refusal, documented.
-    // A function that returns one row type returns the first row of its query: a NULL some rows have is not the one the
-    // caller reads (`ORDER BY`, a second arm), and only a NULL that every row has (`alwaysNull`), or one of a query that
-    // returns one row, is told, as for a scalar (`proveRoutineResult`). A missed refusal, accepted: the NULL of the first
-    // row, which is the one the call returns
-    const first = input.setof === false && !run.returnsOneRow(select)
+    // Only a statement the certifier recognises as a whole, read the way the consumer reads it, tells of a NULL the query
+    // makes (`certifyRows`): a set returns every row, a function that returns one value or row reads one. A column that
+    // is the whole row, or may be converted to it, has no such NULL: its attributes are not followed
+    const certificate = whole
+      ? undefined
+      : certifyRows(select, refusal, {
+          all: input.setof !== false,
+          declared: outputTypes?.map(exactOf),
+        })
     return {
       adaptation: whole ? 'whole' : 'positional',
-      columns: (whole
-        ? declared.map((c) => ({
-            name: c.name,
-            ...nullable(
-              'the value may be the whole row, or be converted to it: its attributes are not followed'
-            ),
-          }))
-        : declared.map((c) => (first && c.alwaysNull !== true ? withoutNulls(c) : c))
-      ).map(toTraced),
+      columns: declared.map((c, i) =>
+        toTraced(
+          whole
+            ? nullable(
+                'the value may be the whole row, or be converted to it: its attributes are not followed'
+              )
+            : c,
+          certificate?.[i]
+        )
+      ),
     }
   } catch (e) {
     return fallback(
@@ -3216,7 +2544,7 @@ export async function proveRoutineResult(
     )
   const run = new Run(parse, indexCatalog(catalog))
   try {
-    const { select, cols } = await run.body(overload.source, {
+    const ctx: Ctx = {
       ctes: new Map(),
       outer: [],
       params: overload.args.map((a) => a.name).filter((n) => n !== ''),
@@ -3230,22 +2558,22 @@ export async function proveRoutineResult(
       userDefinitions: catalog.userDefinitions,
       arrays: run.catalog.arrays,
       listed: run.catalog.listed,
-    })
+    }
+    const { select, cols } = await run.body(overload.source, ctx)
     if (cols.length !== 1) return blocked(`the query returns ${cols.length} columns, expected 1`)
     const column = coerceToOutput(cols[0]!, resultType, run.catalog)
     if (column.nullable || strict) {
-      // A scalar function returns the value of the first row its query selects (NULL where there is none): a NULL that
-      // some rows have, the query's CASE, outer join or set operation, is in the row the function consumes for some
-      // data only, which the tracer does not establish (the order and the rows are the data's). A NULL is the call's where
-      // the query returns that one row (a query without FROM or WHERE, an ungrouped aggregate: `rowGuarantee`, no VALUES
-      // list) or the query makes it in every row. A refusal missed, documented by `s73_scalar_first_null` and
-      // `s87_case_data_scalar`; a set returns every row, whose NULL is the NULL of one
-      const exported = declared.setof || column.alwaysNull === true || run.returnsOneRow(select)
+      // A NULL the query makes is the call's only where the certifier recognises the whole statement, read the way the
+      // function reads it (`certifyRows`): a set returns every row, a function that returns one value reads one
+      const reason = column.nullable
+        ? certifyRows(select, refusalEnv(run.catalog, ctx), {
+            all: declared.setof,
+            declared: [exactOf(resultType)],
+          })?.[0]
+        : undefined
       return {
         ...blocked(column.reason ?? 'not proven non-null'),
-        ...(column.queryNull && exported && refusable(column)
-          ? { queryNull: column.queryNull }
-          : {}),
+        ...(reason ? { queryNull: reason } : {}),
       }
     }
     const target = select.valuesLists?.length
@@ -3313,19 +2641,29 @@ function valueType(col: Pick<Col, 'source' | 'type'>, catalog: CatalogIndex): st
 }
 
 /**
- * Whether a refusal may rest on the NULL the query makes of `c`: one a CASE makes where no condition holds
- * (`Col.conditional`) is not established, however much the conditions read the data (`WHEN count(*) IS NOT NULL` is true
- * in every row), unless every row has it (`alwaysNull`). A refusal missed, never a valid declaration refused
+ * The verdict of one output column. `queryNull` is the certifier's (`certifyRows`, `certifyNullDatum`), the only NULL of
+ * the query the result tells of, and only on a column the tracer finds nullable as well
  */
-const refusable = (c: Pick<Col, 'queryNull' | 'conditional' | 'alwaysNull'>): boolean =>
-  c.queryNull !== undefined && (c.conditional !== true || c.alwaysNull === true)
-
-function toTraced(c: Col): TracedColumn {
+function toTraced(c: Verdict, queryNull?: string): TracedColumn {
   return {
     nullable: c.nullable,
     ...(c.source ? { source: c.source } : {}),
     ...(c.via ? { via: c.via } : {}),
     ...(c.nullable ? { reason: c.reason ?? 'not proven non-null' } : {}),
-    ...(c.nullable && c.queryNull && refusable(c) ? { queryNull: c.queryNull } : {}),
+    ...(c.nullable && queryNull ? { queryNull } : {}),
+  }
+}
+
+/** What the refusal certifier asks of the tracer: its name resolution and the catalog's row types */
+function refusalEnv(index: CatalogIndex, ctx: Ctx): RefusalEnv {
+  return {
+    typeOf: (typeName) => castExact(typeName, ctx),
+    declared: exactOf,
+    // a name the catalog lists as a relation is that relation's row type: type names are unique within a schema, so it is
+    // no domain, which the catalog lists apart (`CatalogIndex.domains`)
+    composite: (type) =>
+      type.dims === 0 && !index.domains.has(typeKey(type))
+        ? index.lookup(type.schema, type.name)?.columns.map((c) => c.type)
+        : undefined,
   }
 }

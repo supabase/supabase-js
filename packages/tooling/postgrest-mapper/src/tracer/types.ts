@@ -27,11 +27,16 @@ export interface TracedColumn {
   /** Why the column is nullable. Absent for non-null columns. For debugging and tests. */
   reason?: string
   /**
-   * Set on a nullable column the query itself makes NULL, with why: a NULL constant, a CASE with no ELSE (or a branch
-   * that is one), the nullable side of an outer join or a set operation arm that leaves the column out, read through a
-   * view too. A column of a SELECT with GROUPING SETS, ROLLUP or CUBE is a boundary: nullable, with no such NULL. These NULLs are the query's, not the data's: no declaration that the column is never NULL
-   * can be true of them. A nullable stored column, and the result of a function or an operator that can return NULL for
-   * a value that is not, are data-dependent and do not set it.
+   * Set on a nullable column the query itself makes NULL, with why, only where the refusal certifier (`refusal.ts`, the
+   * sole producer of this evidence) recognizes the whole statement and the way its rows are consumed: a statement of
+   * supported literals (NULL, `NULL::int4`, `NULL::text`, `int4` and `text` constants), alone or in a VALUES list, a
+   * UNION ALL of such, or a projection of one through a single derived table or single-use CTE, ordered by an integer
+   * column where every row is read; or a `NULL::composite` that the function returns as a whole row. These NULLs are the
+   * query's, not the data's: no declaration that the column is never NULL can be true of them. Every other query makes
+   * no such claim, whatever NULL it makes (a CASE with no ELSE, a COALESCE, the nullable side of an outer join, a set
+   * operation, a filter, a conversion): the declaration is accepted, a documented missed refusal. A stored column, and
+   * the result of a function or an operator that can return NULL for a value that is not, are data-dependent and do not
+   * set it.
    */
   queryNull?: string
   /**
@@ -301,9 +306,8 @@ export interface TraceInput {
   functionName?: string
   /**
    * `false` for a function that returns one value or row (`RoutineDescriptor.result.setof`), which returns the first row
-   * of its query: the NULL a row has is then the caller's only where every row has it, and what a row of the query makes
-   * NULL (`TracedColumn.queryNull`) is not told of the attributes otherwise. Absent for a view and a set, whose rows are
-   * all returned.
+   * of its query: the refusal certifier then certifies a NULL only where the query has exactly one row
+   * (`TracedColumn.queryNull`). Absent for a view and a set, whose rows are all returned: any certified NULL row refuses.
    */
   setof?: boolean
   /** `CatalogRelation.predicatesUnenforced` of the view `sql` is the definition of */
@@ -328,9 +332,10 @@ export interface ProofResult {
    */
   basis: string
   /**
-   * Set on a result that is not proven non-null when the query itself makes the value NULL, with why (a CASE with no
-   * ELSE, a NULL constant, the nullable side of an outer join: `TracedColumn.queryNull`). A declaration that the result
-   * is never NULL contradicts that NULL, where it only removes the NULL of a call that finds no row or of the data.
+   * Set on a result that is not proven non-null when the refusal certifier recognizes the statement and finds that the
+   * value is NULL in the row a call returns (`TracedColumn.queryNull`: a NULL literal, alone or in a VALUES list or a
+   * UNION ALL of literals). A declaration that the result is never NULL contradicts that NULL, where it only removes the
+   * NULL of a call that finds no row or of the data. No other NULL the query makes is set: it is a missed refusal.
    */
   queryNull?: string
 }
@@ -354,8 +359,8 @@ export interface Tracer {
    * - a function returning one value needs a body that returns a row for any data: no FROM and no WHERE, an ungrouped
    *   aggregate query (no GROUP BY, HAVING, LIMIT or OFFSET), or VALUES. Otherwise a missing row makes the result NULL;
    * - a `STRICT` function with an input argument stays unproven: PostgREST passes a JSON `null` as SQL NULL, and a strict
-   *   function then returns NULL without running its body. Its body is still traced, for the NULL it makes (`queryNull`)
-   *   when no argument is NULL;
+   *   function then returns NULL without running its body. Its body is still certified for the NULL it
+   *   makes (`queryNull`) when no argument is NULL;
    * - the column is proven by the tracer's rules for a view column (`CASE`, boolean expressions, `count`, `EXISTS`,
    *   `COALESCE`, ...) and then converted to the declared result type like an assignment (see `TraceInput.body`).
    */

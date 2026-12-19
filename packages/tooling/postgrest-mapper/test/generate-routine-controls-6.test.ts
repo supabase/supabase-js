@@ -241,18 +241,24 @@ describe('F4: a set operation with a limited arm is a selection', () => {
     expect((await rows('s84_union_survivor')).map((r) => r.v)).toEqual(['x', null])
   })
 
-  it('accepts the declaration that the field is never NULL, and refuses it with no LIMIT (control)', () => {
+  it('accepts the declaration that the field is never NULL, with or without the LIMIT', () => {
     expect(valid.diagnostics).toEqual([])
     expect(rowOf(plain.text, 's84_empty_union')).toBe('v: string | null')
     expect(rowOf(valid.text, 's84_empty_union')).toBe('v: string')
     expect(rowOf(valid.text, 's84_intersect_limited')).toBe('v: string')
     expect(refusals(valid, 'public.s84_empty_union()')).toEqual([])
     expect(refusals(valid, 'public.s84_intersect_limited()')).toEqual([])
-    expect(refusals(refused, 'public.s84_unlimited_union()')).toHaveLength(1)
-    expect(refusals(refused, 'public.s84_intersect_unlimited()')).toHaveLength(1)
+    // missed refusals (outside the refusal grammar): the first arm casts to a domain, and the other reads a FROM list or
+    // an INTERSECT. PostgreSQL returns a NULL row, and each declaration narrows the generated type
+    expect(refusals(refused, 'public.s84_unlimited_union()')).toEqual([])
+    expect(refusals(refused, 'public.s84_intersect_unlimited()')).toEqual([])
+    expect(rowOf(refused.text, 's84_unlimited_union')).toBe('v: string')
+    expect(rowOf(refused.text, 's84_intersect_unlimited')).toBe('v: string')
   })
 
-  it('keeps the refusal of an unlimited arm that survives beside a limited one', () => {
-    expect(refusals(refused, 'public.s84_union_survivor()')).toHaveLength(1)
+  it('accepts the declaration of an unlimited arm that survives beside a limited one (a missed refusal)', () => {
+    // missed refusal (outside the refusal grammar): the first arm casts to a domain
+    expect(refusals(refused, 'public.s84_union_survivor()')).toEqual([])
+    expect(rowOf(refused.text, 's84_union_survivor')).toBe('v: string')
   })
 })

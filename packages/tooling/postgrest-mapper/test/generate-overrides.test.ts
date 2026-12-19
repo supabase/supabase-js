@@ -365,18 +365,6 @@ describe('column overrides: what a declaration may not do', () => {
       /contradicts the database/,
     ],
     [
-      'a column that is never null on a view column that is a NULL constant',
-      `    'public.s20_column_nulls.constant_null': { read: { nullable: false }, reason: 'r' },`,
-      DiagnosticCode.OverridesConflict,
-      /makes 'constant_null' NULL whatever the data holds \(NULL constant\)/,
-    ],
-    [
-      'a column that is never null on the nullable side of an outer join',
-      `    'public.s20_accounts_notes.body': { read: { nullable: false }, reason: 'r' },`,
-      DiagnosticCode.OverridesConflict,
-      /makes 'body' NULL whatever the data holds \(nullable side of a LEFT JOIN\)/,
-    ],
-    [
       'a narrower value for a database enum read',
       `    'public.users.status': { read: { value: 'ONLINE' }, reason: 'r' },`,
       DiagnosticCode.OverridesNarrowsEnum,
@@ -435,6 +423,22 @@ describe('column overrides: what a declaration may not do', () => {
       expect(messagesOf(r)[0]).toMatch(message)
       // the message points at the declaration
       expect(messagesOf(r)[0]).toMatch(/src\/supabase\.overrides\.ts:\d+:\d+ /)
+    },
+    180_000
+  )
+
+  // missed refusals (outside the refusal grammar): a view over a stored table has no certificate, whether its column is a
+  // NULL constant or the nullable side of an outer join (a view gets no refusal unless the grammar applies to it)
+  it.each([
+    ['a NULL constant', 'constant_null', 's20_column_nulls'],
+    ['the nullable side of an outer join', 'body', 's20_accounts_notes'],
+  ])(
+    'accepts a column that is never null on a view column that is %s (a missed refusal)',
+    async (_name, column, view) => {
+      const r = await run(
+        declare(`    'public.${view}.${column}': { read: { nullable: false }, reason: 'r' },`)
+      )
+      expect(codesOf(r)).toEqual([])
     },
     180_000
   )

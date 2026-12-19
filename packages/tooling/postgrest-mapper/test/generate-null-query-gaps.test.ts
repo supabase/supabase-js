@@ -404,31 +404,28 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     expect(rowOf('s61_except_matching_marker')).toBe('k: number')
   })
 
-  // the functions whose rows have a NULL in the field, and those whose rows have none
   // the declaration of a function with arguments names them (`args`)
-  const refused: readonly (readonly [fn: string, fields: Record<string, string>, args?: string])[] =
-    [
-      ['s52_coalesce_two_joins', { label: '' }],
-      ['s54_union_null_arm', { label: '' }],
-      ['s54_values_null_row', { label: '' }],
-      ['s59_intersect_text_null', { k: '' }],
-      ['s61_intersect_untyped_null', { k: '' }],
-      // c26a: I, J. A NULL row of the type of the parameters, a literal a CTE settled to text and arrays of two integer
-      // types
-      ['s68_values_null_and_int_param', { k: '' }, 'integer'],
-      ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
-      ['s68_union_settled_literal', { k: '' }],
-      ['s68_union_array_widening', { k: '' }],
-    ]
-  // precision losses (round 9), the declarations the tracer no longer refuses: a documented missed refusal each. The NULL of
-  // a CASE depends on the condition of the data (F6), a filter that reads a column carrying the NULL of an outer join may
-  // reject the rows of any NULL of the query (F5), and the rows of an INTERSECT of two columns are not told by the NULLs of
-  // each column (F7)
-  const missed: typeof refused = [
+  type Declared = readonly (readonly [fn: string, fields: Record<string, string>, args?: string])[]
+  // missed refusals, every one: each function's rows have a NULL in the field that the query makes, and the refusal
+  // certifier gives no certificate (outside the refusal grammar), so the declaration is accepted and applied.
+  const missed: Declared = [
+    // a join, a stored relation under a COALESCE, a CASE, or an INTERSECT: none is a statement of literals
+    ['s52_coalesce_two_joins', { label: '' }],
+    ['s54_union_null_arm', { label: '' }],
+    ['s54_values_null_row', { label: '' }],
+    ['s59_intersect_text_null', { k: '' }],
+    ['s61_intersect_untyped_null', { k: '' }],
+    // c26a: I, J. A NULL row of the type of the parameters (a parameter is no literal), a bare NULL a CTE settled to text,
+    // and arrays of two integer types
+    ['s68_values_null_and_int_param', { k: '' }, 'integer'],
+    ['s68_values_null_and_user_params', { k: '' }, 'public.bytea'],
+    ['s68_union_settled_literal', { k: '' }],
+    ['s68_union_array_widening', { k: '' }],
     // F6: a CASE with no ELSE is NULL for the rows it does not name, and so is the output cast of one
     ['s54_coalesce_one_case', { label: '' }],
     ['s69_case_to_varbits', { k: '' }],
-    // F7: each column of the INTERSECT is NULL in the rows of its arm, and no row has both
+    // F7: each column of the INTERSECT is NULL in the rows of its arm, and every row has both: the SQL supplies the common
+    // (NULL, NULL) tuple, so this is a genuine missed refusal
     ['s57_intersect_always_null', { label: '' }],
     // F5: the marker of an unmatched row is NULL until a cast the tracer does not read gives it a value, and the filter
     // on it reads a column that carries the NULL of the join
@@ -436,7 +433,7 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     ['s69_except_array_marker', { k: '' }],
   ]
   // the type each declared field has, once the declaration is applied
-  const kept: typeof refused = [
+  const kept: Declared = [
     ['s52_coalesce_join_and_case', { label: 'string' }],
     ['s54_coalesce_nested_cases', { label: 'string' }],
     ['s54_union_conditional_cases', { label: 'string' }],
@@ -454,18 +451,18 @@ describe('the NULLs of set operations, VALUES, COALESCE and outer joins the quer
     ['s69_using_converted_rid', { k: 'number' }],
   ]
 
-  it('refuses the declarations that remove a NULL the query makes, and no longer the missed ones', async () => {
+  it('accepts the declarations that remove a NULL the query makes outside the refusal grammar (missed refusals)', async () => {
     const result = await run(`export type Overrides = {
   functions: {
-${[...refused, ...missed].map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
+${missed.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
 }
 `)
     const messages = conflicts(result)
     const countOf = (fn: string, args = ''): number =>
       messages.filter((m) => m.includes(`'public.${fn}(${args})'`)).length
-    for (const [fn, , args = ''] of refused) expect([fn, countOf(fn, args)]).toEqual([fn, 1])
     for (const [fn, , args = ''] of missed) expect([fn, countOf(fn, args)]).toEqual([fn, 0])
-    expect(messages).toHaveLength(refused.length)
+    expect(messages).toEqual([])
+    expect(result.diagnostics).toEqual([])
   }, 360_000)
 
   it('keeps the declarations of NULLs the query does not make', async () => {
@@ -477,7 +474,7 @@ ${kept.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
     expectNarrowed(plain, result, Object.fromEntries(kept.map(([fn, fields]) => [fn, fields])))
   }, 360_000)
 
-  it('the verdicts are the rows: a refused function runs with a NULL in the field, a kept one with none', async () => {
+  it('the verdicts are the rows: a function missed runs with a NULL in the field, a kept one with none', async () => {
     const client = new Client({ connectionString: await stackDbUrl() })
     await client.connect()
     try {
@@ -486,8 +483,8 @@ ${kept.map(([fn, fields, args]) => declare(fn, fields, args)).join('')}  }
         expect(rows.length).toBeGreaterThan(0)
         return rows.some((row) => row[field] === null)
       }
-      // the missed refusals return their NULL too: the tracer only withholds the evidence of it
-      for (const [fn, fields] of [...refused, ...missed])
+      // the missed refusals return their NULL: the certifier only gives no certificate of it
+      for (const [fn, fields] of missed)
         for (const field of Object.keys(fields))
           expect([fn, await hasNull(fn, field)]).toEqual([fn, true])
       for (const [fn, fields] of kept)
@@ -851,7 +848,8 @@ describe('a whole row, an implicit conversion and an outer join the tracer reads
   let plain: GenerateDeclarationsResult
   let refused: GenerateDeclarationsResult
   let kept: GenerateDeclarationsResult
-  // every declaration of a field that the query makes NULL, and every one of a field that it does not
+  // every declaration of a field that the query makes NULL, and every one of a field that it does not. Only `s71_null_box`
+  // is inside the refusal grammar: the others are missed refusals (a domain over a row type, a join over VALUES lists)
   const REFUSED: Record<string, string[]> = {
     s71_null_box: ['id', 'name'],
     s71_null_domain_box: ['id', 's71_label'],
@@ -907,11 +905,11 @@ ${Object.entries(declared)
     ).toEqual({ 's71_label()': true, 's71_label_of_composite()': false })
   }, 60_000)
 
-  it('F6: a whole datum that is NULL, or that the query makes NULL, gives every attribute the NULL: refused', async () => {
+  it('F6: a whole datum that is NULL gives every attribute the NULL: refused for a row type, a missed refusal for a domain', async () => {
     // the body is NULL, a row type's or a domain's, or a CASE that never has a row: PostgreSQL expands it to a row of NULLs.
-    // The CASE is a missed refusal, accepted: its NULL is the tracer's only where the condition is false, which it does not
-    // decide (`CASE WHEN true THEN row END` returns the row, and its declaration is valid), so a whole datum takes the NULL
-    // of no CASE and of no LIMIT (`s85_whole_case_true`, `s85_whole_null_limit0`)
+    // Only the row type's is refused. The domain's and the CASE's are missed refusals (outside the refusal grammar): a
+    // whole datum of a domain has no certificate, and the NULL of a CASE is the tracer's only where the condition is false,
+    // which it does not decide (`CASE WHEN true THEN row END` returns the row, and its declaration is valid)
     for (const fn of ['s71_null_box', 's71_null_domain_box', 's71_case_box'])
       expect([fn, rowOf(fn)]).toEqual([
         fn,
@@ -923,12 +921,7 @@ ${Object.entries(declared)
       refusals(refused).filter((m) =>
         /^(id|name|s71_label): (NULL constant|CASE without an ELSE)$/.test(m)
       )
-    ).toEqual([
-      'id: NULL constant',
-      'id: NULL constant',
-      'name: NULL constant',
-      's71_label: NULL constant',
-    ])
+    ).toEqual(['id: NULL constant', 'name: NULL constant'])
     expect(
       await nullsOf({
         's71_null_box()': 'name',
