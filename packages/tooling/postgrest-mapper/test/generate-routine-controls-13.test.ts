@@ -97,11 +97,12 @@ const ACCEPTED_VALID: Record<string, string[]> = {
   's91_strict_set(public.s91_only_null)': ['*'],
   's91_strict_table(public.s91_only_null)': ['v'],
   's91_strict_boxes(public.s91_only_null)': ['id', 'label'],
-  // no call is legal: the domain admits no value, NULL included
-  's91_never_scalar(public.s91_never)': ['*'],
 }
 // a NULL that no certificate tells, because the argument type is not known to admit a call (missed refusal)
 const ACCEPTED_MISSED: Record<string, string[]> = {
+  // the domain admits no value, NULL included: every conversion of a NULL or an integer to it raises. SQL can still pass a
+  // NULL that is already of the domain (`(NULL::public.s91_never[])[1]`), and the body then returns the NULL
+  's91_never_scalar(public.s91_never)': ['*'],
   's91_pair_arg(public.s90_pair)': ['*'],
   's91_domain_array_arg(public.s91_only_null[])': ['*'],
 }
@@ -178,11 +179,19 @@ describe('routine boundary: a certificate needs a legal call that runs the body'
     expect(await rows('s91_strict_boxes')).toEqual([])
   })
 
-  it('raises for every call of a function whose domain admits no value', async () => {
+  it('raises for the conversions of a NULL and an integer to a domain that admits no value', async () => {
     await expect(db.query('select public.s91_never_scalar(NULL)')).rejects.toThrow(
       /s91_never_check/
     )
     await expect(db.query('select public.s91_never_scalar(1)')).rejects.toThrow(/s91_never_check/)
+  })
+
+  // missed refusal: a NULL of the domain's own type (an element of a NULL array) reaches the body of the function
+  it('returns the NULL for a NULL that is already of the domain (missed refusal)', async () => {
+    const { rows } = await db.query<{ v: unknown }>(
+      'select public.s91_never_scalar((NULL::public.s91_never[])[1]) as v'
+    )
+    expect(rows).toEqual([{ v: null }])
   })
 
   it('accepts the declaration, with no diagnostic at all, and applies it (controls)', () => {
@@ -194,7 +203,6 @@ describe('routine boundary: a certificate needs a legal call that runs the body'
     expect(rowOf(valid.text, 's91_strict_table')).toBe('v: number')
     expect(rowOf(valid.text, 's91_strict_set')).toBe('number')
     expect(rowOf(valid.text, 's91_strict_boxes')).toBe('id: number; label: string')
-    expect(rowOf(valid.text, 's91_never_scalar')).toBe('number')
   })
 
   // missed refusal: the argument is a composite made with CREATE TYPE, or an array of a domain, so no certificate is given
@@ -205,6 +213,7 @@ describe('routine boundary: a certificate needs a legal call that runs the body'
     expect(missed.diagnostics).toEqual([])
     expect(rowOf(missed.text, 's91_pair_arg')).toBe('number')
     expect(rowOf(missed.text, 's91_domain_array_arg')).toBe('number')
+    expect(rowOf(missed.text, 's91_never_scalar')).toBe('number')
   })
 
   it('returns the NULL of a routine whose arguments are none, a built-in, an array and a row type (controls)', async () => {

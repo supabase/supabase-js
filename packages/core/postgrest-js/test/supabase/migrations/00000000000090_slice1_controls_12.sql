@@ -67,7 +67,8 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT 1 UNION ALL SELECT NULL::pg_catalog.int4
 $$;
 
--- the control: a scalar function returns the first row, which is `1`, and the declaration is valid
+-- a scalar function returns the first row of its query, and without an ORDER BY which row that is not guaranteed: the
+-- result is `1` or NULL, so a declaration over it is neither refused nor true (a withheld certificate, not a control)
 CREATE FUNCTION public.s90_scalar_rows() RETURNS pg_catalog.int4
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT 1 UNION ALL SELECT NULL::pg_catalog.int4

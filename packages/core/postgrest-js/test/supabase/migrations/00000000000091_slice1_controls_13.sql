@@ -65,7 +65,7 @@ $$;
 -- ---- a certificate needs a legal call that runs the body
 -- a domain no value but NULL satisfies: a STRICT set function called with it runs no body, so it returns no row
 CREATE DOMAIN public.s91_only_null AS pg_catalog.int4 CHECK (VALUE IS NULL);
--- a domain no value satisfies at all, NULL included: no call is legal
+-- a domain no value satisfies at all, NULL included: no conversion to it succeeds
 CREATE DOMAIN public.s91_never AS pg_catalog.int4 CHECK (VALUE IS NOT NULL AND VALUE IS NULL);
 
 CREATE FUNCTION public.s91_strict_set(p public.s91_only_null DEFAULT NULL) RETURNS SETOF pg_catalog.int4
@@ -84,7 +84,9 @@ LANGUAGE sql STRICT STABLE SET search_path = '' AS $$
   SELECT NULL::public.s90_box
 $$;
 
--- a scalar function that no legal call reaches: the declaration holds of every call there is
+-- a scalar function whose domain admits no value, NULL included: every conversion of a NULL or an integer to it raises
+-- (the declaration holds of those calls). SQL can still pass a NULL that is already of the domain, `(NULL::public.s91_never[])[1]`,
+-- and the body returns the NULL: a missed refusal
 CREATE FUNCTION public.s91_never_scalar(p public.s91_never DEFAULT NULL) RETURNS pg_catalog.int4
 LANGUAGE sql STABLE SET search_path = '' AS $$
   SELECT NULL::pg_catalog.int4
