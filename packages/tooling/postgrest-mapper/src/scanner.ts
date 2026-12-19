@@ -215,6 +215,13 @@ const CONTAINERS: ReadonlySet<string> = new Set([
   'StaticBlock',
 ])
 
+/** Where a `return` leaves: the function it is in. */
+const FUNCTIONS: ReadonlySet<string> = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+])
+
 /** The parents of a declaration whose bindings the scanner declares in one scope, at the top of a block. */
 const STATEMENT_LEVEL: ReadonlySet<string> = new Set([
   'Program',
@@ -280,7 +287,12 @@ function isReference(node: Node, parent: Node | undefined): boolean {
     case 'ContinueStatement':
       return false
     default:
-      return !parent?.type.startsWith('TS') || TRANSPARENT.has(parent.type)
+      // `export = q` is a runtime export: the other `TS*` parents are types
+      return (
+        !parent?.type.startsWith('TS') ||
+        TRANSPARENT.has(parent.type) ||
+        parent.type === 'TSExportAssignment'
+      )
   }
 }
 
@@ -408,6 +420,8 @@ export class FileScanner {
    * call that created the request (`Chain.request`), whichever variable the call went through (`noteChange`)
    */
   private readonly changes = new Map<Node, Change[]>()
+  /** The uses of a traced request that `checkPending` reads once the whole file has been walked (`checkUse`) */
+  private readonly holds: { use: Node; scope: Scope; request: Node }[] = []
 
   constructor(
     private readonly acc: Accumulator,
@@ -425,6 +439,7 @@ export class FileScanner {
       this.parents.set(statement, module.program)
       this.walk(statement, scope)
     }
+    this.checkPending()
     const truncated = this.finishFallbacks()
     this.acc.files.push({
       fileName: this.fileName,
@@ -681,13 +696,33 @@ export class FileScanner {
       this.escapeContext(node) ??
       (binding && chain.request && this.isCaptured(node, binding)
         ? 'used in a function or loop other than the one that made it'
-        : undefined)
-    if (how === undefined) return
+        : undefined) ??
+      (node.type === 'CallExpression' ? this.responseHeader(node, scope) : undefined)
+    if (how === undefined) {
+      // a use of a request that other uses hold too: `checkPending` reads what runs while this one is unconsumed
+      if (binding && chain.request) this.holds.push({ use: node, scope, request: chain.request })
+      return
+    }
     this.addCoverage(
       'escaped-builder',
       this.locateNode(node),
       `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
     )
+  }
+
+  /**
+   * `setHeader` with `Accept`, which changes the format of the response (`csv()` does it through the same header) while
+   * the builder's type keeps the one it had, or with a name that does not resolve to a constant (it may be `Accept`).
+   * Another header (a tracing id, an authorization) does not change what the response is. Precision loss: `Prefer` and
+   * the profile headers, which can change the response too, are not read.
+   */
+  private responseHeader(call: Node, scope: Scope): string | undefined {
+    if (memberName(unwrapReceiver(call.callee as Node)) !== 'setHeader') return undefined
+    const name = call.arguments[0] as Node | undefined
+    const names = name && resolveStrings(name, scope)
+    return !names || names.some((n) => n.toLowerCase() === 'accept')
+      ? 'given a header that may be `Accept`, which changes the response its type describes'
+      : undefined
   }
 
   /**
@@ -698,14 +733,20 @@ export class FileScanner {
    * - held: an unannotated `const x = q` that is a statement of its own, which `chainOf` follows through `x`;
    * - an input of `Promise.all` / `allSettled` / `race` / `any` (an element of the array literal that is its only
    *   argument, or the body of the callback of a `.map` that is) when the combinator is awaited or returned where it is
-   *   written, so that nothing runs between its inputs being built and sent.
+   *   written, so that nothing runs between its inputs being built and sent. A `return` is not that where a `finally`
+   *   runs after it (`runsFinalizer`): the finalizer runs before the combinator sends its inputs.
+   * A request held by one of these positions (an input, or the receiver of a call whose arguments are still being
+   * evaluated) is read only while what runs before it is sent neither suspends nor touches it: `checkPending` warns at
+   * the builder when an `await` or `yield` runs meanwhile or a builder method is called on the same request, and reports
+   * a `discarded-widening` when an unconditional call that widens it runs meanwhile.
    * Everything else warns: a logical, conditional or sequence operand whose value is used, a computed or unknown member,
    * a default value, an argument, a property, a nested or spread array, a combinator whose promise is kept (it sends
    * its inputs later, after what follows has changed them), `return q` (the caller holds it), a `let`, an annotated or
-   * destructured binding, an export. Precision losses: a warned request is not traced further, so what is done to it
-   * there is not seen and no later report about it proves it safe (the findings made before it, a use after a
-   * change or a sibling input, are kept); and ordinary code the list does not name warns (a conditional builder that
-   * is awaited at once, a builder returned to a caller that only awaits it).
+   * destructured binding, an export (`export default q`, `export = q`, `export { q }`), and a `setHeader` of `Accept`
+   * or of a name that is not a constant (`responseHeader`). Precision losses: a warned request is not traced further,
+   * so what is done to it there is not seen and no later report about it proves it safe (the findings made before it,
+   * a use after a change or a sibling input, are kept); and ordinary code the list does not name warns (a conditional
+   * builder that is awaited at once, a builder returned to a caller that only awaits it).
    */
   private escapeContext(node: Node): string | undefined {
     if (this.isDropped(node)) return undefined
@@ -752,6 +793,7 @@ export class FileScanner {
       case 'ReturnStatement':
         return 'returned'
       case 'ExportDefaultDeclaration':
+      case 'TSExportAssignment':
         return 'exported'
       // `export { q }`: the local binding of a specifier that does not re-export another module's
       case 'ExportSpecifier':
@@ -836,8 +878,10 @@ export class FileScanner {
     }
     switch (parent?.type) {
       case 'AwaitExpression':
-      case 'ReturnStatement':
         return true
+      // a `finally` runs between the `return` and the combinator calling the `then` of its inputs
+      case 'ReturnStatement':
+        return !this.runsFinalizer(parent)
       case 'ArrowFunctionExpression':
         return parent.body === child
       case 'MemberExpression': {
@@ -853,6 +897,16 @@ export class FileScanner {
       default:
         return false
     }
+  }
+
+  /** Whether a `finally` block runs after `node` completes: it is in the `try` or the `catch` of a statement that has one. */
+  private runsFinalizer(node: Node): boolean {
+    let child = node
+    for (let n = this.parents.get(child); n && !FUNCTIONS.has(n.type); n = this.parents.get(n)) {
+      if (n.type === 'TryStatement' && n.finalizer && n.finalizer !== child) return true
+      child = n
+    }
+    return false
   }
 
   /** Whether `fn` is the callback of an `xs.map(fn)` that is the only argument of a combinator that `isSettled`. */
@@ -959,7 +1013,11 @@ export class FileScanner {
     }
     const columnMethod = name !== 'order' && COLUMN_METHOD_SET.has(name)
     if ((columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
-      const columns = columnMethod ? resolveStrings(args[0], scope) : objectKeys(args[0], scope)
+      // `match` drops a property whose value is `undefined`, so what it sends is the keys `argumentKeys` reads; one that
+      // sends nothing is no change at all. Precision loss: a value that is not literally `undefined` may still be.
+      const sent = columnMethod ? undefined : argumentKeys(args[0], scope)?.keys
+      if (sent?.length === 0) return undefined
+      const columns = columnMethod ? resolveStrings(args[0], scope) : sent
       const embedded = columns?.find(onEmbed)
       if (embedded !== undefined) {
         return {
@@ -996,10 +1054,12 @@ export class FileScanner {
    * (that is `checkDiscarded`'s): the result is used elsewhere, but every variable that holds the request keeps the
    * type it had, unless the call is in its own chain. The request is identified by the call that created it
    * (`Chain.request`), so a change made through an alias is a change of the variable it aliases, and the other way
-   * round, whichever of them was declared first. A later use of such a variable is reported at `useOfChanged`; a
-   * sibling input of a promise combinator, which source order does not show, at `checkSiblings`. A request created in
-   * the receiver itself is held by no one yet. The transition from a bare `from()` builder to its first select or
-   * mutation is such a creation, so a change made to that new request does not reach the bare builder.
+   * round, whichever of them was declared first. A later use of such a variable is reported at `useOfChanged`; what
+   * runs while an earlier use still holds the request, which source order does not show, at `checkPending`. A request
+   * created in the receiver itself is held by no one yet. The transition from a bare `from()` builder to its first
+   * select or mutation is such a creation, so a change made to that new request does not reach the bare builder.
+   * Only a change the allowlist reads is noted (`traced`): one made where the builder has already escaped (an
+   * alternative of a `?:` or `&&`, the value of a sequence) is a warning there, and no use is compared with it.
    */
   private noteChange(node: Node, scope: Scope): void {
     if (node.type === 'Identifier') return this.useOfChanged(node, scope)
@@ -1011,86 +1071,180 @@ export class FileScanner {
     const { request } = this.chainOf(receiver, scope)
     if (!request || createdIn(receiver, request)) return
     const widening = this.discardedWidening(name, node.arguments as Node[], scope, receiver)
-    if (!widening) return
+    if (!widening || !this.traced(node)) return
     const list = this.changes.get(request) ?? []
     this.changes.set(request, list)
     list.push({ ...widening, call: node })
-    this.checkSiblings(node, request, widening, scope)
   }
 
   /**
-   * `Promise.all([q.throwOnError(), q.limit(0)])`: the inputs of a combinator are built before any is sent, so a change
-   * made by one is made to the request of the inputs before it too, which source order does not show (the inputs after
-   * it are read at `useOfChanged`). The change is the input's whatever wraps it or runs it conditionally
-   * (`enabled && q.limit(0)`, `enabled ? q.limit(0) : q`, `(log(), q.limit(0))`), and an earlier input holds the request
-   * the same way. Precision losses: only an array literal is read (not `xs.map(...)`), any earlier input that holds the
-   * request counts, whatever it does to it, and so does a change that a condition may not run.
+   * The outermost expression of the builder chain `node` is in (`q.eq(...).limit(1)` for `q`), through the wrappers
+   * that change nothing and the calls of builder methods: the value that goes where the code uses the builder. A call
+   * of a result method (`then`) is not part of it, it is a promise of a result.
    */
-  private checkSiblings(call: Node, request: Node, widening: Widening, scope: Scope): void {
-    let input = call
+  private chainTop(node: Node): Node {
+    let top = node
     for (;;) {
-      const parent = this.parents.get(input)
-      if (!parent) return
-      if (
-        TRANSPARENT.has(parent.type) ||
-        parent.type === 'LogicalExpression' ||
-        parent.type === 'ConditionalExpression' ||
-        parent.type === 'SequenceExpression'
-      ) {
-        input = parent
-      } else if (parent.type === 'MemberExpression' && parent.object === input) {
-        const outer = this.parents.get(parent)
-        if (outer?.type !== 'CallExpression' || outer.callee !== parent) return
-        input = outer
-      } else {
-        break
+      const parent = this.parents.get(top)
+      if (parent && TRANSPARENT.has(parent.type)) {
+        top = parent
+        continue
       }
+      const call =
+        parent?.type === 'MemberExpression' && parent.object === top
+          ? this.parents.get(parent)
+          : undefined
+      const name =
+        call?.type === 'CallExpression' && call.callee === parent ? memberName(parent!) : undefined
+      if (!call || !name || !BUILDER_METHODS.has(name) || RESULT_METHODS.has(name)) return top
+      top = call
     }
-    const array = this.parents.get(input)
-    if (array?.type !== 'ArrayExpression' || !this.combinatorOf(array)) return
-    const inputs = array.elements as (Node | null)[]
-    const holds = inputs
-      .slice(0, inputs.indexOf(input))
-      .some((earlier) => earlier && this.holdsRequest(earlier, request, scope))
-    if (!holds) return
-    this.addCoverage(
-      'discarded-widening',
-      this.locateCall(call),
-      `${widening.reason}: an earlier input of the same combinator holds the request, so it keeps its old type`,
-      widening.rpc
-    )
   }
 
-  /** Whether an input holds `request`: the builder itself, or either branch of a conditional, logical or sequence input. */
-  private holdsRequest(input: Node, request: Node, scope: Scope): boolean {
-    const e = unwrapReceiver(input)
-    switch (e.type) {
-      case 'LogicalExpression':
-        return (
-          this.holdsRequest(e.left, request, scope) || this.holdsRequest(e.right, request, scope)
+  /** Whether the allowlist reads where the builder of `node` goes (`escapeContext`), not only where `node` is in it. */
+  private traced(node: Node): boolean {
+    return this.escapeContext(this.chainTop(node)) === undefined
+  }
+
+  /**
+   * `Promise.all([q.throwOnError(), await q.limit(0)])`, `[q, void q.limit(0)]`, `q.throwOnError().retry((await
+   * q.limit(0)).error !== null)`: a builder is held, unconsumed, while the code that follows it is evaluated, and what
+   * is evaluated meanwhile can reach its request: the inputs of a combinator are built before any is sent (a thenable's
+   * `then` is called from a queued job), and a receiver is evaluated before its arguments. A use of a traced request
+   * holds it (`pendingWindow`) in a position the allowlist reads. If a call evaluated meanwhile changes the request
+   * unconditionally, whatever it is wrapped in (`await`, `void`, another combinator), the held builder keeps its old
+   * type: a `discarded-widening`. Otherwise, if what runs meanwhile suspends (`await`, `yield`: other code runs) or
+   * calls a method on the request the use holds (a change under a condition included, or one that changes nothing),
+   * the scanner does not follow the evaluation: an `escaped-builder` warning at the builder. Precision losses: a
+   * suspension warns though only code that already warns could use the request (a captured or escaped use); a default
+   * value and an optional call count as unconditional, and a callback that runs at once (`(() => …)()`) is not read,
+   * like any nested function.
+   */
+  private checkPending(): void {
+    for (const { use, scope, request } of this.holds) {
+      const { top, window } = this.pendingWindow(use)
+      if (window.length === 0 || !this.traced(top)) continue
+      const seen = { suspends: false, touches: false }
+      const changes: { call: Node; widening: Widening }[] = []
+      for (const node of window) this.scanPending(node, scope, request, false, seen, changes)
+      for (const { call, widening } of changes) {
+        this.addCoverage(
+          'discarded-widening',
+          this.locateCall(call),
+          `${widening.reason}: it is evaluated while an earlier use holds the request, so that builder keeps its old type`,
+          widening.rpc
         )
-      case 'ConditionalExpression':
-        return (
-          this.holdsRequest(e.consequent, request, scope) ||
-          this.holdsRequest(e.alternate, request, scope)
-        )
-      case 'SequenceExpression':
-        return this.holdsRequest(e.expressions.at(-1), request, scope)
-      default:
-        return this.chainOf(e, scope).request === request
+      }
+      if (changes.length > 0 || (!seen.suspends && !seen.touches)) continue
+      const names = this.chainOf(use, scope).root?.names?.join(' | ')
+      this.addCoverage(
+        'escaped-builder',
+        this.locateNode(top),
+        `a builder for ${names} is held while code runs that may suspend or reach its request: what runs meanwhile is not seen`
+      )
+    }
+  }
+
+  /**
+   * The builder `use` is in, as the expression the code uses (`top`), and what is evaluated before that is consumed:
+   * the arguments of the calls that follow `use` in its chain, and, for an input of a combinator, the inputs after it
+   * and the arguments of the `.then(f)` / `.catch(f)` / `.finally(f)` calls of the combinator's promise, which run
+   * before the combinator sends its inputs. A result method on the chain consumes it: its own arguments are the last.
+   */
+  private pendingWindow(use: Node): { top: Node; window: Node[] } {
+    const window: Node[] = []
+    let top = use
+    for (;;) {
+      const parent = this.parents.get(top)
+      if (parent && TRANSPARENT.has(parent.type)) {
+        top = parent
+        continue
+      }
+      const call =
+        parent?.type === 'MemberExpression' && parent.object === top
+          ? this.parents.get(parent)
+          : undefined
+      const name =
+        call?.type === 'CallExpression' && call.callee === parent ? memberName(parent!) : undefined
+      if (!call || !name || !BUILDER_METHODS.has(name)) break
+      window.push(...(call.arguments as Node[]))
+      if (RESULT_METHODS.has(name)) return { top, window }
+      top = call
+    }
+    const array = this.parents.get(top)
+    const combinator = array?.type === 'ArrayExpression' ? this.combinatorOf(array) : undefined
+    if (!array || !combinator) return { top, window }
+    const inputs = array.elements as (Node | null)[]
+    window.push(...inputs.slice(inputs.indexOf(top) + 1).filter((input): input is Node => !!input))
+    for (let promise = combinator; ; ) {
+      const parent = this.parents.get(promise)
+      const call =
+        parent?.type === 'MemberExpression' && parent.object === promise
+          ? this.parents.get(parent)
+          : undefined
+      if (!call || call.type !== 'CallExpression' || call.callee !== parent) break
+      if (!RESULT_METHODS.has(memberName(parent!) ?? '')) break
+      window.push(...(call.arguments as Node[]))
+      promise = call
+    }
+    return { top, window }
+  }
+
+  /**
+   * Reads what runs in `node` (a nested function does not run here) for `checkPending`: whether it suspends, whether it
+   * calls a method on the `request`, and the calls that change it, with whether they run unconditionally where the allowlist reads
+   * them. A condition is a branch of `?:` or the right of `&&`, `||`, `??` (and their assignments).
+   */
+  private scanPending(
+    node: Node,
+    scope: Scope,
+    request: Node,
+    conditional: boolean,
+    seen: { suspends: boolean; touches: boolean },
+    changes: { call: Node; widening: Widening }[]
+  ): void {
+    if (CONTAINERS.has(node.type)) return
+    if (node.type === 'AwaitExpression' || node.type === 'YieldExpression') seen.suspends = true
+    if (node.type === 'CallExpression') {
+      const callee = unwrapReceiver(node.callee as Node)
+      const name = memberName(callee)
+      const receiver =
+        name && BUILDER_METHODS.has(name) ? unwrapReceiver(callee.object as Node) : undefined
+      if (name && receiver && this.chainOf(receiver, scope).request === request) {
+        seen.touches = true
+        const widening = RESULT_METHODS.has(name)
+          ? undefined
+          : this.discardedWidening(name, node.arguments as Node[], scope, receiver)
+        if (widening && !conditional && this.traced(node)) changes.push({ call: node, widening })
+      }
+    }
+    for (const key of visitorKeys[node.type] ?? []) {
+      const child = node[key] as unknown
+      const later =
+        conditional ||
+        (node.type === 'ConditionalExpression' && key !== 'test') ||
+        (node.type === 'LogicalExpression' && key === 'right') ||
+        (node.type === 'AssignmentExpression' &&
+          key === 'right' &&
+          ['&&=', '||=', '??='].includes(node.operator))
+      for (const c of Array.isArray(child) ? child : [child]) {
+        if (isNode(c)) this.scanPending(c, scope, request, later, seen, changes)
+      }
     }
   }
 
   /**
    * A use of a builder variable after a call changed its request in place, wherever the result of that call went
-   * (`const a = q.eq(...)`, `await q.eq(...)`, `cond ? q.eq(...) : q`) and through whichever variable: the use has the
-   * type the variable had, which reads the calls of its own chain only (`reflects`). Precision losses: any later use
-   * counts, harmless calls included (a second `q.eq(...)`, a use in another branch than the call), and so does one in a
-   * callback or a loop, which the scanner reads in source order only.
+   * (`const a = q.eq(...)`, `await q.eq(...)`, an input of a combinator) and through whichever variable: the use has the
+   * type the variable had, which reads the calls of its own chain only (`reflects`). The change and the use are read
+   * only where the allowlist reads them (`traced`): a conflict that only alternatives which already escaped bring
+   * together (`cond ? q.limit(0) : q`, `cond && q`) is the warning at each of them, not a failure. Precision losses:
+   * any later use counts, harmless calls included (a second `q.eq(...)`, a use in another branch than the call), and
+   * so does one in a callback or a loop, which the scanner reads in source order only.
    */
   private useOfChanged(node: Node, scope: Scope): void {
     if (this.changes.size === 0) return
-    if (!isReference(node, this.parents.get(node))) return
+    if (!isReference(node, this.parents.get(node)) || !this.traced(node)) return
     const binding = scope.resolve(node.name as string)
     if (!binding?.init || binding.annotated) return
     const { request } = this.chainOf(node, scope)

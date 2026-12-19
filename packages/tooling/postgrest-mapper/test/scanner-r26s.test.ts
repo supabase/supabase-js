@@ -265,7 +265,7 @@ describe('a discarded root operation on an rpc builder', () => {
         const b = p.eq('username', name)
         const c = p.maybeSingle()
         await p
-        return [a, b, c]
+        await Promise.all([a, b, c])
       }
     `)
     // line 10: `b` and `c` share the request of `p` and each misses a change the other made (r28s: a request is what

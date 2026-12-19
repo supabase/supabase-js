@@ -134,17 +134,25 @@ export interface FallbackPair {
  *   expression statement, a sequence, `&&`, `? :`, `void`) or the builder is used afterwards: a dotted filter key on an
  *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
- *   one). The change belongs to the request, not to a variable: a later use of any `const` that holds the request
- *   is reported (an alias made before or after the change), and so are two inputs of a `Promise.all` / `allSettled` /
- *   `race` / `any` array literal when one changes the request the other consumes (a conditional input included);
+ *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing). The change belongs to the request, not to a variable: a later use of any
+ *   `const` that holds the request is reported (an alias made before or after the change), and so are two inputs of a
+ *   `Promise.all` / `allSettled` / `race` / `any` array literal when one changes the request the other consumes, and a
+ *   change that runs while an earlier use holds the request (an `await` or an argument evaluated after the receiver).
+ *   Only changes and uses in positions the scanner reads count (the allowlist of `escaped-builder`): a conflict
+ *   between uses that sit in a logical, conditional or sequence alternative is an `escaped-builder` warning, never this
+ *   kind, and so is a change that runs only under a condition while the request is held;
  * - `unresolved-schema`: a `.schema()` argument that does not resolve; the chain is planned in every exposed schema;
  * - `unconnected-select`: a select on a builder the scanner could not trace to a relation or function;
  * - `speculative-select`: an unconnected select that was paired with the relations and functions of its file;
  * - `escaped-builder`: a builder with a known relation or function is in a position outside the allowlist the scanner
- *   traces (see the README), so what is done with it is not seen: returned, passed, stored, exported, an operand of a
- *   conditional, logical or sequence expression whose value is used, a computed member, a default value, a nested
- *   array, a combinator whose promise is kept, a closure or loop other than the declaring one, another file, or a
- *   `let`, annotated or destructured binding.
+ *   traces (see the README), so what is done with it is not seen: returned, passed, stored, exported (`export
+ *   default q`, `export = q`), an operand of a conditional, logical or sequence expression whose value is used, a
+ *   computed member, a default value, a nested array, a combinator whose promise is kept, a closure or loop other than
+ *   the declaring one, another file, a `let`, annotated or destructured binding, a `setHeader` of `Accept` or of a name
+ *   that is not a constant, or a combinator returned from a `try` whose `finally` runs after it. It is also reported
+ *   for a request held while code runs that may suspend (`await`, `yield`) or call a method on the same request,
+ *   whose effect the scanner does not follow: the warning is at the builder, and nothing it reports afterwards
+ *   proves that request safe.
  */
 export type CoverageKind =
   | 'unresolved-select'

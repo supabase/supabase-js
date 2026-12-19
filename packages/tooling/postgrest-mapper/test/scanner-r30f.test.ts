@@ -55,48 +55,52 @@ describe('a result method ends the builder', () => {
 })
 
 describe('a request that a promise combinator takes in', () => {
-  it('is changed by a conditional input of the same combinator', () => {
+  // Since round 32 a conflict that only escaped alternatives bring together (a branch of `?:`, the right of `&&`, the
+  // value of a sequence) is the warning at each of them: nothing proves that both run, or that the order is as written.
+  // The hard finding needs a change and a holding use that the allowlist reads (`scanner-r32f.test.ts`).
+  it('warns for a conditional input of the same combinator that changes it', () => {
     const r = scan(`
       async function f(enabled: boolean) {
         const q = supabase.rpc('function_returning_row')
         return await Promise.all([q.throwOnError(), enabled && q.limit(0)])
       }
     `)
-    expect(failing(r)).toEqual(widening(4))
-    expect(escaped(r)).toEqual([4])
+    // the held input (the builder is read while the other input runs) and the change that escaped
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([4, 4])
   })
 
-  it('is changed by a branch of a conditional input', () => {
+  it('warns for a branch of a conditional input that changes it', () => {
     const r = scan(`
       async function f(enabled: boolean) {
         const q = supabase.rpc('function_returning_row')
         return await Promise.all([q.throwOnError(), enabled ? q.limit(0) : q])
       }
     `)
-    // the alternate is a later use of the request the consequent changed, in source order
-    expect(failing(r)).toEqual(widening(4, 4))
-    expect(escaped(r)).toEqual([4, 4])
+    // the held input, the consequent and the alternate
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([4, 4, 4])
   })
 
-  it('is changed by the last expression of a sequence input', () => {
+  it('warns for the last expression of a sequence input that changes it', () => {
     const r = scan(`
       async function f() {
         const q = supabase.rpc('function_returning_row')
         return await Promise.all([q.throwOnError(), (log(), q.limit(0))])
       }
     `)
-    expect(failing(r)).toEqual(widening(4))
-    expect(escaped(r)).toEqual([4])
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([4, 4])
   })
 
-  it('is held by an earlier conditional input', () => {
+  it('warns where an earlier conditional input holds the request a later input changes', () => {
     const r = scan(`
       async function f(enabled: boolean) {
         const q = supabase.rpc('function_returning_row')
         return await Promise.all([enabled ? q.throwOnError() : q, q.limit(0)])
       }
     `)
-    expect(failing(r)).toEqual(widening(4))
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([4, 4])
   })
 
