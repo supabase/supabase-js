@@ -624,6 +624,11 @@ export interface Sent {
   keys: string[] | null
   /** The keys of `keys` that may be absent, sorted: a subset */
   maybe: string[]
+  /**
+   * The keys of `maybe` whose value is read out of a held source (`changed`) and not a function: before round 43 these were
+   * planned as sent for sure, and the generator keeps the key sets that treatment produced where it cannot list every one
+   */
+  held?: string[]
   /** Where the object may differ from what is written when the request is sent, if anywhere */
   unstable?: Node
   /**
@@ -686,6 +691,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   if (object.node.type !== 'ObjectExpression') return unknown
   let unstable = object.kind === 'changed' ? node : undefined
   const sent = new Map<string, Presence>()
+  const held = new Set<string>()
   const every: Presence[] = []
   let unnamed = false
   for (const p of object.node.properties as Node[]) {
@@ -709,7 +715,11 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     const key = propertyKey(p, object.scope)
     if (key === undefined) unnamed = true
     // the last write of a key wins
-    else sent.set(key, state)
+    else {
+      sent.set(key, state)
+      if (!callable && value?.kind === 'changed' && state === 'maybe') held.add(key)
+      else held.delete(key)
+    }
   }
   if (unnamed) {
     const sends = every.every((v) => v === 'absent')
@@ -727,6 +737,7 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   return {
     keys: keysOf((v) => v !== 'absent'),
     maybe: keysOf((v) => v === 'maybe'),
+    ...(held.size > 0 ? { held: [...held].sort() } : {}),
     ...(unstable ? { unstable } : {}),
   }
 }

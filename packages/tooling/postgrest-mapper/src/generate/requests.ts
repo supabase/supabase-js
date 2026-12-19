@@ -163,16 +163,38 @@ export interface CallVariant {
  * sent or absent next to every subset of the first ones: every key set, so `complete`. Precision loss: with more than
  * that the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is
  * false); a call that sends some of the later ones and leaves out two or more of the others is not planned.
+ *
+ * Where that bound is reached, the sets are also the ones planned with every key of `held` taken as sent (what a member
+ * read out of a held object was planned as before round 43), so a held member that is now a maybe-key does not displace
+ * the sets an established strict consumer needs. Precision loss: that treatment is planned though the key may be absent,
+ * and it is planned only at the bound (a held key never makes a set that is listed less complete).
  */
 function serializedKeySets(
   literal: readonly string[],
   maybe: readonly string[],
-  signatures: readonly RoutineSignature[]
+  signatures: readonly RoutineSignature[],
+  held: readonly string[] = []
 ): { sets: string[][]; complete: boolean } {
+  const all = keySetsOf(literal, maybe, signatures)
+  if (!all.bounded || held.length === 0) return all
+  const fixed = keySetsOf(
+    literal,
+    maybe.filter((k) => !held.includes(k)),
+    signatures
+  )
+  return { sets: [...all.sets, ...fixed.sets], complete: all.complete }
+}
+
+function keySetsOf(
+  literal: readonly string[],
+  maybe: readonly string[],
+  signatures: readonly RoutineSignature[]
+): { sets: string[][]; complete: boolean; bounded: boolean } {
   const absent = maybe.filter((k) => literal.includes(k))
   const sure = literal.filter((k) => !absent.includes(k))
   const sets: string[][] = []
   let complete = true
+  let bounded = false
   for (const s of signatures) {
     if (!s.body && !sure.every((k) => s.required.includes(k) || s.optional.includes(k))) continue
     const need = s.body ? [] : s.required.filter((k) => !sure.includes(k))
@@ -183,13 +205,14 @@ function serializedKeySets(
     const tail = vary.slice(MAX_MAYBE_KEYS)
     sets.push(...subsetsOf([...fixed, ...tail], head))
     if (tail.length > 0) {
+      bounded = true
       // one tail key is fully enumerated (sent or absent next to every subset of the head); more are not
       if (tail.length > 1) complete = false
       sets.push(...subsetsOf(fixed, head))
       for (const k of vary) sets.push([...fixed, ...vary.filter((v) => v !== k)].sort())
     }
   }
-  return { sets, complete }
+  return { sets, complete, bounded }
 }
 
 /**
@@ -206,7 +229,8 @@ function serializedKeySets(
 export function variantsOf(
   keys: readonly string[] | null,
   signatures: readonly RoutineSignature[],
-  maybe: readonly string[] = []
+  maybe: readonly string[] = [],
+  held: readonly string[] = []
 ): CallVariant[] {
   const seen = new Map<string, CallVariant>()
   const add = (variant: CallVariant): void => {
@@ -242,7 +266,7 @@ export function variantsOf(
   } else {
     const literal = [...keys].sort()
     add({ keys: literal, exact: true })
-    for (const set of serializedKeySets(literal, maybe, signatures).sets)
+    for (const set of serializedKeySets(literal, maybe, signatures, held).sets)
       add({ keys: set, exact: set.length === literal.length })
   }
   return [...seen.values()].sort((a, b) => {
@@ -309,14 +333,16 @@ export const callIdOf = (
 export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[] {
   const out = new Map<string, RpcPlanKey>()
   const add = (
-    target: Pick<FunctionTarget, 'function' | 'keys' | 'maybe' | 'method'> & { schemas: string[] },
+    target: Pick<FunctionTarget, 'function' | 'keys' | 'maybe' | 'held' | 'method'> & {
+      schemas: string[]
+    },
     schema: string,
     select: string,
     guessed: boolean
   ): void => {
     const overloads = signatures.get(relationKey(schema, target.function))
     if (!overloads) return
-    for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
+    for (const variant of variantsOf(target.keys, overloads, target.maybe, target.held)) {
       const id = callIdOf(
         { schema, function: target.function, keys: variant.keys, method: target.method },
         select
@@ -352,11 +378,11 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
       continue
     const name = pair.target.name
     for (const schema of pair.schemas) {
-      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'maybe' | 'method'>>()
+      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'maybe' | 'held' | 'method'>>()
       for (const { target } of scan.selects) {
         if (target.kind !== 'f' || target.function !== name) continue
         if (target.schemas !== 'exposed' && !target.schemas.includes(schema)) continue
-        seen.set(JSON.stringify([target.keys, target.maybe, target.method]), target)
+        seen.set(JSON.stringify([target.keys, target.maybe, target.held, target.method]), target)
       }
       // none seen (the call is in another file than the helper): the function as any of its overloads takes it
       const calls = seen.size > 0 ? [...seen.values()] : [{ keys: null, method: 'POST' as const }]
@@ -440,7 +466,7 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
       }
       const overloads = signatures.get(relationKey(schema, target.function))
       if (!overloads) continue
-      for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
+      for (const variant of variantsOf(target.keys, overloads, target.maybe, target.held)) {
         const id = `rpcop|${entry}|${JSON.stringify(variant.keys)}|${target.method}`
         const known = out.get(id)
         if (known) {

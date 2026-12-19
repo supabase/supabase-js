@@ -74,6 +74,8 @@ export interface FunctionTarget {
   function: string
   keys: string[] | null
   maybe?: string[]
+  /** The keys of `maybe` read out of a held source (`Sent.held`) */
+  held?: string[]
   method: RpcMethod
 }
 

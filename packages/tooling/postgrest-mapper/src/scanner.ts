@@ -66,6 +66,7 @@ type Root =
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
+      held: string[]
       methods: RpcMethod[]
       head?: true
     }
@@ -91,9 +92,10 @@ interface Chain {
    * Where a relation or schema name of the chain was read out of an object that something else holds (`holdsName`): the
    * request the chain starts is created later (`select`, `insert`, ...), so it warns from there when it is created.
    * `'foreign'` when the object is in a module no walk covers (the module is not scanned): nothing there warns, so the
-   * use that creates the request does (`startHeld`).
+   * use that creates the request does (`startHeld`). `'walked'` when it is in a module the scan walks and that walk
+   * warns at the name itself: the use that creates the request only takes the warning as its own (`startHeld`).
    */
-  held?: number | 'foreign'
+  held?: number | 'foreign' | 'walked'
 }
 /**
  * The select strings an argument stands for. No argument, or one that is `undefined` for sure (`provenUndefined`: an
@@ -170,6 +172,8 @@ export class Accumulator {
   readonly fallbacks = new Map<string, FallbackPair>()
   readonly coverage = new Map<string, CoverageEntry>()
   readonly files: FileScan[] = []
+  /** How often each file reads its `const` initializers and which it exports (`FileScanner.reachIn`), by file name */
+  readonly reads = new Map<string, { reads: Map<Node, number>; exported: Set<Node> }>()
 }
 
 function mergeLocations(into: SourceLocation[], from: SourceLocation): void {
@@ -190,7 +194,15 @@ function scopeKey(schemas: SchemaScope): string {
 
 function targetKey(t: PlanTarget): string {
   return t.kind === 'f'
-    ? JSON.stringify([t.kind, scopeKey(t.schemas), t.function, t.keys, t.maybe ?? [], t.method])
+    ? JSON.stringify([
+        t.kind,
+        scopeKey(t.schemas),
+        t.function,
+        t.keys,
+        t.maybe ?? [],
+        t.held ?? [],
+        t.method,
+      ])
     : JSON.stringify([t.kind, scopeKey(t.schemas), t.relation])
 }
 
@@ -699,8 +711,8 @@ export class FileScanner {
   // -------------------------------------------------------------- chain evaluation
   private chainOf(expr: Node, scope: Scope): Chain {
     const e = unwrapReceiver(expr)
-    if (e.type === 'Identifier') {
-      const b = scope.resolve(e.name)
+    if (e.type === 'Identifier' || e.type === 'MemberExpression') {
+      const b = e.type === 'Identifier' ? scope.resolve(e.name) : this.namespaceMember(e, scope)
       if (!b?.init || b.annotated || this.aliasing.has(b.init)) return EMPTY
       this.aliasing.add(b.init)
       try {
@@ -719,6 +731,21 @@ export class FileScanner {
     const chain = name ? this.apply(name, e, callee, scope) : EMPTY
     this.memo.set(e, chain)
     return chain
+  }
+
+  /**
+   * The export a member of a namespace import names (`db.base` of `import * as db from './base'`), resolved through the
+   * module graph as a named import is: a `const` with an initializer the scanner follows. Precision loss: a namespace
+   * member is not traced as a variable of its own (`readsIn`, `noteChange`): the request of another file warns at each
+   * use here (`isCaptured`), where an imported name is also compared with the changes made to it in this file.
+   */
+  private namespaceMember(member: Node, scope: Scope): Binding | undefined {
+    const key = memberName(member)
+    const object = unwrapReceiver(member.object as Node)
+    if (key === undefined || object.type !== 'Identifier') return undefined
+    const ns = scope.resolve(object.name)
+    const b = ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+    return b?.init && !b.annotated ? b : undefined
   }
 
   private apply(name: string, call: Node, callee: Node, scope: Scope): Chain {
@@ -790,6 +817,7 @@ export class FileScanner {
             names,
             keys: sent.keys,
             maybe: sent.maybe,
+            held: sent.held ?? [],
             methods: options.methods,
           },
           select: ['*'],
@@ -868,8 +896,9 @@ export class FileScanner {
    * The position a relation or schema name read out of an object that something else holds warns at (`classify`:
    * `changed`), as the function name of `rpc` does; `before` when an earlier name of the chain already did. The names
    * are still planned as written (precision loss: what the object holds now is not seen). An object of another module
-   * warns in that module's own walk when it has one (`walked`); when it has none the chain carries `'foreign'` and the
-   * use that creates the request warns (`startHeld`).
+   * warns in that module's own walk when it has one (`walked`): the chain carries `'walked'`, the evidence of that walk,
+   * and the request made here is a warned one (`startHeld`) without a second warning; when the module has no walk the
+   * chain carries `'foreign'` and the use that creates the request warns (`startHeld`).
    */
   private holdsName(
     arg: Node | undefined,
@@ -877,9 +906,22 @@ export class FileScanner {
     what: string,
     before: Chain['held']
   ): Chain['held'] {
-    if (!arg || classify(arg, scope, this.access).kind !== 'changed') return before
-    if (scope.file !== this.fileName)
-      return !scope.file || this.walked.has(scope.file) ? before : (before ?? 'foreign')
+    if (!arg) return before
+    // a module the scan walks is read as its own walk reads it (`reachIn` that file): a name it holds warns there, and the
+    // request made from it here carries that evidence (`'walked'`); the other files of the program are `public` to it
+    const file = scope.file
+    const walked = file !== undefined && file !== this.fileName && this.walked.has(file)
+    const access = walked ? (b: Binding) => this.reachIn(file, b) : this.access
+    if (classify(arg, scope, access).kind !== 'changed') return before
+    if (scope.file !== this.fileName) {
+      if (!file) return before
+      // a name nobody warns for (`'foreign'`) outranks one a walk does
+      return walked
+        ? (before ?? 'walked')
+        : before === undefined || before === 'walked'
+          ? 'foreign'
+          : before
+    }
     this.warn(
       arg,
       undefined,
@@ -901,6 +943,10 @@ export class FileScanner {
         request,
         'a relation or schema name of the builder is read out of an object that something else holds, in a module the scan does not walk'
       )
+    } else if (held === 'walked') {
+      // the defining module's walk warned at the name; the request made from it here is that warned request. Taking the
+      // warning for the request is all that is done: the same warning text is not given twice
+      this.warned.warn(request, request.start)
     } else if (held !== undefined) {
       this.warned.warn(request, held)
     }
@@ -922,6 +968,7 @@ export class FileScanner {
           function: fn,
           keys: root.keys ? [...root.keys] : null,
           ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
+          ...(root.held.length > 0 ? { held: [...root.held] } : {}),
           method,
         })
       )
@@ -929,23 +976,20 @@ export class FileScanner {
   }
 
   // -------------------------------------------------------------- reads of a variable
-  /** How often the file reads each `const` initializer, through the binding each identifier resolves to (`reach`) */
-  private reads: Map<Node, number> | undefined
-  /** The `const` initializers the file exports (`reach`) */
-  private exported: Set<Node> | undefined
-
-  /** `reach` as the `Access` that `classify` asks */
-  private readonly access: Access = (binding) => this.reach(binding)
+  /** `reachIn` this file, as the `Access` that `classify` asks */
+  private readonly access: Access = (binding) => this.reachIn(this.fileName, binding)
 
   /**
    * How far the program reads the variable `binding`: `once` when the use being resolved is the only read, so no other
    * read can change the object it holds before the request that keeps it runs, `shared` when the file reads it again,
    * and `public` when the world may: an export, a variable another file holds, or one without an initializer (a default
    * export). Precision loss: a harmless read (`args.p`, after the request was sent too) counts like any other.
+   * `file` is the file the use is in: a binding of any other file is `public` to it.
    */
-  private reach(binding: Binding): Reach {
-    if (binding.scope.file !== this.fileName || !binding.init) return 'public'
-    if (!this.reads || !this.exported) {
+  private reachIn(file: string, binding: Binding): Reach {
+    if (binding.scope.file !== file || !binding.init) return 'public'
+    let known = this.acc.reads.get(file)
+    if (!known) {
       const reads = new Map<Node, number>()
       const exported = new Set<Node>()
       const count = (node: Node, parent: Node, outer: Scope): void => {
@@ -970,15 +1014,15 @@ export class FileScanner {
             if (isNode(c)) count(c, node, scope)
         }
       }
-      const { program } = this.graph.module(this.fileName)!
+      const { program } = this.graph.module(file)!
       for (const statement of program.body as Node[]) {
-        count(statement, program, this.graph.moduleScope(this.fileName))
+        count(statement, program, this.graph.moduleScope(file))
       }
-      this.reads = reads
-      this.exported = exported
+      known = { reads, exported }
+      this.acc.reads.set(file, known)
     }
-    if (this.exported.has(binding.init)) return 'public'
-    return this.reads.get(binding.init) === 1 ? 'once' : 'shared'
+    if (known.exported.has(binding.init)) return 'public'
+    return known.reads.get(binding.init) === 1 ? 'once' : 'shared'
   }
 
   // -------------------------------------------------------------- uses of builders
@@ -1001,6 +1045,10 @@ export class FileScanner {
     } else if (node.type === 'Identifier') {
       binding = scope.resolve(node.name as string)
       if (!binding?.init || !isReference(node, this.parents.get(node))) return
+    } else if (node.type === 'MemberExpression') {
+      // `db.q` of a namespace import: a use of the request another file made, as the named import `q` is
+      binding = this.namespaceMember(node, scope)
+      if (!binding) return
     } else {
       return
     }
