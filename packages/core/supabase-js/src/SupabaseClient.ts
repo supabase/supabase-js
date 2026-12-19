@@ -419,6 +419,7 @@ export default class SupabaseClient<
       fetch: this.fetch,
       connectivity: {
         ...this._connectivityManager.store,
+        isExternalOffline: this._connectivityManager.isExternalOffline,
         markOnline: this._connectivityManager.markOnline,
       },
       ...settings.realtime,

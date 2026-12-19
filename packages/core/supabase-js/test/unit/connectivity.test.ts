@@ -470,4 +470,82 @@ describe('Shared connectivity signal', () => {
     expect(failFastClient.connection.getSnapshot()).toBe('online')
     nowSpy.mockRestore()
   })
+
+  test('preserves receiver on class stores, isolates throwing listeners, lets Realtime probe inferred offline state, and keeps Auth tick from consuming recovery probe', async () => {
+    // 1. Class-based store with private fields preserves `this`
+    class PrivateFieldStore {
+      #status: ConnectivityStatus = 'online'
+      #listeners = new Set<() => void>()
+      subscribe(cb: () => void) {
+        this.#listeners.add(cb)
+        return () => this.#listeners.delete(cb)
+      }
+      getSnapshot(): ConnectivityStatus {
+        return this.#status
+      }
+      setStatus(next: ConnectivityStatus) {
+        this.#status = next
+        for (const fn of Array.from(this.#listeners)) fn()
+      }
+    }
+
+    const privateStore = new PrivateFieldStore()
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const classClient = createClient(URL, KEY, {
+      connectivity: privateStore,
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const received: ConnectivityStatus[] = []
+    classClient.connection.subscribe(() => {
+      throw new Error('broken listener')
+    })
+    classClient.connection.subscribe(() => {
+      received.push(classClient.connection.getSnapshot())
+    })
+    privateStore.setStatus('offline')
+    privateStore.setStatus('online')
+    expect(received).toEqual(['offline', 'online'])
+    expect(errorSpy).toHaveBeenCalled()
+
+    // 2. Auth ticker checking canProbeWhenOffline does not consume fail-fast recovery probe,
+    // and inferred network failure does not block Realtime connect recovery
+    let fail = true
+    const mockFetch = jest.fn().mockImplementation(async () => {
+      if (fail) throw new TypeError('network down')
+      return new Response(JSON.stringify([{ ok: true }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1000)
+
+    const nodeClient = createClient(URL, KEY, {
+      global: { fetch: mockFetch },
+      db: { retry: false },
+      connectivity: { offlineRequests: 'fail-fast' },
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    await nodeClient.from('items').select('*')
+    expect(nodeClient.connection.getSnapshot()).toBe('offline')
+
+    // Realtime should still attempt connect() when offline state was only inferred
+    const socketConnectSpy = jest
+      .spyOn((nodeClient.realtime as any).socketAdapter.getSocket(), 'connect')
+      .mockImplementation(() => {})
+    nodeClient.realtime.connect()
+    expect(socketConnectSpy).toHaveBeenCalledTimes(1)
+
+    // Probe window opens at +5s: Auth probe check must not consume it
+    nowSpy.mockReturnValue(7000)
+    expect((nodeClient as any)._connectivityManager.canProbeRecovery()).toBe(true)
+    fail = false
+    const probeRes = await nodeClient.from('items').select('*')
+    expect(probeRes.data).toEqual([{ ok: true }])
+    expect(nodeClient.connection.getSnapshot()).toBe('online')
+
+    nowSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
 })

@@ -60,17 +60,6 @@ features:
     status: implemented
     symbols:
       - GoTrueClientOptions
-  client.connectivity:
-    status: implemented
-    symbols:
-      - SupabaseClient.connection
-    supporting_symbols:
-      - ConnectivityOptions
-      - ConnectivityStatus
-      - ConnectivityStore
-      - OfflineError
-      - OfflineRequestBehavior
-      - isOfflineError
 
   # auth
   auth.admin.create_provider:
@@ -1208,7 +1197,17 @@ features:
   auth.sso_admin.update_provider: not_implemented
   database.generated_types.typed_queries: not_implemented
   database.generated_types.typed_rpc: not_implemented
-# Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify}.
+# Shared across auth.mfa_recovery_codes.{generate,get_status,regenerate,unenroll,verify} and client connectivity.
 supporting_symbols:
   - AuthMFARecoveryCodesGenerateResponse
   - AuthMFARecoveryCodesGenerateResponseData
+  - ConnectivityOptions
+  - ConnectivityStatus
+  - ConnectivityStore
+  - ConnectivityStore.getSnapshot
+  - ConnectivityStore.subscribe
+  - OfflineError
+  - OfflineError.isOfflineError
+  - OfflineRequestBehavior
+  - SupabaseClient.connection
+  - isOfflineError

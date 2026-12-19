@@ -103,6 +103,7 @@ export interface ConnectivityManager {
   readonly store: ConnectivityStore
   readonly offlineRequests: OfflineRequestBehavior
   getSnapshot: () => ConnectivityStatus
+  isExternalOffline: () => boolean
   canWaitForOnline: () => boolean
   shouldFailFast: () => boolean
   canProbeRecovery: () => boolean
@@ -130,9 +131,10 @@ function extractCustomStore(options?: ConnectivityOptions): ConnectivityStore | 
     return undefined
   }
   if (typeof options.subscribe === 'function' && typeof options.getSnapshot === 'function') {
+    const store = options as ConnectivityStore
     return {
-      subscribe: options.subscribe,
-      getSnapshot: options.getSnapshot,
+      subscribe: (onChange: () => void) => store.subscribe(onChange),
+      getSnapshot: () => store.getSnapshot(),
     }
   }
   if ('store' in options && options.store) {
@@ -232,8 +234,12 @@ export function createConnectivityManager(options?: ConnectivityOptions): Connec
     return !claimRecoveryProbe()
   }
 
+  const isExternalOffline = (): boolean => {
+    return readExternalSnapshot() === 'offline'
+  }
+
   const canProbeRecovery = (): boolean => {
-    return claimRecoveryProbe()
+    return readExternalSnapshot() === 'online' && networkFailed
   }
 
   let lastEmitted: ConnectivityStatus = getSnapshot()
@@ -245,7 +251,11 @@ export function createConnectivityManager(options?: ConnectivityOptions): Connec
     }
     lastEmitted = next
     for (const listener of Array.from(listeners)) {
-      listener()
+      try {
+        listener()
+      } catch (error) {
+        console.error('@supabase/supabase-js: connectivity listener failed', error)
+      }
     }
   }
 
@@ -385,6 +395,7 @@ export function createConnectivityManager(options?: ConnectivityOptions): Connec
     store,
     offlineRequests,
     getSnapshot,
+    isExternalOffline,
     canWaitForOnline,
     shouldFailFast,
     canProbeRecovery,

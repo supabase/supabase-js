@@ -105,6 +105,7 @@ export type RealtimeClientOptions = {
   connectivity?: {
     subscribe: (onChange: () => void) => () => void
     getSnapshot: () => 'online' | 'offline'
+    isExternalOffline?: () => boolean
     markOnline?: () => void
   }
 }
@@ -253,6 +254,7 @@ export default class RealtimeClient {
   private _connectivity?: {
     subscribe: (onChange: () => void) => () => void
     getSnapshot: () => 'online' | 'offline'
+    isExternalOffline?: () => boolean
     markOnline?: () => void
   }
   private _connectivityUnsubscribe: (() => void) | null = null
@@ -761,7 +763,13 @@ export default class RealtimeClient {
 
   /** @internal */
   private _isOffline(): boolean {
-    return this._connectivity?.getSnapshot() === 'offline'
+    if (!this._connectivity) {
+      return false
+    }
+    if (this._connectivity.isExternalOffline) {
+      return this._connectivity.isExternalOffline()
+    }
+    return this._connectivity.getSnapshot() === 'offline'
   }
 
   /** @internal */
