@@ -183,6 +183,21 @@ function isForeignReceiver(receiver: Node): boolean {
 }
 
 /**
+ * Whether a builder chain is written out from its `rpc()` call (`supabase.rpc('f').eq(...)`) rather than held in a
+ * variable: a statement that drops one sends nothing, so only a held builder can be discarded and awaited later.
+ */
+function startsAtRpcCall(receiver: Node): boolean {
+  let node = unwrapReceiver(receiver)
+  while (node.type === 'CallExpression') {
+    const callee = unwrapReceiver(node.callee as Node)
+    if (memberName(callee) === 'rpc') return true
+    if (callee.type !== 'MemberExpression') return false
+    node = unwrapReceiver(callee.object as Node)
+  }
+  return false
+}
+
+/**
  * Whether an object is reached through an unannotated `const` whose initializer is not `as const`: TypeScript widens
  * its boolean properties to `boolean`, while an inline literal (contextually typed) or an `as const` object keeps them.
  */
@@ -527,9 +542,15 @@ export class FileScanner {
    * An expression statement that drops the result of an operation whose effect on the builder is real (the request is
    * changed in place) but absent from the type it returns: a dotted filter key (`eq`, `match`) on an embed, or an
    * embedded `limit` / `range` / `order` / `filter` / `or` with `referencedTable`. A discarded root-column filter is
-   * not reported: it narrows rows, not the shape the planner types. Every call of the chain is read, not only the last:
-   * the result of `q.match({ 'channels.id': 1 }).eq('id', 1)` is dropped with its `match`. A chain ending in a
-   * result method (`then`) is consumed, not discarded.
+   * not reported: it narrows rows, not the shape the planner types. The calls of a chain that starts at an `rpc()` are
+   * the exception: any filter, `limit`, `range`, `order` or `select` may remove the one row of a call that answers with
+   * one (the response is then `null`), which only the type the call returns says (`drops`). Every call of the chain is
+   * read, not only the last: the result of `q.match({ 'channels.id': 1 }).eq('id', 1)` is dropped with its `match`. A
+   * chain ending in a result method (`then`) is consumed, not discarded.
+   *
+   * The scanner follows the builder through `const` variables and chains. A builder that leaves them (a parameter, a
+   * `let` that is reassigned, a property, a callback) has no traced root: what is discarded on it is not seen, and an
+   * `escaped-builder` warning reports where it left.
    */
   private checkDiscarded(expression: Node, scope: Scope): void {
     let call = unwrapReceiver(expression)
@@ -540,7 +561,7 @@ export class FileScanner {
       if (!name || RESULT_METHODS.has(name)) return
       const receiver = unwrapReceiver(callee.object as Node)
       if (isForeignReceiver(receiver)) return
-      const reason = this.discardedWidening(name, call.arguments as Node[], scope)
+      const reason = this.discardedWidening(name, call.arguments as Node[], scope, receiver)
       if (reason !== undefined) {
         this.addCoverage(
           'discarded-widening',
@@ -552,7 +573,22 @@ export class FileScanner {
     }
   }
 
-  private discardedWidening(name: string, args: Node[], scope: Scope): string | undefined {
+  private discardedWidening(
+    name: string,
+    args: Node[],
+    scope: Scope,
+    receiver: Node
+  ): string | undefined {
+    if (
+      (name === 'select' ||
+        COLUMN_METHOD_SET.has(name) ||
+        MATCH_METHOD_SET.has(name) ||
+        REFERENCED_TABLE_METHOD_SET.has(name)) &&
+      !startsAtRpcCall(receiver) &&
+      this.chainOf(receiver, scope).root?.type === 'function'
+    ) {
+      return `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`
+    }
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
       const ref = refTableOf(args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]], scope)
       if ('tables' in ref) {

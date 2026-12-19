@@ -61,13 +61,28 @@ export type TestedEmbedOf<B extends BState, C extends string> =
 // `wide` when one member is wide, an embed widened when one member widens it. One distributive pass per key set.
 //
 // On an rpc every filter, limit, range and order goes through the gate, and each may remove the one row of a call that
-// answers with one (the response is then `null`): `drops` says the chain has any. Precision loss: an order that names no
-// embed marks it too.
-export type Gate<B extends BState, X> = B['k'] extends 'w'
+// answers with one (the response is then `null`): `drops` says the chain has any. Only a call that can answer with one
+// carries it (`DropsOf`: the descriptor `E` has a member that is not a set), so a set-returning call keeps the type of the
+// bare call. Precision loss: an order that names no embed marks it too.
+export type Gate<B extends BState, E, X> = B['k'] extends 'w'
   ? Widening<X>
   : B['k'] extends 'f'
-    ? X & { drops: true }
+    ? X & DropsOf<E>
     : X
+// `drops` for a descriptor with a member that is not a set (`inherit`, a base the response state settles, is not one)
+export type DropsOf<E> = true extends (E extends { base: 'many' } ? false : true)
+  ? { drops: true }
+  : {}
+// What a `.select()` of an rpc adds to the facts: a projection may remove the one row of a call that answers with one
+// (an inner embed, an empty embed, an accepted set-returning item), whatever the chain before it proved, so it carries
+// `drops` too. Only `*` cannot. Precision loss: a projection of plain columns is not told from the others.
+export type ProjectionDrops<B extends BState, E, Q> = B['k'] extends 'f'
+  ? Q extends '*'
+    ? {}
+    : DropsOf<E>
+  : {}
+// the facts of a builder whose response is replaced by a plan or a collection: no row of the call to remove
+export type NoDrops<F> = F extends unknown ? Omit<F, 'drops'> : never
 type WideOf<X> = X extends { wide: true } ? true : never
 type OrderedOf<X> = X extends { ordered: true } ? true : never
 type WidenedEmbeds<X> = X extends { embeds: infer Em }
