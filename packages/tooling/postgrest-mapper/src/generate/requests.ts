@@ -160,8 +160,8 @@ export interface CallVariant {
  * vary: the sets are the overload's fixed keys plus any subset of those. Only these are planned (any other subset
  * selects no overload, an error that is not planned for a guessed key set either), so the bound counts the keys that
  * vary, not the keys the scanner could not prove defined. Precision loss: with more than `MAX_MAYBE_KEYS` varying keys
- * the first ones vary and the rest are sent, plus every set that omits one key (`complete` is false); a call that
- * leaves out two of the later ones, or a later one with another, is not planned.
+ * the first ones vary and the rest are all sent or all absent, plus every set that omits one key (`complete` is false);
+ * a call that sends some of the later ones and leaves out two or more of the others is not planned.
  */
 function serializedKeySets(
   literal: readonly string[],
@@ -183,6 +183,7 @@ function serializedKeySets(
     sets.push(...subsetsOf([...fixed, ...tail], head))
     if (tail.length > 0) {
       complete = false
+      sets.push(...subsetsOf(fixed, head))
       for (const k of vary) sets.push([...fixed, ...vary.filter((v) => v !== k)].sort())
     }
   }
@@ -253,8 +254,8 @@ export function variantsOf(
  * Whether `variantsOf` lists every key set a call can serialize that an overload takes. A function with one overload
  * answers the same whatever the key set (a set outside its signature is an error), so its ends say it all. With
  * several overloads the answer depends on the key set: an unknown key set is listed per overload, which needs each to
- * have at most `MAX_MAYBE_KEYS` optional keys; a key set written as an object literal is listed unless an overload has
- * more keys that vary than that (`serializedKeySets`).
+ * have at most `MAX_MAYBE_KEYS` optional keys and none to take the whole body; a key set written as an object literal
+ * is listed unless an overload has more keys that vary than that (`serializedKeySets`).
  */
 export function canEnumerate(
   keys: readonly string[] | null,
@@ -262,8 +263,10 @@ export function canEnumerate(
   signatures: readonly RoutineSignature[]
 ): boolean {
   if (signatures.length === 1) return true
+  // Precision loss: an unknown key set may be none of the overloads' own, and then the single unnamed json parameter of
+  // a POST answers (REST/Plan.hs `findProc`), so such a function is never listed for an unknown key set
   return keys === null
-    ? signatures.every((s) => s.optional.length <= MAX_MAYBE_KEYS)
+    ? signatures.every((s) => !s.body && s.optional.length <= MAX_MAYBE_KEYS)
     : serializedKeySets(keys, maybe, signatures).complete
 }
 
