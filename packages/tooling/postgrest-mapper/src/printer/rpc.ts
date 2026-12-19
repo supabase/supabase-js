@@ -298,6 +298,12 @@ function tailOf(
 ): { tail: string[]; applied: Application[] } {
   const outcome = call.outcome
   if ('error' in outcome) return { tail: [`error: ${quoteDouble(outcome.error)}`], applied: [] }
+  // a method the SDK cannot call the overload with (a VARIADIC argument is POST only, see `RoutineDescriptor.methods`)
+  const routine = routineOfCall(context.routines, outcome.plan)
+  if (routine && !routine.methods.includes(call.method)) {
+    const error = `${routine.signature.id} cannot be called with ${call.method}`
+    return { tail: [`error: ${quoteDouble(error)}`], applied: [] }
+  }
   try {
     const { value, applied } = context.overrides.capture(() =>
       callMembers(context, select, outcome.plan, call.star, call.signature ? undefined : call.keys)

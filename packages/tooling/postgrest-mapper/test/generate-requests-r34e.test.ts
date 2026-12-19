@@ -23,9 +23,8 @@ describe('F5: an overload with more varying keys than the planner enumerates', (
     expect(sets).toContainEqual(['b', 'c', 'd', 'e', 'f', 'g'])
     expect(sets).toContainEqual(['g'])
     expect(sets).toContainEqual(['a', 'g'])
-    // every set is the seven keys with some of the first six dropped, or the six keys that omit one
-    expect(sets.filter((set) => !set.includes('g') && set.length !== 6)).toEqual([])
-    expect(sets).toHaveLength(2 ** 6 + 1)
+    // with `g` sent, or (generate-requests-r36e) absent: the first six vary
+    expect(sets).toHaveLength(2 ** 6 + 2 ** 6)
   })
 
   it('does not change what fits the bound', () => {

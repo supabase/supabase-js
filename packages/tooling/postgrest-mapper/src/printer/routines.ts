@@ -54,7 +54,11 @@ export interface RoutineDescriptor {
     /** The one unnamed parameter that takes the request body, when that is the only parameter: PostgREST passes it the body */
     body: BodyType | null
   }
-  /** The methods PostgREST accepts for the overload. A non-volatile function takes `GET` and `HEAD`, which name their arguments */
+  /**
+   * The methods the SDK can call the overload with. A non-volatile function takes `GET` and `HEAD`, which name their
+   * arguments, unless one is VARIADIC: PostgREST reads each occurrence of a variadic key as one element, and the SDK
+   * sends an array as one `{1,2}` value (precision loss: the array is one element), so only a POST carries it.
+   */
   methods: readonly RpcMethod[]
   /**
    * What the result is in three layers (`routineOutput`), the one every reader of it takes: the declared type, how a body
@@ -199,7 +203,11 @@ export function buildRoutineDescriptors(
         ? (args[0]!.type as BodyType)
         : null
     const methods: RpcMethod[] =
-      overload.volatility !== 'volatile' && body === null ? ['GET', 'HEAD', 'POST'] : ['POST']
+      overload.volatility !== 'volatile' &&
+      body === null &&
+      !args.some((a) => a.mode === 'variadic')
+        ? ['GET', 'HEAD', 'POST']
+        : ['POST']
 
     const { setof, type } = fn.returns
     const proof = proofs.get(overload.signature)
