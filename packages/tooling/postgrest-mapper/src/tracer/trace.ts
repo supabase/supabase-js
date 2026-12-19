@@ -1134,6 +1134,13 @@ function figureName(node: Node): { name?: string; strength: number } {
       while (sub?.larg) sub = sub.larg
       if (sub?.valuesLists?.length) return strong('column1')
       const first = sub?.targetList?.[0]?.ResTarget
+      // PostgreSQL names the column by the target it transformed, and a star is expanded first: the name is the first
+      // column it expands to, which the tracer does not resolve here. The star's relation (`r` of `r.*`) is no column's
+      // name, and the name it gave could bind an outer `r` (a parameter) to this column. The column is unnamed
+      // (`?column?`, which no unquoted name binds), a precision loss: a filter on the column the star expands to proves
+      // nothing. An explicit alias is read as before
+      if (first && !first.name && (starRef(first.val) || expandsRow(first.val)))
+        return strong('?column?')
       return strong(first ? first.name || figureName(first.val).name || '?column?' : '?column?')
     }
     case 'CaseExpr': {
@@ -2199,6 +2206,24 @@ class Run {
 
   private withClause(wc: Node, ctx: Ctx): Map<string, CteEntry> {
     const map = new Map(ctx.ctes)
+    // In a recursive WITH every CTE is visible to every member (PostgreSQL sorts them by dependency), the ones below a
+    // member too. The member that reads one defined after it has the name of a sibling, never the relation of that name
+    // the catalog lists, so every name is reserved by an entry the tracer cannot read (the query is none, which `cte`
+    // leaves opaque) until its own is made. A precision loss: a forward reference is not traced, as a CTE it cannot read
+    // is not
+    if (wc.recursive) {
+      for (const node of wc.ctes ?? []) {
+        const name: string = node.CommonTableExpr.ctename
+        map.set(name, {
+          name,
+          aliasNames: [],
+          query: undefined,
+          recursive: true,
+          extended: false,
+          ctx: { ...ctx, outer: [] },
+        })
+      }
+    }
     for (const node of wc.ctes ?? []) {
       const cte = node.CommonTableExpr
       map.set(cte.ctename, {
@@ -2207,7 +2232,8 @@ class Run {
         query: cte.ctequery,
         recursive: !!wc.recursive,
         extended: !!(cte.search_clause || cte.cycle_clause),
-        // A CTE sees the ones before it. Lookups of its own name are handled in `cte`.
+        // A CTE sees the ones before it, and in a recursive WITH the ones after it as unreadable. Lookups of its own name
+        // are handled in `cte`.
         ctx: { ...ctx, ctes: new Map(map), outer: [] },
       })
     }
