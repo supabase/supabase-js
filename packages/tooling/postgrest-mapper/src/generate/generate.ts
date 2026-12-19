@@ -81,6 +81,7 @@ import { displayPath, findSupabaseConfigDir, nodeProjectFs, resolveProjectFiles 
 import type { ProjectFs } from './project'
 import {
   callIdOf,
+  canEnumerate,
   operandRequestOf,
   planKeysOf,
   planOperandsOf,
@@ -980,10 +981,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
     const rpcKeyById = new Map(rpcKeys.map((k) => [k.id, k]))
     /**
-     * Whether every call of an rpc root answers with a set: the calls planned for its own schemas, key-set variants
-     * (`variantsOf`, as `planRpcOf` planned them) and method, each with the root's default select. A plan that failed,
-     * none for a variant, or no function of that name in any of the schemas does not say so: another overload, method or
-     * schema of the same name is another call, and says nothing about this one.
+     * Whether every call of an rpc root answers with a set: the calls planned for its own schemas, every key set the
+     * request can serialize (`variantsOf`, as `planRpcOf` planned them: a key whose value is `undefined` is not sent, so
+     * the call can dispatch to the overload without it) and method, each with the root's default select. A plan that
+     * failed, none for a key set, a call whose key sets cannot all be listed (`canEnumerate`), or no function of that name
+     * in any of the schemas does not say so: another overload, method or schema of the same name is another call, and
+     * says nothing about this one.
      */
     const answersWithRows = (target: FunctionTarget): boolean => {
       if (target.schemas === 'exposed') return false
@@ -991,7 +994,8 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       for (const schema of target.schemas) {
         const overloads = signatures.get(relationKey(schema, target.function))
         if (!overloads) continue
-        for (const variant of variantsOf(target.keys, overloads)) {
+        if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) return false
+        for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
           const k = rpcKeyById.get(
             callIdOf(
               { schema, function: target.function, keys: variant.keys, method: target.method },

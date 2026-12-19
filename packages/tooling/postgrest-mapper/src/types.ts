@@ -54,14 +54,18 @@ export interface RelationTarget {
 }
 
 /**
- * One planned shape of an rpc call: the function, the literal key set of its `args` (sorted; `[]` for no arguments)
- * or `null` when it isn't an object literal, and the one method it is planned with.
+ * One planned shape of an rpc call: the function, the keys of its `args` that the request may carry (sorted; `[]` for
+ * no arguments, a key whose value is `undefined` is not one: the SDK drops it from the request) or `null` when `args`
+ * isn't an object literal, and the one method it is planned with. `maybe` (absent when empty) lists the `keys` that may
+ * be absent as well, because their value may be `undefined`: the request carries every `keys` entry that is not in
+ * `maybe`, and any subset of the rest.
  */
 export interface FunctionTarget {
   kind: 'f'
   schemas: SchemaScope
   function: string
   keys: string[] | null
+  maybe?: string[]
   method: RpcMethod
 }
 
