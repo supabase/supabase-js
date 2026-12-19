@@ -52,15 +52,16 @@ describe('a discarded operation on an rpc builder', () => {
   it('reports nothing for a builder that is used, nor for the same operations on a table', () => {
     const r = scan(`
       async function f() {
+        const p = supabase.rpc('function_returning_row')
+        const a = p.eq('username', 'missing')
         const q = supabase.rpc('function_returning_row')
-        const a = q.eq('username', 'missing')
         await q.eq('username', 'missing')
         supabase.rpc('function_returning_row').eq('username', 'missing').then(handle)
         const t = supabase.from('users').select('username')
         t.eq('username', 'missing')
         t.limit(0)
-        t.select('username, status')
-        return q.limit(1)
+        const r = supabase.rpc('function_returning_row')
+        return r.limit(1)
       }
     `)
     expect(failing(r)).toEqual([])

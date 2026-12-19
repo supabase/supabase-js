@@ -211,16 +211,21 @@ export interface CoverageFinding {
  * Sorts what the scan classified into what fails the run and what is only reported. A finding of a failing kind that
  * the `unresolved` option accepts (same file, same kind) is reported as accepted. An acceptance that matches nothing is
  * reported too: it outlived the code it was for.
+ *
+ * A finding that names rpc functions (`CoverageEntry.rpc`) is dropped when `answersWithRows` says every call planned
+ * for each of them answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type.
  */
 export function judgeCoverage(
   entries: readonly CoverageEntry[],
   dispositions: NonNullable<PostgrestMapperOptions['unresolved']>,
-  projectDir: string
+  projectDir: string,
+  answersWithRows: (fn: string) => boolean
 ): { failures: CoverageFinding[]; warnings: string[] } {
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
   const used = new Set<number>()
   for (const entry of entries) {
+    if (entry.rpc?.every(answersWithRows)) continue
     const { fileName, line, column } = entry.location
     const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
     const text = `${entry.kind}: ${entry.reason}`
@@ -812,7 +817,6 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       ...(options.defaultSchema ? { defaultSchema: options.defaultSchema } : {}),
       modules: graph,
     })
-    const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir)
     for (const file of scan.files) {
       if (file.parseErrors > 0) {
         report(
@@ -968,6 +972,25 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
+    /** Whether every call planned for the function answers with a set (a plan that failed, or none, does not say so) */
+    const answersWithRows = (fn: string): boolean => {
+      let planned = false
+      for (const k of rpcKeys) {
+        if (k.function !== fn) continue
+        const outcome = outcomeOf(k.id)
+        if (outcome && 'error' in outcome && dropped(k.id, k.exact, k.schemaCount)) continue
+        const form = outcome && 'plan' in outcome ? outcome.plan.form : null
+        if (form !== 'rowset' && form !== 'setof-scalar') return false
+        planned = true
+      }
+      return planned
+    }
+    const judged = judgeCoverage(
+      scan.coverage,
+      options.unresolved ?? [],
+      projectDir,
+      answersWithRows
+    )
     const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
     for (const k of rpcKeys) {
       const outcome = outcomeOf(k.id)
