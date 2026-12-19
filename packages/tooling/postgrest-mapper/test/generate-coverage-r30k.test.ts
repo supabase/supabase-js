@@ -15,13 +15,18 @@ beforeAll(async () => {
 
 /** `<line> <kind>` of every finding that fails the run for `body`, written in a function of `supabase` */
 async function findings(body: string): Promise<string[]> {
+  return (await run(body)).findings
+}
+
+/** the findings and the warnings of `body`, written in a function of `supabase` */
+async function run(body: string): Promise<{ findings: string[]; warnings: string[] }> {
   const source = `declare const supabase: any
 export async function f(name: string) {
 ${body}
 }
 `
-  const { coverage } = await generateResult(acquired, source)
-  return coverage.map((c) => `${c.line} ${c.kind}`)
+  const { coverage, warnings } = await generateResult(acquired, source)
+  return { findings: coverage.map((c) => `${c.line} ${c.kind}`), warnings }
 }
 
 const OVERLOADED = 'postgrest_resolvable_with_override_function'
@@ -55,21 +60,27 @@ describe('a key whose value is undefined', () => {
 })
 
 describe('a key whose value may be undefined', () => {
-  it('may be dropped: the overload without it is graded too', async () => {
-    expect(
-      await findings(`  const p = name.length > 0 ? 1 : undefined
+  // round 38: the overload without the key answers with a row and the one with it with a set, and which one the
+  // request takes depends on a value the scanner does not see: a warning, a finding only when every key set gives it
+  it('may be dropped: the overload without it is graded too, as a warning', async () => {
+    const out = await run(`  const p = name.length > 0 ? 1 : undefined
   const q = supabase.rpc('s106_pick', { p })
   q.limit(0)
   await q`)
-    ).toEqual(['5 discarded-widening'])
+    expect(out.findings).toEqual([])
+    expect(out.warnings).toEqual([
+      expect.stringMatching(/:5:\d+ escaped-builder: .*unless the call is sent with a key set/),
+    ])
   }, 60_000)
 
-  it('is a key set of its own when it is any other expression', async () => {
-    expect(
-      await findings(`  const q = supabase.rpc('s106_pick', { p: Number(name) })
+  it('is a key set of its own when it is any other expression, as a warning', async () => {
+    const out = await run(`  const q = supabase.rpc('s106_pick', { p: Number(name) })
   q.limit(0)
   await q`)
-    ).toEqual(['4 discarded-widening'])
+    expect(out.findings).toEqual([])
+    expect(out.warnings).toEqual([
+      expect.stringMatching(/:4:\d+ escaped-builder: .*unless the call is sent with a key set/),
+    ])
   }, 60_000)
 })
 

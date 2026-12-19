@@ -66,7 +66,7 @@ describe('F1: a match object that may have changed before the call', () => {
     expect(escaped(r)).toEqual([5])
   })
 
-  it('is a maybe-key when read from another object that may have changed: an empty match is a finding, no warning', () => {
+  it('is a warning, not a finding, when read from another object that may have changed: the empty match it plans is not what is sent', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -78,9 +78,9 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    // the inline object's keys are fixed; `id` may be absent, so the match may send nothing
-    expect(failing(r)).toEqual([['discarded-widening', 5]])
-    expect(escaped(r)).toEqual([])
+    // `id` is written `undefined`, so the match plans to send nothing, but a change of `source` since then moves it (r38v)
+    expect(failing(r)).toEqual([])
+    expect(escaped(r)).toEqual([5])
   })
 
   it.each([
@@ -160,10 +160,11 @@ describe('F3: the literal key set of an argument that may change is still planne
     expect(escaped(r)).toEqual([3, 4])
   })
 
-  it('plans the keys of an object that a member path reaches', () => {
+  it('plans the keys of an object that a member path reaches, quietly when nothing else reads the root', () => {
     const r = scan(program('const T = { args: { p: 1 } }', "supabase.rpc('f', T.args)"))
     expect(selects(r)).toEqual(['f|*|f(p):POST|*'])
-    expect(escaped(r)).toEqual([2])
+    // `T` is read only here: nothing can have changed `T.args` since it was written (r38v)
+    expect(escaped(r)).toEqual([])
   })
 
   it('plans the keys of an exported object', () => {
@@ -290,7 +291,7 @@ describe('F8: an argument object that may change', () => {
     expect(escaped(r)).toEqual([2])
   })
 
-  it('takes a property read through another object for a maybe-key, not a warning', () => {
+  it('plans the literal a property read through another object was written with, and warns at it', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -302,8 +303,11 @@ describe('F8: an argument object that may change', () => {
         '}'
       )
     )
-    // the literal's keys are fixed when it is evaluated: `p` is a maybe-key, the object is stable
-    expect(r.selects[0]?.target).toMatchObject({ kind: 'f', keys: ['p'], maybe: ['p'] })
-    expect(escaped(r)).toEqual([])
+    // the static type of `opts.p` is a number, so `p` is planned as a sent key, but `opts` was changed after it was
+    // written: the value is a warning (r38v)
+    const target = r.selects[0]?.target
+    expect(target).toMatchObject({ kind: 'f', keys: ['p'] })
+    expect(target).not.toHaveProperty('maybe')
+    expect(escaped(r)).toEqual([4])
   })
 })

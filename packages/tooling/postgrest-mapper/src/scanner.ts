@@ -16,17 +16,16 @@ import {
 import { ModuleGraph } from './modules'
 import {
   argumentKeys,
+  classify,
   explainUnresolved,
   followConst,
   isUndefinedLiteral,
-  isUndefinedValue,
   objectKeys,
   objectProperty,
-  resolveBoolean,
   resolveStrings,
-  stableObject,
   treeColumns,
   unwrapReceiver,
+  type Sent,
 } from './resolve'
 import type {
   CoverageEntry,
@@ -393,71 +392,38 @@ function isBranch(parent: Node, child: Node): boolean {
 }
 
 /**
- * Whether an object is reached through an unannotated `const` whose initializer is not `as const`: TypeScript widens
- * its boolean properties to `boolean`, while an inline literal (contextually typed) or an `as const` object keeps them.
+ * What the options of an rpc call or of a select say: the methods an rpc call can send, over every value its `get` /
+ * `head` can take (head wins over get), and whether the options may differ from what is written (`unstable`): an options
+ * object that may differ from what is written (`argumentKeys`), or a `head` or `count` that is not a literal (`head`
+ * changes the method, `count` the response). TypeScript widens a flag that a `const` object holds, or a member of one,
+ * to `boolean`, so the strict consumer asks for both methods when the options are read through a `const` (or a member)
+ * that is not `as const`, or when the flag is read through a member that is not.
  */
-function isWidenedConst(node: Node, scope: Scope): boolean {
-  const seen = new Set<Node>()
-  let followed = false
-  for (;;) {
-    if (seen.has(node)) return followed
-    seen.add(node)
-    if (
-      (node.type === 'TSAsExpression' || node.type === 'TSTypeAssertion') &&
-      node.typeAnnotation?.typeName?.name === 'const'
-    ) {
-      return false
-    }
-    if (
-      node.type === 'ParenthesizedExpression' ||
-      node.type === 'TSNonNullExpression' ||
-      node.type === 'TSSatisfiesExpression'
-    ) {
-      node = node.expression
-    } else if (node.type === 'Identifier') {
-      const b = scope.resolve(node.name)
-      if (!b?.init || b.annotated) return followed
-      followed = true
-      node = b.init
-      scope = b.scope
-    } else {
-      return followed
-    }
-  }
-}
-
-/**
- * The methods an rpc call can send, over every value its `get` / `head` options can take (head wins over get), and
- * whether the options may differ from what is written (`unstable`): an options object that is not stable
- * (`stableObject`), or a `head` or `count` that is not a literal (`head` changes the method, `count` the response). A
- * flag read through a member counts both ways: the object's property is typed `boolean`, whatever it was written with,
- * and the strict consumer asks for both methods.
- */
-function rpcMethods(
+function optionsEvidence(
   options: Node | undefined,
   scope: Scope,
   readOnce: (binding: Binding) => boolean
 ): { methods: RpcMethod[]; unstable: boolean } {
   if (!options || isUndefinedLiteral(options)) return { methods: ['POST'], unstable: false }
-  const widened = isWidenedConst(options, scope)
+  const object = classify(options, scope, readOnce)
+  const widenedObject = object.via !== 'inline' && !object.asConst
   const flag = (name: string): boolean[] => {
     const p = objectProperty(options, scope, name)
     if (p === 'absent') return [false]
     if (p === 'unknown') return [true, false]
-    if (isUndefinedLiteral(p.value)) return [false]
-    const b =
-      widened || followConst(p.value, p.scope).viaMember
-        ? undefined
-        : resolveBoolean(p.value, p.scope)
-    return b === undefined ? [true, false] : [b]
+    const { node, via, asConst } = classify(p.value, p.scope, readOnce)
+    if (isUndefinedLiteral(node)) return [false]
+    const widened = widenedObject || (via === 'member' && !asConst)
+    return node.type === 'Literal' && typeof node.value === 'boolean' && !widened
+      ? [node.value]
+      : [true, false]
   }
   const written = (name: string): boolean => {
     const p = objectProperty(options, scope, name)
     if (p === 'absent') return true
     if (p === 'unknown') return false
-    if (isUndefinedValue(p.value, p.scope)) return true
-    const { node, viaMember } = followConst(p.value, p.scope)
-    return !viaMember && node.type === 'Literal'
+    const { kind, node } = classify(p.value, p.scope, readOnce)
+    return kind === 'literal' && (node.type === 'Literal' || isUndefinedLiteral(node))
   }
   const methods = new Set<RpcMethod>()
   for (const head of flag('head')) {
@@ -465,7 +431,10 @@ function rpcMethods(
   }
   return {
     methods: [...methods].sort(),
-    unstable: !stableObject(options, scope, readOnce) || !written('head') || !written('count'),
+    unstable:
+      argumentKeys(options, scope, readOnce).unstable !== undefined ||
+      !written('head') ||
+      !written('count'),
   }
 }
 
@@ -481,7 +450,7 @@ function refTableOf(options: Node | undefined, scope: Scope): RefTable {
   for (const name of ['referencedTable', 'foreignTable']) {
     const p = objectProperty(options, scope, name, true)
     if (p === 'unknown') return { unknown: true }
-    if (p === 'absent' || isUndefinedValue(p.value, p.scope)) continue
+    if (p === 'absent' || isUndefinedLiteral(followConst(p.value, p.scope).node)) continue
     const values = resolveStrings(p.value, p.scope)
     if (!values) return { unresolved: true }
     // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root
@@ -494,25 +463,21 @@ function refTableOf(options: Node | undefined, scope: Scope): RefTable {
 
 /**
  * The string an expression stands for when nothing can change it: a string literal, a template without substitutions,
- * or a `const` bound to one through any chain of `const`s. A member of an object is not constant, a `const` object's
- * included (its properties are assigned), nor is a parameter, a `let`, an annotated `const` or a computed string.
+ * or a `const` bound to one through any chain of `const`s, or a member of an object that nothing else reads
+ * (`readOnce`; without it no member is, as the object may have changed). A parameter, a `let`, an annotated `const` or
+ * a computed string is not constant. Precision loss: a cast inside a `const`'s initializer (`'a' as string`) ends the
+ * chain.
  */
-function constantString(node: Node, scope: Scope): string | undefined {
-  const seen = new Set<Node>()
-  for (;;) {
-    const e = unwrapReceiver(node)
-    if (seen.has(e)) return undefined
-    seen.add(e)
-    if (e.type === 'Literal') return typeof e.value === 'string' ? e.value : undefined
-    if (e.type === 'TemplateLiteral') {
-      const cooked = e.quasis[0]?.value?.cooked
-      return e.expressions.length === 0 && typeof cooked === 'string' ? cooked : undefined
-    }
-    const b = e.type === 'Identifier' ? scope.resolve(e.name) : undefined
-    if (!b?.init || b.annotated) return undefined
-    node = b.init
-    scope = b.scope
-  }
+function constantString(
+  node: Node,
+  scope: Scope,
+  readOnce: (binding: Binding) => boolean = () => false
+): string | undefined {
+  const { kind, node: n } = classify(unwrapReceiver(node), scope, readOnce)
+  if (kind !== 'literal') return undefined
+  if (n.type === 'Literal') return typeof n.value === 'string' ? n.value : undefined
+  const cooked = n.type === 'TemplateLiteral' ? n.quasis[0]?.value?.cooked : undefined
+  return n.expressions?.length === 0 && typeof cooked === 'string' ? cooked : undefined
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -687,23 +652,24 @@ export class FileScanner {
         if (!args[0]) return recv
         const names = resolveStrings(args[0], scope)
         const a = args[1]
-        const sent =
-          !a || isUndefinedLiteral(a)
-            ? { keys: [], maybe: [], stable: true }
-            : argumentKeys(a, scope, (b) => this.readOnce(b))
-        const options = rpcMethods(args[2], scope, (b) => this.readOnce(b))
+        const readOnce = (b: Binding): boolean => this.readOnce(b)
+        const sent: Sent =
+          !a || isUndefinedLiteral(a) ? { keys: [], maybe: [] } : argumentKeys(a, scope, readOnce)
+        // a spread in the place of the arguments or the options means the options are not where they are written
+        const optionsArg = args.slice(1, 3).find((x) => x.type === 'SpreadElement') ?? args[2]
+        const options = optionsEvidence(optionsArg, scope, readOnce)
         // an imported builder is followed into another file: its own walk reports what is wrong with it, here
         if (names && scope.file === this.fileName) {
-          if (a && !sent?.stable) {
+          if (a && (sent.keys === null || sent.unstable)) {
             this.warn(
-              a,
+              sent.unstable ?? a,
               call,
-              `the argument object of ${names.join(' | ')} ${sent ? 'may change before the request sends it: the keys it is planned for are the ones it is written with' : 'is not an object literal the scanner reads, or may change before the request sends it: it is planned for every key set the function takes'}`
+              `the argument object of ${names.join(' | ')} ${sent.keys ? 'may change before the request sends it: the keys it is planned for are the ones it is written with' : 'is not an object literal the scanner reads, or may change before the request sends it: it is planned for every key set the function takes'}`
             )
           }
-          if (args[2] && options.unstable) {
+          if (optionsArg && options.unstable) {
             this.warn(
-              args[2],
+              optionsArg,
               call,
               `the options of ${names.join(' | ')} may differ from what is written: the method the request is sent with is not seen`
             )
@@ -714,8 +680,8 @@ export class FileScanner {
           root: {
             type: 'function',
             names,
-            keys: sent?.keys ?? null,
-            maybe: sent?.maybe ?? [],
+            keys: sent.keys,
+            maybe: sent.maybe,
             methods: options.methods,
           },
           select: ['*'],
@@ -737,7 +703,22 @@ export class FileScanner {
       case 'select': {
         if (!recv.root) return recv
         const a = args[0]
-        return { ...recv, select: selectValues(a, scope), request: recv.request ?? call }
+        const request = recv.request ?? call
+        // the head and count of a select change the method and the response of the request, not its builder's type
+        const optionsArg = args.slice(0, 2).find((x) => x.type === 'SpreadElement') ?? args[1]
+        if (
+          optionsArg &&
+          recv.root.names &&
+          scope.file === this.fileName &&
+          optionsEvidence(optionsArg, scope, (b) => this.readOnce(b)).unstable
+        ) {
+          this.warn(
+            optionsArg,
+            request,
+            `the options of select may differ from what is written: the method and response of the request are not seen`
+          )
+        }
+        return { ...recv, select: selectValues(a, scope), request }
       }
       default:
         return recv
@@ -1236,27 +1217,24 @@ export class FileScanner {
   }
 
   /**
-   * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object
-   * (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`: a key read through a
-   * member may name another column by the time the call runs). `keys` are the keys it may send, none when they are not
-   * known.
+   * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object or a
+   * value or key it reads (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`:
+   * a key read through a member of an object something else reads may name another column by the time the call runs).
+   * `keys` are the keys it may send, none when they are not known.
    */
   private matchEvidence(
     arg: Node,
     scope: Scope
   ): { keys: string[]; stable: boolean; constant: boolean } {
-    const sent = argumentKeys(arg, scope, (b) => this.readOnce(b))
-    if (!sent) {
-      // keys it cannot read: an object that nothing changes and has no spread has a computed key that is not a constant
-      return stableObject(arg, scope, (b) => this.readOnce(b))
-        ? { keys: [], stable: true, constant: false }
-        : { keys: [], stable: false, constant: true }
-    }
-    const { node, scope: s } = followConst(arg, scope)
+    const readOnce = (b: Binding): boolean => this.readOnce(b)
+    const sent = argumentKeys(arg, scope, readOnce)
+    if (sent.keys === null)
+      return { keys: [], stable: sent.unstable === undefined, constant: false }
+    const { node, scope: s } = classify(arg, scope, readOnce)
     const constant = (node.properties as Node[]).every(
-      (p) => !p.computed || constantString(p.key as Node, s) !== undefined
+      (p) => !p.computed || constantString(p.key as Node, s, readOnce) !== undefined
     )
-    return { keys: sent.keys, stable: sent.stable, constant }
+    return { keys: sent.keys, stable: sent.unstable === undefined, constant }
   }
 
   /**
@@ -1270,17 +1248,20 @@ export class FileScanner {
 
   /**
    * Whether the table a `referencedTable` option names is what is written: the options are a stable object
-   * (`stableObject`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
+   * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
    */
   private tableStable(options: Node, scope: Scope): boolean {
     if (isUndefinedLiteral(options)) return true
-    if (!stableObject(options, scope, (b) => this.readOnce(b))) return false
+    const readOnce = (b: Binding): boolean => this.readOnce(b)
+    if (argumentKeys(options, scope, readOnce).unstable !== undefined) return false
     return ['referencedTable', 'foreignTable'].every((name) => {
       const p = objectProperty(options, scope, name)
       if (p === 'absent') return true
+      if (p === 'unknown') return false
+      const { kind, node } = classify(p.value, p.scope, readOnce)
       return (
-        p !== 'unknown' &&
-        (isUndefinedValue(p.value, p.scope) || constantString(p.value, p.scope) !== undefined)
+        (kind === 'literal' && isUndefinedLiteral(node)) ||
+        constantString(p.value, p.scope, readOnce) !== undefined
       )
     })
   }

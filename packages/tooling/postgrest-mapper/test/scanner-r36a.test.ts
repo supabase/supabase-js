@@ -209,8 +209,8 @@ describe('F4: a match object that is read again', () => {
   })
 })
 
-describe('F5: the keys a member of a literal reaches are varied last', () => {
-  it('lists the keys of a member read of a const literal after the others', () => {
+describe('F5: the keys a member of a literal reaches', () => {
+  it('are sure keys, not maybe-keys, when nothing else reads the literal', () => {
     const r = scan(
       program(
         'const T = { a: 1 }',
@@ -221,8 +221,9 @@ describe('F5: the keys a member of a literal reaches are varied last', () => {
     )
     const target = r.selects[0]!.target
     if (target.kind !== 'f') throw new Error('expected a function target')
-    // `a` is read from a literal (it is last: the planner varies the first keys of the list), `z` from a parameter
-    expect(target.maybe).toEqual(['z', 'a'])
+    // `a` is read from a literal that nothing else reads, so it is sent (r38v: it was a maybe-key listed last), `z` is
+    // read from a parameter
+    expect(target.maybe).toEqual(['z'])
   })
 })
 

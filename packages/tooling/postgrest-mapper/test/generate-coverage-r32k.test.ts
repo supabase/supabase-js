@@ -18,13 +18,21 @@ beforeAll(async () => {
 
 /** `<line> <kind>` of every finding that fails the run for `body`, written in a function of `supabase` */
 async function findings(body: string, params = 'name: string'): Promise<string[]> {
+  return (await run(body, params)).findings
+}
+
+/** the findings and the warnings of `body`, written in a function of `supabase` */
+async function run(
+  body: string,
+  params = 'name: string'
+): Promise<{ findings: string[]; warnings: string[] }> {
   const source = `declare const supabase: any
 export async function f(${params}) {
 ${body}
 }
 `
-  const { coverage } = await generateResult(acquired, source)
-  return coverage.map((c) => `${c.line} ${c.kind}`)
+  const { coverage, warnings } = await generateResult(acquired, source)
+  return { findings: coverage.map((c) => `${c.line} ${c.kind}`), warnings }
 }
 
 const HELPERS = `${TYPE_HELPERS}
@@ -94,16 +102,19 @@ export async function recent(args: Args) {
   }, 240_000)
 
   // round 36: an unknown object warns instead (the warned-request rule), so the key set is a stable literal whose key
-  // may be absent: `s106_pick()` answers with a row
-  it('is one when an overload answers with a row', async () => {
-    expect(
-      await findings(
-        `  const q = supabase.rpc('s106_pick', { p })
+  // may be absent: `s106_pick()` answers with a row. Round 38: with `p` present it answers with a set, so which one the
+  // request takes depends on a value the scanner does not see: a warning, a finding only when every key set gives it
+  it('is a warning when an overload answers with a row', async () => {
+    const out = await run(
+      `  const q = supabase.rpc('s106_pick', { p })
   q.limit(0)
   return await q`,
-        'p: number | undefined'
-      )
-    ).toEqual(['4 discarded-widening'])
+      'p: number | undefined'
+    )
+    expect(out.findings).toEqual([])
+    expect(out.warnings).toEqual([
+      expect.stringMatching(/:4:\d+ escaped-builder: .*unless the call is sent with a key set/),
+    ])
   }, 120_000)
 })
 

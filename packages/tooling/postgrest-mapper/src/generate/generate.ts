@@ -215,24 +215,35 @@ export interface CoverageFinding {
 }
 
 /**
+ * What a call of an rpc root answers with, over every key set it may send: `rows` when each answers with a set, `other`
+ * when one does not (or the call is not known to), `mixed` when its maybe-keys (the ones whose value the scanner does not
+ * see) decide between a set and something else.
+ */
+export type RpcAnswer = 'rows' | 'other' | 'mixed'
+
+/**
  * Sorts what the scan classified into what fails the run and what is only reported. A finding of a failing kind that
  * the `unresolved` option accepts (same file, same kind) is reported as accepted. An acceptance that matches nothing is
  * reported too: it outlived the code it was for.
  *
- * A finding that names the calls of its rpc root (`CoverageEntry.rpc`) is dropped when `answersWithRows` says each of
- * them is planned and answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type.
+ * A finding that names the calls of its rpc root (`CoverageEntry.rpc`) is dropped when `answerOf` says each of them is
+ * planned and answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type. It is a
+ * warning, not a finding, when no call is known to answer with anything else but some answer with a set for the key sets
+ * they may send (`mixed`): which one the request takes depends on a key whose value the scanner does not see, so only
+ * a finding that every key set gives is a failure.
  */
 export function judgeCoverage(
   entries: readonly CoverageEntry[],
   dispositions: NonNullable<PostgrestMapperOptions['unresolved']>,
   projectDir: string,
-  answersWithRows: (call: FunctionTarget) => boolean
+  answerOf: (call: FunctionTarget) => RpcAnswer
 ): { failures: CoverageFinding[]; warnings: string[] } {
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
   const used = new Set<number>()
   for (const entry of entries) {
-    if (entry.rpc?.every(answersWithRows)) continue
+    const answers = entry.rpc?.map(answerOf)
+    if (answers?.every((a) => a === 'rows')) continue
     const { fileName, line, column } = entry.location
     const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
     const text = `${entry.kind}: ${entry.reason}`
@@ -241,6 +252,10 @@ export function judgeCoverage(
     )
     if (!FAILING_COVERAGE.has(entry.kind)) {
       warnings.push(`${where} ${text}`)
+    } else if (answers && !answers.includes('other')) {
+      warnings.push(
+        `${where} escaped-builder: ${entry.reason}, unless the call is sent with a key set that answers with a set: the key sets it may send depend on a value the scanner does not see`
+      )
     } else if (accepted >= 0) {
       used.add(accepted)
       warnings.push(`${where} ${text} (accepted: ${dispositions[accepted]!.reason})`)
@@ -984,23 +999,26 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
       codeOf(id) === 'PGRST202' || codeOf(id) === 'PGRST203'
     const rpcKeyById = new Map(rpcKeys.map((k) => [k.id, k]))
     /**
-     * Whether every call of an rpc root answers with a set: the calls planned for its own schemas, every key set the
+     * What a call of an rpc root answers with (`RpcAnswer`): the calls planned for its own schemas, every key set the
      * request can serialize (`variantsOf`, as `planRpcOf` planned them: a key whose value is `undefined` is not sent, so
      * the call can dispatch to the overload without it) and method, each with the root's default select. A plan that
      * failed, none for a key set, a call whose key sets cannot all be listed (`canEnumerate`), or no function of that name
-     * in any of the schemas does not say so: another overload, method or schema of the same name is another call, and
-     * says nothing about this one. A key set that no overload takes or that several do (a dispatch error) answers with an
-     * error, not a row, so it is left out of the grading, provided another key set has a plan and every plan answers with
-     * rows; any other failure to plan keeps the finding. Precision loss: a call whose only successful plans are a set while
-     * it can also dispatch to nothing is taken as a set.
+     * in any of the schemas does not say it answers with a set: another overload, method or schema of the same name is
+     * another call, and says nothing about this one. A key set that no overload takes or that several do (a dispatch
+     * error) answers with an error, not a row, so it is left out of the grading, provided another key set has a plan;
+     * any other failure to plan is `other`. Precision loss: a call whose only successful plans are a set while it can also
+     * dispatch to nothing is taken as a set.
      */
-    const answersWithRows = (target: FunctionTarget): boolean => {
-      if (target.schemas === 'exposed') return false
-      let planned = false
+    const answerOf = (target: FunctionTarget): RpcAnswer => {
+      if (target.schemas === 'exposed') return 'other'
+      let rows = 0
+      let other = 0
       for (const schema of target.schemas) {
         const overloads = signatures.get(relationKey(schema, target.function))
         if (!overloads) continue
-        if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) return false
+        if (!canEnumerate(target.keys, target.maybe ?? [], overloads)) {
+          return target.maybe?.length ? 'mixed' : 'other'
+        }
         for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
           const k = rpcKeyById.get(
             callIdOf(
@@ -1008,7 +1026,7 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
               '*'
             )
           )
-          if (!k) return false
+          if (!k) return 'other'
           const outcome = outcomeOf(k.id)
           if (
             outcome &&
@@ -1017,18 +1035,14 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           )
             continue
           const form = outcome && 'plan' in outcome ? outcome.plan.form : null
-          if (form !== 'rowset' && form !== 'setof-scalar') return false
-          planned = true
+          if (form === 'rowset' || form === 'setof-scalar') rows++
+          else other++
         }
       }
-      return planned
+      if (other === 0) return rows > 0 ? 'rows' : 'other'
+      return rows > 0 && target.maybe?.length ? 'mixed' : 'other'
     }
-    const judged = judgeCoverage(
-      scan.coverage,
-      options.unresolved ?? [],
-      projectDir,
-      answersWithRows
-    )
+    const judged = judgeCoverage(scan.coverage, options.unresolved ?? [], projectDir, answerOf)
     const rpcEntries = new Map<string, { select: string; calls: RpcCall[] }>()
     for (const k of rpcKeys) {
       const outcome = outcomeOf(k.id)
