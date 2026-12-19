@@ -120,13 +120,28 @@ const inlineObject = (members: Member[]): string =>
   }>`
 
 /**
- * The same name twice keeps the later value in the earlier position, as a JSON object would. `depth` is the number
- * of embeds the object is nested in: the outputs of an embed are paths from the root row, so `o[depth]` of an output
- * is the key of the member of this object it belongs to. An embed lists no output of a member the row replaced.
+ * The same name twice keeps the later value in the earlier position, as a JSON object would, but where a spread is one
+ * of the two and the other is an embed or a spread: a referenced operation (`limit`, `order`, a filter on `referencedTable`) moves the embed it names to
+ * the front of them, which the request that the builder makes the select a part of can do and the printer cannot see, so
+ * the value is the one of either (precision lost: the one written last is the usual winner). The columns come first
+ * whatever else a select has, so one is replaced by any of them. `depth` is the number of embeds the object is nested
+ * in: the outputs of an embed are paths from the root row, so `o[depth]` of an output is the key of the member of this
+ * object it belongs to. An embed lists no output of a member the row replaced, nor of one that can win.
  */
 function uniqueMembers(members: Member[], depth: number): Member[] {
   const byName = new Map<string, Member>()
-  for (const m of members) byName.set(m.name, m)
+  for (const m of members) {
+    const earlier = byName.get(m.name)
+    byName.set(
+      m.name,
+      earlier &&
+        earlier.embeds.length > 0 &&
+        m.embeds.length > 0 &&
+        (earlier.embeds[0]!.spread || m.embeds[0]!.spread)
+        ? eitherOf(earlier, m)
+        : m
+    )
+  }
   const survivors = [...byName.values()]
   const holders = new Map<EmbedInfo, Set<string>>()
   for (const m of survivors) {
@@ -143,7 +158,16 @@ function uniqueMembers(members: Member[], depth: number): Member[] {
   return survivors.map((m) => ({ ...m, embeds: m.embeds.map((info) => kept.get(info)!) }))
 }
 
-/** The key an embed is printed under in `embeds`. */
+/** The member that is the value of either of two of embeds or spreads: each of them keeps its outputs and declarations */
+function eitherOf(a: Member, b: Member): Member {
+  return {
+    ...b,
+    type: a.type === b.type ? a.type : `${a.type} | ${b.type}`,
+    embeds: [...new Set([...a.embeds, ...b.embeds])],
+    applied: [...a.applied, ...b.applied],
+  }
+}
+
 /** The column of the rows of a function a field reads, by name: `undefined` for a field that reads none */
 function rowColumnName(prov: FieldProvenance): string | undefined {
   return prov.kind === 'plain'
@@ -155,7 +179,10 @@ function rowColumnName(prov: FieldProvenance): string | undefined {
         : undefined
 }
 
+/** The key an embed is printed under in `embeds`. */
 const embedKey = (embed: EmbedInfo): string => embed.path.join('.')
+/** The identity of a path: its segments, which the dots of the key do not tell apart */
+const pathId = (path: readonly string[]): string => path.join('\0')
 
 /**
  * Every `!inner` embed of a shape, at any depth, as an embed that outputs nothing: the join is in the request whatever
@@ -175,6 +202,7 @@ function innerJoinsOf(shape: ResultShape, parents: readonly string[][]): EmbedIn
             outputs: [],
             join: embed.join,
             cardinality: embed.cardinality,
+            ...(embed.spread ? { spread: true as const } : {}),
           },
           ...below,
         ]
@@ -184,6 +212,35 @@ function innerJoinsOf(shape: ResultShape, parents: readonly string[][]): EmbedIn
 
 const sameSegments = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((segment, i) => segment === b[i])
+
+/**
+ * The `!inner` joins of a shape whose key another embed prints too with other segments, and the paths of the embeds
+ * above them. The key joins the segments of a path with dots, so a quoted alias that holds some (`"a.b":x(...)` and
+ * `a(...b!inner())`) is the key of the join below `a`, and `mergeEmbeds` refuses the two. A join that outputs nothing has
+ * no entry then (the one of the alias is the key's), so the consumer cannot find that a filter on it removes the rows
+ * above it: those to-one embeds are nullable (precision lost: nullable even where nothing removes them).
+ */
+function clashingJoins(shape: ResultShape): { joins: Set<string>; shielded: Set<string> } {
+  const walk = (s: ResultShape): ShapeEmbed[] => s.embeds.flatMap((e) => [e, ...walk(e.shape)])
+  const embeds = walk(shape)
+  const joins = new Set<string>()
+  const shielded = new Set<string>()
+  for (const join of embeds) {
+    const key = join.path.join('.')
+    if (
+      join.join !== 'inner' ||
+      !embeds.some((e) => e.path.join('.') === key && !sameSegments(e.path, join.path))
+    )
+      continue
+    joins.add(pathId(join.path))
+    for (let i = 1; i < join.path.length; i++) shielded.add(pathId(join.path.slice(0, i)))
+  }
+  return { joins, shielded }
+}
+
+/** A spread with an output at its own key: the consumer cannot tell the output from the embed itself */
+const reachesKey = (embed: EmbedInfo): boolean =>
+  embed.spread === true && embed.outputs.some((o) => sameSegments(o, embed.path))
 
 /**
  * One entry per printed key: embeds that share one (the same relation spread twice, a spread and an embed of the
@@ -212,7 +269,9 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
       outputs: [...earlier.outputs, ...embed.outputs.filter((o) => !seen.has(JSON.stringify(o)))],
       join: earlier.join === 'inner' && embed.join === 'inner' ? 'inner' : 'left',
       cardinality: earlier.cardinality === 'many' && embed.cardinality === 'many' ? 'many' : 'one',
-      ...(earlier.spread || embed.spread ? { spread: true as const } : {}),
+      ...((earlier.spread && embed.spread) || reachesKey(earlier) || reachesKey(embed)
+        ? { spread: true as const }
+        : {}),
     })
   }
   return [...byKey.values()]
@@ -237,9 +296,10 @@ export interface EmbedInfo {
   join: 'inner' | 'left'
   cardinality: 'one' | 'many'
   /**
-   * The embed is a spread with an output at the very path of its key (`...channels(channels:slug)`): the value there
-   * is the field, and the consumer, which tells a spread output from the embed itself by comparing the two, cannot.
-   * Set for no other embed.
+   * The embed is a spread: its outputs are fields, never the embed itself, which the consumer cannot tell by comparing
+   * the path of an output with the key (`...channels(channels:slug)` outputs at the very path of its key, and a quoted
+   * alias with dots outputs at the key of a nested spread). A merged entry is one when every embed it holds is, or when
+   * a spread it holds has such an output.
    */
   spread?: true
 }
@@ -313,7 +373,12 @@ class ShapePrinter {
     private readonly triggerRoot = false
   ) {}
 
+  /** The paths of the embeds above a join that outputs nothing under a key another embed has (`clashingJoins`) */
+  private shielded = new Set<string>()
+
   print(shape: ResultShape): PrintedShape {
+    const { joins, shielded } = clashingJoins(shape)
+    this.shielded = shielded
     // collisions first: provenance belongs to the member that wins the name, not to one it replaced
     const members = uniqueMembers(
       this.members(shape, [], true, 0, this.rootRows, this.functionRoot, []),
@@ -324,9 +389,13 @@ class ShapePrinter {
     )
     // the embed of a member a later one replaced is not in the row, so it is not in the metadata either, but an `!inner`
     // join is in the request whatever it outputs, and a filter that removes its rows removes those of its parent
-    const embeds = mergeEmbeds([
-      ...new Set([...members.flatMap((m) => m.embeds), ...innerJoinsOf(shape, [])]),
-    ])
+    const shown = [...new Set(members.flatMap((m) => m.embeds))]
+    const seen = new Set(shown.map((e) => pathId(e.path)))
+    // a join that clashes has no entry of its own unless an embed of its very path has
+    const invisible = innerJoinsOf(shape, []).filter(
+      (j) => !joins.has(pathId(j.path)) || seen.has(pathId(j.path))
+    )
+    const embeds = mergeEmbeds([...shown, ...invisible])
     return {
       row: inlineObject(members),
       sources,
@@ -380,18 +449,19 @@ class ShapePrinter {
         outputs: embed.outputs,
         join: embed.join,
         cardinality: embed.cardinality,
-        ...(embed.spread && embed.outputs.some((o) => sameSegments(o, embed.path))
-          ? { spread: true as const }
-          : {}),
+        ...(embed.spread ? { spread: true as const } : {}),
       }
       // an embed that outputs nothing is no member's: a left join of it changes no row, an inner one is in `innerJoinsOf`
       if (embed.empty) continue
-      const declared = this.declared(embed, rows, ofFunction)
+      const declared = this.declared(embed, shape.relation, rows, ofFunction)
       const intercepted = root && this.triggerRoot
       const planned = this.embedNullable(embed, shape.relation, rows, intercepted)
-      const present = this.context.overrides.capture(() =>
-        this.context.overrides.embedPresent(shape.relation, declared, planned, intercepted)
-      )
+      const present =
+        embed.cardinality === 'one' && this.shielded.has(pathId(embed.path))
+          ? { value: true, applied: [] }
+          : this.context.overrides.capture(() =>
+              this.context.overrides.embedPresent(shape.relation, declared, planned, intercepted)
+            )
       const nullable = present.value
       // upstream finds the computed relationships of a node by (request schema, relation name): the overload the
       // trace matches by the node's relation is that one only when the node is in the request schema
@@ -546,9 +616,20 @@ class ShapePrinter {
    */
   private declared(
     embed: ShapeEmbed,
+    parent: QualifiedName,
     rows: FunctionRows | undefined,
     ofFunction: boolean
   ): ShapeEmbed {
+    // a function that writes: the joins of the statement read the snapshot it started with, a `VOLATILE` computed
+    // relationship takes one of its own that has the write, so the row a declaration says is there can be gone from it
+    // (precision lost: no declaration restores an embed that depends on such a relationship, whether the writing
+    // function is the one that returns the rows or encloses them; a stable one with no trace of its body counts too)
+    if (
+      this.functionRoot &&
+      this.rootRows?.snapshot !== true &&
+      this.takesOwnSnapshot(embed, parent)
+    )
+      return { ...embed, reason: 'function-rows' }
     if (!ofFunction || embed.reason !== 'nested-inner') return embed
     const key = this.storedKey(embed, rows)
     return rows?.snapshot === true &&
@@ -556,6 +637,19 @@ class ShapePrinter {
       (!key.nullable || key.storedNull === true)
       ? embed
       : { ...embed, reason: 'function-rows' }
+  }
+
+  /** Whether the embed, or an `!inner` join below it, is a computed relationship that is not known to read the snapshot */
+  private takesOwnSnapshot(embed: ShapeEmbed, parent: QualifiedName): boolean {
+    if (
+      embed.relationship?.kind === 'computed' &&
+      (parent.schema !== this.requestSchema ||
+        computedRowsOf(this.context, embed, parent)?.snapshot !== true)
+    )
+      return true
+    return embed.shape.embeds.some(
+      (e) => e.join === 'inner' && this.takesOwnSnapshot(e, embed.shape.relation)
+    )
   }
 
   /**
