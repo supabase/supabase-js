@@ -112,6 +112,8 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
     expect(escaped(r)).toEqual([5])
   })
 
+  // round 39 (F4): `eq` narrows the consumer's type on its column, so a held column warns wherever the select goes; these
+  // test the evidence that waits for an embed, which a filter that does not narrow (`neq`) still is
   it.each([
     ['a later select without an embed', "await q.select('id, name')"],
     ['no later select', 'await q.throwOnError()'],
@@ -121,7 +123,7 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
         'async function f() {',
         ...mutable,
         "  const q = supabase.from('messages').select('id')",
-        '  q.eq(cfg.col, -1)',
+        '  q.neq(cfg.col, -1)',
         `  ${use}`,
         '}'
       )
@@ -137,7 +139,7 @@ describe('F1: evidence that may differ, on a request whose later select embeds',
         ...mutable,
         "  const rel = supabase.from('messages')",
         "  const q = rel.select('id')",
-        '  q.eq(cfg.col, -1)',
+        '  q.neq(cfg.col, -1)',
         "  await rel.select('id, channels(id)')",
         '  await q',
         '}'

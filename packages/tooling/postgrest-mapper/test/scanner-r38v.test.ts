@@ -203,7 +203,8 @@ describe('F4: computed keys and followed undefined follow the same rule', () => 
       )
     )
     expect(escaped(r)).toEqual([4])
-    expect(selects(r)).toEqual(['f|*|f():GET|*'])
+    // round 39 (F2): a computed key that a held object names may replace `get` or `head`, so no method is proven
+    expect(selects(r)).toEqual(['f|*|f():GET|*', 'f|*|f():HEAD|*', 'f|*|f():POST|*'])
   })
 
   it('reads a computed option name that nothing else reads', () => {

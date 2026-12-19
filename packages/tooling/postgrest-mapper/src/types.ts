@@ -58,9 +58,11 @@ export interface RelationTarget {
  * no arguments, a key whose value is `undefined` is not one: the SDK drops it from the request) or `null` when `args`
  * isn't an object literal, and the one method it is planned with. `maybe` (absent when empty; sorted) lists the `keys`
  * that may be absent as well, because the scanner does not see their value (a parameter, a call, a `let`) and it may be
- * `undefined`: the request carries every `keys` entry that is not in `maybe`, and any subset of the rest. A value read
- * through a member of a `const` object literal is a key of its own for sure, a key written as `undefined` is absent
- * (the strict consumer types it so). They are the keys the object literal is written with: where something may change
+ * `undefined`: the request carries every `keys` entry that is not in `maybe`, and any subset of the rest. A key written
+ * with a value that cannot be `undefined` (an array, an object, a literal) is sent whether or not the scanner proves
+ * the value, a value read through a member of a `const` object literal is a key of its own for sure, a key written as
+ * `undefined` is absent (the strict consumer types it so), also where an object that something else holds says so, with
+ * the warning. They are the keys the object literal is written with: where something may change
  * the object, a value or a computed key of it before the request sends it (or its keys cannot be recovered), the
  * scanner warns (`escaped-builder`) and the keys stay a plan, not a proof of what is sent.
  */
@@ -181,7 +183,9 @@ export interface FallbackPair {
  *   reported at the argument of
  *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
  *   another file's, annotated, a spread), at a value or a computed key of it that is read through a member of an object
- *   that something else reads (and so may have changed since it was written), and at a spread in the place of the
+ *   that something else reads (and so may have changed since it was written; a parameter or an alias of such an object
+ *   included), at the name of an `rpc()` function and at the column of `eq`, `in`, `is` or `not` that is read that way
+ *   (the consumer narrows on the column), and at a spread in the place of the
  *   arguments or the options: the call is planned for the keys the literal names. The same holds for the options of an
  *   `rpc()` call or a `select` (a `head` or `count` that is not a literal, an options object, a value or a computed
  *   name of it that may have changed), and for evidence that may differ from what is written where an embed it names
