@@ -544,14 +544,19 @@ export class FileScanner {
    * What the walk collects and `scan` grades once it is over, when every warning is known and a finding is compared with
    * them by effect position: the changes a dropped chain makes (`checkDiscards`), the uses of a variable (`checkUses`),
    * the evidence that warns only where a select embeds (`decideWarnings`), the defaults of a destructuring
-   * (`decideWarnings`) and the operands that do not resolve (`reportOperands`)
+   * (`decideWarnings`) and the selects and operands that do not resolve (`reportUnresolved`)
    */
   private readonly discards: { call: Node; request: Node | undefined; widening: Widening }[] = []
   private readonly uses: { node: Node; scope: Scope }[] = []
   private readonly evidence: { node: Node; request: Node; reason: string }[] = []
   private readonly destructurings: { pattern: Node; init: Node; scope: Scope }[] = []
-  private readonly unresolvedOperands: { request: Node | undefined; node: Node; reason: string }[] =
-    []
+  private readonly unresolved: {
+    kind: 'unresolved-select' | 'unresolved-operand'
+    request: Node | undefined
+    location: SourceLocation
+    at: number
+    reason: string
+  }[] = []
   /** The calls whose change of a request only some key sets give (`Widening.uncertain`): `decideWarnings` warns at them */
   private readonly uncertain: { call: Node; request: Node | undefined; widening: Widening }[] = []
   /** The requests with a select that may name an embed (`mayEmbed`), every select they have counted: `apply` fills it */
@@ -578,7 +583,7 @@ export class FileScanner {
     this.checkUses()
     this.checkDiscards()
     this.checkPending()
-    this.reportOperands()
+    this.reportUnresolved()
     const truncated = this.finishFallbacks()
     this.acc.files.push({
       fileName: this.fileName,
@@ -665,11 +670,7 @@ export class FileScanner {
   }
 
   /** A call on a builder whose `what` does not resolve: `node` is the expression that does not. */
-  private unresolvedUse(
-    what: 'select' | 'relation' | 'function' | 'schema',
-    node: Node,
-    scope: Scope
-  ): void {
+  private unresolvedUse(what: 'relation' | 'function' | 'schema', node: Node, scope: Scope): void {
     this.addCoverage(`unresolved-${what}`, this.locateNode(node), explainUnresolved(node, scope))
   }
 
@@ -1291,22 +1292,26 @@ export class FileScanner {
       // sends nothing is no change at all, but only where nothing may have changed the object before the call. A
       // change after it does not matter, which the count of reads does not tell: an object read again is unstable, and
       // so a warning, not a finding either way. A key whose value the scanner does not see may be `undefined` too: it is
-      // sent for some key sets only, so a change that rests on it alone is a warning, not a finding (`maybe`).
+      // sent for some key sets only, so a change that rests on it alone is a warning, not a finding (`maybe`). Whether
+      // anything is sent does not depend on the name of a key: a computed key that is not a constant sends or not like
+      // one that is, and only the embed it may name is not read (precision loss: it is not a finding of an embed)
       const sent = this.matchEvidence(args[0], scope)
       if (!sent.stable) return undefined
-      // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
-      // one (`decideWarnings`), which a finding at or after it gives way to; where none has, the call is an ordinary
-      // filter of its root, which an rpc one reports below
-      if (sent.constant) {
-        if (sent.keys.length === 0) return undefined
-        // a key whose value may be `undefined` is not sent then: the change is a finding only when every key set gives it
+      if (sent.keys?.length === 0) return undefined
+      if (sent.keys) {
         const sure = sent.keys.filter((k) => !sent.maybe.includes(k))
-        const reason = (embedded: string): string =>
-          `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`
-        const sureEmbed = sure.find(onEmbed)
-        if (sureEmbed !== undefined) return { reason: reason(sureEmbed) }
-        const maybeEmbed = sent.maybe.find(onEmbed)
-        if (maybeEmbed !== undefined) return { reason: reason(maybeEmbed), uncertain: args[0] }
+        // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
+        // one (`decideWarnings`), which a finding at or after it gives way to; where none has, the call is an ordinary
+        // filter of its root, which an rpc one reports below
+        if (sent.constant) {
+          const reason = (embedded: string): string =>
+            `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`
+          const sureEmbed = sure.find(onEmbed)
+          if (sureEmbed !== undefined) return { reason: reason(sureEmbed) }
+          const maybeEmbed = sent.maybe.find(onEmbed)
+          if (maybeEmbed !== undefined) return { reason: reason(maybeEmbed), uncertain: args[0] }
+        }
+        // a key whose value may be `undefined` is not sent then: the change is a finding only when every key set gives it
         if (sure.length === 0) onlyMaybe = args[0]
       }
     }
@@ -1343,15 +1348,16 @@ export class FileScanner {
    * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object or a
    * value or key it reads (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`:
    * a key read through a member of an object something else reads may name another column by the time the call runs).
-   * `keys` are the keys it may send, none when they are not known.
+   * `keys` are the keys it may send, `null` when they are not known.
    */
   private matchEvidence(
     arg: Node,
     scope: Scope
-  ): { keys: string[]; maybe: string[]; stable: boolean; constant: boolean } {
+  ): { keys: string[] | null; maybe: string[]; stable: boolean; constant: boolean } {
     const sent = argumentKeys(arg, scope, this.access)
-    if (sent.keys === null)
-      return { keys: [], maybe: [], stable: sent.unstable === undefined, constant: false }
+    if (sent.keys === null) {
+      return { keys: null, maybe: [], stable: sent.unstable === undefined, constant: false }
+    }
     const { node, scope: s } = classify(arg, scope, this.access)
     const constant = (node.properties as Node[]).every(
       (p) => !p.computed || constantString(p.key as Node, s, this.access) !== undefined
@@ -1385,7 +1391,8 @@ export class FileScanner {
    * option (`spreadUpTo`: the option is not where it is written, or is not written). Each could name an embed the request
    * filters, which neither the builder's type nor the keys the scanner reads say; what the scanner finds out about the
    * request from there on is no finding (`warn`). The column of an `order` is not a filter and is left alone.
-   * A column that is not a constant, and a computed `match` key, warn only where a select of the request may name an
+   * A spread in the place of the column of a filter warns whatever the select: it stands for any number of values. A
+   * column that is not a constant, and a computed `match` key, warn only where a select of the request may name an
    * embed, which is known once the walk is over (`decideWarnings`): a column outside one cannot reach an embedded
    * relation, and a select that comes later in the chain, or in a later use of the request, replaces the one the call
    * is made on. Precision loss: where one may, a column that a parameter annotated with literals (`by: 'id' | 'slug'`) or
@@ -1409,7 +1416,10 @@ export class FileScanner {
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      if (constantString(args[0], scope, this.access) === undefined) {
+      // a spread in the place of the column stands for any number of values, the column among them or not: a warning
+      // of its own, which an embedding select does not decide (precision loss: a tuple the scanner could read warns too)
+      if (args[0].type === 'SpreadElement') warn(args[0], 'a spread may hold the column or move it')
+      else if (constantString(args[0], scope, this.access) === undefined) {
         ifEmbedding(args[0], differs(`the column of \`${name}\``))
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
@@ -1579,7 +1589,16 @@ export class FileScanner {
   private checkPending(): void {
     for (const { use, scope, request } of this.holds) {
       const { top, window } = this.pendingWindow(use)
-      if (window.length === 0 || !this.traced(top, request)) continue
+      // eligible where the allowlist reads the use and the request has not warned before it; each change is compared with
+      // the warnings at its own effect position (`scanPending`): a call that warns later in the window, such as the
+      // enclosing `setHeader`, does not end what an earlier one in it did
+      if (
+        window.length === 0 ||
+        this.escapeContext(this.chainTop(top)) !== undefined ||
+        !this.unwarned(request, this.effectOf(use))
+      ) {
+        continue
+      }
       const seen = { suspends: false, touches: false }
       const changes: { call: Node; widening: Widening }[] = []
       for (const node of window) this.scanPending(node, scope, request, false, seen, changes)
@@ -1591,7 +1610,8 @@ export class FileScanner {
           { rpc: widening.rpc, partial: widening.partial, request, at: this.effectOf(call) }
         )
       }
-      if (!seen.suspends && !seen.touches) continue
+      // a window that is past the warning of its request is not warned about again
+      if ((!seen.suspends && !seen.touches) || !this.traced(top, request)) continue
       const names = this.chainOf(use, scope).root?.names?.join(' | ')
       this.addCoverage(
         'escaped-builder',
@@ -1820,7 +1840,10 @@ export class FileScanner {
             ['relations or functions', targets.length],
             ...this.schemaFactor(after),
           ] as const
-          if (!this.withinBudget('unresolved-select', at, parts)) return
+          if (
+            !this.withinBudget('unresolved-select', at, parts, after.request, this.effectOf(call))
+          )
+            return
           for (const target of targets) this.addSelect(target, '*', at)
         }
         return
@@ -1918,21 +1941,26 @@ export class FileScanner {
 
   /**
    * Whether a call that plans every combination of `parts` (alternatives of each kind) stays within
-   * `MAX_CALL_REQUESTS`. When it does not, nothing is planned for it: it is reported at `at` instead.
+   * `MAX_CALL_REQUESTS`. When it does not, nothing is planned for it: it is reported at `at` instead, taking effect at
+   * `effect` on `request` like any other unresolved coverage of it (`reportUnresolved`).
    */
   private withinBudget(
     kind: 'unresolved-select' | 'unresolved-operand',
     at: SourceLocation,
-    parts: readonly (readonly [string, number])[]
+    parts: readonly (readonly [string, number])[],
+    request: Node | undefined,
+    effect: number
   ): boolean {
     const total = parts.reduce((n, [, count]) => n * count, 1)
     if (total <= MAX_CALL_REQUESTS) return true
     const product = parts.map(([what, count]) => `${count} ${what}`).join(' x ')
-    this.addCoverage(
+    this.unresolved.push({
       kind,
-      at,
-      `the alternatives multiply to ${total} requests (${product}), more than ${MAX_CALL_REQUESTS}`
-    )
+      request,
+      location: at,
+      at: effect,
+      reason: `the alternatives multiply to ${total} requests (${product}), more than ${MAX_CALL_REQUESTS}`,
+    })
     return false
   }
 
@@ -1942,20 +1970,23 @@ export class FileScanner {
     const values = selectValues(arg, scope)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
+    // a select that creates its request (a bare relation builder) is the first thing that can be said about it: nothing
+    // before it can have warned
+    const { request } = recv
     if (root?.names) {
-      if (!values) return this.unresolvedUse('select', arg!, scope)
+      if (!values) return this.unresolvedSelect(request, arg!, scope)
       const targets = this.targets(recv)
       const parts = [
         ['relations or functions', targets.length],
         ...this.schemaFactor(recv),
         ['selects', values.length],
       ] as const
-      if (!this.withinBudget('unresolved-select', at, parts)) return
+      if (!this.withinBudget('unresolved-select', at, parts, request, at.start)) return
       for (const target of targets) {
         for (const select of values) this.addSelect(target, select, at)
       }
     } else if (!values) {
-      if (root) this.unresolvedUse('select', arg!, scope)
+      if (root) this.unresolvedSelect(request, arg!, scope)
     } else {
       for (const select of values) {
         if (select === '*') continue
@@ -1973,22 +2004,38 @@ export class FileScanner {
   }
 
   /**
-   * An operand that does not resolve, at `node` (an argument: known once it is evaluated): a failure, unless its request
-   * warned at or before it (`reportOperands`).
-   * A request that warned there has the warning for the operand, the one that came from the same evidence included; one
-   * that never did keeps the failure of its own.
+   * A select or an operand that does not resolve, at `node` (an argument: known once it is evaluated): a failure, unless
+   * its request warned at or before it (`reportUnresolved`). A request that warned there has the warning for it, the
+   * one that came from the same evidence included; one that never did keeps the failure of its own.
    */
   private unresolvedOperand(request: Node | undefined, node: Node, reason: string): void {
-    this.unresolvedOperands.push({ request, node, reason })
+    this.unresolved.push({
+      kind: 'unresolved-operand',
+      request,
+      location: this.locateNode(node),
+      at: this.effectOf(node),
+      reason,
+    })
   }
 
-  private reportOperands(): void {
-    for (const { request, node, reason } of this.unresolvedOperands) {
-      if (this.unwarned(request, this.effectOf(node))) {
-        this.addCoverage('unresolved-operand', this.locateNode(node), reason, {
-          ...(request ? { request } : {}),
-          at: this.effectOf(node),
-        })
+  private unresolvedSelect(request: Node | undefined, node: Node, scope: Scope): void {
+    this.unresolved.push({
+      kind: 'unresolved-select',
+      request,
+      location: this.locateNode(node),
+      at: this.effectOf(node),
+      reason: explainUnresolved(node, scope),
+    })
+  }
+
+  /**
+   * What did not resolve, and what the expansion budget refused, where its request has not warned at or before it. The
+   * generator grades the entries by the same request and effect position (`CoverageEntry.request`).
+   */
+  private reportUnresolved(): void {
+    for (const { kind, request, location, at, reason } of this.unresolved) {
+      if (this.unwarned(request, at)) {
+        this.addCoverage(kind, location, reason, { ...(request ? { request } : {}), at })
       }
     }
   }
@@ -2079,7 +2126,18 @@ export class FileScanner {
       ['selects', recv.select.length],
       ['columns', candidates.length],
     ] as const
-    if (candidates[0] && !this.withinBudget('unresolved-operand', candidates[0].at, parts)) return
+    if (
+      candidates[0] &&
+      !this.withinBudget(
+        'unresolved-operand',
+        candidates[0].at,
+        parts,
+        recv.request,
+        candidates[0].at.start
+      )
+    ) {
+      return
+    }
     for (const target of targets) {
       for (const select of recv.select) {
         for (const c of candidates) {

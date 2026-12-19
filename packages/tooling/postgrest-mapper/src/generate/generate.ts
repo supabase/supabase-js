@@ -245,7 +245,12 @@ export function judgeCoverage(
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
   const used = new Set<number>()
-  const answered = entries.map((entry) => entry.rpc?.map(answerOf))
+  // a call sent with HEAD alone has no body: its consumer's data is `null` and the SDK reads none, so no row a filter
+  // removes can contradict a type (precision loss: a head set by a select option, not a literal one of `rpc`, is not
+  // known); a call of another method is graded as before, and the plan of the call itself stays its own
+  const answered = entries.map((entry) =>
+    entry.rpc?.map((call) => (call.method === 'HEAD' ? 'rows' : answerOf(call)))
+  )
   // a finding that only some key sets give is a warning of its request, which is not traced further: what takes effect
   // on it after the warning is no finding (`WarnedRequests`, as the scanner reads its own warnings)
   const mixed = entries.map((entry, i) => {
