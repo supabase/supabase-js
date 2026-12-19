@@ -110,12 +110,13 @@ const nn = supabase
   .not('channels', 'is', null)
 type _17p = Expect<Equal<Data<typeof nn>, Plain>>
 
-// order never widens, literal or not
+// an order widens only where it may remove the embed's row (see 59): a table that is not a literal may be an embed a
+// field removes, a column of a literal one that the planner knows to remove nothing does not
 const ord = supabase
   .from('messages')
   .select('id, channels(id)')
   .order('id', { referencedTable: table })
-type _17q = Expect<Equal<Data<typeof ord>, Plain>>
+type _17q = Expect<Equal<Data<typeof ord>, Wide>>
 const ord2 = supabase
   .from('messages')
   .select('id, channels(id)')

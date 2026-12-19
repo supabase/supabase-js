@@ -206,29 +206,33 @@ export type RefFacts<O> =
     : {}
 
 // An order of an embed by a set-returning computed field removes the embedded row when its set is empty: the planner's
-// entry for the order says so (`removes`), and the embed is widened like the one a filter names. The entry is the one
-// `OrderColumn` looks up, so it exists for the same case only: the column of one literal table of the select (an order
-// that can't be pinned to an embed is not planned, and the root's removes nothing). A union of entries removes when any
-// member does.
+// entry for the order says so (`removes`), and the embed is widened like the one a filter names (`RefFacts`). What is
+// not proven to remove nothing is widened, since a type never proves non-null what PostgreSQL can return as NULL: only
+// the column of one literal table that the option bag always names (`OrderColumn` checks it against that embed), a
+// literal column, and an entry that is planned and none of whose members removes, keep the embed as it is. A table
+// that is not a literal, a union of tables, a bag that may not name one (the order then goes to the root or to the
+// embed), a column that is not a literal and a column the planner has no entry for (or rejects) all widen. An order
+// that names no embed at all is the root's, which removes no embed.
+type KeepsRows<En> = [En] extends [never]
+  ? false
+  : false extends (En extends { removes: true } ? false : En extends { ok: true } ? true : false)
+    ? false
+    : true
 export type OrderFacts<B extends BState, C extends string, O> =
   HasRef<O> extends false
     ? {}
     : HitsRoot<O> extends true
-      ? {}
+      ? RefFacts<O>
       : RefTables<O> extends infer T extends string
         ? true extends IsDynamic<T>
-          ? {}
+          ? RefFacts<O>
           : IsOne<T> extends true
-            ? true extends (
-                OrderEntry<B, C, T> extends infer En
-                  ? En extends { removes: true }
-                    ? true
-                    : false
-                  : never
-              )
+            ? true extends IsDynamic<C>
               ? RefFacts<O>
-              : {}
-            : {}
+              : KeepsRows<OrderEntry<B, C, T>> extends true
+                ? {}
+                : RefFacts<O>
+            : RefFacts<O>
         : {}
 
 // A `filter` written under `referencedTable` T filters the embed its column names below T: PostgREST reads the key

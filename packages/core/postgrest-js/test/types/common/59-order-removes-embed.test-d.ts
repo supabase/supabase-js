@@ -85,3 +85,73 @@ const later = supabase
   .eq('id', 1)
   .limit(1)
 type _59j = Expect<Equal<Data<typeof later>, { id: number; channels: { id: number } | null }[]>>
+
+// an order that can't be pinned to one embed and one planned column may be the one that removes a row: the embeds it may
+// name are widened, as a filter that can't be placed does
+declare const table: string
+declare const tables: 'channels' | 'channels.channel_details'
+declare const anyColumn: string
+declare const maybe: { referencedTable?: 'channels' }
+declare const absent: { referencedTable: 'channels' } | undefined
+declare const maybeAny: { referencedTable?: string }
+
+// a table that is not a literal can be any embed: every left-joined to-one one is widened
+const dynamicTable = supabase
+  .from('messages')
+  .select('id, channels(id, channel_details(id))')
+  .order('slug', { referencedTable: table })
+type _59k = Expect<
+  Equal<
+    Data<typeof dynamicTable>,
+    { id: number; channels: { id: number; channel_details: { id: number } | null } | null }[]
+  >
+>
+const maybeAnyTable = supabase.from('messages').select('id, channels(id)').order('slug', maybeAny)
+type _59l = Expect<
+  Equal<Data<typeof maybeAnyTable>, { id: number; channels: { id: number } | null }[]>
+>
+
+// a union of literals widens each embed it names
+const unionTables = supabase
+  .from('messages')
+  .select('id, channels(id, channel_details(id))')
+  .order('slug', { referencedTable: tables })
+type _59m = Expect<
+  Equal<
+    Data<typeof unionTables>,
+    { id: number; channels: { id: number; channel_details: { id: number } | null } | null }[]
+  >
+>
+
+// a column that is not a literal can be the field that removes
+const dynamicColumn = supabase
+  .from('messages')
+  .select('id, channels(id)')
+  .order(anyColumn, { referencedTable: 'channels' })
+type _59n = Expect<
+  Equal<Data<typeof dynamicColumn>, { id: number; channels: { id: number } | null }[]>
+>
+
+// an option bag that may not name the table orders the root or the embed: the embed is widened
+const maybeTable = supabase.from('messages').select('id, channels(id)').order('slug', maybe)
+type _59o = Expect<
+  Equal<Data<typeof maybeTable>, { id: number; channels: { id: number } | null }[]>
+>
+const absentTable = supabase.from('messages').select('id, channels(id)').order('slug', absent)
+type _59p = Expect<
+  Equal<Data<typeof absentTable>, { id: number; channels: { id: number } | null }[]>
+>
+const mixedTable = supabase
+  .from('messages')
+  .select('id, channels(id)')
+  .order('slug', Math.random() > 0.5 ? { referencedTable: 'channels' } : {})
+type _59q = Expect<
+  Equal<Data<typeof mixedTable>, { id: number; channels: { id: number } | null }[]>
+>
+
+// no embed named: the root's order, still removing nothing
+const noTable = supabase
+  .from('messages')
+  .select('id, channels(id)')
+  .order('id', { ascending: false })
+type _59r = Expect<Equal<Data<typeof noTable>, { id: number; channels: { id: number } }[]>>
