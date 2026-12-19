@@ -1856,13 +1856,13 @@ describe('postgrest-planner', () => {
           embeds.flatMap((e) => [`${e.path.join('.')}:${e.reason}`, ...walk(e.shape.embeds)])
         return walk(p.shape!.embeds)
       }
-      const post = (relation: string, select: string, extra = '') =>
+      const post = (relation: string, select: string, extra = '', body: object = { id: 3 }) =>
         ok(
           planner.plan(catalog, {
             method: 'POST',
             url: `/${relation}?select=${select}${extra}`,
             headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-            body: JSON.stringify({ id: 3 }),
+            body: JSON.stringify(body),
           })
         )
       const read = (relation: string, select: string, extra = '') =>
@@ -1873,10 +1873,27 @@ describe('postgrest-planner', () => {
         const p = post('channel_details', direct)
         expect(verdict(only(p))).toEqual(['channels', 'one', true, 'write', true])
         expect(reasonsOf(p)).toEqual(['channels:write', 'channels.channel_details:inner-join'])
-        // it outranks `filtered`, as the guard for the written relation itself does
+        // it outranks `filtered`, as the guard for the written relation itself does. PostgREST skips the ranges of a
+        // mutation (`addRanges`), so the removal is a filter of the embed: the equivalent read is `filtered`
+        const filter = '&channels.channel_details.id=eq.1'
+        expect(reasonsOf(post('channel_details', direct, filter))).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+        ])
+        expect(reasonsOf(read('channel_details', direct, filter))).toEqual([
+          'channels:filtered',
+          'channels.channel_details:inner-join',
+        ])
+        // a limit of 0 is no removal in a mutation: not even `filtered`
         expect(
-          reasonsOf(post('channel_details', direct, '&channels.channel_details.limit=0'))
-        ).toEqual(['channels:write', 'channels.channel_details:inner-join'])
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id))',
+              '&channels.messages.limit=0'
+            )
+          )
+        ).toEqual(['channels:nested-inner', 'channels.messages:array'])
         // a read has no statement snapshot: the same select is `nested-inner`
         expect(reasonsOf(read('channel_details', direct))).toEqual([
           'channels:nested-inner',
@@ -1935,6 +1952,164 @@ describe('postgrest-planner', () => {
         expect(reasonsOf(read('channel_details', select))).toEqual([
           'channels:nested-inner',
           'channels.messages:array',
+        ])
+      })
+
+      it('makes a computed relationship `write`: its body reads tables its declared relation does not name', () => {
+        // a function can read any table, the written one included, whatever relation it returns: a statement cannot
+        // tell what it finds, so no declaration may call the embed present
+        expect(reasonsOf(post('computed_parents', 'id,computed_child(id)'))).toEqual([
+          'computed_child:write',
+        ])
+        expect(reasonsOf(read('computed_parents', 'id,computed_child(id)'))).toEqual([
+          'computed_child:computed',
+        ])
+        // a function that returns one composite always yields a row, whatever it reads
+        expect(reasonsOf(post('computed_parents', 'id,computed_only_child(id)'))).toEqual([
+          'computed_only_child:single-composite',
+        ])
+      })
+
+      it('reaches the embed above a computed `!inner` descendant', () => {
+        const select = 'id,users(username,function_using_setof_rows_one!inner(id))'
+        expect(reasonsOf(post('messages', select))).toEqual([
+          'users:write',
+          'users.function_using_setof_rows_one:inner-join',
+        ])
+        expect(reasonsOf(read('messages', select))).toEqual([
+          'users:nested-inner',
+          'users.function_using_setof_rows_one:inner-join',
+        ])
+        // through a chain of consecutive `!inner` joins
+        expect(
+          reasonsOf(
+            post(
+              'messages',
+              'id,users(username,messages!inner(id,users!inner(function_using_setof_rows_one!inner(id))))'
+            )
+          )[0]
+        ).toBe('users:write')
+        // a function that returns one composite finds a row whatever it reads
+        expect(
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id,function_returning_single_row!inner(id)))'
+            )
+          )
+        ).not.toContain('channels:write')
+      })
+
+      it('counts the junction table of a many-to-many `!inner` descendant as read', () => {
+        const select = 'product_id,products(id,categories!inner(id))'
+        const row = { product_id: 1, category_id: 1 }
+        expect(reasonsOf(post('product_categories', select, '', row))).toEqual([
+          'products:write',
+          'products.categories:array',
+        ])
+        expect(reasonsOf(read('product_categories', select))).toEqual([
+          'products:nested-inner',
+          'products.categories:array',
+        ])
+      })
+
+      describe('with a table that has children by ordinary inheritance', () => {
+        // a foreign key is not inherited and a scan of the parent returns the rows of its children: a row the statement
+        // writes into a child is one the scan of the parent would read, and is as invisible to it
+        let inherited: number
+        beforeAll(() => {
+          const supp = JSON.parse(supplementaryText())
+          supp.inheritanceParents = [{ schema: 'public', name: 'channel_details' }]
+          inherited = loaded(planner.load({ ...baseInput(), supplementary: supp })).handle
+        })
+        afterAll(() => planner.freeCache(inherited))
+        const run = (method: 'GET' | 'POST', relation: string, select: string) =>
+          ok(
+            planner.plan(inherited, {
+              method,
+              url: `/${relation}?select=${select}`,
+              headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+              ...(method === 'POST' ? { body: JSON.stringify({ id: 3 }) } : {}),
+            })
+          )
+
+        it('makes the embed of such a table, and the one above its `!inner` chain, `write`', () => {
+          expect(reasonsOf(run('POST', 'channels', 'id,channel_details(id)'))).toEqual([
+            'channel_details:write',
+          ])
+          expect(reasonsOf(run('GET', 'channels', 'id,channel_details(id)'))).toEqual([
+            'channel_details:inverse-o2o',
+          ])
+          const chain = 'id,channels(id,channel_details!inner(id))'
+          expect(reasonsOf(run('POST', 'messages', chain))).toEqual([
+            'channels:write',
+            'channels.channel_details:inner-join',
+          ])
+          expect(reasonsOf(run('GET', 'messages', chain))).toEqual([
+            'channels:nested-inner',
+            'channels.channel_details:inner-join',
+          ])
+        })
+      })
+    })
+
+    describe('a set-returning computed field', () => {
+      // an empty set in the projection (or the ordering) of a query removes its row: the row of an embed, and with
+      // `!inner` the row above it. The planner cannot call such a value a column, whatever wraps it
+      const friend = (items: string, extra = '') =>
+        plan(catalog, `/best_friends?select=id,friend:users!second_user(${items})${extra}`)
+      const friendFields = (p: PlanSuccess) =>
+        embedsOf(p)[0].shape.fields.map((f) => [f.name, f.provenance.kind])
+
+      it('stays unresolved through a cast, a JSON path and an aggregate', () => {
+        expect(friendFields(friend('username,get_user_messages'))).toEqual([
+          ['username', 'plain'],
+          ['get_user_messages', 'unresolved'],
+        ])
+        for (const item of [
+          'get_user_messages::text',
+          'get_user_messages->a',
+          'get_user_messages->>a',
+          'get_user_messages.count()',
+          'get_user_messages.count()::text',
+        ]) {
+          const fields = friendFields(friend(`username,${item}`))
+          expect(fields[1][1]).toBe('unresolved')
+        }
+        // another computed field, and a cast of a column, are what they were
+        expect(friendFields(friend('username,status::text'))[1][1]).toBe('cast')
+      })
+
+      it('removes the row of the embed it orders: `filtered`, and the embed above an `!inner` chain with it', () => {
+        expect(verdict(only(friend('username')))).toEqual([
+          'friend',
+          'one',
+          false,
+          'fk-proven',
+          true,
+        ])
+        expect(verdict(only(friend('username', '&friend.order=get_user_messages.asc')))).toEqual([
+          'friend',
+          'one',
+          true,
+          'filtered',
+          true,
+        ])
+        // an order of columns does not remove rows, nor does a to-one related order
+        expect(verdict(only(friend('username', '&friend.order=username.desc')))).toEqual([
+          'friend',
+          'one',
+          false,
+          'fk-proven',
+          true,
+        ])
+        // the removal of an `!inner` descendant is carried to the left-joined embed above the chain
+        const chain = plan(
+          catalog,
+          '/messages?select=id,c:channels(id,channel_details(id,channels!inner(id)))&c.channel_details.channels.order=get_messages.asc'
+        )
+        expect(embedsOf(chain)[0].shape.embeds.map(verdict)).toEqual([
+          ['c.channel_details', 'one', true, 'filtered', false],
         ])
       })
     })

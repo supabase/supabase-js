@@ -34,6 +34,7 @@ module Planner.ResultShape
 
 import Data.Aeson (Value (..), object, (.=))
 import Data.Aeson.Types (Pair)
+import qualified Data.Aeson.KeyMap as KM
 import Data.Either (isRight)
 import qualified Data.HashMap.Strict as HM
 import qualified Data.HashMap.Strict.InsOrd as HMI
@@ -55,7 +56,7 @@ import PostgREST.Plan (ActionPlan (..), CrudPlan (..), DbActionPlan (..))
 import PostgREST.Plan.CallPlan (CallPlan (..))
 import qualified PostgREST.Plan.MutatePlan as MP
 import qualified PostgREST.Plan.ReadPlan as RP
-import PostgREST.Plan.Types (CoercibleField (..), CoercibleFilter (..), CoercibleLogicTree (..), CoercibleSelectField (..), RelSelectField (..), SpreadSelectField (..), SpreadType (..))
+import PostgREST.Plan.Types (CoercibleField (..), CoercibleFilter (..), CoercibleLogicTree (..), CoercibleOrderTerm (..), CoercibleSelectField (..), RelSelectField (..), SpreadSelectField (..), SpreadType (..))
 import PostgREST.RangeQuery (allRange, hasLimitZero, rangeOffset)
 import PostgREST.SchemaCache (SchemaCache (..))
 import PostgREST.SchemaCache.Identifiers (QualifiedIdentifier (..))
@@ -224,12 +225,24 @@ data Env = Env
 -- any other table are visible, and a key proven by a validated NOT NULL foreign key finds its row, as in a read.
 --
 -- The schema cache has no view key dependencies, so what a view reads is unknown: a view on either side keeps the
--- embed nullable. A relation the cache does not know is treated alike.
+-- embed nullable. A relation the cache does not know is treated alike. So is a table with children by ordinary
+-- inheritance (when the catalog lists them): a scan of it returns the rows of its children, and the statement may be
+-- writing one of those, whose table the parent does not name.
 embedHidden :: Ctx -> QualifiedIdentifier -> QualifiedIdentifier -> Bool
-embedHidden Ctx{cxTables} mutated target =
-  target == mutated || isViewOrUnknown mutated || isViewOrUnknown target
+embedHidden Ctx{cxTables, cxSupp} mutated target =
+  target == mutated || isViewOrUnknown mutated || isViewOrUnknown target || maybe False (`isInheritanceParent` target) cxSupp
   where
     isViewOrUnknown qi = maybe True tableIsView (HM.lookup qi cxTables)
+
+-- | Whether the join of a node of a mutation's read plan can miss the row the statement writes: the relation it
+-- reads can be hidden (see 'embedHidden'), and so can what its relationship reads besides. A computed relationship
+-- calls a function that can read any table, the written one included, whatever relation it returns (only a function
+-- that returns one composite yields a row whatever it reads). A many-to-many embed reads its junction table too.
+nodeHidden :: Ctx -> QualifiedIdentifier -> RP.ReadPlan -> Bool
+nodeHidden ctx mutated rp = embedHidden ctx mutated (RP.from rp) || case RP.relToParent rp of
+  Just r@ComputedRelationship{} -> not (computedReturnsSingleComposite ctx r)
+  Just Relationship{relCardinality = M2M Junction{junTable}} -> embedHidden ctx mutated junTable
+  _ -> False
 
 -- | Where a node sits: what its children need to name themselves and to know what encloses them.
 data Parent = Parent
@@ -325,14 +338,35 @@ entryCount JsonEmbed{} _ = 1
 entryCount Spread{} (Node rp kids) = length (RP.select rp) + sum [entryCount s k | (s, k) <- pairKids (RP.relSelect rp) kids]
 
 -- | Whether the rows of a read plan can be removed by the request itself: a filter, an offset or a limit of 0.
-removesRows :: RP.ReadPlan -> Bool
-removesRows rp = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+-- An order term that is a computed field returning a set removes the row too: a set-returning function in the ORDER BY
+-- of the subquery of an embed makes the row appear once per element, and none for an empty set (a function the catalog
+-- does not tell is treated as one).
+removesRows :: Ctx -> RP.ReadPlan -> Bool
+removesRows ctx rp =
+  not (null (RP.where_ rp))
+    || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+    || any (orderRemovesRows ctx (RP.from rp)) (RP.order rp)
+
+-- | Whether an order term of a read of @rel@ can be a set-returning computed field. A column of that name wins.
+orderRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleOrderTerm -> Bool
+orderRemovesRows Ctx{cxTables, cxSupp, cxSearchPath} rel = \case
+  CoercibleOrderTerm{coField = CoercibleField{cfName}} -> case HM.lookup rel cxTables of
+    Nothing -> True
+    Just table
+      | isJust (HMI.lookup cfName (tableColumns table)) -> False
+      | otherwise -> case cxSupp of
+          Nothing -> True
+          Just supp -> case findComputedField supp cxSearchPath rel cfName of
+            Absent -> False
+            Found SuppFunction{sfReturns = SuppReturn{srSetof}} -> srSetof
+            _ -> True
+  _ -> False
 
 -- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, removes rows: its
 -- INNER JOIN carries the removal up to the embed that is left-joined above the chain.
-innerRemovesRows :: ReadPlanTree -> Bool
-innerRemovesRows (Node rp kids)
-  | RP.relJoinType rp == Just JTInner = removesRows rp || any innerRemovesRows kids
+innerRemovesRows :: Ctx -> ReadPlanTree -> Bool
+innerRemovesRows ctx (Node rp kids)
+  | RP.relJoinType rp == Just JTInner = removesRows ctx rp || any (innerRemovesRows ctx) kids
   | otherwise = False
 
 -- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, reads a relation
@@ -340,7 +374,7 @@ innerRemovesRows (Node rp kids)
 -- row for what the statement writes, and carries the removal up to the embed that is left-joined above the chain.
 innerHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
 innerHidden ctx mutated (Node rp kids)
-  | RP.relJoinType rp == Just JTInner = embedHidden ctx mutated (RP.from rp) || any (innerHidden ctx mutated) kids
+  | RP.relJoinType rp == Just JTInner = nodeHidden ctx mutated rp || any (innerHidden ctx mutated) kids
   | otherwise = False
 
 -- | One embed: how it is joined, whether its value can be null, what it merges or nests, and its own shape.
@@ -375,7 +409,7 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
     -- joined with INNER JOIN drops the row of this embed when it has no match, and so does a child that a chain of
     -- consecutive @!inner@ joins leaves with no row: a filter, an offset or a limit of 0 on any @!inner@ descendant of the
     -- chain removes the rows that decide the join of this embed, so no declaration may call it present.
-    filtered = removesRows rp || any innerRemovesRows kids
+    filtered = removesRows ctx rp || any (innerRemovesRows ctx) kids
     nestedInner = any ((== Just JTInner) . RP.relJoinType . rootLabel) kids
     (ownNullable, ownReason)
       | not toOne = (False, "array")
@@ -383,7 +417,7 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
       -- the embed reads the written relation, or an @!inner@ descendant of its chain does: that join drops the row of
       -- this embed (a declaration cannot say what the statement hides, so @write@ is not claimable)
-      | Just mutated <- evWrite, embedHidden ctx mutated rel || any (innerHidden ctx mutated) kids = (True, "write")
+      | Just mutated <- evWrite, nodeHidden ctx mutated rp || any (innerHidden ctx mutated) kids = (True, "write")
       -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
       -- from the trace (only reason @function-rows@) must not see these
       | pFunctionRows par, filtered = (True, "filtered")
@@ -757,12 +791,21 @@ unresolvedExpr reason = Expr Nothing Nothing True (unresolved reason) False
 unresolved :: Text -> Value
 unresolved reason = object ["kind" .= str "unresolved", "reason" .= reason]
 
+-- | Whether a value is a computed field that returns a set (see 'baseExpr'). Its empty set removes the row of the
+-- query, so no cast, JSON path, representation or aggregate may give it a type: it stays unresolved, the way the bare
+-- field is, and the select item that holds it is refused whatever wraps it.
+returnsSet :: Expr -> Bool
+returnsSet e = case eProv e of
+  Object o | Just (String "unresolved") <- KM.lookup "kind" o, Just (String reason) <- KM.lookup "reason" o -> " returns a set" `T.isSuffixOf` reason
+  _ -> False
+
 -- | @->@ keeps json/jsonb, @->>@ is text. Upstream reads a column of any other type, and every field it
 -- cannot find in a table (the attributes of a standalone composite, @OUT@ columns, computed fields), as
 -- @to_jsonb(col)->...@ (@cfToJson@, @resolveTypeOrUnknown@ in @Plan.hs@), which is @jsonb@. A JSON path is
 -- nullable whatever it reads: the key or index may be absent.
 applyJsonPath :: Bool -> [JsonOperation] -> Expr -> Expr
 applyJsonPath _ [] e = e
+applyJsonPath _ _ e | returnsSet e = e
 applyJsonPath toJson path e =
   Expr
     (Just resultType)
@@ -791,11 +834,13 @@ jsonPathSteps = map step
 -- | A data representation maps the column to the output format (json). Upstream does not say what the
 -- mapping function returns, so the value is nullable json. (Untested: the fixture has no representations.)
 applyRepresentation :: Text -> Expr -> Expr
+applyRepresentation _ e | returnsSet e = e
 applyRepresentation fn e =
   Expr (Just "json") Nothing True (object ["kind" .= str "representation", "of" .= eProv e, "function" .= fn]) False
 
 applyCast :: Ctx -> Maybe Text -> Expr -> Expr
 applyCast _ Nothing e = e
+applyCast _ _ e | returnsSet e = e
 applyCast ctx (Just c) e = case resolveCastType ctx c of
   CastUnknown -> unresolvedExpr ("no type named " <> c <> " is known to the catalog")
   CastUncovered -> unresolvedExpr ("the catalog does not cover every schema of the search path, so the type named " <> c <> " cannot be told")
@@ -991,6 +1036,7 @@ domainBase types spelling = case typeInfo types spelling of
 -- | @count@ is @int8@ and never null; every other aggregate is null over an empty group. An input type the
 -- aggregate does not exist for (@min@ of a @uuid@) is unresolved: Postgres refuses the request.
 applyAggregate :: AggregateFunction -> Expr -> Expr
+applyAggregate _ e | returnsSet e = e
 applyAggregate fn e = case fn of
   Count -> Expr (Just "int8") Nothing False prov False
   _ -> case eBase e <|> eType e of -- a domain aggregates as its base type

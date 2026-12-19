@@ -665,10 +665,18 @@ row the interception returns: each column's own type, and `null`, except a value
 a to-one embed stays nullable. An `!inner` embed at the root keeps its type: the inner join drops a response row without a
 match. A view whose only `INSTEAD` rule for a statement is conditional refuses that statement (PostgreSQL needs an
 unconditional rule or an `INSTEAD OF` trigger), so the types offer no `Insert` or `Update` for it, and the triggers and rules of the views below it are not consulted for that statement. A view above such a view is not covered: it still gets the statement from PostgreSQL's `pg_relation_is_updatable`, which does not look at conditional rules, and the statement fails at the database (a known limit). `delete()` has no type-level gate: the statement stays callable and PostgreSQL refuses it at run time.
-PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, so the one case
-it can miss is an embed of the written relation itself (a self-referential key, or a row the same statement inserts): that
-embed stays nullable (planner reason `write`). The same holds when the embed target or the written relation is a view,
-since the schema cache does not say which tables a view reads. A view that sits below an embed of the write is read like
+PostgREST reads the embeds of a write from the physical tables under the snapshot of the write statement, which cannot see the
+rows the statement writes. An embed of the written relation itself (a self-referential key, or a row the same statement
+inserts) stays nullable (planner reason `write`). So does a to-one embed above an `!inner` descendant that can miss the
+written row, through consecutive `!inner` joins: the inner join drops the row of every embed above the chain, and the
+descendant keeps its own reason (`inner-join`, `array`). A descendant can miss it when it reads the written relation,
+when it is a computed relationship (its function can read any table, whatever relation it returns; only a function that
+returns one composite yields a row whatever it reads, and a computed embed that is not one is `write` itself), when it
+scans a table that has children by ordinary inheritance (a scan returns the rows of its children, and the statement may
+write one), or when it is a many-to-many embed whose junction table is the written one. These are conservative: an
+update can still find the old row of a relation it changes, and the embed stays nullable where it might be present. The
+same holds when the embed target or the written relation is a view, since the schema cache does not say which tables a
+view reads. A view that sits below an embed of the write is read like
 on a read, and its embeds are traced the same way. A filter or a `referencedTable` option on the embed widens it, as on a
 read. `limit` and `range` widen conservatively: PostgREST v16.8 applies no range to a mutation (`addRanges` skips them),
 but the type does not rely on that.

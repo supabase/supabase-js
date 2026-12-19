@@ -331,13 +331,16 @@ describe('order columns', () => {
         'order|r|public|messages|id|ctid',
         'order@messages|r|public|users|username, messages(id)|xmin',
         'order|r|public|messages|id|message_channel',
-        'order@messages|r|public|users|username, messages(id)|message_channel',
         // an embed named as a column
         'order|r|public|messages|id, channels(id)|channels',
         'order@messages|r|public|users|username, messages(id, channels(id))|channels',
       ]) {
         expect([key, entry(key)]).toEqual([key, expect.stringContaining('{ ok: true }')])
       }
+      // the set of one that orders an embed can be empty, which removes the row of the embed: the entry says so
+      expect(
+        entry('order@messages|r|public|users|username, messages(id)|message_channel')
+      ).toContain('{ ok: true; removes: true }')
       // an order before the select of an rpc or a mutation has no entry: the later select decides
       expect(result.text).not.toMatch(/'order@messages\|[fw]\|[^']*\|\*\|nope'/)
       expect(entry('order@messages|w|public|users|username, messages(id)|status')).toContain(

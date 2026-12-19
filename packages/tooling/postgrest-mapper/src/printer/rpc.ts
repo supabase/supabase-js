@@ -361,8 +361,15 @@ export type OperandInput =
     }
 
 type OperandType =
-  | { type: string; embed?: string[]; kind?: 'embed'; expr?: string; jnull?: string }
-  | { ok: true }
+  | {
+      type: string
+      embed?: string[]
+      kind?: 'embed'
+      expr?: string
+      jnull?: string
+      removes?: true
+    }
+  | { ok: true; removes?: true }
   | { error: string }
 
 /** The columns every table has and PostgREST's catalog doesn't list. */
@@ -404,7 +411,16 @@ function operandTypeOf(
       prov.reason === 'the function returns a scalar' ||
       SYSTEM_COLUMNS.has(filter.column) ||
       (what === 'order column' && SET_FUNCTION_REASON.test(prov.reason))
-    if (unknowable) return { type: 'unknown', ...embed }
+    // an order by a computed field that returns a set (or may: the catalog does not tell) removes the row of the embed it
+    // orders when the set is empty, which a consumer has to know to keep that embed nullable (the order of the root
+    // removes no embed)
+    const removes =
+      what === 'order column' &&
+      filter.embed.length > 0 &&
+      (SET_FUNCTION_REASON.test(prov.reason) ||
+        plan.degraded.some((d) => d.startsWith('computed-field:')))
+    if (unknowable)
+      return { type: 'unknown', ...embed, ...(removes ? { removes: true as const } : {}) }
     return { error: `unresolved ${what} \`${operand}\`: ${prov.reason}` }
   }
   // what a select of the column returns, without its NULL: through the traces and the declarations of the column or of
@@ -455,7 +471,9 @@ function operandOutcome(
   )
   // an order column is accepted or not: the planner validated it as an order, the filter on it resolved the column.
   // The type it resolved is not printed, so what a declaration did to it did not reach the output
-  if (order && !('error' in typed)) return { ok: true }
+  if (order && !('error' in typed)) {
+    return 'removes' in typed && typed.removes ? { ok: true, removes: true } : { ok: true }
+  }
   context.overrides.record(applied)
   return typed
 }
@@ -464,7 +482,7 @@ const operandMembers = (t: OperandType): string[] =>
   'error' in t
     ? [`error: ${quoteDouble(t.error)}`]
     : 'ok' in t
-      ? ['ok: true']
+      ? ['ok: true', ...(t.removes ? ['removes: true'] : [])]
       : [
           `type: ${t.type}`,
           ...(t.embed ? [`embed: ${tuple(t.embed)}`] : []),
@@ -475,8 +493,8 @@ const operandMembers = (t: OperandType): string[] =>
 
 /**
  * `interface SupabaseOperands { ... }`, indented for `declare global { ... }`, entries sorted by key (the first of a
- * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` or `{ error }` for an
- * `.order()` column (the key starts with `order|`); an RPC's is `{ calls }` matched by the same dispatch as the call.
+ * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` (`{ ok: true; removes: true }` when the column is a computed field that returns a set: an empty set removes the row of the embed it orders) or `{ error }` for an
+ * `.order()` column (the key starts with `order|` or `order@`); an RPC's is `{ calls }` matched by the same dispatch as the call.
  * Empty without entries.
  */
 export function printOperands(context: SelectsContext, entries: readonly OperandInput[]): string {
