@@ -57,6 +57,7 @@ import { defaultFs } from '../schema/snapshot'
 import type { AcquiredSchema, SchemaDeps, SchemaFs, SchemaSource } from '../schema'
 import { createTracer } from '../tracer'
 import type { Tracer } from '../tracer'
+import { WarnedRequests } from '../warned'
 import {
   FAILING_COVERAGE,
   type CoverageEntry,
@@ -229,8 +230,11 @@ export type RpcAnswer = 'rows' | 'other' | 'mixed'
  * A finding that names the calls of its rpc root (`CoverageEntry.rpc`) is dropped when `answerOf` says each of them is
  * planned and answers with a set: a root filter, `limit`, `range` or `order` keeps its array and its row type. It is a
  * warning, not a finding, when no call is known to answer with anything else but some answer with a set for the key sets
- * they may send (`mixed`): which one the request takes depends on a key whose value the scanner does not see, so only
- * a finding that every key set gives is a failure.
+ * they may send (`mixed`), or the finding is one that only some key sets give (`CoverageEntry.partial`): which one the
+ * request takes depends on a key whose value the scanner does not see, so only a finding that every key set gives is a
+ * failure. That warning is a warning of the request like any the scanner
+ * gives (`WarnedRequests`): a finding of the same request (`CoverageEntry.request`) that takes effect after it is no
+ * finding, and one that takes effect before it stands.
  */
 export function judgeCoverage(
   entries: readonly CoverageEntry[],
@@ -241,9 +245,35 @@ export function judgeCoverage(
   const failures: CoverageFinding[] = []
   const warnings: string[] = []
   const used = new Set<number>()
-  for (const entry of entries) {
-    const answers = entry.rpc?.map(answerOf)
-    if (answers?.every((a) => a === 'rows')) continue
+  const answered = entries.map((entry) => entry.rpc?.map(answerOf))
+  // a finding that only some key sets give is a warning of its request, which is not traced further: what takes effect
+  // on it after the warning is no finding (`WarnedRequests`, as the scanner reads its own warnings)
+  const mixed = entries.map((entry, i) => {
+    const answers = answered[i]
+    return (
+      FAILING_COVERAGE.has(entry.kind) &&
+      answers !== undefined &&
+      !answers.every((a) => a === 'rows') &&
+      (entry.partial || !answers.includes('other'))
+    )
+  })
+  const warned = new WarnedRequests<string>()
+  entries.forEach((entry, i) => {
+    if (mixed[i] && entry.request) warned.warn(entry.request.id, entry.request.at)
+  })
+  entries.forEach((entry, i) => {
+    const answers = answered[i]
+    if (answers?.every((a) => a === 'rows')) return
+    if (entry.request && FAILING_COVERAGE.has(entry.kind)) {
+      // the entry that warns is the first warning of its request, or one that comes later and is not reported twice
+      const first = warned.first(entry.request.id)
+      if (
+        first !== undefined &&
+        (mixed[i] ? entry.request.at > first : entry.request.at >= first)
+      ) {
+        return
+      }
+    }
     const { fileName, line, column } = entry.location
     const where = `${displayPath(projectDir, fileName)}:${line}:${column}`
     const text = `${entry.kind}: ${entry.reason}`
@@ -252,9 +282,9 @@ export function judgeCoverage(
     )
     if (!FAILING_COVERAGE.has(entry.kind)) {
       warnings.push(`${where} ${text}`)
-    } else if (answers && !answers.includes('other')) {
+    } else if (mixed[i]) {
       warnings.push(
-        `${where} escaped-builder: ${entry.reason}, unless the call is sent with a key set that answers with a set: the key sets it may send depend on a value the scanner does not see`
+        `${where} escaped-builder: ${entry.reason}, unless the call is sent with a key set that answers with a set${entry.partial ? ' or sends nothing' : ''}: the key sets it may send depend on a value the scanner does not see`
       )
     } else if (accepted >= 0) {
       used.add(accepted)
@@ -272,7 +302,7 @@ export function judgeCoverage(
         message: text,
       })
     }
-  }
+  })
   dispositions.forEach((d, index) => {
     if (!used.has(index)) {
       warnings.push(`the unresolved option accepts ${d.kind} in ${d.file}, which has none`)

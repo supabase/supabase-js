@@ -344,16 +344,18 @@ describe('a discarded match', () => {
     ).toEqual([])
   })
 
-  it('keeps the properties that may be sent', () => {
+  // round 38: a property that may be `undefined` is not a change that every key set gives, so it is a warning of the
+  // request and ends what is traced of it: it comes last
+  it('keeps the properties that are sent', () => {
     expect(
       grade(`
         const q = supabase.from('messages').select('id,channels(id)')
         q.match({ 'channels.id': 1 })
-        q.match({ 'channels.id': maybe })
         q.match({ id: undefined, 'channels.id': 2 })
+        q.match({ 'channels.id': maybe })
         await q
       `)
-    ).toEqual(widening(5, 6, 7))
+    ).toEqual(widening(5, 6))
   })
 
   it('is not a change when nothing is sent, for a single-row rpc call too', () => {

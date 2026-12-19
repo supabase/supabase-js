@@ -261,7 +261,8 @@ describe('F4: computed keys and followed undefined follow the same rule', () => 
       )
     )
     expect(escaped(r)).toEqual([4])
-    expect(selects(r)).toEqual(['f|*|f(p):POST|*'])
+    // round 38: a flag of a changed object is no proof of absence, so the head may be set: both methods
+    expect(selects(r)).toEqual(['f|*|f(p):HEAD|*', 'f|*|f(p):POST|*'])
   })
 
   it('reads an rpc head that is an undefined const nothing else changes as absent', () => {
@@ -320,26 +321,31 @@ describe('F7: the options an rpc call or a select is given', () => {
   const rpc = (...lines: string[]) =>
     scan(program('async function f() {', ...lines.map((l) => `  ${l}`), '}'))
 
-  it('plans GET and POST for options read through a member of a const read once', () => {
+  it('plans every method for options read through a member of a const read once, quietly', () => {
     const r = rpc(
       'const config = { options: { get: true } }',
       "await supabase.rpc('get_status', { name_param: 'x' }, config.options)"
     )
+    // round 38: an object a member path reaches is not proven (`classify`: no member paths of two levels), so its flags
+    // are not either
     expect(selects(r)).toEqual([
       'f|*|get_status(name_param):GET|*',
+      'f|*|get_status(name_param):HEAD|*',
       'f|*|get_status(name_param):POST|*',
     ])
     expect(escaped(r)).toEqual([])
   })
 
-  it('plans GET and POST and warns for options read through a member of a held const', () => {
+  it('plans every method and warns for options read through a member of a held const', () => {
     const r = rpc(
       'const config = { options: { get: true } }',
       'console.log(config)',
       "await supabase.rpc('get_status', { name_param: 'x' }, config.options)"
     )
+    // round 38: the flags of options a held object may have changed are no proof either
     expect(selects(r)).toEqual([
       'f|*|get_status(name_param):GET|*',
+      'f|*|get_status(name_param):HEAD|*',
       'f|*|get_status(name_param):POST|*',
     ])
     expect(escaped(r)).toEqual([4])

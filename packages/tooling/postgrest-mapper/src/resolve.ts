@@ -164,46 +164,122 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
 }
 
 /**
- * Where a value the scanner reads comes from, and how far the static type of the value follows it:
- * - `literal`: a literal the scanner reads, written inline or through unannotated `const`s, whose type derives from it;
- *   a member read out of an object that nothing else reads (`readOnce`) is one;
- * - `changed`: the same, but read out of an object that something else reads (a held object, or an export, or another
- *   file's) and so may have changed since it was written: the literal is a candidate, nothing more;
- * - `opaque`: the type is independent of any literal the scanner sees (a parameter, a call, a `let`, an annotated
- *   `const`, a member the scanner cannot follow, a conditional).
- * `held` is whether something may have changed the object that `node` is (an object read elsewhere, or an export),
- * which only matters for the value that is an object. A primitive reached without a member is immutable, so it is never
- * `changed`. Precision loss: an object read again is `changed`, though the read may not change it.
+ * How far a `const` is read, which is how far something else may reach what it holds: by the one use being resolved
+ * only (`once`), by the file elsewhere too (`shared`), or by the world (`public`: an export, or a binding of another
+ * file, which anything may read and change).
+ */
+export type Reach = 'once' | 'shared' | 'public'
+
+/** How far the file reads the `const` a binding is, as the scanner counts the reads of a file */
+export type Access = (binding: Binding) => Reach
+
+/**
+ * A primitive literal: a string (a template without substitutions too), number (`-1` too, which TypeScript reads as the
+ * literal type it is), boolean, `null` or `undefined`.
+ */
+export function isPrimitive(node: Node, scope: Scope): boolean {
+  const n = unwrapValue(node)
+  switch (n.type) {
+    case 'Literal':
+      return n.regex === undefined
+    case 'TemplateLiteral':
+      return (n.expressions as Node[]).length === 0
+    case 'UnaryExpression': {
+      const argument = n.argument as Node
+      return (
+        (n.operator === '-' || n.operator === '+') &&
+        argument.type === 'Literal' &&
+        typeof argument.value === 'number'
+      )
+    }
+    case 'Identifier':
+      return n.name === 'undefined' && scope.lookup('undefined') === undefined
+    default:
+      return false
+  }
+}
+
+export function isUndefinedLiteral(node: Node, scope: Scope): boolean {
+  const n = unwrapValue(node)
+  return n.type === 'Identifier' && isPrimitive(n, scope)
+}
+
+/**
+ * What the scanner may take for proof of a value, its presence, absence, stability or harmlessness (`literal`). The
+ * grammar is closed:
+ * - (a) a primitive literal, written inline or through a chain of unannotated, unexported, same-file `const`s (read any
+ *   number of times: a primitive does not change);
+ * - (b) an object literal, written inline or through unannotated, unexported, same-file `const`s that the use being
+ *   resolved is the only read of (`once`): nothing else can change it before the request runs;
+ * - (c) one direct member of such an object literal (`opts.p`, `opts['p']`), written as a primitive literal.
+ * The wrappers that keep a value and its type are transparent: parentheses, `!`, `satisfies` and `as const`; `as T`
+ * replaces the type with `T`, so it ends the proof. Everything else is no proof, and says whether anything suggests that
+ * it differs from what is written:
+ * - `changed`: the literal is a candidate and its source is held: an object literal that something else reads, exports
+ *   or another file holds, or a member read out of one. It may have changed since it was written;
+ * - `opaque`: nothing suggests a change, the scanner just does not see the value (a parameter, a call, a `let`, an
+ *   annotated or imported `const`, a member path of two levels, an array, a template with substitutions).
+ * The scanner plans the candidate where there is one and the key sets of an unseen value both ways, so it is quiet for
+ * an `opaque` value and warns where a `changed` one can invalidate what it assumes (`argumentKeys`).
+ * Precision loss: an object read again is `changed` though the read may not change it, and an exported or imported
+ * primitive, an array or a nested member is `opaque` though it cannot change.
  */
 export interface Classified {
   kind: 'literal' | 'changed' | 'opaque'
+  /** What the value follows to (`followConst`): the candidate, whatever its kind */
   node: Node
   scope: Scope
-  held: boolean
   via: Followed['via']
   asConst: boolean
 }
 
-export function classify(
+export function classify(node: Node, scope: Scope, access: Access): Classified {
+  const followed = followConst(node, scope)
+  return {
+    kind: prove(node, scope, followed, access),
+    node: followed.node,
+    scope: followed.scope,
+    via: followed.via,
+    asConst: followed.asConst,
+  }
+}
+
+function prove(
   node: Node,
   scope: Scope,
-  readOnce: (binding: Binding) => boolean
-): Classified {
-  const { node: n, scope: s, followed, bases, via, asConst } = followConst(node, scope)
-  const literal =
-    n.type === 'Literal' ||
-    n.type === 'TemplateLiteral' ||
-    n.type === 'ObjectExpression' ||
-    n.type === 'ArrayExpression' ||
-    isUndefinedLiteral(n)
-  return {
-    kind: !literal ? 'opaque' : bases.every(readOnce) ? 'literal' : 'changed',
-    node: n,
-    scope: s,
-    held: !followed.every(readOnce),
-    via,
-    asConst,
+  { node: end, scope: endScope, followed, bases, via }: Followed,
+  access: Access
+): Classified['kind'] {
+  if (via === 'member') {
+    // (c) or a member of an object that something else may have changed
+    if (bases.every((b) => access(b) === 'once')) {
+      return isPrimitive(end, endScope) && isDirectMember(node, scope, access)
+        ? 'literal'
+        : 'opaque'
+    }
+    return end.type === 'ObjectExpression' || isPrimitive(end, endScope) ? 'changed' : 'opaque'
   }
+  if (isPrimitive(end, endScope)) {
+    return followed.every((b) => access(b) !== 'public') ? 'literal' : 'opaque'
+  }
+  if (end.type !== 'ObjectExpression') return 'opaque'
+  return followed.every((b) => access(b) === 'once') ? 'literal' : 'changed'
+}
+
+/**
+ * (c): `node` reads a property that an object literal writes itself (a spread does not count) and whose value is
+ * written as a primitive literal, out of an object literal that is (b), not out of a member read.
+ */
+function isDirectMember(node: Node, scope: Scope, access: Access): boolean {
+  const member = unwrapValue(node)
+  if (member.type !== 'MemberExpression') return false
+  const key = staticKey(member)
+  if (key === undefined) return false
+  const object = followConst(member.object as Node, scope)
+  if (object.node.type !== 'ObjectExpression' || object.via === 'member') return false
+  if (!object.followed.every((b) => access(b) === 'once')) return false
+  const p = objectProperty(object.node, object.scope, key)
+  return p !== 'absent' && p !== 'unknown' && isPrimitive(p.value, p.scope)
 }
 
 function union(parts: string[][]): string[] | undefined {
@@ -330,11 +406,6 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
   }
 }
 
-export function isUndefinedLiteral(node: Node): boolean {
-  const n = unwrapValue(node)
-  return n.type === 'Identifier' && n.name === 'undefined'
-}
-
 /** A property's key as a string, `undefined` for computed keys that don't resolve to exactly one string. */
 export function propertyKey(prop: Node, scope: Scope): string | undefined {
   const key = prop.key as Node
@@ -376,50 +447,51 @@ export interface Sent {
 
 /**
  * The keys an rpc `args` object (or a `match` object) serializes. The SDK drops a key whose value is `undefined` from
- * the request, so a key written `undefined` is absent, a key with a literal value (a member of a literal read out of
- * an object nothing else reads included) is sent for sure, and any other key may be absent whatever its value: the
- * scanner has no types, so a parameter, a call or a `let` may hold `undefined` (`classify`: `opaque`). The keys are
- * unknown (`keys` is `null`) when the object is not an object literal the scanner reads (a parameter, an annotated
- * `const`, a call), has a spread, or has a computed key that does not resolve to one string.
+ * the request, so a key written `undefined` is absent, a key with a literal value (`classify`: a primitive, an object
+ * literal, a member of one) is sent for sure, and any other key may be absent whatever its value: the scanner has no
+ * types, so a parameter, a call, an import or a `let` may hold `undefined` (`opaque`). A value read out of an object
+ * that something else may have changed (`changed`) is planned as written. The keys are unknown (`keys` is `null`) when
+ * the object is not an object literal the scanner reads (a parameter, an annotated `const`, a call), has a spread, or
+ * has a computed key that does not resolve to one string.
  *
  * The keys are a candidate where `unstable` is set, the object literal as it is written: a POST request keeps the
  * object it is given and serializes it when it runs, and `match` reads it when it is called, so a change of the object
- * before that moves the keys. `unstable` is the node where that may happen, the first of: the object itself, held by a
- * `const` that something else reads or an export (`held`); a value or a computed key that a `const` object something
- * else reads holds (`changed`); the object when its keys are not known. An opaque value does not make it unstable: it
- * is a maybe-key, and is planned for both. A caller that grades a request by the keys (a `match` that sends nothing,
- * the call an rpc answers with a row) must not take them for what is sent there, and warns.
+ * before that moves the keys. `unstable` is the node where that may happen, the first of: the object itself when its
+ * source is held (`changed`: a `const` that something else reads, an export, another file's); a value or a computed key
+ * read out of an object something else holds (`changed`, a member: what is written there may be gone); the object when
+ * its keys are not known. An `opaque` value does not make it unstable: it is a maybe-key, and is planned for both, and
+ * so is every key of an `opaque` object (the object a member path reaches: nothing suggests a change, but the scanner
+ * does not prove its contents). A caller that grades a request by the keys (a `match` that sends nothing, the call an
+ * rpc answers with a row) must not take them for what is sent there, and warns.
  *
  * Precision loss: a value or key that is built from members of a held object (a template, a conditional) is not read for
  * a change, and an object read again is unstable though the read may not change it.
  */
-export function argumentKeys(
-  node: Node,
-  scope: Scope,
-  readOnce: (binding: Binding) => boolean
-): Sent {
-  const object = classify(node, scope, readOnce)
+export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
+  const object = classify(node, scope, access)
   const unknown: Sent = { keys: null, maybe: [], unstable: node }
   if (object.node.type !== 'ObjectExpression') return unknown
-  let unstable = object.held ? node : undefined
+  // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
+  let unstable = object.kind === 'changed' ? node : undefined
   const sent = new Map<string, 'sure' | 'maybe' | 'absent'>()
   for (const p of object.node.properties as Node[]) {
     if (p.type !== 'Property') return unknown
-    if (p.computed && classify(p.key as Node, object.scope, readOnce).kind === 'changed') {
+    if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
       unstable ??= p.key as Node
     }
     const key = propertyKey(p, object.scope)
     if (key === undefined) return { keys: null, maybe: [], ...(unstable ? { unstable } : {}) }
     // a getter or a method is not a value the scanner reads
     const value =
-      p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, readOnce) : undefined
-    if (value?.kind === 'changed') unstable ??= p.value as Node
+      p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
+    // a held object whose own presence is the value (`{ config: shared }`) is there whatever changes its contents
+    if (value?.kind === 'changed' && value.via === 'member') unstable ??= p.value as Node
     // the last write of a key wins
     sent.set(
       key,
-      !value || value.kind === 'opaque'
+      object.kind === 'opaque' || !value || value.kind === 'opaque'
         ? 'maybe'
-        : isUndefinedLiteral(value.node)
+        : isUndefinedLiteral(value.node, value.scope)
           ? 'absent'
           : 'sure'
     )

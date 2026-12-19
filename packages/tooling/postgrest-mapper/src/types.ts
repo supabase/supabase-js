@@ -130,7 +130,17 @@ export interface FallbackPair {
 
 /**
  * How the scanner classified a call it found. The first five fail the CLI (`FAILING_COVERAGE`) unless the project
- * dispositions them; the others are reported:
+ * dispositions them; the others are reported.
+ *
+ * What the scanner takes for proof of a value, its presence, its absence, its stability or its harmlessness is a closed
+ * list (`classify`): (a) a primitive literal (string, number, boolean, `null`, `undefined`), written in place or
+ * through unannotated, unexported, same-file `const` aliases, read any number of times; (b) a plain object literal,
+ * written in place or through such aliases that the use is the only read of; (c) one direct member of such an object,
+ * written as a primitive literal. Beside the request semantics it knows (a literal method wins, a flag a `const` object
+ * holds widens to `boolean`, an empty `match`, a literal embedded operand, a `referencedTable` option), that is all:
+ * every other shape is planned conservatively, from the candidates the scanner still collects, and warns where it can
+ * matter (a documented precision loss), quietly where nothing suggests that it differs from what is written.
+ *
  * - `unresolved-select` / `-relation` / `-function` / `-operand`: a call on a PostgREST builder whose select,
  *   `.from()` name, `.rpc()` name, or filter / order column (or `referencedTable`) does not resolve to a finite set of
  *   strings, so nothing is planned for it;
@@ -138,7 +148,8 @@ export interface FallbackPair {
  *   expression statement, a sequence, `&&`, `? :`, `void`) or the builder is used afterwards: a dotted filter key on an
  *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
- *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing). The change belongs to the request, not to a variable: a later use of any
+ *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing;
+ *   one whose every property may be `undefined` is a finding only where every key set gives it). The change belongs to the request, not to a variable: a later use of any
  *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
  *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning: an
  *   alternative of `? :` or `if`, the right of a logical operator, a `case`, the block of a `try` for a use in its `catch` or
@@ -179,7 +190,8 @@ export interface FallbackPair {
  *   object that may change. A destructuring pattern whose default reads a request its initializer also touches is a
  *   warning at the default. A call whose answer depends on a key the scanner does not see (a parameter) is a warning
  *   too, when only some of the key sets it may send answer with a set (`discarded-widening` is a finding only when
- *   every one of them gives it).
+ *   every one of them gives it); the generator decides it, and it ends what is traced of its request like any other
+ *   (`CoverageEntry.request`).
  */
 export type CoverageKind =
   | 'unresolved-select'
@@ -213,6 +225,19 @@ export interface CoverageEntry {
    * nothing about it.
    */
   rpc?: FunctionTarget[]
+  /**
+   * The request a finding is about (an id that no other request of the scan shares) and where it takes effect on it (the
+   * end of a call, the start of anything else), on a finding of a failing kind that a request holds. The generator turns
+   * a finding into a warning when only some key sets of the call give it (`judgeCoverage`), and a request that warned
+   * is not traced further: a finding of the request that takes effect after the warning is no finding.
+   */
+  request?: { id: string; at: number }
+  /**
+   * Only some key sets of the call give the finding: a `match` whose every property may be `undefined`, which then
+   * sends nothing and changes nothing. With `rpc`, a function that answers with one row is then a warning, like one
+   * that answers with a set for some key sets (`judgeCoverage`).
+   */
+  partial?: true
 }
 
 export interface FileScan {

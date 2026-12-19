@@ -29,7 +29,8 @@ describe('the keys an rpc call can carry', () => {
   it('keeps a key written with a literal value, or an unannotated const that holds one', () => {
     const target = targetOf("{ a: 1, b: 'x', c: null, d: [1], e: { f: 1 }, present }")
     expect(target).toMatchObject({ keys: ['a', 'b', 'c', 'd', 'e', 'present'] })
-    expect(target?.maybe).toBeUndefined()
+    // round 38: an array is outside the proof grammar (`classify`), so its key may be absent like any unseen value
+    expect(target?.maybe).toEqual(['d'])
   })
 
   it('lists a key whose value may be undefined as a maybe', () => {

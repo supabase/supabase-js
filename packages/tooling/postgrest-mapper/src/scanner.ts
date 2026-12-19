@@ -19,14 +19,18 @@ import {
   classify,
   explainUnresolved,
   followConst,
+  isPrimitive,
   isUndefinedLiteral,
   objectKeys,
   objectProperty,
   resolveStrings,
   treeColumns,
   unwrapReceiver,
+  type Access,
+  type Reach,
   type Sent,
 } from './resolve'
+import { WarnedRequests } from './warned'
 import type {
   CoverageEntry,
   CoverageKind,
@@ -81,7 +85,7 @@ interface Chain {
  * embed, a cast or a JSON path.
  */
 function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
-  if (!arg || isUndefinedLiteral(arg)) return ['*']
+  if (!arg || isUndefinedLiteral(arg, scope)) return ['*']
   const { type } = followConst(arg, scope).node
   if (type === 'ArrayExpression' || type === COLUMN_LIST) return ['*']
   return resolveStrings(arg, scope)
@@ -105,10 +109,17 @@ interface Change extends Widening {
   call: Node
 }
 
-/** Why a call changes the request of a builder without changing its type; `rpc` as in `CoverageEntry.rpc`. */
+/**
+ * Why a call changes the request of a builder without changing its type; `rpc` and `partial` as in `CoverageEntry`.
+ * `uncertain` is the argument whose value the scanner does not see when only some of the key sets it may send give the
+ * change (a `match` property that is `undefined` is not sent) and the generator has no function to grade it by: a
+ * warning at it, not a finding (`decideWarnings`).
+ */
 interface Widening {
   reason: string
   rpc?: FunctionTarget[]
+  partial?: true
+  uncertain?: Node
 }
 
 /** Methods that change what the response is (a header, a mode) and that the builder's type follows only in the result. */
@@ -277,6 +288,13 @@ function onEmbed(column: string): boolean {
   return false
 }
 
+/** The parents through which an identifier exports a variable: `export { a }`, `export default a`, `export = a` */
+const EXPORTING: ReadonlySet<string> = new Set([
+  'ExportSpecifier',
+  'ExportDefaultDeclaration',
+  'TSExportAssignment',
+])
+
 /**
  * Whether an identifier reads the variable it names: not a property or binding name, a label, an import or a type.
  */
@@ -395,35 +413,37 @@ function isBranch(parent: Node, child: Node): boolean {
  * What the options of an rpc call or of a select say: the methods an rpc call can send, over every value its `get` /
  * `head` can take (head wins over get), and whether the options may differ from what is written (`unstable`): an options
  * object that may differ from what is written (`argumentKeys`), or a `head` or `count` that is not a literal (`head`
- * changes the method, `count` the response). TypeScript widens a flag that a `const` object holds, or a member of one,
- * to `boolean`, so the strict consumer asks for both methods when the options are read through a `const` (or a member)
- * that is not `as const`, or when the flag is read through a member that is not.
+ * changes the method, `count` the response). A flag counts only where the object and the flag are proven (`classify`),
+ * and TypeScript widens a flag that a `const` object holds, or a member of one, to `boolean`, so the strict consumer
+ * asks for both methods when the options are read through a `const` (or a member) that is not `as const`, or when the
+ * flag is read through a member that is not.
  */
 function optionsEvidence(
   options: Node | undefined,
   scope: Scope,
-  readOnce: (binding: Binding) => boolean
+  access: Access
 ): { methods: RpcMethod[]; unstable: boolean } {
-  if (!options || isUndefinedLiteral(options)) return { methods: ['POST'], unstable: false }
-  const object = classify(options, scope, readOnce)
+  if (!options || isUndefinedLiteral(options, scope)) return { methods: ['POST'], unstable: false }
+  const object = classify(options, scope, access)
   const widenedObject = object.via !== 'inline' && !object.asConst
   const flag = (name: string): boolean[] => {
     const p = objectProperty(options, scope, name)
+    if (object.kind !== 'literal' || p === 'unknown') return [true, false]
     if (p === 'absent') return [false]
-    if (p === 'unknown') return [true, false]
-    const { node, via, asConst } = classify(p.value, p.scope, readOnce)
-    if (isUndefinedLiteral(node)) return [false]
-    const widened = widenedObject || (via === 'member' && !asConst)
-    return node.type === 'Literal' && typeof node.value === 'boolean' && !widened
-      ? [node.value]
+    const value = classify(p.value, p.scope, access)
+    if (value.kind !== 'literal') return [true, false]
+    if (isUndefinedLiteral(value.node, value.scope)) return [false]
+    const widened = widenedObject || (value.via === 'member' && !value.asConst)
+    return value.node.type === 'Literal' && typeof value.node.value === 'boolean' && !widened
+      ? [value.node.value]
       : [true, false]
   }
   const written = (name: string): boolean => {
     const p = objectProperty(options, scope, name)
     if (p === 'absent') return true
     if (p === 'unknown') return false
-    const { kind, node } = classify(p.value, p.scope, readOnce)
-    return kind === 'literal' && (node.type === 'Literal' || isUndefinedLiteral(node))
+    const { kind, node, scope: s } = classify(p.value, p.scope, access)
+    return kind === 'literal' && isPrimitive(node, s)
   }
   const methods = new Set<RpcMethod>()
   for (const head of flag('head')) {
@@ -432,7 +452,7 @@ function optionsEvidence(
   return {
     methods: [...methods].sort(),
     unstable:
-      argumentKeys(options, scope, readOnce).unstable !== undefined ||
+      argumentKeys(options, scope, access).unstable !== undefined ||
       !written('head') ||
       !written('count'),
   }
@@ -464,11 +484,13 @@ type RefTable =
 
 /** The `referencedTable` (or deprecated `foreignTable`) option of a call. */
 function refTableOf(options: Node | undefined, scope: Scope): RefTable {
-  if (!options || isUndefinedLiteral(options)) return { none: true }
+  if (!options || isUndefinedLiteral(options, scope)) return { none: true }
   for (const name of ['referencedTable', 'foreignTable']) {
     const p = objectProperty(options, scope, name, true)
     if (p === 'unknown') return { unknown: true }
-    if (p === 'absent' || isUndefinedLiteral(followConst(p.value, p.scope).node)) continue
+    if (p === 'absent') continue
+    const value = followConst(p.value, p.scope)
+    if (isUndefinedLiteral(value.node, value.scope)) continue
     const values = resolveStrings(p.value, p.scope)
     if (!values) return { unresolved: true }
     // the runtime prefixes only a truthy table: '' sends the filter unprefixed, to the root
@@ -480,18 +502,13 @@ function refTableOf(options: Node | undefined, scope: Scope): RefTable {
 }
 
 /**
- * The string an expression stands for when nothing can change it: a string literal, a template without substitutions,
- * or a `const` bound to one through any chain of `const`s, or a member of an object that nothing else reads
- * (`readOnce`; without it no member is, as the object may have changed). A parameter, a `let`, an annotated `const` or
- * a computed string is not constant. Precision loss: a cast inside a `const`'s initializer (`'a' as string`) ends the
- * chain.
+ * The string an expression stands for when nothing can change it (`classify`, `literal`): a string literal, a template
+ * without substitutions, a same-file `const` bound to one through a chain of `const`s, or a direct member of an object
+ * literal that nothing else reads. A parameter, a `let`, an annotated, exported or imported `const` or a computed string
+ * is not constant. Precision loss: a cast inside a `const`'s initializer (`'a' as string`) ends the chain.
  */
-function constantString(
-  node: Node,
-  scope: Scope,
-  readOnce: (binding: Binding) => boolean = () => false
-): string | undefined {
-  const { kind, node: n } = classify(unwrapReceiver(node), scope, readOnce)
+function constantString(node: Node, scope: Scope, access: Access): string | undefined {
+  const { kind, node: n } = classify(unwrapReceiver(node), scope, access)
   if (kind !== 'literal') return undefined
   if (n.type === 'Literal') return typeof n.value === 'string' ? n.value : undefined
   const cooked = n.type === 'TemplateLiteral' ? n.quasis[0]?.value?.cooked : undefined
@@ -522,7 +539,7 @@ export class FileScanner {
    * the effect position of that use (`effectOf`): what it finds out about the request from there on is no finding
    * (`traced`)
    */
-  private readonly warned = new Map<Node, number>()
+  private readonly warned = new WarnedRequests<Node>()
   /**
    * What the walk collects and `scan` grades once it is over, when every warning is known and a finding is compared with
    * them by effect position: the changes a dropped chain makes (`checkDiscards`), the uses of a variable (`checkUses`),
@@ -535,6 +552,8 @@ export class FileScanner {
   private readonly destructurings: { pattern: Node; init: Node; scope: Scope }[] = []
   private readonly unresolvedOperands: { request: Node | undefined; node: Node; reason: string }[] =
     []
+  /** The calls whose change of a request only some key sets give (`Widening.uncertain`): `decideWarnings` warns at them */
+  private readonly uncertain: { call: Node; request: Node | undefined; widening: Widening }[] = []
   /** The requests with a select that may name an embed (`mayEmbed`), every select they have counted: `apply` fills it */
   private readonly embedding = new Set<Node>()
 
@@ -621,17 +640,27 @@ export class FileScanner {
     return this.locate((callee.property as Node)?.start ?? call.start, call.end)
   }
 
+  /**
+   * `request` and `at` (the effect position of the finding, `effectOf`) say which request a finding is about and when it
+   * takes effect on it, which the generator needs to put a warning it decides after the scanner's own
+   * (`CoverageEntry.request`, `WarnedRequests`).
+   */
   private addCoverage(
     kind: CoverageKind,
     location: SourceLocation,
     reason: string,
-    rpc?: FunctionTarget[]
+    extra: { rpc?: FunctionTarget[]; partial?: true; request?: Node; at?: number } = {}
   ): void {
+    const { rpc, partial, request, at } = extra
     this.acc.coverage.set(`${kind}|${location.fileName}|${location.start}`, {
       kind,
       location,
       reason,
       ...(rpc ? { rpc } : {}),
+      ...(partial ? { partial } : {}),
+      ...(request && at !== undefined
+        ? { request: { id: `${this.fileName}:${request.start}`, at } }
+        : {}),
     })
   }
 
@@ -703,12 +732,13 @@ export class FileScanner {
         if (!args[0]) return recv
         const names = resolveStrings(args[0], scope)
         const a = args[1]
-        const readOnce = (b: Binding): boolean => this.readOnce(b)
         const sent: Sent =
-          !a || isUndefinedLiteral(a) ? { keys: [], maybe: [] } : argumentKeys(a, scope, readOnce)
+          !a || isUndefinedLiteral(a, scope)
+            ? { keys: [], maybe: [] }
+            : argumentKeys(a, scope, this.access)
         // a spread in the place of the arguments or the options means the options are not where they are written
         const optionsArg = args.slice(1, 3).find((x) => x.type === 'SpreadElement') ?? args[2]
-        const options = optionsEvidence(optionsArg, scope, readOnce)
+        const options = optionsEvidence(optionsArg, scope, this.access)
         // an imported builder is followed into another file: its own walk reports what is wrong with it, here
         if (names && scope.file === this.fileName) {
           if (a && (sent.keys === null || sent.unstable)) {
@@ -763,7 +793,7 @@ export class FileScanner {
           optionsArg &&
           recv.root.names &&
           scope.file === this.fileName &&
-          optionsEvidence(optionsArg, scope, (b) => this.readOnce(b)).unstable
+          optionsEvidence(optionsArg, scope, this.access).unstable
         ) {
           this.warn(
             optionsArg,
@@ -801,32 +831,40 @@ export class FileScanner {
   }
 
   // -------------------------------------------------------------- reads of a variable
-  /** How often the file reads each `const` initializer, through the binding each identifier resolves to (`readOnce`) */
+  /** How often the file reads each `const` initializer, through the binding each identifier resolves to (`reach`) */
   private reads: Map<Node, number> | undefined
+  /** The `const` initializers the file exports (`reach`) */
+  private exported: Set<Node> | undefined
+
+  /** `reach` as the `Access` that `classify` asks */
+  private readonly access: Access = (binding) => this.reach(binding)
 
   /**
-   * Whether the program reads the variable `binding` once, which is the use being resolved: no other read can change
-   * the object it holds before the request that keeps it runs. An exported variable, one another file holds or a
-   * binding without an initializer (a default export) is read elsewhere for all this knows. Precision loss: a harmless
-   * read (`args.p`, after the request was sent too) counts like any other.
+   * How far the program reads the variable `binding`: `once` when the use being resolved is the only read, so no other
+   * read can change the object it holds before the request that keeps it runs, `shared` when the file reads it again,
+   * and `public` when the world may: an export, a variable another file holds, or one without an initializer (a default
+   * export). Precision loss: a harmless read (`args.p`, after the request was sent too) counts like any other.
    */
-  private readOnce(binding: Binding): boolean {
-    if (binding.scope.file !== this.fileName || !binding.init) return false
-    if (!this.reads) {
+  private reach(binding: Binding): Reach {
+    if (binding.scope.file !== this.fileName || !binding.init) return 'public'
+    if (!this.reads || !this.exported) {
       const reads = new Map<Node, number>()
-      const add = (init: Node | undefined, n: number): void => {
-        if (init) reads.set(init, (reads.get(init) ?? 0) + n)
-      }
+      const exported = new Set<Node>()
       const count = (node: Node, parent: Node, outer: Scope): void => {
         const scope = enterScope(node, outer)
         if (node.type === 'Identifier' && isReference(node, parent)) {
-          add(scope.lookup(node.name as string)?.init, 1)
+          const init = scope.lookup(node.name as string)?.init
+          if (init) {
+            reads.set(init, (reads.get(init) ?? 0) + 1)
+            if (EXPORTING.has(parent.type)) exported.add(init)
+          }
         } else if (
           node.type === 'ExportNamedDeclaration' &&
           node.declaration?.type === 'VariableDeclaration'
         ) {
-          for (const d of node.declaration.declarations as Node[])
-            add(d.init as Node | undefined, 2)
+          for (const d of node.declaration.declarations as Node[]) {
+            if (d.init) exported.add(d.init as Node)
+          }
         }
         for (const key of visitorKeys[node.type] ?? []) {
           const child = node[key] as unknown
@@ -839,8 +877,10 @@ export class FileScanner {
         count(statement, program, this.graph.moduleScope(this.fileName))
       }
       this.reads = reads
+      this.exported = exported
     }
-    return this.reads.get(binding.init) === 1
+    if (this.exported.has(binding.init)) return 'public'
+    return this.reads.get(binding.init) === 1 ? 'once' : 'shared'
   }
 
   // -------------------------------------------------------------- uses of builders
@@ -905,12 +945,12 @@ export class FileScanner {
    */
   private warn(node: Node, request: Node | undefined, reason: string, at = node.start): void {
     this.addCoverage('escaped-builder', this.locateNode(node), reason)
-    if (request) this.warned.set(request, Math.min(at, this.warned.get(request) ?? at))
+    if (request) this.warned.warn(request, at)
   }
 
   /** Whether `request` has not warned at or before `at` (`warned`): what is found out about it there is a finding. */
   private unwarned(request: Node | undefined, at: number): boolean {
-    return !(request && (this.warned.get(request) ?? Infinity) <= at)
+    return this.warned.unwarned(request, at)
   }
 
   /**
@@ -923,7 +963,7 @@ export class FileScanner {
   private responseHeader(call: Node, scope: Scope): string | undefined {
     if (memberName(unwrapReceiver(call.callee as Node)) !== 'setHeader') return undefined
     const name = call.arguments[0] as Node | undefined
-    const constant = name && constantString(name, scope, (b) => this.readOnce(b))
+    const constant = name && constantString(name, scope, this.access)
     return constant !== undefined && !RESPONSE_HEADERS.has(constant.toLowerCase())
       ? undefined
       : 'given a header that may change the response, which its type does not follow'
@@ -1181,7 +1221,9 @@ export class FileScanner {
       this.discarded.add(call)
       const widening = this.discardedWidening(name, call.arguments as Node[], scope, receiver)
       if (widening) {
-        this.discards.push({ call, request: this.chainOf(receiver, scope).request, widening })
+        const request = this.chainOf(receiver, scope).request
+        if (widening.uncertain) this.uncertain.push({ call, request, widening })
+        else this.discards.push({ call, request, widening })
       }
       call = receiver
     }
@@ -1200,7 +1242,7 @@ export class FileScanner {
         'discarded-widening',
         this.locateCall(call),
         `${widening.reason}: its result is discarded, so the builder keeps its old type`,
-        widening.rpc
+        { rpc: widening.rpc, partial: widening.partial, request, at: this.effectOf(call) }
       )
     }
   }
@@ -1222,6 +1264,8 @@ export class FileScanner {
     scope: Scope,
     receiver: Node
   ): Widening | undefined {
+    // the argument of a `match` whose every key may be `undefined`, which then sends nothing
+    let onlyMaybe: Node | undefined
     // evidence that may differ from what is written (an option, a column or a `match` object that is not stable) is a
     // warning (`checkEvidence`), never a finding
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
@@ -1236,7 +1280,7 @@ export class FileScanner {
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      const column = constantString(args[0], scope, (b) => this.readOnce(b))
+      const column = constantString(args[0], scope, this.access)
       if (column !== undefined && onEmbed(column)) {
         return {
           reason: `a filter on an embed (\`${column}\`) changes the request, not the builder's type`,
@@ -1246,7 +1290,8 @@ export class FileScanner {
       // `match` drops a property whose value is `undefined`, so what it sends is the keys `argumentKeys` reads; one that
       // sends nothing is no change at all, but only where nothing may have changed the object before the call. A
       // change after it does not matter, which the count of reads does not tell: an object read again is unstable, and
-      // so a warning, not a finding either way. Precision loss: a value that is not literally `undefined` may still be.
+      // so a warning, not a finding either way. A key whose value the scanner does not see may be `undefined` too: it is
+      // sent for some key sets only, so a change that rests on it alone is a warning, not a finding (`maybe`).
       const sent = this.matchEvidence(args[0], scope)
       if (!sent.stable) return undefined
       // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
@@ -1254,12 +1299,15 @@ export class FileScanner {
       // filter of its root, which an rpc one reports below
       if (sent.constant) {
         if (sent.keys.length === 0) return undefined
-        const embedded = sent.keys.find(onEmbed)
-        if (embedded !== undefined) {
-          return {
-            reason: `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`,
-          }
-        }
+        // a key whose value may be `undefined` is not sent then: the change is a finding only when every key set gives it
+        const sure = sent.keys.filter((k) => !sent.maybe.includes(k))
+        const reason = (embedded: string): string =>
+          `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`
+        const sureEmbed = sure.find(onEmbed)
+        if (sureEmbed !== undefined) return { reason: reason(sureEmbed) }
+        const maybeEmbed = sent.maybe.find(onEmbed)
+        if (maybeEmbed !== undefined) return { reason: reason(maybeEmbed), uncertain: args[0] }
+        if (sure.length === 0) onlyMaybe = args[0]
       }
     }
     const chain = this.chainOf(receiver, scope)
@@ -1278,9 +1326,14 @@ export class FileScanner {
         REFERENCED_TABLE_METHOD_SET.has(name))
     ) {
       const rpc = this.targets(chain).filter((t): t is FunctionTarget => t.kind === 'f')
+      const reason = `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`
+      // a `match` that may send nothing removes no row then: the generator grades it by the functions, as it does a
+      // finding that only some of their key sets give; with none to grade by, it is a warning here
+      if (onlyMaybe && rpc.length === 0) return { reason, uncertain: onlyMaybe }
       return {
-        reason: `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`,
+        reason,
         ...(rpc.length > 0 ? { rpc } : {}),
+        ...(onlyMaybe ? { partial: true as const } : {}),
       }
     }
     return undefined
@@ -1295,16 +1348,15 @@ export class FileScanner {
   private matchEvidence(
     arg: Node,
     scope: Scope
-  ): { keys: string[]; stable: boolean; constant: boolean } {
-    const readOnce = (b: Binding): boolean => this.readOnce(b)
-    const sent = argumentKeys(arg, scope, readOnce)
+  ): { keys: string[]; maybe: string[]; stable: boolean; constant: boolean } {
+    const sent = argumentKeys(arg, scope, this.access)
     if (sent.keys === null)
-      return { keys: [], stable: sent.unstable === undefined, constant: false }
-    const { node, scope: s } = classify(arg, scope, readOnce)
+      return { keys: [], maybe: [], stable: sent.unstable === undefined, constant: false }
+    const { node, scope: s } = classify(arg, scope, this.access)
     const constant = (node.properties as Node[]).every(
-      (p) => !p.computed || constantString(p.key as Node, s, readOnce) !== undefined
+      (p) => !p.computed || constantString(p.key as Node, s, this.access) !== undefined
     )
-    return { keys: sent.keys, stable: sent.unstable === undefined, constant }
+    return { keys: sent.keys, maybe: sent.maybe, stable: sent.unstable === undefined, constant }
   }
 
   /**
@@ -1312,17 +1364,16 @@ export class FileScanner {
    * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
    */
   private tableStable(options: Node, scope: Scope): boolean {
-    if (isUndefinedLiteral(options)) return true
-    const readOnce = (b: Binding): boolean => this.readOnce(b)
-    if (argumentKeys(options, scope, readOnce).unstable !== undefined) return false
+    if (isUndefinedLiteral(options, scope)) return true
+    if (argumentKeys(options, scope, this.access).unstable !== undefined) return false
     return ['referencedTable', 'foreignTable'].every((name) => {
       const p = objectProperty(options, scope, name)
       if (p === 'absent') return true
       if (p === 'unknown') return false
-      const { kind, node } = classify(p.value, p.scope, readOnce)
+      const { kind, node, scope: s } = classify(p.value, p.scope, this.access)
       return (
-        (kind === 'literal' && isUndefinedLiteral(node)) ||
-        constantString(p.value, p.scope, readOnce) !== undefined
+        (kind === 'literal' && isUndefinedLiteral(node, s)) ||
+        constantString(p.value, p.scope, this.access) !== undefined
       )
     })
   }
@@ -1358,7 +1409,7 @@ export class FileScanner {
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      if (constantString(args[0], scope, (b) => this.readOnce(b)) === undefined) {
+      if (constantString(args[0], scope, this.access) === undefined) {
         ifEmbedding(args[0], differs(`the column of \`${name}\``))
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
@@ -1376,6 +1427,15 @@ export class FileScanner {
   private decideWarnings(): void {
     for (const { node, request, reason } of this.evidence) {
       if (this.embedding.has(request)) this.warn(node, request, reason)
+    }
+    for (const { call, request, widening } of this.uncertain) {
+      if (!this.traced(call)) continue
+      this.warn(
+        widening.uncertain!,
+        request,
+        `${widening.reason}, but only where a value the scanner does not see is not \`undefined\`: whether the builder keeps its old type is not seen`,
+        this.effectOf(call)
+      )
     }
     for (const { pattern, init, scope } of this.destructurings) {
       const touched = new Set(this.readsIn(init, scope).map((r) => r.request))
@@ -1460,7 +1520,8 @@ export class FileScanner {
     const { request } = this.chainOf(receiver, scope)
     if (!request || createdIn(receiver, request)) return
     const widening = this.discardedWidening(name, node.arguments as Node[], scope, receiver)
-    if (!widening || !this.traced(node)) return
+    if (widening?.uncertain) this.uncertain.push({ call: node, request, widening })
+    if (!widening || widening.uncertain || !this.traced(node)) return
     const list = this.changes.get(request) ?? []
     this.changes.set(request, list)
     list.push({ ...widening, call: node })
@@ -1527,7 +1588,7 @@ export class FileScanner {
           'discarded-widening',
           this.locateCall(call),
           `${widening.reason}: it is evaluated while an earlier use holds the request, so that builder keeps its old type`,
-          widening.rpc
+          { rpc: widening.rpc, partial: widening.partial, request, at: this.effectOf(call) }
         )
       }
       if (!seen.suspends && !seen.touches) continue
@@ -1615,7 +1676,7 @@ export class FileScanner {
         const widening = RESULT_METHODS.has(name)
           ? undefined
           : this.discardedWidening(name, node.arguments as Node[], scope, receiver)
-        if (widening && !conditional && this.traced(node, request)) {
+        if (widening && !widening.uncertain && !conditional && this.traced(node, request)) {
           changes.push({ call: node, widening })
         } else {
           seen.touches = true
@@ -1674,7 +1735,12 @@ export class FileScanner {
         'discarded-widening',
         this.locateNode(node),
         `\`${node.name}\` is used after a call changed it in place (${sure[0]!.reason}): it keeps its old type`,
-        rpc
+        {
+          rpc,
+          partial: sure.every((c) => c.partial) || undefined,
+          request,
+          at: this.effectOf(node),
+        }
       )
     }
     const unsure = stale.find((c) => !sure.includes(c))
@@ -1872,7 +1938,7 @@ export class FileScanner {
 
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
-    const bare = !arg || isUndefinedLiteral(arg)
+    const bare = !arg || isUndefinedLiteral(arg, scope)
     const values = selectValues(arg, scope)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
@@ -1919,7 +1985,10 @@ export class FileScanner {
   private reportOperands(): void {
     for (const { request, node, reason } of this.unresolvedOperands) {
       if (this.unwarned(request, this.effectOf(node))) {
-        this.addCoverage('unresolved-operand', this.locateNode(node), reason)
+        this.addCoverage('unresolved-operand', this.locateNode(node), reason, {
+          ...(request ? { request } : {}),
+          at: this.effectOf(node),
+        })
       }
     }
   }

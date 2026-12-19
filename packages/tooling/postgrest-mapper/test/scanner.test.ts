@@ -262,12 +262,16 @@ describe('rpc', () => {
     ])
   })
 
+  // round 38: an object that the file reads again is `changed` (`classify`), so each object here is read once
   it('widens the booleans of a mutable const object, keeps them for inline and as const objects', () => {
     const r = scan(`
       const mutable = { get: true }
-      const alias = mutable
+      const spread = { get: true }
+      const aliased = { get: true }
+      const alias = aliased
       const frozen = { get: true } as const
-      const frozenAlias = frozen
+      const frozenAliased = { get: true } as const
+      const frozenAlias = frozenAliased
       const flag = true
       const viaFlag = { get: flag }
       supabase.rpc('a', {}, mutable)
@@ -278,8 +282,8 @@ describe('rpc', () => {
       supabase.rpc('g', {}, { get: flag })
       supabase.rpc('h', {}, viaFlag)
       supabase.rpc('i', {}, { head: false } satisfies Opts)
-      // a flag through a spread may be widened (\`{ ...mutable }\` has \`get: boolean\`): every method
-      supabase.rpc('j', {}, { ...mutable })
+      // a flag through a spread may be widened (\`{ ...spread }\` has \`get: boolean\`): every method
+      supabase.rpc('j', {}, { ...spread })
     `)
     expect(selects(r)).toEqual([
       'f|*|a():GET|*',
