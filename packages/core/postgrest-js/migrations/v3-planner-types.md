@@ -14,7 +14,7 @@ A chain that the generated declarations don't cover types its rows from the `Dat
   - A select of plain columns only gives exactly those columns.
   - A mixed select (an alias, an embed, a cast, a JSON path) gives the plain columns it names plus an open record for everything else, because the select may alias or embed.
   - A select that is not a string literal gives `unknown` rows.
-- An rpc result comes from the function's `Returns`. Regenerate your Database types so each function that returns a set or an array carries `SetofOptions` (a function that returns one non-array value has none): it tells a set of values (an array with a value per element) from a function that returns one array. Without it, an array `Returns` is read as a set, as in v2. A function that returns `void` has `null` data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload of the function requires arguments.
+- An rpc result comes from the function's `Returns`. Regenerate your Database types so each function that returns a set, an array or one scalar value carries `SetofOptions` with `isScalar`: it tells a set of values (an array with a value per element) from a function that returns one array, and a scalar result from a row. Without it, an array `Returns` is read as a set, as in v2. A function that returns `void` has `null` data. `rpc('fn')` and `rpc('fn', {})` are a type error when every overload of the function requires arguments.
 - A Database without named columns, or no Database at all, gives `Record<string, unknown>` rows.
 
 ```ts

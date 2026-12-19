@@ -1015,7 +1015,8 @@ export class FileScanner {
     if ((columnMethod || MATCH_METHOD_SET.has(name)) && args[0]) {
       // `match` drops a property whose value is `undefined`, so what it sends is the keys `argumentKeys` reads; one that
       // sends nothing is no change at all. Precision loss: a value that is not literally `undefined` may still be.
-      const sent = columnMethod ? undefined : argumentKeys(args[0], scope)?.keys
+      // `match` reads the object when it is called, so a later change of a `const` object does not matter here.
+      const sent = columnMethod ? undefined : argumentKeys(args[0], scope, () => true)?.keys
       if (sent?.length === 0) return undefined
       const columns = columnMethod ? resolveStrings(args[0], scope) : sent
       const embedded = columns?.find(onEmbed)
