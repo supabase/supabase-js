@@ -140,7 +140,7 @@ export interface FallbackPair {
  *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
  *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning: an
  *   alternative of `? :` or `if`, the right of a logical operator, a `case`, the block of a `try` for a use in its `catch` or
- *   `finally` or after it, an argument of an optional call, a default value, a loop or a function),
+ *   `finally` or after it, an argument or computed key after a `?.`, a default value, a loop or a function),
  *   and so are two inputs of a
  *   `Promise.all` / `allSettled` / `race` / `any` array literal when one changes the request the other consumes, and a
  *   change that runs while an earlier use holds the request (an `await` or an argument evaluated after the receiver).

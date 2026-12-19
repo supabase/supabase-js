@@ -362,7 +362,8 @@ function inOptionalChain(node: Node): boolean {
  * Whether `child` of `parent` runs only on some of the paths through `parent`: an alternative of `? :` or `if`, the
  * right of `&&`, `||`, `??` (and their assignments), a `case`, a `catch` or `finally`, the protected block of a `try`
  * (an earlier throw skips what follows it, so a use in its `catch` or `finally` or after it may not see it), an argument
- * of a call in an optional chain (`f?.(x)`, `a?.b.c(x)`: it runs only when the chain does), a default value (`{ a = x }`,
+ * of a call or a computed key in an optional chain after its `?.` (`f?.(x)`, `a?.b.c(x)`, `a?.[k]`, `a?.b[k]`: it runs
+ * only when the chain does), a default value (`{ a = x }`,
  * `(p = x) => …`), and anything in a function or a loop (the body runs any number of times, the rest of a loop header
  * counted with it).
  */
@@ -379,6 +380,8 @@ function isBranch(parent: Node, child: Node): boolean {
       return child === parent.right
     case 'CallExpression':
       return child !== parent.callee && inOptionalChain(parent)
+    case 'MemberExpression':
+      return child === parent.property && parent.computed && inOptionalChain(parent)
     case 'SwitchStatement':
       return child !== parent.discriminant
     case 'TryStatement':

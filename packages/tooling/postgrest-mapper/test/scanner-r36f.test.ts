@@ -80,6 +80,18 @@ describe('a use after a change that may be skipped', () => {
       'holder?.run!.call(await q.maybeSingle())\n    if (!holder) return await q',
     ],
     [
+      'a computed key after an optional link',
+      'const k = holder?.[await q.maybeSingle()]\n    if (!holder) return await q',
+    ],
+    [
+      'a computed key below an optional link',
+      'const k = holder?.run![await q.limit(0)]\n    if (!holder) return await q',
+    ],
+    [
+      'a computed key of a call after an optional link',
+      'holder?.run!.call[await q.maybeSingle()]()\n    if (!holder) return await q',
+    ],
+    [
       'a destructuring default',
       'const { row = await q.maybeSingle() } = { row: undefined }\n    return await q',
     ],
@@ -106,6 +118,14 @@ describe('a use after a change that may be skipped', () => {
   })
 
   it.each([
+    [
+      'a computed key before the optional link',
+      'const k = items[await q.maybeSingle()]?.length\n    return await q',
+    ],
+    [
+      'a computed key of a parenthesized chain',
+      'const k = (holder?.run)![await q.maybeSingle()]\n    return await q',
+    ],
     ['a plain call', 'onOne(await q.maybeSingle())\n    return await q'],
     ['a call that is not optional', 'holder.run.call(await q.maybeSingle())\n    return await q'],
     [
