@@ -151,6 +151,73 @@ function isReplayableRequestBody(input: RequestInfo | URL, init?: RequestInit): 
   return true
 }
 
+function cloneReplayableBody(body: BodyInit | null | undefined): BodyInit | null | undefined {
+  if (body === null || body === undefined || typeof body === 'string') {
+    return body
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
+    return new URLSearchParams(body.toString())
+  }
+  if (body instanceof ArrayBuffer) {
+    return body.slice(0)
+  }
+  if (ArrayBuffer.isView(body)) {
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice()
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    return body
+  }
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    const copy = new FormData()
+    for (const [key, value] of body.entries()) {
+      if (typeof value === 'string') {
+        copy.append(key, value)
+      } else if (typeof File !== 'undefined' && value instanceof File) {
+        copy.append(key, value, value.name)
+      } else {
+        copy.append(key, value)
+      }
+    }
+    return copy
+  }
+  return body
+}
+
+function getJwtSubject(token: string | null): string | null {
+  if (!token) {
+    return null
+  }
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts[1]) {
+    return null
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const json =
+      typeof atob === 'function' ? atob(padded) : Buffer.from(padded, 'base64').toString('utf8')
+    const payload = JSON.parse(json) as { sub?: unknown }
+    return typeof payload?.sub === 'string' && payload.sub.length > 0 ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
+export function isSameTokenPrincipal(
+  failedToken: string | null,
+  refreshedToken: string | null,
+  anonKey?: string
+): boolean {
+  if (!failedToken || !refreshedToken || (anonKey && failedToken === anonKey)) {
+    return false
+  }
+  const failedSub = getJwtSubject(failedToken)
+  if (failedSub !== null) {
+    return getJwtSubject(refreshedToken) === failedSub
+  }
+  return true
+}
+
 function createAbortError(signal: AbortSignal): Error {
   if ('reason' in signal && signal.reason instanceof Error) {
     return signal.reason
@@ -231,6 +298,15 @@ export const fetchWithAuth = (
         input instanceof Request &&
         input.headers.has('Authorization'))
 
+    if (
+      typeof Request !== 'undefined' &&
+      input instanceof Request &&
+      !headers.has('Authorization') &&
+      input.headers.has('Authorization')
+    ) {
+      headers.set('Authorization', input.headers.get('Authorization') as string)
+    }
+
     let sentBearer: string | null = null
     if (!hasCallerAuthorization) {
       const bearer = realToken ?? (allowKeyAsBearer ? supabaseKey : null)
@@ -256,29 +332,41 @@ export const fetchWithAuth = (
       }
     }
 
-    const response = await fetch(input, { ...init, headers })
-
-    if (
+    const requestSignal =
+      init?.signal ??
+      (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined)
+    const canRetry =
       retryOnUnauthorized &&
-      refreshAccessToken &&
-      response.status === 401 &&
+      Boolean(refreshAccessToken) &&
       !hasCallerAuthorization &&
-      !init?.signal?.aborted &&
       isProjectApiUrl?.(input) &&
       isReplayableRequestBody(input, init)
-    ) {
+
+    const requestInit: RequestInit =
+      canRetry && init && 'body' in init && init.body !== undefined
+        ? { ...init, body: cloneReplayableBody(init.body), headers }
+        : { ...init, headers }
+
+    const response = await fetch(input, requestInit)
+
+    if (canRetry && refreshAccessToken && response.status === 401 && !requestSignal?.aborted) {
       let refreshedToken: string | null
       try {
-        refreshedToken = await awaitWithAbortSignal(refreshAccessToken(sentBearer), init?.signal)
+        refreshedToken = await awaitWithAbortSignal(refreshAccessToken(sentBearer), requestSignal)
       } catch (error) {
         void response.body?.cancel?.().catch(() => {})
         throw error
       }
-      if (refreshedToken && refreshedToken !== sentBearer && !init?.signal?.aborted) {
+      if (
+        refreshedToken &&
+        refreshedToken !== sentBearer &&
+        isSameTokenPrincipal(sentBearer, refreshedToken, supabaseKey) &&
+        !requestSignal?.aborted
+      ) {
         void response.body?.cancel?.().catch(() => {})
         const retryHeaders = new HeadersConstructor(headers)
         retryHeaders.set('Authorization', `Bearer ${refreshedToken}`)
-        return fetch(input, { ...init, headers: retryHeaders })
+        return fetch(input, { ...requestInit, headers: retryHeaders })
       }
     }
 

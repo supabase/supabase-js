@@ -23,7 +23,7 @@ import {
   DEFAULT_REALTIME_OPTIONS,
   DEFAULT_TRACE_PROPAGATION_OPTIONS,
 } from './lib/constants'
-import { checkApiKeyFormat, fetchWithAuth, resolveFetch } from './lib/fetch'
+import { checkApiKeyFormat, fetchWithAuth, isSameTokenPrincipal, resolveFetch } from './lib/fetch'
 import {
   applySettingDefaults,
   checkTopLevelSchemaOption,
@@ -100,6 +100,8 @@ export default class SupabaseClient<
   protected headers: Record<string, string>
   protected settings?: ResolvedSupabaseClientOptions<SchemaName>
   private _unauthorizedRefreshPromise: Promise<string | null> | null = null
+  private _authGeneration = 0
+  private _authUserId?: string
 
   /**
    * Create a new client for use in the browser.
@@ -669,10 +671,14 @@ export default class SupabaseClient<
   }
 
   private _refreshAccessToken(failedToken: string | null): Promise<string | null> {
+    if (!failedToken || failedToken === this.supabaseKey) {
+      return Promise.resolve(null)
+    }
     if (this._unauthorizedRefreshPromise) {
       return this._unauthorizedRefreshPromise
     }
 
+    const startGeneration = this._authGeneration
     let refreshPromise: Promise<string | null> | null = null
     refreshPromise = (async () => {
       // Yield a microtask so `_unauthorizedRefreshPromise` is assigned before
@@ -680,20 +686,30 @@ export default class SupabaseClient<
       await Promise.resolve()
       try {
         if (this.accessToken) {
-          return (await this.accessToken()) ?? null
+          const next = (await this.accessToken()) ?? null
+          if (this._authGeneration !== startGeneration) {
+            return null
+          }
+          return isSameTokenPrincipal(failedToken, next, this.supabaseKey) ? next : null
         }
 
         const { data: sessionData } = await this.auth.getSession()
+        if (this._authGeneration !== startGeneration) {
+          return null
+        }
         const currentToken = sessionData.session?.access_token ?? null
         if (currentToken && currentToken !== failedToken) {
-          return currentToken
+          return isSameTokenPrincipal(failedToken, currentToken, this.supabaseKey)
+            ? currentToken
+            : null
         }
 
         const { data, error } = await this.auth.refreshSession()
-        if (error) {
+        if (error || this._authGeneration !== startGeneration) {
           return null
         }
-        return data.session?.access_token ?? null
+        const refreshed = data.session?.access_token ?? null
+        return isSameTokenPrincipal(failedToken, refreshed, this.supabaseKey) ? refreshed : null
       } catch {
         return null
       } finally {
@@ -764,7 +780,7 @@ export default class SupabaseClient<
 
   private _listenForAuthEvents() {
     const data = this.auth.onAuthStateChange((event, session) => {
-      this._handleTokenChanged(event, 'CLIENT', session?.access_token)
+      this._handleTokenChanged(event, 'CLIENT', session?.access_token, session?.user?.id)
     })
     return data
   }
@@ -772,8 +788,27 @@ export default class SupabaseClient<
   private _handleTokenChanged(
     event: AuthChangeEvent,
     source: 'CLIENT' | 'STORAGE',
-    token?: string
+    token?: string,
+    userId?: string
   ) {
+    if (event === 'SIGNED_OUT') {
+      this._authGeneration += 1
+      this._authUserId = undefined
+      this._unauthorizedRefreshPromise = null
+    } else if (event === 'SIGNED_IN') {
+      if (this._authUserId !== undefined && userId !== this._authUserId) {
+        this._authGeneration += 1
+        this._unauthorizedRefreshPromise = null
+      }
+      if (userId !== undefined) {
+        this._authUserId = userId
+      }
+    } else if (event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+      if (userId !== undefined) {
+        this._authUserId = userId
+      }
+    }
+
     // Every event but SIGNED_OUT carries the current session. MFA_CHALLENGE_VERIFIED,
     // PASSWORD_RECOVERY and USER_UPDATED can bring a new access token too (aal2, recovery).
     if (event !== 'SIGNED_OUT' && this.changedAccessToken !== token) {

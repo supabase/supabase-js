@@ -380,4 +380,127 @@ describe('global.retryOnUnauthorized', () => {
     expect(second.data).toEqual([{ ok: true }])
     expect(calls).toBe(5)
   })
+
+  test('preserves Request Authorization and signal, snapshots mutable bodies, and blocks cross-account retry', async () => {
+    // 1. Request input Authorization header is preserved (not dropped when init.headers omitted)
+    const refreshSpy = jest.fn().mockResolvedValue('should-not-use')
+    const seenReqAuth: Array<string | null> = []
+    const baseFetch = jest.fn().mockImplementation(async (_input: RequestInfo | URL, init) => {
+      seenReqAuth.push(new Headers(init?.headers).get('Authorization'))
+      return new Response('ok', { status: 200 })
+    })
+    const wrapped = fetchWithAuth(KEY, URL, async () => 'session-jwt', baseFetch, undefined, {
+      retryOnUnauthorized: true,
+      refreshAccessToken: refreshSpy,
+    })
+    const reqWithAuth = new Request(`${URL}/rest/v1/items`, {
+      headers: { Authorization: 'Bearer req-caller-jwt' },
+    })
+    await wrapped(reqWithAuth)
+    expect(seenReqAuth).toEqual(['Bearer req-caller-jwt'])
+    expect(refreshSpy).not.toHaveBeenCalled()
+
+    // 2. Aborting Request.signal cancels stalled refresh wait
+    let resolveSlow!: (token: string | null) => void
+    const slowRefresh = jest.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveSlow = resolve
+        })
+    )
+    const unauthorizedFetch = jest
+      .fn()
+      .mockResolvedValue(new Response('unauthorized', { status: 401 }))
+    const wrappedSignal = fetchWithAuth(
+      KEY,
+      URL,
+      async () => 'user-a-token',
+      unauthorizedFetch,
+      undefined,
+      {
+        retryOnUnauthorized: true,
+        refreshAccessToken: slowRefresh,
+      }
+    )
+    const reqAc = new AbortController()
+    const abortableReq = new Request(`${URL}/rest/v1/items`, { signal: reqAc.signal })
+    const signalPromise = wrappedSignal(abortableReq)
+    await new Promise((r) => setTimeout(r, 15))
+    reqAc.abort(new Error('request-aborted'))
+    await expect(signalPromise).rejects.toThrow('request-aborted')
+    resolveSlow('user-a-token-2')
+
+    // 3. Snapshots mutable FormData / URLSearchParams before initial fetch
+    const capturedFormNames: string[] = []
+    let releaseRefresh!: (token: string | null) => void
+    const bodyFetch = jest
+      .fn()
+      .mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const fd = init?.body as FormData
+        capturedFormNames.push(String(fd.get('field')))
+        if (new Headers(init?.headers).get('Authorization') === 'Bearer fresh-token') {
+          return new Response('ok', { status: 200 })
+        }
+        return new Response('unauthorized', { status: 401 })
+      })
+    const wrappedBody = fetchWithAuth(KEY, URL, async () => 'old-token', bodyFetch, undefined, {
+      retryOnUnauthorized: true,
+      refreshAccessToken: () =>
+        new Promise((resolve) => {
+          releaseRefresh = resolve
+        }),
+    })
+    const mutableForm = new FormData()
+    mutableForm.set('field', 'original-value')
+    const retryPromise = wrappedBody(`${URL}/rest/v1/items`, { method: 'POST', body: mutableForm })
+    await new Promise((r) => setTimeout(r, 15))
+    // Mutate after initial fetch while refresh is in flight
+    mutableForm.set('field', 'mutated-later')
+    releaseRefresh('fresh-token')
+    const retryRes = await retryPromise
+    expect(retryRes.status).toBe(200)
+    expect(capturedFormNames).toEqual(['original-value', 'original-value'])
+
+    // 4. Rejects retry if account switched from user A to user B
+    const makeJwt = (sub: string, jti: string) => {
+      const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+      const p = Buffer.from(JSON.stringify({ sub, jti })).toString('base64url')
+      return `${h}.${p}.sig`
+    }
+    const userAJwt = makeJwt('user-a', '1')
+    const userBJwt = makeJwt('user-b', '2')
+    const storageMap = new Map<string, string>([
+      ['sb-example-auth-token', JSON.stringify(makeSessionPayload(userAJwt, 'r-a'))],
+    ])
+    const storage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v)
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k)
+      },
+    }
+    const switchFetch = jest.fn().mockImplementation(async () => {
+      // Simulate user B signing in while user A's request is in flight -> 401
+      storageMap.set(
+        'sb-example-auth-token',
+        JSON.stringify({
+          ...makeSessionPayload(userBJwt, 'r-b'),
+          user: { ...makeSessionPayload(userBJwt, 'r-b').user, id: 'user-b' },
+        })
+      )
+      return new Response(JSON.stringify({ message: 'expired' }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const client = createClient(URL, KEY, {
+      auth: { autoRefreshToken: false, storage, persistSession: true },
+      global: { fetch: switchFetch, retryOnUnauthorized: true },
+    })
+    const switchedRes = await client.from('items').select('*')
+    expect(switchedRes.status).toBe(401)
+    expect(switchFetch).toHaveBeenCalledTimes(1)
+  })
 })
