@@ -2,6 +2,7 @@ import { GoTrueClientOptions } from '@supabase/auth-js'
 import { RealtimeClientOptions } from '@supabase/realtime-js'
 import { PostgrestError } from '@supabase/postgrest-js'
 import type { StorageClientOptions } from '@supabase/storage-js'
+import type { ConnectivityOptions } from './connectivity'
 import type {
   GenericSchema,
   GenericRelationship,
@@ -345,6 +346,16 @@ export type SupabaseClientOptions<SchemaName> = {
    * @see https://www.w3.org/TR/trace-context/
    */
   tracePropagation?: TracePropagationOptions | boolean
+  /**
+   * Shared connectivity signal or options for coordinating offline behavior across Auth,
+   * Realtime, PostgREST, Storage, and Edge Functions.
+   *
+   * Accepts a `useSyncExternalStore`-compatible `{ subscribe, getSnapshot }` store directly
+   * or an options object with `store` and `offlineRequests` (`'wait'` or `'fail-fast'`).
+   * Defaults to reading `navigator.onLine` / `online` / `offline` events in browsers and
+   * tracking fetch network failures.
+   */
+  connectivity?: ConnectivityOptions
 }
 
 /**

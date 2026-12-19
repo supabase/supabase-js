@@ -26,6 +26,13 @@ export {
 } from '@supabase/functions-js'
 export * from '@supabase/realtime-js'
 export { default as SupabaseClient } from './SupabaseClient'
+export { OfflineError, isOfflineError } from './lib/connectivity'
+export type {
+  ConnectivityStatus,
+  ConnectivityStore,
+  ConnectivityOptions,
+  OfflineRequestBehavior,
+} from './lib/connectivity'
 export type {
   SupabaseClientOptions,
   TracePropagationOptions,

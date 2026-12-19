@@ -60,6 +60,17 @@ features:
     status: implemented
     symbols:
       - GoTrueClientOptions
+  client.connectivity:
+    status: implemented
+    symbols:
+      - SupabaseClient.connection
+    supporting_symbols:
+      - ConnectivityOptions
+      - ConnectivityStatus
+      - ConnectivityStore
+      - OfflineError
+      - OfflineRequestBehavior
+      - isOfflineError
 
   # auth
   auth.admin.create_provider:

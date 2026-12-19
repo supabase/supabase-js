@@ -165,9 +165,10 @@ function appendClientInfo(
 
 export type ResolvedSupabaseClientOptions<SchemaName> = Omit<
   Required<SupabaseClientOptions<SchemaName>>,
-  'tracePropagation'
+  'tracePropagation' | 'connectivity'
 > & {
   tracePropagation: TracePropagationOptions
+  connectivity?: SupabaseClientOptions<SchemaName>['connectivity']
 }
 
 export function applySettingDefaults<
@@ -230,6 +231,7 @@ export function applySettingDefaults<
         DEFAULT_TRACE_PROPAGATION_OPTIONS?.respectSamplingDecision ??
         true,
     },
+    connectivity: options.connectivity,
     accessToken: async () => '',
   }
 

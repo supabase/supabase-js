@@ -1,10 +1,14 @@
 import { expectError, expectType } from 'tsd'
 import {
+  ConnectivityStatus,
+  ConnectivityStore,
+  OfflineError,
   PostgrestQueryBuilderOptions,
   PostgrestSingleResponse,
   SupabaseClient,
   createClient,
   DatabaseWithoutInternals,
+  isOfflineError,
 } from '../../src/index'
 import { Database, Json } from '../types'
 
@@ -322,4 +326,33 @@ const supabase = createClient<Database>(URL, KEY)
   expectType<typeof withOptions>(supabase.from('users').select())
   expectError(supabase.from('users', { retry: 'never' }))
   expectError(supabase.from('users', { unknownOption: true }))
+}
+
+// connectivity option and connection store
+{
+  const customStore: ConnectivityStore = {
+    subscribe: (onChange) => {
+      void onChange
+      return () => {}
+    },
+    getSnapshot: () => 'online',
+  }
+
+  const withStore = createClient<Database>(URL, KEY, { connectivity: customStore })
+  expectType<ConnectivityStore>(withStore.connection)
+  expectType<ConnectivityStatus>(withStore.connection.getSnapshot())
+
+  const withOptions = createClient<Database>(URL, KEY, {
+    connectivity: { store: customStore, offlineRequests: 'fail-fast' },
+  })
+  expectType<ConnectivityStore>(withOptions.connection)
+
+  expectError(
+    createClient<Database>(URL, KEY, {
+      connectivity: { offlineRequests: 'invalid' },
+    })
+  )
+
+  const offlineErr = new OfflineError()
+  expectType<boolean>(isOfflineError(offlineErr))
 }
