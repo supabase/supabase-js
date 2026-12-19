@@ -329,13 +329,22 @@ describe('order columns', () => {
         'order|r|public|messages|id|blurb_message',
         'order@messages|r|public|users|username, messages(id)|blurb_message',
         'order|r|public|messages|id|ctid',
-        'order@messages|r|public|users|username, messages(id)|xmin',
         'order|r|public|messages|id|message_channel',
         // an embed named as a column
         'order|r|public|messages|id, channels(id)|channels',
-        'order@messages|r|public|users|username, messages(id, channels(id))|channels',
       ]) {
         expect([key, entry(key)]).toEqual([key, expect.stringContaining('{ ok: true }')])
+      }
+      // the order of an embed whose probe did not resolve a plain column (a system column, an embed named as a
+      // column) may remove rows of the embed: the entry says so
+      for (const key of [
+        'order@messages|r|public|users|username, messages(id)|xmin',
+        'order@messages|r|public|users|username, messages(id, channels(id))|channels',
+      ]) {
+        expect([key, entry(key)]).toEqual([
+          key,
+          expect.stringContaining('{ ok: true; removes: true }'),
+        ])
       }
       // the set of one that orders an embed can be empty, which removes the row of the embed: the entry says so
       expect(

@@ -459,20 +459,41 @@ function operandTypeOf(
     : { type, ...expr, jnull: jsonNullType(context.importFrom, ofType, filter.jsonPath) }
 }
 
+/**
+ * Whether the `is.null` probe of an order operand resolved it to a column that removes no row: the one filter of the
+ * request is on a plain column (or a system column) and the operand is one term. The order of an embed is validated by
+ * that probe alone, and an order term that is a set-returning computed field removes the row of its embed when the
+ * set is empty. Where the probe is absent (an operand named like a query parameter, a related order), resolves an
+ * embed (a function that is also a computed relationship, `get_user_messages(id)` next to the order by it) or
+ * cannot establish every term (`a,b` is one filter on a name that is no column), the order may be that function.
+ * Precision loss, on purpose: a related order (`channels(id)`) and a system column it cannot tell are not told apart
+ * from a function here, and the embed they order stays nullable.
+ */
+function probeEstablishesOrder(plan: CallPlan, operand: string): boolean {
+  const filter = plan.filters[0]
+  if (!filter || filter.kind === 'embed' || operand.includes(',')) return false
+  return filter.provenance.kind !== 'unresolved'
+}
+
 function operandOutcome(
   context: SelectsContext,
   operand: string,
   outcome: CallOutcome,
-  order: boolean
+  order: boolean,
+  embedOrder: boolean
 ): OperandType {
   if ('error' in outcome) return { error: outcome.error }
   const { value: typed, applied } = context.overrides.capture(() =>
     operandTypeOf(context, outcome.plan, operand, order ? 'order column' : 'filter')
   )
   // an order column is accepted or not: the planner validated it as an order, the filter on it resolved the column.
-  // The type it resolved is not printed, so what a declaration did to it did not reach the output
+  // The type it resolved is not printed, so what a declaration did to it did not reach the output. The order of an
+  // embed (`order@` key) removes rows unless the probe established that it orders by plain columns
   if (order && !('error' in typed)) {
-    return 'removes' in typed && typed.removes ? { ok: true, removes: true } : { ok: true }
+    const removes =
+      ('removes' in typed && typed.removes === true) ||
+      (embedOrder && !probeEstablishesOrder(outcome.plan, operand))
+    return removes ? { ok: true, removes: true } : { ok: true }
   }
   context.overrides.record(applied)
   return typed
@@ -493,7 +514,7 @@ const operandMembers = (t: OperandType): string[] =>
 
 /**
  * `interface SupabaseOperands { ... }`, indented for `declare global { ... }`, entries sorted by key (the first of a
- * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` (`{ ok: true; removes: true }` when the column is a computed field that returns a set: an empty set removes the row of the embed it orders) or `{ error }` for an
+ * key repeated wins). A relation's entry is `{ type, embed?, kind? }` (`kind: 'embed'` when the filter tests an embed itself) or `{ error }`, `{ ok: true }` (`{ ok: true; removes: true }` for the order of an embed unless its probe resolved a plain column: a computed field that returns a set removes the row of the embed it orders when its set is empty) or `{ error }` for an
  * `.order()` column (the key starts with `order|` or `order@`); an RPC's is `{ calls }` matched by the same dispatch as the call.
  * Empty without entries.
  */
@@ -518,7 +539,15 @@ function printOperand(context: SelectsContext, entry: OperandInput): string {
     const listed = dispatchOrder(
       entry.calls.map((call) => {
         const { value, applied } = context.overrides.capture(() =>
-          operandMembers(operandOutcome(context, entry.operand, call.outcome, entry.order === true))
+          operandMembers(
+            operandOutcome(
+              context,
+              entry.operand,
+              call.outcome,
+              entry.order === true,
+              entry.key.startsWith('order@')
+            )
+          )
         )
         return { ...call, tail: value, applied }
       })
@@ -528,7 +557,13 @@ function printOperand(context: SelectsContext, entry: OperandInput): string {
     return `    ${quote(entry.key)}: {\n      calls: [\n${lines.join('\n')}\n      ]\n    }`
   }
   const members = operandMembers(
-    operandOutcome(context, entry.operand, entry.outcome, entry.order === true)
+    operandOutcome(
+      context,
+      entry.operand,
+      entry.outcome,
+      entry.order === true,
+      entry.key.startsWith('order@')
+    )
   )
   return `    ${quote(entry.key)}: { ${members.join('; ')} }`
 }
