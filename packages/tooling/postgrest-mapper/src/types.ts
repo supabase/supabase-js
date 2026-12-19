@@ -136,14 +136,15 @@ export interface FallbackPair {
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
  *   one). The change belongs to the request, not to a variable: a later use of any `const` that holds the request
  *   is reported (an alias made before or after the change), and so are two inputs of a `Promise.all` / `allSettled` /
- *   `race` / `any` array literal when one changes the request the other consumes;
+ *   `race` / `any` array literal when one changes the request the other consumes (a conditional input included);
  * - `unresolved-schema`: a `.schema()` argument that does not resolve; the chain is planned in every exposed schema;
  * - `unconnected-select`: a select on a builder the scanner could not trace to a relation or function;
  * - `speculative-select`: an unconnected select that was paired with the relations and functions of its file;
- * - `escaped-builder`: a builder with a known relation or function is handed out (returned, passed as an argument,
- *   stored in an object, array, field, exported, or held by a variable the scanner does not follow: one with a type
- *   annotation, a `let`, or a `const` whose initializer is a conditional, logical or sequence expression or anything
- *   else that does not resolve to a builder), so what is done with it is not seen.
+ * - `escaped-builder`: a builder with a known relation or function is in a position outside the allowlist the scanner
+ *   traces (see the README), so what is done with it is not seen: returned, passed, stored, exported, an operand of a
+ *   conditional, logical or sequence expression whose value is used, a computed member, a default value, a nested
+ *   array, a combinator whose promise is kept, a closure or loop other than the declaring one, another file, or a
+ *   `let`, annotated or destructured binding.
  */
 export type CoverageKind =
   | 'unresolved-select'
