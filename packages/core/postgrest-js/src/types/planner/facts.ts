@@ -59,12 +59,22 @@ export type TestedEmbedOf<B extends BState, C extends string> =
 // widening, not a requirement.)
 // The fact of a filter on a union of columns is a union (one member per column). Widening is what any member may do:
 // `wide` when one member is wide, an embed widened when one member widens it. One distributive pass per key set.
-export type Gate<B extends BState, X> = B['k'] extends 'w' ? Widening<X> : X
+//
+// On an rpc every filter, limit, range and order goes through the gate, and each may remove the one row of a call that
+// answers with one (the response is then `null`): `drops` says the chain has any. Precision loss: an order that names no
+// embed marks it too.
+export type Gate<B extends BState, X> = B['k'] extends 'w'
+  ? Widening<X>
+  : B['k'] extends 'f'
+    ? X & { drops: true }
+    : X
 type WideOf<X> = X extends { wide: true } ? true : never
+type OrderedOf<X> = X extends { ordered: true } ? true : never
 type WidenedEmbeds<X> = X extends { embeds: infer Em }
   ? { [P in keyof Em]: Em[P] extends { widen: true } ? P : never }[keyof Em]
   : never
 type Widening<X> = ([WideOf<X>] extends [never] ? {} : { wide: true }) &
+  ([OrderedOf<X>] extends [never] ? {} : { ordered: true }) &
   ([WidenedEmbeds<X>] extends [never]
     ? {}
     : { embeds: { [P in WidenedEmbeds<X>]: { widen: true } } })
@@ -72,15 +82,25 @@ type Widening<X> = ([WideOf<X>] extends [never] ? {} : { wide: true }) &
 // The facts a `.select()` after a filter keeps. The facts of embeds are keyed by the embeds of the select they were
 // made under, and the request keeps the filters (PostgREST applies each to whichever embed of the final select answers to
 // its name), so nothing says they are the embeds of the new select: an embed that was widened (or the filter named by a
-// `referencedTable`) widens every left-joined to-one embed, and `nn` is dropped. Facts of columns of the row are kept.
-export type ReselectFacts<F> = F extends { embeds: unknown }
-  ? (F extends { cols: infer C } ? { cols: C } : {}) &
-      (F extends { wide: true }
+// `referencedTable`) widens every left-joined to-one embed, and `nn` is dropped. So does an order through a
+// `referencedTable` (`ordered`), whichever embed it was checked against: the new select can bind that name to another.
+// Facts of columns of the row are kept, but for the null tests: an embed of the new select that is named like the column
+// takes the test (`NotNullFact`). Precision loss: a column the filter proved non-null is nullable again after a select.
+export type ReselectFacts<F> = F extends { embeds: unknown } | { ordered: true }
+  ? (F extends { cols: infer C } ? { cols: Unproven<C> } : {}) &
+      (F extends { drops: true } ? { drops: true } : {}) &
+      (F extends { wide: true } | { ordered: true }
         ? { wide: true }
         : [WidenedEmbeds<F>] extends [never]
           ? {}
           : { wide: true })
-  : F
+  : F extends { cols: infer C }
+    ? Omit<F, 'cols'> & { cols: Unproven<C> }
+    : F
+// the column facts that are not null tests (`{}` is what a null test proves of a column)
+type Unproven<C> = {
+  [K in keyof C as [C[K]] extends [null] ? never : {} extends C[K] ? never : K]: C[K]
+}
 
 // enum / boolean-like: a finite set of literals (text, numbers, json are not narrowed)
 export type IsFinite<T> = T extends string
@@ -97,8 +117,16 @@ export type IsFinite<T> = T extends string
 export type Narrowable<T> =
   false extends IsFinite<NonNullable<T>> ? false : [NonNullable<T>] extends [never] ? false : true
 
+// A filter that tests a column of the row for null (`ColFact`, `NotNullFact`) tests the embed instead when the select has
+// one named like it (PostgREST, `addNullEmbedFilters`): the planner's entry for the operand says so (`kind: 'embed'`),
+// and what it proves is about the embed, never about the column.
+type ShadowedBy<B extends BState, C extends string> = [TestedEmbedOf<B, C>] extends [never]
+  ? false
+  : true
 export type ColFact<B extends BState, C extends string, T> = C extends keyof B['opRow']
-  ? { cols: { [P in C]: T } }
+  ? ShadowedBy<B, C> extends true
+    ? {}
+    : { cols: { [P in C]: T } }
   : {}
 // the value an enum member stands for: `E.A & 'a'` is `never` (two unit types), so the member narrows as its literal
 type Literal<V> = V extends string
@@ -116,20 +144,40 @@ export type EqFact<B extends BState, C extends string, V> = C extends keyof B['o
 
 // widening from embedded operands, or from a column the planner can't place (dynamic, no operand entry, or a dynamic
 // select that leaves the row unknown: a later known select keeps the fact, so the filter can't be dropped as plain)
+//
+// The embeds a filter widens are the ones its column names as it is written too, not only the one the planner resolved
+// it to in the select alone: the request may resolve a legacy name (the relation of an aliased embed) to another embed
+// that answers to it (`Candidates`). A column whose written path PostgREST reads differently (`IsUnreadable`) widens all.
 export type OpFacts<B extends BState, C extends string> =
   true extends IsDynamic<C>
     ? { wide: true }
     : C extends keyof B['opRow']
-      ? {}
+      ? ShadowedBy<B, C> extends true
+        ? EmbedOpFacts<B, C>
+        : {}
       : true extends IsDynamic<B['q']>
         ? { wide: true }
         : Unbranded extends OperandEntry<B, C> // an unplanned entry, or that of an unbranded Database
           ? { wide: true }
           : Dynamic extends OperandEntry<B, C>
             ? { wide: true }
-            : {
-                embeds: { [P in EmbedPathOf<B, C> | EnclosingOf<B, C>]: { widen: true } }
-              }
+            : EmbedOpFacts<B, C>
+type EmbedOpFacts<B extends BState, C extends string> =
+  true extends IsUnreadable<C>
+    ? { wide: true }
+    : {
+        embeds: {
+          [P in EmbedPathOf<B, C> | EnclosingOf<B, C> | WrittenEmbeds<B, C>]: { widen: true }
+        }
+      }
+// the embeds the column names as written: the embed a null test names and the one it is written under, or the embed a
+// column of an embed is written under
+type WrittenEmbeds<B extends BState, C extends string> =
+  OperandEntry<B, C> extends infer En
+    ? En extends { kind: 'embed' }
+      ? C | DottedPrefix<C>
+      : ColumnPrefix<C>
+    : never
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (
   x: infer I
@@ -151,14 +199,34 @@ type JsonNotNull<En> = En extends { expr: infer X extends string }
     : { cols: { [P in X]: {} } }
   : never
 
-export type NotNullFact<B extends BState, C extends string> =
+// The embed a null test proves present is the one the planner resolved it to, and only when no other embed of the select
+// answers to the name as it is written: a legacy name (the relation of an aliased embed) is resolved in the request, where
+// the filters on the other embeds move it first, and the select can be one of several (`TestedEmbedOf` is then a union).
+type Unambiguous<E, P extends string, N extends string> = E extends { embeds: infer Em }
+  ? [P] extends [Candidates<Em, N>]
+    ? [Candidates<Em, N>] extends [P]
+      ? true
+      : false
+    : false
+  : false
+export type NotNullFact<B extends BState, E, C extends string> =
   true extends IsDynamic<C>
     ? {}
     : C extends keyof B['opRow']
-      ? { cols: { [P in C]: {} } }
+      ? ShadowedBy<B, C> extends true
+        ? TestedEmbedFact<B, E, C>
+        : { cols: { [P in C]: {} } }
       : [JsonNotNull<OperandEntry<B, C>>] extends [never]
-        ? { embeds: { [P in TestedEmbedOf<B, C>]: { nn: true } } }
+        ? TestedEmbedFact<B, E, C>
         : JsonNotNull<OperandEntry<B, C>>
+type TestedEmbedFact<B extends BState, E, C extends string> =
+  IsOne<TestedEmbedOf<B, C>> extends true
+    ? true extends IsUnreadable<C>
+      ? {}
+      : false extends Unambiguous<E, TestedEmbedOf<B, C>, C>
+        ? {}
+        : { embeds: { [P in TestedEmbedOf<B, C>]: { nn: true } } }
+    : {}
 
 // the table an option bag member names: `referencedTable`, and `foreignTable` (its deprecated alias) when that is
 // `undefined`, like the runtime's default
@@ -180,8 +248,10 @@ export type HasRef<O> = [RefTables<O>] extends [never] ? false : true
 export type HitsRoot<O> =
   undefined extends RefValues<O> ? true : '' extends RefValues<O> ? true : false
 
-// PostgREST removes the quotes and the padding of each segment of a name before it reads the path, and the planner
-// does neither: a name with a quote or a padded segment can name any embed, like one that is not a literal
+// PostgREST removes the quotes and the padding of each segment of a name before it reads the path (also around the dash
+// of `a - b`, which reaches `a-b`), reads `->` as the start of a JSON path and drops a `not` segment (the negation of a
+// logic group), and the planner does none of it: a name with any of these can name any embed, like one that is not a
+// literal. Precision loss: a name that is written so on purpose (`"a.b"`, `not`) widens all.
 type IsUnreadable<T extends string> = T extends unknown
   ?
       | IsDynamic<T>
@@ -191,8 +261,20 @@ type IsUnreadable<T extends string> = T extends unknown
           | `${string} `
           | `${string} .${string}`
           | `${string}. ${string}`
+          | `${string} -${string}`
+          | `${string}- ${string}`
+          | 'not'
+          | `not.${string}`
+          | `${string}.not`
+          | `${string}.not.${string}`
           ? true
           : false)
+  : never
+
+// the name of a referenced table is a path key too, where a `->` makes the embed path the root: it is read differently (a
+// column's `->` is a JSON path, which `ColumnPrefix` handles)
+type IsUnreadableRef<T extends string> = T extends unknown
+  ? IsUnreadable<T> | (T extends `${string}->${string}` ? true : false)
   : never
 
 // a literal widens that embed, a non-literal one (or a possibly-present one) can be any: widen them all
@@ -200,7 +282,7 @@ export type RefFacts<O> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : true extends IsUnreadable<T>
+      : true extends IsUnreadableRef<T>
         ? { wide: true }
         : { embeds: { [P in T]: { widen: true } } }
     : {}
@@ -211,26 +293,47 @@ export type RefFacts<O> =
 // the column of one literal table that the option bag always names (`OrderColumn` checks it against that embed), a
 // literal column, and an entry that is planned and none of whose members removes, keep the embed as it is. A table
 // that is not a literal, a union of tables, a bag that may not name one (the order then goes to the root or to the
-// embed), a column that is not a literal and a column the planner has no entry for (or rejects) all widen. An order
-// that names no embed at all is the root's, which removes no embed.
+// embed), a column that is not a literal, a column the planner has no entry for (or rejects) and an entry nothing was
+// checked for (`unchecked`: a dynamic select, the `*` of a mutation or an rpc before its select) all widen. A table that
+// more than one embed answers to (an alias and a legacy name) widens too: the request decides which the order names. An
+// order that names no embed at all is the root's, which removes no embed.
+// What is kept is marked (`ordered`): the order was checked against this select only, so a later select widens
+// (`ReselectFacts`).
 type KeepsRows<En> = [En] extends [never]
   ? false
-  : false extends (En extends { removes: true } ? false : En extends { ok: true } ? true : false)
+  : false extends (
+        En extends { removes: true }
+          ? false
+          : En extends { unchecked: true }
+            ? false
+            : En extends { ok: true }
+              ? true
+              : false
+      )
     ? false
     : true
-export type OrderFacts<B extends BState, C extends string, O> =
+type Answering<E, T extends string> = E extends { embeds: infer Em }
+  ? [Candidates<Em, T>] extends [never]
+    ? false
+    : IsOne<Candidates<Em, T>> extends true
+      ? false
+      : true
+  : false
+export type OrderFacts<B extends BState, E, C extends string, O> =
   HasRef<O> extends false
     ? {}
     : HitsRoot<O> extends true
       ? RefFacts<O>
       : RefTables<O> extends infer T extends string
-        ? true extends IsDynamic<T>
+        ? true extends IsUnreadableRef<T>
           ? RefFacts<O>
           : IsOne<T> extends true
             ? true extends IsDynamic<C>
               ? RefFacts<O>
               : KeepsRows<OrderEntry<B, C, T>> extends true
-                ? {}
+                ? true extends Answering<E, T>
+                  ? RefFacts<O>
+                  : { ordered: true }
                 : RefFacts<O>
             : RefFacts<O>
         : {}
@@ -257,7 +360,7 @@ export type RefFilterFacts<O, C extends string> =
   RefTables<O> extends infer T extends string
     ? [T] extends [never]
       ? {}
-      : true extends IsUnreadable<T> | IsUnreadable<C>
+      : true extends IsUnreadableRef<T> | IsUnreadable<C>
         ? { wide: true }
         : { embeds: { [P in FilteredEmbed<T, C>]: { widen: true } } }
     : {}
@@ -433,10 +536,15 @@ export type ResolveFacts<E, F> = F extends { embeds: infer Em }
       }
   : F
 
-// no fact at all: a union of fact sets (a filter on a union of columns) is empty only when every member is
-type NoFacts<F> = [F extends unknown ? ([keyof F] extends [never] ? true : false) : never] extends [
-  true,
-]
+// no fact at all: a union of fact sets (a filter on a union of columns) is empty only when every member is. The markers
+// `ordered` and `drops` are about a later select and the response, not about a field.
+type NoFacts<F> = [
+  F extends unknown
+    ? [Exclude<keyof F, 'ordered' | 'drops'>] extends [never]
+      ? true
+      : false
+    : never,
+] extends [true]
   ? true
   : false
 

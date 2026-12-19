@@ -24,15 +24,17 @@ const cp = supabase.rpc('get_address', { id: 1 })
 type _15c = Expect<Equal<Data<typeof cp>, { street: string | null; city: string | null }>>
 // the composite's attributes are fact columns: `*` narrows them
 const cpn = supabase.rpc('get_address', { id: 1 }).not('street', 'is', null)
-type _15d = Expect<Equal<Data<typeof cpn>, { street: string; city: string | null }>>
+// (the filter may remove the one row: `null`)
+type _15d = Expect<Equal<Data<typeof cpn>, { street: string; city: string | null } | null>>
 const cpi = supabase.rpc('get_address', { id: 1 }).is('city', null)
-type _15e = Expect<Equal<Data<typeof cpi>, { street: string | null; city: null }>>
+type _15e = Expect<Equal<Data<typeof cpi>, { street: string | null; city: null } | null>>
 // street is a string
 // @ts-expect-error Argument of type 'number' is not assignable to parameter of type
 supabase.rpc('get_address', { id: 1 }).eq('street', 1)
-// through a re-select with `*`
+// through a re-select with `*`: the null test is not kept (the new select can have an embed named like the column, which
+// takes the test: `ReselectFacts`), and the filter may remove the one row
 const cps = supabase.rpc('get_address', { id: 1 }).not('street', 'is', null).select('*')
-type _15f = Expect<Equal<Data<typeof cps>, { street: string; city: string | null }>>
+type _15f = Expect<Equal<Data<typeof cps>, { street: string | null; city: string | null } | null>>
 
 // ---- table / view row: `*` carries the fact columns of the source, plain filters are typed from its row
 const tb = supabase.rpc('get_user_messages', { user_name: 'x' }).not('message', 'is', null)

@@ -896,6 +896,137 @@ declare global {
       error: "PGRST200 at `nope`: Could not find a relationship between 'users' and 'nope' in the schema cache."
     }
 
+    // round 24: two aliases of one relation, each with a nested embed (the legacy name `channels` answers to both)
+    'r|public|messages|id, a:channels(id, channel_details(id)), b:channels(id, channel_details(id))': {
+      row: PgrstObject<{
+        id: number
+        a: PgrstObject<{ id: number; channel_details: PgrstObject<{ id: number }> }>
+        b: PgrstObject<{ id: number; channel_details: PgrstObject<{ id: number }> }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        a: { path: ['a']; rels: ['channels']; outputs: [['a']]; join: 'left'; cardinality: 'one' }
+        'a.channel_details': {
+          path: ['a', 'channel_details']
+          rels: ['channels', 'channel_details']
+          outputs: [['a', 'channel_details']]
+          join: 'left'
+          cardinality: 'one'
+        }
+        b: { path: ['b']; rels: ['channels']; outputs: [['b']]; join: 'left'; cardinality: 'one' }
+        'b.channel_details': {
+          path: ['b', 'channel_details']
+          rels: ['channels', 'channel_details']
+          outputs: [['b', 'channel_details']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    // the same select with the aliases the other way round: a union of the two strings is one request or the other
+    'r|public|messages|id, b:channels(id, channel_details(id)), a:channels(id, channel_details(id))': {
+      row: PgrstObject<{
+        id: number
+        a: PgrstObject<{ id: number; channel_details: PgrstObject<{ id: number }> }>
+        b: PgrstObject<{ id: number; channel_details: PgrstObject<{ id: number }> }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        a: { path: ['a']; rels: ['channels']; outputs: [['a']]; join: 'left'; cardinality: 'one' }
+        'a.channel_details': {
+          path: ['a', 'channel_details']
+          rels: ['channels', 'channel_details']
+          outputs: [['a', 'channel_details']]
+          join: 'left'
+          cardinality: 'one'
+        }
+        b: { path: ['b']; rels: ['channels']; outputs: [['b']]; join: 'left'; cardinality: 'one' }
+        'b.channel_details': {
+          path: ['b', 'channel_details']
+          rels: ['channels', 'channel_details']
+          outputs: [['b', 'channel_details']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    'r|public|messages|id, a:channels(id), b:channels(id)': {
+      row: PgrstObject<{
+        id: number
+        a: PgrstObject<{ id: number }>
+        b: PgrstObject<{ id: number }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        a: { path: ['a']; rels: ['channels']; outputs: [['a']]; join: 'left'; cardinality: 'one' }
+        b: { path: ['b']; rels: ['channels']; outputs: [['b']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    // an embed named like a column of the row (`message`): a null test of `message` is the embed's
+    'r|public|messages|id, actual:message, message:channels(id)': {
+      row: PgrstObject<{
+        id: number
+        actual: string | null
+        message: PgrstObject<{ id: number }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id'; actual: 'message' }
+      embeds: {
+        message: {
+          path: ['message']
+          rels: ['channels']
+          outputs: [['message']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    'r|public|messages|id, actual:message': {
+      row: PgrstObject<{ id: number; actual: string | null }>
+      base: 'inherit'
+      sources: { id: 'id'; actual: 'message' }
+      embeds: {}
+    }
+    // the root's `channels` and the nested `users.channels` (a to-many of messages): one name, two embeds
+    'r|public|messages|id, channels(id), users(username, channels:messages(id))': {
+      row: PgrstObject<{
+        id: number
+        channels: PgrstObject<{ id: number }>
+        users: PgrstObject<{ username: string; channels: PgrstObject<{ id: number }>[] }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+        users: { path: ['users']; outputs: [['users']]; join: 'left'; cardinality: 'one' }
+        'users.channels': {
+          path: ['users', 'channels']
+          rels: ['users', 'messages']
+          outputs: [['users', 'channels']]
+          join: 'left'
+          cardinality: 'many'
+        }
+      }
+    }
+    // an alias with a dash: PostgREST trims the identifiers around it (`a - b` reaches `a-b`)
+    'r|public|messages|id, a-b:channels(id)': {
+      row: PgrstObject<{ id: number; 'a-b': PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        'a-b': {
+          path: ['a-b']
+          rels: ['channels']
+          outputs: [['a-b']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+
     // ---- rpc
     'f|public|get_status|*': {
       calls: [
@@ -1446,6 +1577,32 @@ declare global {
     'r|public|messages|id|channels.id': {
       error: "PGRST108 at `channels`: 'channels' is not an embedded resource in this request. Hint: add channels(...) to the select."
     }
+    // round 24: the legacy name `channels` answers to both aliases; the operand resolves it in its own select
+    'r|public|messages|id, a:channels(id, channel_details(id)), b:channels(id, channel_details(id))|channels.channel_details': {
+      type: unknown
+      embed: ['a', 'channel_details']
+      kind: 'embed'
+    }
+    'r|public|messages|id, a:channels(id, channel_details(id)), b:channels(id, channel_details(id))|b.channel_details.id': {
+      type: number
+      embed: ['b', 'channel_details']
+    }
+    'r|public|messages|id, b:channels(id, channel_details(id)), a:channels(id, channel_details(id))|channels.channel_details': {
+      type: unknown
+      embed: ['b', 'channel_details']
+      kind: 'embed'
+    }
+    // the embed `message` shadows the column `message` of the row: the null test is the embed's
+    'r|public|messages|id, actual:message, message:channels(id)|message': {
+      type: unknown
+      embed: ['message']
+      kind: 'embed'
+    }
+    'r|public|messages|id, channels(id), users(username, channels:messages(id))|channels.id': {
+      type: number
+      embed: ['channels']
+    }
+    'order@channels|r|public|messages|id, a:channels(id), b:channels(id)|slug': { ok: true }
     // `.order()` columns are planned as orders, apart from filter operands
     'order|r|public|messages|id, channels(id)|channels(id)': { ok: true }
     'order|r|public|messages|id, channels(id)|channels.id': {

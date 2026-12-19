@@ -395,7 +395,7 @@ export default class PostgrestTransformBuilder<
     // a rest tuple: an optional parameter would drop `undefined` from the inferred `O`, and an option bag that may be
     // absent orders the root
     ...options: [] | [options: O]
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, OrderFacts<B, C, O>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, OrderFacts<B, E, C, O>>, M>
   order(
     column: string,
     {
