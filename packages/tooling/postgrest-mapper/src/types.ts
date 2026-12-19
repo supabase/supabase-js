@@ -151,8 +151,14 @@ export interface FallbackPair {
  *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
  *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing;
- *   one whose every property may be `undefined` is a finding only where every key set gives it, whatever its keys are named;
- *   a call sent with `HEAD` alone has no body, so none of these is a finding on it). The change belongs to the request, not to a variable: a later use of any
+ *   one whose every property may be `undefined` is a finding only where every key set gives it, whatever its keys are named).
+ *   HEAD has no body, and the grading exempts exactly this: the filter, `limit`, `range`, `order` and `match` findings
+ *   of an rpc call that sends HEAD alone (`head: true` written in its options, or a select with a literal `head: true`
+ *   on a call that sends GET; POST stays POST, and a `head` that is not a literal keeps the grading of the other methods),
+ *   which the generator drops, and every change but a reselection of a relation read whose select has a literal
+ *   `head: true`, which the scanner does not report. Any other finding of a HEAD request (an embed filter, a modifier
+ *   or a reselection of an rpc call, a reselection of a relation read: its `count`) is graded as before. The change
+ *   belongs to the request, not to a variable: a later use of any
  *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
  *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning: an
  *   alternative of `? :` or `if`, the right of a logical operator, a `case`, the block of a `try` for a use in its `catch` or

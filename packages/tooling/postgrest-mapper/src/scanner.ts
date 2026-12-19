@@ -54,14 +54,20 @@ import type {
 
 // ---------------------------------------------------------------- chain state
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+/**
+ * `head`: a select of the request has a `head` option that is a proven literal `true`, so the SDK sends HEAD for what
+ * would be a GET (a relation read, an rpc call that sends GET). The planned methods stay the ones the call is typed
+ * with: only the grading of a discarded change reads it (`discardedWidening`).
+ */
 type Root =
-  | { type: 'relation'; names: string[] | undefined; method: HttpMethod }
+  | { type: 'relation'; names: string[] | undefined; method: HttpMethod; head?: true }
   | {
       type: 'function'
       names: string[] | undefined
       keys: string[] | null
       maybe: string[]
       methods: RpcMethod[]
+      head?: true
     }
 
 /**
@@ -819,19 +825,18 @@ export class FileScanner {
         if (mayEmbed(select)) this.embedding.add(request)
         // the head and count of a select change the method and the response of the request, not its builder's type
         const optionsArg = args.slice(0, 2).find((x) => x.type === 'SpreadElement') ?? args[1]
-        if (
-          optionsArg &&
-          recv.root.names &&
-          scope.file === this.fileName &&
-          optionsEvidence(optionsArg, scope, this.access).unstable
-        ) {
+        const options = optionsArg ? optionsEvidence(optionsArg, scope, this.access) : undefined
+        if (optionsArg && options?.unstable && recv.root.names && scope.file === this.fileName) {
           this.warn(
             optionsArg,
             request,
             `the options of select may differ from what is written: the method and response of the request are not seen`
           )
         }
-        return { ...recv, select, request }
+        // a head that is proven `true` is the only value that sends HEAD (a non-literal one keeps today's grading, a
+        // warning of the request); an earlier select's head stays
+        const head = options?.methods.length === 1 && options.methods[0] === 'HEAD'
+        return { ...recv, root: head ? { ...recv.root, head: true } : recv.root, select, request }
       }
       default:
         return recv
@@ -1316,6 +1321,14 @@ export class FileScanner {
     scope: Scope,
     receiver: Node
   ): Widening | undefined {
+    // a read that sends HEAD has no body: its data is `null` whatever the change does to the rows, the embeds or the
+    // format, and none of them touches the count the type reads. A reselection may (its `count` option), so it stays
+    // a finding. Precision loss: a head option set after the change is not seen (the change reads the builder it names)
+    const chain = this.chainOf(receiver, scope)
+    const { root, request } = chain
+    if (root?.type === 'relation' && root.method === 'GET' && root.head && name !== 'select') {
+      return undefined
+    }
     // the argument of a `match` whose every key may be `undefined`, which then sends nothing
     let onlyMaybe: Node | undefined
     // evidence that may differ from what is written (an option, a column or a `match` object that is not stable) is a
@@ -1366,8 +1379,6 @@ export class FileScanner {
         if (sure.length === 0) onlyMaybe = args[0]
       }
     }
-    const chain = this.chainOf(receiver, scope)
-    const { root, request } = chain
     if (!root || !request || createdIn(receiver, request)) return undefined
     if (RESPONSE_MODIFIERS.has(name)) {
       return { reason: `\`${name}\` changes the response, not the builder's type` }
@@ -1381,7 +1392,13 @@ export class FileScanner {
         MATCH_METHOD_SET.has(name) ||
         REFERENCED_TABLE_METHOD_SET.has(name))
     ) {
-      const rpc = this.targets(chain).filter((t): t is FunctionTarget => t.kind === 'f')
+      // the calls as the request sends them: a select with a proven head turns a GET into a HEAD (the generator grades
+      // a call sent with HEAD alone by what it does not have, a body)
+      const rpc = this.targets(chain)
+        .filter((t): t is FunctionTarget => t.kind === 'f')
+        .map(
+          (t): FunctionTarget => (root.head && t.method === 'GET' ? { ...t, method: 'HEAD' } : t)
+        )
       const reason = `\`${name}\` on an rpc call may remove the one row of a call that answers with one, which the builder's type does not say`
       // a `match` that may send nothing removes no row then: the generator grades it by the functions, as it does a
       // finding that only some of their key sets give; with none to grade by, it is a warning here
@@ -2031,9 +2048,9 @@ export class FileScanner {
     const values = selectValues(arg, scope, this.access)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
-    // a select that creates its request (a bare relation builder) is the first thing that can be said about it: nothing
-    // before it can have warned
-    const { request } = recv
+    // a select that creates its request (a bare relation builder) is that request's call, as the chain takes it
+    // (`apply`): what the request warned about before it (a held name) is graded against what this select records
+    const request = recv.request ?? (root ? call : undefined)
     if (root?.names) {
       if (!values) return this.unresolvedSelect(request, arg!, scope)
       const targets = this.targets(recv)
