@@ -162,14 +162,19 @@ export interface FallbackPair {
  *   made in a branch the use is not in, and for a request held while code runs that may suspend (`await`, `yield`) or
  *   call a method on the same request that is not a reported change, whose effect the scanner does not follow: the
  *   warning is at the builder, whether or not a `discarded-widening` of the same window is reported. A warned request
- *   is not traced further: nothing is reported about it from the warned use on, a direct discard included (it is graded
- *   after the whole file is read; a finding made before the warning stands). It is also reported at the argument of
+ *   is not traced further: nothing is reported about it, an unresolved operand included, once the warned code has taken
+ *   effect (the end of a call, the start of anything else: `q.match(filters).limit(1)` after `console.log(filters)`
+ *   orders the argument before the `limit`), a direct discard included. Everything is graded after the whole file is
+ *   read, so a warning decided late counts, and a finding whose effect comes before the warning stands. It is also
+ *   reported at the argument of
  *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
  *   another file's, annotated, a member path or a spread): the call
  *   is planned for the keys the literal names. The same holds for evidence that may differ from what is written where
  *   an embed it names would matter: a `match` object that may have changed, a filter column or a computed `match` key that
- *   is not a constant string (where the select has an embed), a `referencedTable` value that is not a constant string,
- *   and an options object that may change.
+ *   is not a constant string (where any select of the request, at any point of its chain or later uses, has an embed
+ *   or does not resolve), a `referencedTable` value that is not a constant string or a spread that may hold it, and an
+ *   options object that may change. A destructuring pattern whose default reads a request its initializer also touches
+ *   is a warning at the default.
  */
 export type CoverageKind =
   | 'unresolved-select'

@@ -74,7 +74,7 @@ describe('F1: a match object, filter column or option that something else may ch
         '}'
       )
     )
-    expect(failing(r).filter(([k]) => k === 'discarded-widening')).toEqual([])
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([3])
   })
 
@@ -104,7 +104,7 @@ describe('F1: a match object, filter column or option that something else may ch
         '}'
       )
     )
-    expect(failing(r).filter(([k]) => k === 'discarded-widening')).toEqual([])
+    expect(failing(r)).toEqual([])
     expect(escaped(r)).toEqual([3])
   })
 

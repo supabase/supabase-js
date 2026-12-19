@@ -469,6 +469,24 @@ function rpcMethods(
   }
 }
 
+/**
+ * Whether a select may name an embed: it has a `(` (an embed, but an aggregate or a cast too) or it does not resolve
+ * (`undefined`). A column that is not a constant can reach an embedded relation only through such a select; `*` holds
+ * none (on an rpc or a mutation builder it is the select that `.select(q)` has yet to set).
+ */
+function mayEmbed(select: string[] | undefined): boolean {
+  return select === undefined || select.some((q) => q.includes('('))
+}
+
+/**
+ * The first spread among the arguments of a call up to `position`. It stands for any number of values, so the argument
+ * written at `position` need not be the one the call reads there, and a slot that is not written after it is no proof
+ * that the call has none. Precision loss: a spread of a tuple the scanner could read warns like any other.
+ */
+function spreadUpTo(args: Node[], position: number): Node | undefined {
+  return args.slice(0, position + 1).find((a) => a.type === 'SpreadElement')
+}
+
 type RefTable =
   | { none: true }
   | { unknown: true }
@@ -536,11 +554,24 @@ export class FileScanner {
   private readonly holds: { use: Node; scope: Scope; request: Node }[] = []
   /**
    * Where each request was first given an `escaped-builder` warning for a use the scanner does not follow (`warn`), as
-   * the offset of that use: what it finds out about the request from there on is no finding (`traced`)
+   * the effect position of that use (`effectOf`): what it finds out about the request from there on is no finding
+   * (`traced`)
    */
   private readonly warned = new Map<Node, number>()
-  /** The changes a dropped chain makes (`checkDiscarded`), graded once the walk has seen every warning (`checkDiscards`) */
+  /**
+   * What the walk collects and `scan` grades once it is over, when every warning is known and a finding is compared with
+   * them by effect position: the changes a dropped chain makes (`checkDiscards`), the uses of a variable (`checkUses`),
+   * the evidence that warns only where a select embeds (`decideWarnings`), the defaults of a destructuring
+   * (`decideWarnings`) and the operands that do not resolve (`reportOperands`)
+   */
   private readonly discards: { call: Node; request: Node | undefined; widening: Widening }[] = []
+  private readonly uses: { node: Node; scope: Scope }[] = []
+  private readonly evidence: { node: Node; request: Node; reason: string }[] = []
+  private readonly destructurings: { pattern: Node; init: Node; scope: Scope }[] = []
+  private readonly unresolvedOperands: { request: Node | undefined; node: Node; reason: string }[] =
+    []
+  /** The requests with a select that may name an embed (`mayEmbed`), every select they have counted: `apply` fills it */
+  private readonly embedding = new Set<Node>()
 
   constructor(
     private readonly acc: Accumulator,
@@ -558,8 +589,12 @@ export class FileScanner {
       this.parents.set(statement, module.program)
       this.walk(statement, scope)
     }
+    // grading, in this order: the warnings first (they decide what is a finding), then the findings against them
+    this.decideWarnings()
+    this.checkUses()
     this.checkDiscards()
     this.checkPending()
+    this.reportOperands()
     const truncated = this.finishFallbacks()
     this.acc.files.push({
       fileName: this.fileName,
@@ -574,6 +609,7 @@ export class FileScanner {
     if (node.type === 'CallExpression') this.handleCall(node, scope)
     this.checkUse(node, scope)
     this.noteChange(node, scope)
+    this.noteDestructuring(node, scope)
     const keys = visitorKeys[node.type]
     if (!keys) return
     for (const key of keys) {
@@ -590,6 +626,21 @@ export class FileScanner {
         this.walk(child, scope)
       }
     }
+  }
+
+  /**
+   * A pattern with a default value that is given a value (`const [a = x] = init`, `[a = x] = init`): `init` is evaluated
+   * before the pattern's defaults, whichever is written first. Graded in `decideWarnings`, once the parents are known.
+   */
+  private noteDestructuring(node: Node, scope: Scope): void {
+    const [pattern, init] =
+      node.type === 'VariableDeclarator'
+        ? [node.id as Node, node.init as Node | null]
+        : node.type === 'AssignmentExpression' && node.operator === '='
+          ? [node.left as Node, node.right as Node]
+          : []
+    if (!pattern || !init || this.defaultsOf(pattern).length === 0) return
+    this.destructurings.push({ pattern, init, scope })
   }
 
   // -------------------------------------------------------------- locations
@@ -621,7 +672,7 @@ export class FileScanner {
 
   /** A call on a builder whose `what` does not resolve: `node` is the expression that does not. */
   private unresolvedUse(
-    what: 'select' | 'relation' | 'function' | 'operand' | 'schema',
+    what: 'select' | 'relation' | 'function' | 'schema',
     node: Node,
     scope: Scope
   ): void {
@@ -736,8 +787,11 @@ export class FileScanner {
           : recv
       case 'select': {
         if (!recv.root) return recv
-        const a = args[0]
-        return { ...recv, select: selectValues(a, scope), request: recv.request ?? call }
+        const select = selectValues(args[0], scope)
+        const request = recv.request ?? call
+        // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
+        if (mayEmbed(select)) this.embedding.add(request)
+        return { ...recv, select, request }
       }
       default:
         return recv
@@ -848,18 +902,35 @@ export class FileScanner {
     this.warn(
       node,
       chain.request,
-      `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
+      `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`,
+      this.effectOf(node)
     )
   }
 
   /**
-   * An `escaped-builder` warning at `node`, a use of `request` that the scanner does not follow. A warned request is not
-   * traced further: what the scanner finds out about it from `node` on is no finding (`traced`).
+   * Where `node` takes effect on a request, in the order the code runs: a call applies after its arguments were
+   * evaluated, so at its end, and anything else (an identifier, an argument) at its start. Source order is not that
+   * order inside a chain: every call of `q.match(a).limit(1)` starts at `q`, and the walk reaches the outer call before
+   * its receiver. The one notion of order the scanner compares a finding with a warning by (`traced`, `unwarned`).
+   * Precision loss: code in a function or a loop counts once, where it is written.
    */
-  private warn(node: Node, request: Node | undefined, reason: string): void {
+  private effectOf(node: Node): number {
+    return node.type === 'CallExpression' ? node.end : node.start
+  }
+
+  /**
+   * An `escaped-builder` warning at `node`, a use of `request` that the scanner does not follow, taking effect at `at`
+   * (the start of `node`, an argument, unless the caller says where in the evaluation order it is). A warned request is
+   * not traced further: what the scanner finds out about it from `at` on is no finding (`traced`).
+   */
+  private warn(node: Node, request: Node | undefined, reason: string, at = node.start): void {
     this.addCoverage('escaped-builder', this.locateNode(node), reason)
-    if (request)
-      this.warned.set(request, Math.min(node.start, this.warned.get(request) ?? node.start))
+    if (request) this.warned.set(request, Math.min(at, this.warned.get(request) ?? at))
+  }
+
+  /** Whether `request` has not warned at or before `at` (`warned`): what is found out about it there is a finding. */
+  private unwarned(request: Node | undefined, at: number): boolean {
+    return !(request && (this.warned.get(request) ?? Infinity) <= at)
   }
 
   /**
@@ -1174,8 +1245,9 @@ export class FileScanner {
     // evidence that may differ from what is written (an option, a column or a `match` object that is not stable) is a
     // warning (`checkEvidence`), never a finding
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
-      if (options && !this.tableStable(options, scope)) return undefined
+      const at = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
+      const options = args[at]
+      if (spreadUpTo(args, at) || (options && !this.tableStable(options, scope))) return undefined
       const ref = refTableOf(options, scope)
       if ('tables' in ref) {
         return {
@@ -1197,11 +1269,10 @@ export class FileScanner {
       // so a warning, not a finding either way. Precision loss: a value that is not literally `undefined` may still be.
       const sent = this.matchEvidence(args[0], scope)
       if (!sent.stable) return undefined
-      if (!sent.constant) {
-        // a computed key that is not a constant may name an embed's column: a warning where the select has one
-        // (`checkEvidence`); where it has none the call is an ordinary filter of its root, which an rpc one reports below
-        if (this.mayEmbed(this.chainOf(receiver, scope))) return undefined
-      } else {
+      // a computed key that is not a constant may name an embed's column: a warning where a select of the request has
+      // one (`decideWarnings`), which a finding at or after it gives way to; where none has, the call is an ordinary
+      // filter of its root, which an rpc one reports below
+      if (sent.constant) {
         if (sent.keys.length === 0) return undefined
         const embedded = sent.keys.find(onEmbed)
         if (embedded !== undefined) {
@@ -1260,15 +1331,6 @@ export class FileScanner {
   }
 
   /**
-   * Whether the select the request holds may name an embed: it has a `(` (an embed, but an aggregate or a cast too) or
-   * it does not resolve. A column that is not a constant can reach an embedded relation only through such a select;
-   * `*` holds none (on an rpc or a mutation builder it is the select that `.select(q)` has yet to set).
-   */
-  private mayEmbed(chain: Chain): boolean {
-    return chain.select === undefined || chain.select.some((q) => q.includes('('))
-  }
-
-  /**
    * Whether the table a `referencedTable` option names is what is written: the options are a stable object
    * (`stableObject`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
    */
@@ -1288,35 +1350,106 @@ export class FileScanner {
   /**
    * An `escaped-builder` warning at each piece of evidence of a filter call that may differ from what is written, on a
    * traced builder: the column of a filter that is not a constant string, the `referencedTable` option or the options
-   * object that is not stable, a `match` object that is not (`matchEvidence`). Each could name an embed the request
+   * object that is not stable, a `match` object that is not (`matchEvidence`), a spread at or before the position of an
+   * option (`spreadUpTo`: the option is not where it is written, or is not written). Each could name an embed the request
    * filters, which neither the builder's type nor the keys the scanner reads say; what the scanner finds out about the
    * request from there on is no finding (`warn`). The column of an `order` is not a filter and is left alone.
-   * A column that is not a constant, and a computed `match` key, warn only where the select may name an embed
-   * (`mayEmbed`): a column outside one cannot reach an embedded relation. Precision loss: where it may, a column that a
-   * parameter annotated with literals (`by: 'id' | 'slug'`) or a member names warns though nothing changes it, and so
-   * does an options object that a parameter holds.
+   * A column that is not a constant, and a computed `match` key, warn only where a select of the request may name an
+   * embed, which is known once the walk is over (`decideWarnings`): a column outside one cannot reach an embedded
+   * relation, and a select that comes later in the chain, or in a later use of the request, replaces the one the call
+   * is made on. Precision loss: where one may, a column that a parameter annotated with literals (`by: 'id' | 'slug'`) or
+   * a member names warns though nothing changes it, and so does an options object that a parameter holds.
    */
   private checkEvidence(name: string, args: Node[], recv: Chain, scope: Scope): void {
     if (!recv.root?.names) return
-    const warn = (node: Node, what: string): void =>
-      this.warn(
-        node,
-        recv.request,
-        `${what} may differ from what is written: an embed it names is not seen`
-      )
+    const reason = (what: string): string => `${what}: an embed it names is not seen`
+    const differs = (what: string): string => `${what} may differ from what is written`
+    const warn = (node: Node, what: string): void => this.warn(node, recv.request, reason(what))
+    const ifEmbedding = (node: Node, what: string): void => {
+      if (recv.request) this.evidence.push({ node, request: recv.request, reason: reason(what) })
+    }
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
-      if (options && !this.tableStable(options, scope)) warn(options, 'the referencedTable option')
+      const at = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
+      const spread = spreadUpTo(args, at)
+      const options = args[at]
+      if (spread) warn(spread, 'a spread may hold the referencedTable option or move it')
+      else if (options && !this.tableStable(options, scope)) {
+        warn(options, differs('the referencedTable option'))
+      }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      if (constantString(args[0], scope) === undefined && this.mayEmbed(recv)) {
-        warn(args[0], `the column of \`${name}\``)
+      if (constantString(args[0], scope) === undefined) {
+        ifEmbedding(args[0], differs(`the column of \`${name}\``))
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
       const sent = this.matchEvidence(args[0], scope)
-      if (!sent.stable) warn(args[0], 'the object of `match`')
-      else if (!sent.constant && this.mayEmbed(recv)) warn(args[0], 'a key of `match`')
+      if (!sent.stable) warn(args[0], differs('the object of `match`'))
+      else if (!sent.constant) ifEmbedding(args[0], differs('a key of `match`'))
     }
+  }
+
+  /**
+   * The warnings that depend on the whole file, decided before any finding is graded (the findings give way to the
+   * warnings): the evidence that warns only where a select of the request may name an embed, now that every select of
+   * the request has been seen (`apply`), and the defaults of a destructuring that read what its initializer touched.
+   */
+  private decideWarnings(): void {
+    for (const { node, request, reason } of this.evidence) {
+      if (this.embedding.has(request)) this.warn(node, request, reason)
+    }
+    for (const { pattern, init, scope } of this.destructurings) {
+      const touched = new Set(this.readsIn(init, scope).map((r) => r.request))
+      for (const read of this.defaultsOf(pattern).flatMap((d) => this.readsIn(d, scope))) {
+        if (!touched.has(read.request)) continue
+        // the initializer runs first: the default reads what it did, which is not the order the code is written in
+        this.warn(
+          read.node,
+          read.request,
+          `\`${read.node.name}\` is read by a default of a pattern whose initializer touches its request: the initializer runs before the default, so what it did to the request is not seen where the default reads it`,
+          init.end
+        )
+      }
+    }
+  }
+
+  /**
+   * The default values of a destructuring pattern, at any depth. Precision loss: a default that does not run (the value
+   * is there) counts, and so does a function parameter's default, which `destructurings` never holds.
+   */
+  private defaultsOf(pattern: Node): Node[] {
+    switch (pattern.type) {
+      case 'AssignmentPattern':
+        return [pattern.right as Node, ...this.defaultsOf(pattern.left as Node)]
+      case 'ArrayPattern':
+        return (pattern.elements as (Node | null)[]).flatMap((e) => (e ? this.defaultsOf(e) : []))
+      case 'ObjectPattern':
+        return (pattern.properties as Node[]).flatMap((p) =>
+          this.defaultsOf(p.type === 'Property' ? (p.value as Node) : p)
+        )
+      case 'RestElement':
+        return this.defaultsOf(pattern.argument as Node)
+      default:
+        return []
+    }
+  }
+
+  /**
+   * The builder variables an expression reads that hold a traced request, with that request. A nested function does not
+   * run where it is written and is not read.
+   */
+  private readsIn(node: Node, scope: Scope): { node: Node; request: Node }[] {
+    if (CONTAINERS.has(node.type)) return []
+    if (node.type === 'Identifier') {
+      if (!isReference(node, this.parents.get(node))) return []
+      const { request } = this.chainOf(node, scope)
+      return request ? [{ node, request }] : []
+    }
+    return (visitorKeys[node.type] ?? []).flatMap((key) => {
+      const child = node[key] as unknown
+      return (Array.isArray(child) ? child : [child])
+        .filter(isNode)
+        .flatMap((c) => this.readsIn(c, scope))
+    })
   }
 
   /**
@@ -1329,11 +1462,16 @@ export class FileScanner {
    * created in the receiver itself is held by no one yet. The transition from a bare `from()` builder to its first
    * select or mutation is such a creation, so a change made to that new request does not reach the bare builder.
    * Only a change the allowlist reads is noted (`traced`): one made where the builder has already escaped (an
-   * alternative of a `?:` or `&&`, the value of a sequence) is a warning there, and no use is compared with it. Whether
-   * the request warned elsewhere is not known yet, the receivers of the call have not been walked: `useOfChanged` asks.
+   * alternative of a `?:` or `&&`, the value of a sequence) is a warning there, and no use is compared with it. A use of
+   * a variable is collected here too, to be graded with the changes in hand and the warnings known (`checkUses`).
    */
   private noteChange(node: Node, scope: Scope): void {
-    if (node.type === 'Identifier') return this.useOfChanged(node, scope)
+    if (node.type === 'Identifier') {
+      const binding =
+        isReference(node, this.parents.get(node)) && scope.resolve(node.name as string)
+      if (binding && binding.init && !binding.annotated) this.uses.push({ node, scope })
+      return
+    }
     if (node.type !== 'CallExpression' || this.discarded.has(node)) return
     const callee = unwrapReceiver(node.callee as Node)
     const name = memberName(callee)
@@ -1374,14 +1512,12 @@ export class FileScanner {
 
   /**
    * Whether the allowlist reads where the builder of `node` goes (`escapeContext`), not only where `node` is in it. With
-   * the `request` it is a use of, also whether the request has not warned at `node` or before it, for any cause (`warn`):
-   * a warned request is not traced further. Ask it only once the walk is past the receivers of `node`, which can warn.
+   * the `request` it is a use of, also whether the request has not warned at or before the effect position of `node`
+   * (`effectOf`), or `at`, for any cause (`warn`): a warned request is not traced further. Ask it only once the walk is
+   * over, which is when every warning is known.
    */
-  private traced(node: Node, request?: Node): boolean {
-    return (
-      this.escapeContext(this.chainTop(node)) === undefined &&
-      !(request && (this.warned.get(request) ?? Infinity) <= node.start)
-    )
+  private traced(node: Node, request?: Node, at = this.effectOf(node)): boolean {
+    return this.escapeContext(this.chainTop(node)) === undefined && this.unwarned(request, at)
   }
 
   /**
@@ -1395,9 +1531,9 @@ export class FileScanner {
    * the builder, even next to such a finding: an `await` or `yield` (other code runs), and a call of a method on the
    * request that is not such a change (a change under a condition, one that changes nothing). Precision losses: the
    * warning does not depend on the findings because the generator may drop them (`answersWithRows`), so a suspension
-   * warns though only code that already warns could use the request (a captured or escaped use); a default value and an
-   * optional call count as unconditional, and a callback that runs at once (`(() => …)()`) is not read, like any nested
-   * function.
+   * warns though only code that already warns could use the request (a captured or escaped use); a callback that runs
+   * at once (`(() => …)()`) is not read, like any nested function. A default value and the arguments of an optional
+   * call are conditional (`isBranch`): a change there is no finding, only the warning for a call on the request.
    */
   private checkPending(): void {
     for (const { use, scope, request } of this.holds) {
@@ -1530,16 +1666,22 @@ export class FileScanner {
    * source order only; a change in a branch warns though the branch may return before the use, and so does a change
    * in a `try` block that cannot throw.
    */
+  private checkUses(): void {
+    if (this.changes.size === 0) return
+    // collected in source order: a warning at one use is known to the uses after it
+    for (const { node, scope } of this.uses) this.useOfChanged(node, scope)
+  }
+
   private useOfChanged(node: Node, scope: Scope): void {
-    if (this.changes.size === 0 || !isReference(node, this.parents.get(node))) return
-    const binding = scope.resolve(node.name as string)
-    if (!binding?.init || binding.annotated) return
+    const binding = scope.resolve(node.name as string)!
     const { request } = this.chainOf(node, scope)
     if (!request || !this.traced(node, request)) return
     const stale = this.changes
       .get(request)
       ?.filter(
-        (c) => c.call.end <= node.start && !this.reflects(binding.init!, binding.scope, c.call)
+        (c) =>
+          this.effectOf(c.call) <= this.effectOf(node) &&
+          !this.reflects(binding.init!, binding.scope, c.call)
       )
     if (!stale?.length) return
     const sure = stale.filter((c) => this.dominates(c.call, node))
@@ -1784,6 +1926,24 @@ export class FileScanner {
     }
   }
 
+  /**
+   * An operand that does not resolve, at `node` (an argument: known once it is evaluated): a failure, unless its request
+   * warned at or before it (`reportOperands`).
+   * A request that warned there has the warning for the operand, the one that came from the same evidence included; one
+   * that never did keeps the failure of its own.
+   */
+  private unresolvedOperand(request: Node | undefined, node: Node, reason: string): void {
+    this.unresolvedOperands.push({ request, node, reason })
+  }
+
+  private reportOperands(): void {
+    for (const { request, node, reason } of this.unresolvedOperands) {
+      if (this.unwarned(request, this.effectOf(node))) {
+        this.addCoverage('unresolved-operand', this.locateNode(node), reason)
+      }
+    }
+  }
+
   private recordOperands(name: string, args: Node[], recv: Chain, scope: Scope): void {
     const targets = this.targets(recv)
     if (targets.length === 0 || !recv.select) return
@@ -1796,19 +1956,24 @@ export class FileScanner {
 
     let ref: RefTable = { none: true }
     if (REFERENCED_TABLE_METHOD_SET.has(name)) {
-      const options = args[OPTIONS_ARG_INDEX[name as ReferencedTableMethod]]
-      ref = refTableOf(options, scope)
+      const position = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
+      const spread = spreadUpTo(args, position)
+      const options = args[position]
+      // a slot that is not written after a spread is no proof that there are no options
+      ref = spread ? { unknown: true } : refTableOf(options, scope)
       if ('tables' in ref) {
         const at = this.locateNode(options!)
         for (const t of ref.tables)
           candidates.push({ operand: `@${t}`, via: 'referencedTable', at })
       } else if ('unresolved' in ref || 'unknown' in ref) {
-        this.addCoverage(
-          'unresolved-operand',
-          this.locateNode(options!),
+        this.unresolvedOperand(
+          recv.request,
+          (spread ?? options)!,
           'unresolved' in ref
             ? 'the referencedTable option does not resolve to a string'
-            : 'the options are not an object literal: they may name a referencedTable'
+            : spread
+              ? 'a spread may hold the options, which may name a referencedTable'
+              : 'the options are not an object literal: they may name a referencedTable'
         )
       }
     }
@@ -1818,7 +1983,7 @@ export class FileScanner {
       const columns = resolveStrings(args[0], scope)
       const at = this.locateNode(args[0])
       const via = name === 'order' ? 'order' : 'column'
-      if (!columns) this.unresolvedUse('operand', args[0], scope)
+      if (!columns) this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
       for (const c of columns ?? []) candidates.push({ operand: c, via, at })
     } else if (
       name === 'order' &&
@@ -1830,7 +1995,7 @@ export class FileScanner {
       // the one embed the column can belong to: the consumer checks it there. Any other option leaves it unchecked
       const at = this.locateNode(args[0])
       const columns = resolveStrings(args[0], scope)
-      if (!columns) this.unresolvedUse('operand', args[0], scope)
+      if (!columns) this.unresolvedOperand(recv.request, args[0], explainUnresolved(args[0], scope))
       for (const c of columns ?? []) {
         candidates.push({ operand: c, via: 'order', at, table: ref.tables[0]! })
       }
@@ -1838,9 +2003,9 @@ export class FileScanner {
       const at = this.locateNode(args[0])
       const keys = objectKeys(args[0], scope)
       if (!keys) {
-        this.addCoverage(
-          'unresolved-operand',
-          at,
+        this.unresolvedOperand(
+          recv.request,
+          args[0],
           followConst(args[0], scope).node.type === 'ObjectExpression'
             ? 'the object has a spread or a computed key that does not resolve'
             : explainUnresolved(args[0], scope)
