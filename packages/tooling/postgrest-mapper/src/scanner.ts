@@ -735,6 +735,8 @@ export class FileScanner {
       }
       case 'rpc': {
         if (!args[0]) return recv
+        // the request starts here: a held schema name before it warned for it (`holdsName`)
+        if (recv.held !== undefined) this.warned.warn(call, recv.held)
         const names = resolveStrings(args[0], scope)
         const a = args[1]
         const sent: Sent =

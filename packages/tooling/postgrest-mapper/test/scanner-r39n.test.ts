@@ -62,6 +62,22 @@ describe('a held relation name', () => {
 })
 
 describe('a held schema name', () => {
+  it('gives way a later finding of the rpc request it starts', () => {
+    const body = (s: string): string[] => [
+      ...(s === 'cfg.s'
+        ? ["const cfg = { s: 'public' } as const", "Object.assign(cfg, { s: 'other' })"]
+        : []),
+      `const q = supabase.schema(${s}).rpc('function_returning_row')`,
+      'q.limit(0)',
+      'return await q',
+    ]
+    // the control: the same discard on a literal schema is a finding
+    expect(failing(inFunction(body("'public'"))).length).toBeGreaterThan(0)
+    const r = inFunction(body('cfg.s'))
+    expect(escaped(r)).toEqual([4])
+    expect(failing(r)).toEqual([])
+  })
+
   it('warns (the witness)', () => {
     const r = inFunction([
       "const cfg = { s: 'public' } as const",
