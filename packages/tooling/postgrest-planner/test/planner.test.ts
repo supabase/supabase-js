@@ -2719,7 +2719,7 @@ describe('postgrest-planner', () => {
       extraSearchPath: string,
       url: string,
       column: ReturnType<typeof chainColumn>,
-      edit: (supp: { functions: Array<Record<string, unknown>> }) => void = () => {}
+      edit: (supp: { functions: Array<Record<string, unknown>> }) => void = () => undefined
     ) => {
       edit(column.supp)
       return typed(extraSearchPath, url, JSON.stringify(column.supp), column.schema)
