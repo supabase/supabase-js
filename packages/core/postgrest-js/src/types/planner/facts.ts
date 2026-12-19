@@ -164,14 +164,23 @@ type IsReserved<C extends string> = C extends 'select' | 'columns' | 'on_conflic
   : LastWord<C> extends 'order' | 'limit' | 'offset' | 'and' | 'or'
     ? true
     : false
+// A column named as an operand is (a `.`: the column of an embed, a `->`: a JSON path, or what PostgREST reads as
+// another name: `IsUnreadable`) is not what the request filters: it is read back as the embed's or the path, so the
+// column gets no proof from the filter and the filter widens all (`OpFacts`). Precision loss: a physical column named
+// so is never narrowed.
+type IsPathSpelled<C extends string> = C extends `${string}.${string}` | `${string}->${string}`
+  ? true
+  : IsUnreadable<C>
 export type ColFact<B extends BState, C extends string, T> = C extends keyof B['opRow']
   ? IsReserved<C> extends true
     ? {}
-    : ShadowedBy<B, C> extends true
+    : true extends IsPathSpelled<C>
       ? {}
-      : true extends NamedBySelect<B, C>
+      : ShadowedBy<B, C> extends true
         ? {}
-        : { cols: { [P in C]: T } }
+        : true extends NamedBySelect<B, C>
+          ? {}
+          : { cols: { [P in C]: T } }
   : {}
 // the value an enum member stands for: `E.A & 'a'` is `never` (two unit types), so the member narrows as its literal
 type Literal<V> = V extends string
@@ -184,9 +193,11 @@ type Literal<V> = V extends string
 export type EqFact<B extends BState, C extends string, V> = C extends keyof B['opRow']
   ? IsReserved<C> extends true
     ? {}
-    : Narrowable<B['opRow'][C]> extends true
-      ? { cols: { [P in C]: Literal<V> } }
-      : {}
+    : true extends IsPathSpelled<C>
+      ? {}
+      : Narrowable<B['opRow'][C]> extends true
+        ? { cols: { [P in C]: Literal<V> } }
+        : {}
   : {}
 
 // widening from embedded operands, or from a column the planner can't place (dynamic, no operand entry, or a dynamic
@@ -201,7 +212,9 @@ export type OpFacts<B extends BState, C extends string> =
     : C extends keyof B['opRow']
       ? ShadowedBy<B, C> extends true
         ? EmbedOpFacts<B, C>
-        : {}
+        : true extends IsPathSpelled<C>
+          ? { wide: true }
+          : {}
       : true extends IsDynamic<B['q']>
         ? { wide: true }
         : Unbranded extends OperandEntry<B, C> // an unplanned entry, or that of an unbranded Database
@@ -235,6 +248,8 @@ type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) exten
 export type MultiOpFacts<B extends BState, K extends string> = [K] extends [never]
   ? {}
   : UnionToIntersection<K extends unknown ? OpFacts<B, K> : never>
+// the keys of every member of a union of objects (`keyof` keeps only the keys they share): the request carries them all
+export type KeysOf<Q> = Q extends unknown ? keyof Q & string : never
 
 // `IS NOT NULL` on a root JSON path removes the SQL NULL of the expression (a NULL column, a member that is not there),
 // and the JSON `null` of a `->>` too, as text has none: the fact is keyed by the expression itself (`expr`, which only
@@ -281,11 +296,13 @@ export type NotNullFact<B extends BState, E, C extends string> =
     : C extends keyof B['opRow']
       ? IsReserved<C> extends true
         ? {}
-        : ShadowedBy<B, C> extends true
-          ? TestedEmbedFact<B, E, C>
-          : true extends NamedBySelect<B, C>
-            ? {}
-            : { cols: { [P in C]: {} } }
+        : true extends IsPathSpelled<C>
+          ? {}
+          : ShadowedBy<B, C> extends true
+            ? TestedEmbedFact<B, E, C>
+            : true extends NamedBySelect<B, C>
+              ? {}
+              : { cols: { [P in C]: {} } }
       : [JsonNotNull<OperandEntry<B, C>>] extends [never]
         ? TestedEmbedFact<B, E, C>
         : JsonNotNull<OperandEntry<B, C>>
@@ -326,7 +343,23 @@ export type HitsRoot<O> =
 // JSON path of a column comes after its own `->`, and is not an embed path). Precision loss: a name that is written so on
 // purpose (`"a.b"`, `not`) widens all.
 // a letter (a character that has a case: `é` too), a digit, `_`, `$`, a space, the dots and dashes of paths
-type IsIdentChar<H extends string> = H extends '_' | '$' | ' ' | '.' | '-' | `${number}`
+// (the digits are spelled out: `${number}` also takes a tab or a newline, which PostgREST does not read as part of a name)
+type IsIdentChar<H extends string> = H extends
+  | '_'
+  | '$'
+  | ' '
+  | '.'
+  | '-'
+  | '0'
+  | '1'
+  | '2'
+  | '3'
+  | '4'
+  | '5'
+  | '6'
+  | '7'
+  | '8'
+  | '9'
   ? true
   : [Lowercase<H>] extends [Uppercase<H>]
     ? false
@@ -475,7 +508,7 @@ export type EmbedFact<V, Info, Em, F, Spread> = Em extends { nn: true }
   ? Spread extends true
     ? V
     : NonNullable<V>
-  : (Em extends { widen: true } ? true : F extends { wide: true } ? true : false) extends true
+  : (Em extends { widen: true } ? true : [WideOf<F>] extends [never] ? false : true) extends true
     ? Info extends { join: 'left'; cardinality: 'one' }
       ? V | null
       : V
@@ -484,11 +517,14 @@ export type EmbedFact<V, Info, Em, F, Spread> = Em extends { nn: true }
 // Root-level fields go through `sources` (column facts) or `outputs` (embed facts). Embedded rows are
 // walked only when some embed fact exists; their fields are keyed by the mapper's pre-joined result path
 // (`messages.channels`), so applying a fact is a lookup, not a parse. Embedded columns aren't narrowed.
-export type NeedsWalk<F> = F extends { embeds: unknown }
-  ? true
-  : F extends { wide: true }
-    ? true
-    : false
+// One alternative of a union of fact sets is enough (a filter on `'id' | 'channels.id'`): the widening of any alternative
+// applies to the whole (`WideOf`), so neither this nor the embed fact distributes over the alternatives. Precision loss:
+// an alternative that does not widen is widened with the others.
+export type NeedsWalk<F> = [F extends { embeds: unknown } | { wide: true } ? true : never] extends [
+  never,
+]
+  ? false
+  : true
 
 // How many arrays the value at output path `O` sits in beyond the ones the walk has already descended into. A to-many
 // *spread* ancestor flattens its children into the parent as arrays, so its array sits at the very output path its

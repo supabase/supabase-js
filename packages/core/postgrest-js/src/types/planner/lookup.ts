@@ -244,6 +244,13 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
   embeds: E
   base: Bs
 }
+// The descriptor of a row type the caller states (`cast<T>()`, the type argument of `single<T>()`): the row is theirs,
+// the cardinality of the call is not, and a descriptor that lost it (`inherit`) would be taken for a possible single
+// row by the gate of an rpc (`DropsOf`), so a set-returning call would not accept its own builder back under a filter.
+// One descriptor per call (a union keeps each base).
+export type Recast<E, T> = E extends { base: infer Bs extends 'many' | 'one' | 'inherit' }
+  ? Desc<T, {}, {}, Bs>
+  : Desc<T>
 // A planned row as the plain object: the row, and the embedded rows below it (an embed key is its own output, a
 // spread's output is a field of its parent), with every property remapped (see `Plain`). The walk only enters a
 // value whose path is an embed's own, so column values (a `Json`) pass through as written.
