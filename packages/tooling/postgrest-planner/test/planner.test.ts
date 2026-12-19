@@ -251,8 +251,11 @@ describe('postgrest-planner', () => {
       })
 
       it('still refuses a document that is not a JSON object, as before', () => {
-        for (const supplementary of ['[1]', 'null', '{"format":']) {
-          expect(planner.load({ ...baseInput(), supplementary }).ok).toBe(false)
+        for (const supplementary of ['[1]', 'null', '{"format":', '']) {
+          expect(planner.load({ ...baseInput(), supplementary })).toMatchObject({
+            ok: false,
+            error: { code: 'PLANNER_BAD_SUPPLEMENTARY' },
+          })
         }
       })
     })
@@ -999,7 +1002,8 @@ describe('postgrest-planner', () => {
       /** The verdicts of `url` after `load` of the fixture with `change` applied to the key of `users`, by each route */
       const routes = (
         change: (key: Key) => void,
-        config: Record<string, unknown> = baseInput().config
+        config: Record<string, unknown> = baseInput().config,
+        schema: string = baseInput().schema
       ): unknown[][][] =>
         ['object', 'json'].map((route) => {
           const supp = JSON.parse(supplementaryText())
@@ -1007,7 +1011,7 @@ describe('postgrest-planner', () => {
           const h = loaded(
             planner.load({
               config,
-              schema: baseInput().schema,
+              schema,
               supplementary: route === 'object' ? supp : JSON.stringify(supp),
             })
           ).handle
@@ -1053,40 +1057,59 @@ describe('postgrest-planner', () => {
         expect(routes(() => undefined, config)).toEqual([none, none])
       })
 
+      /** The fixture's schema dump with `settings` as the hoisted function settings of one routine of it. */
+      const dumpWith = (...settings: [string, string][]): string => {
+        const dump = JSON.parse(baseInput().schema)
+        dump.dbRoutines[0][1][0].pdFuncSettings = settings
+        return JSON.stringify(dump)
+      }
+
       it.each([
-        ['the setting alone', 'search_path'],
-        ['among others, with blanks and another case', 'statement_timeout, Search_Path ,x'],
+        ['the setting alone', [['search_path', 's82_ops, public, pg_catalog']]],
+        ['whatever its value', [['search_path', '""']]],
+        ['another case of its name', [['Search_Path', 'public']]],
         [
-          'a pattern that matches it (PostgREST reads the entries as regular expressions)',
-          'search_.*',
-        ],
-        ['an entry that is no regular expression', 'statement_timeout,('],
-        [
-          'an empty entry (upstream: an empty pattern, which matches every setting)',
-          'statement_timeout,',
+          'among other settings',
+          [
+            ['statement_timeout', '1s'],
+            ['search_path', 'public'],
+          ],
         ],
       ])(
-        'proves no key when `db-hoisted-tx-settings` can hoist `search_path`: %s',
+        'proves no key when a routine of the schema dump carries a hoisted `search_path`: %s',
         (_, settings) => {
-          const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
           const none = [
             ['users', 'one', true, 'fk-not-validated', false],
             ['channels', 'one', true, 'fk-not-validated', false],
           ]
-          expect(routes(() => undefined, config)).toEqual([none, none])
+          const schema = dumpWith(...(settings as [string, string][]))
+          expect(routes(() => undefined, undefined, schema)).toEqual([none, none])
         }
       )
 
       it.each([
+        ['no setting', []],
         [
-          'the default list',
-          'statement_timeout,plan_filter.statement_cost_limit,default_transaction_isolation',
+          'other settings',
+          [
+            ['statement_timeout', '1s'],
+            ['work_mem', '4MB'],
+          ],
         ],
-        ['empty (upstream reads that as its default list)', ''],
-        ['another setting', 'work_mem, statement_timeout'],
-      ])('keeps proving them when `db-hoisted-tx-settings` is %s', (_, settings) => {
-        const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
-        expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+        ['a value that names the setting', [['plan_filter.statement_cost_limit', 'search_path']]],
+      ])('keeps proving them when the dump hoists %s', (_, settings) => {
+        const schema = dumpWith(...(settings as [string, string][]))
+        expect(routes(() => undefined, undefined, schema)).toEqual([PROVEN, PROVEN])
+      })
+
+      it('reads the hoisting of a catalog from its schema dump alone, not from `db-hoisted-tx-settings`', () => {
+        for (const settings of ['search_path', ' ', '^search_path=.*pg_catalog$', 'search_.*']) {
+          const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
+          expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+          const res = loaded(planner.load({ ...baseInput(), config }))
+          expect(res.ignoredConfigKeys).toContain('db-hoisted-tx-settings')
+          planner.freeCache(res.handle)
+        }
       })
 
       it('keeps proving them when `pg_catalog` is only part of another name', () => {
@@ -1237,36 +1260,101 @@ describe('postgrest-planner', () => {
         expect(verdict(toOne)).toEqual(['active_users', 'one', true, 'view-origin', false])
       })
 
-      it.each([
-        ['`pg_catalog` in `db-extra-search-path`', { 'db-extra-search-path': 'public,pg_catalog' }],
-        ['a hoisted `search_path`', { 'db-hoisted-tx-settings': 'search_path' }],
-      ])('is no longer traceable when a request-side proof is withdrawn: %s', (_, change) => {
-        for (const route of ['object', 'json']) {
-          const supp = JSON.parse(supplementaryText())
-          const h = loaded(
-            planner.load({
-              config: { ...baseInput().config, ...change },
-              schema: baseInput().schema,
-              supplementary: route === 'object' ? supp : JSON.stringify(supp),
-            })
-          ).handle
-          try {
-            // the same embed, no longer one a printer may restore from the key of the base table
-            expect(verdict(only(plan(h, '/recent_messages?select=id,users(username)')))).toEqual([
-              'users',
-              'one',
-              true,
-              'view-origin',
-              false,
-            ])
-            // an `!inner` embed keeps its own reading
-            expect(
-              verdict(only(plan(h, '/recent_messages?select=id,users!inner(username)')))[2]
-            ).toBe(false)
-          } finally {
-            planner.freeCache(h)
-          }
+      describe('when a request-side proof is withdrawn', () => {
+        const hoistedDump = () => {
+          const dump = JSON.parse(baseInput().schema)
+          dump.dbRoutines[0][1][0].pdFuncSettings = [['search_path', 'public']]
+          return JSON.stringify(dump)
         }
+        const withdrawals: [string, Partial<LoadInput>][] = [
+          [
+            '`pg_catalog` in `db-extra-search-path`',
+            { config: { ...baseInput().config, 'db-extra-search-path': 'public,pg_catalog' } },
+          ],
+          ['a hoisted `search_path` in the schema dump', { schema: hoistedDump() }],
+        ]
+
+        describe.each(withdrawals)('%s', (_, change) => {
+          const withdrawn = (route: string): number => {
+            const supp = JSON.parse(supplementaryText())
+            return loaded(
+              planner.load({
+                ...baseInput(),
+                ...change,
+                supplementary: route === 'object' ? supp : JSON.stringify(supp),
+              })
+            ).handle
+          }
+          const reasons = (url: string) => {
+            const out: string[][] = []
+            for (const route of ['object', 'json']) {
+              const h = withdrawn(route)
+              try {
+                const walk = (embeds: ShapeEmbed[]): string[] =>
+                  embeds.flatMap((e) => [
+                    `${e.path.join('.')}:${e.reason}`,
+                    ...walk(e.shape.embeds),
+                  ])
+                out.push(walk(ok(planner.plan(h, { method: 'GET', url })).shape!.embeds))
+              } finally {
+                planner.freeCache(h)
+              }
+            }
+            expect(out[0]).toEqual(out[1])
+            return out[0]
+          }
+
+          it('is no longer traceable: the embed of a plain view keeps its key out of a printer', () => {
+            expect(reasons('/recent_messages?select=id,users(username)')).toEqual([
+              'users:view-origin',
+            ])
+            // a nested embed, under a view too
+            expect(reasons('/channels?select=id,recent_messages(id,users(username))')).toEqual([
+              'recent_messages:array',
+              'recent_messages.users:view-origin',
+            ])
+          })
+
+          it('keeps what a printer may never remove: a filter, a limit of 0, an offset, a !inner child', () => {
+            expect(reasons('/recent_messages?select=id,users(username)&users.limit=0')).toEqual([
+              'users:filtered',
+            ])
+            expect(reasons('/recent_messages?select=id,users(username)&users.offset=1')).toEqual([
+              'users:filtered',
+            ])
+            expect(
+              reasons('/recent_messages?select=id,users(username)&users.username=eq.x')
+            ).toEqual(['users:filtered'])
+            expect(
+              reasons('/recent_messages?select=id,users(username,messages!inner(id))')
+            ).toEqual(['users:nested-inner', 'users.messages:array'])
+          })
+
+          it('keeps an `!inner` embed as it is', () => {
+            expect(reasons('/recent_messages?select=id,users!inner(username)')).toEqual([
+              'users:inner-join',
+            ])
+          })
+
+          it('rewrites the embeds of a mutation plan too', () => {
+            const h = withdrawn('object')
+            try {
+              const p = ok(
+                planner.plan(h, {
+                  method: 'POST',
+                  url: '/channels?select=id,recent_messages(id,users(username))',
+                  headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+                  body: JSON.stringify({ slug: 'general' }),
+                })
+              )
+              expect(only(p).shape.embeds.map(verdict)).toEqual([
+                ['recent_messages.users', 'one', true, 'view-origin', false],
+              ])
+            } finally {
+              planner.freeCache(h)
+            }
+          })
+        })
       })
 
       it('hands the view below an embed of a mutation plan to the printer: the statement reads it like a read', () => {

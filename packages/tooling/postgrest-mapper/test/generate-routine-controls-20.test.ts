@@ -3,20 +3,31 @@ import type { Planner, PlanSuccess, ShapeField, Supplementary } from '@supabase/
 import { createSelectsContext, generateDeclarations, printSelects } from '../src'
 import type { AcquiredSchema, GenerateDeclarationsResult } from '../src'
 import { relationKey } from '../src/keys'
-import { acquireFromStack, plannerWasmPath, stackDbUrl } from './support/acquired'
+import {
+  acquireFromStack,
+  acquireFromStackWith,
+  plannerWasmPath,
+  stackDbUrl,
+} from './support/acquired'
+import { PrintedOverrides } from '../src/printer/overrides'
 import { createTempProject } from './support/project'
 import { Client } from 'pg'
 
 // The twentieth conformance round (migration 98, `s98_*`). One decision owns every request-side foreign key proof: the
-// planner. It withholds them when `db-extra-search-path` names `pg_catalog` or when `db-hoisted-tx-settings` can hoist a
-// `search_path` (PostgREST applies the setting of a function to the whole transaction of its call, so the unqualified `=`
-// of an embed join resolves on it), and it no longer answers `view-origin-traceable` then, so a printer that reads its
-// plan (the generator, or the exported `createSelectsContext` and `printSelects`) needs no request configuration.
+// planner. It withholds them when `db-extra-search-path` names `pg_catalog` or when a routine of the schema dump carries
+// a hoisted `search_path` (PostgREST applies the setting of a function to the whole transaction of its call, so the
+// unqualified `=` of an embed join resolves on it; the dump keeps a function's setting only when `db-hoisted-tx-settings`
+// matches it, so the dump is the one authority on what is hoisted), and it no longer answers `view-origin-traceable`
+// then, so a printer that reads its plan (the generator, or the exported `createSelectsContext` and `printSelects`)
+// needs no request configuration.
 
 let acquired: AcquiredSchema
+// a real `postgrest --dump-schema` of the shared database under `db-hoisted-tx-settings = search_path`
+let hoistedSchema: AcquiredSchema
 beforeAll(async () => {
   acquired = await acquireFromStack()
-}, 120_000)
+  hoistedSchema = await acquireFromStackWith({ 'db-hoisted-tx-settings': 'search_path' })
+}, 240_000)
 
 const OVERRIDES = 'src/supabase.overrides.ts'
 const NEST_SELECT = 'root_id,s96_nest_root(id)'
@@ -53,10 +64,15 @@ async function run(schema: AcquiredSchema): Promise<GenerateDeclarationsResult> 
   }
 }
 
-const withConfig = (config: Record<string, unknown>): AcquiredSchema => ({
-  ...acquired,
-  config: { ...acquired.config, ...config },
-})
+/** The settings of the routine `name` in a schema dump, as PostgREST put them there (`[[setting, value], ...]`) */
+function dumpedSettings(schema: AcquiredSchema, name: string): unknown[] {
+  const dump = JSON.parse(schema.dump) as {
+    dbRoutines: [{ qiName: string }, { pdFuncSettings: unknown[] }[]][]
+  }
+  return dump.dbRoutines
+    .filter(([qi]) => qi.qiName === name)
+    .flatMap(([, routines]) => routines.flatMap((r) => r.pdFuncSettings))
+}
 
 /** The entry printed for the planned call `key` */
 function entryOf(text: string, key: string): string {
@@ -107,20 +123,34 @@ describe('a function whose own `search_path` PostgREST hoists to the request', (
     expect(await rows(JOIN)).toEqual([{ root_id: 1, id: 1 }])
   })
 
+  // Each other acquisition is a real `postgrest --dump-schema` of the shared database under that `db-hoisted-tx-settings`
   let normal: GenerateDeclarationsResult
   let hoisted: GenerateDeclarationsResult
   let unrelated: GenerateDeclarationsResult
   let pattern: GenerateDeclarationsResult
+  let blank: GenerateDeclarationsResult
   beforeAll(async () => {
     normal = await run(acquired)
-    hoisted = await run(withConfig({ 'db-hoisted-tx-settings': 'search_path' }))
+    hoisted = await run(hoistedSchema)
     unrelated = await run(
-      withConfig({
+      await acquireFromStackWith({
         'db-hoisted-tx-settings': 'statement_timeout, plan_filter.statement_cost_limit',
       })
     )
-    pattern = await run(withConfig({ 'db-hoisted-tx-settings': 'work_mem, Search_.*' }))
+    // a pattern of the value of the setting, which a configuration probe cannot know
+    pattern = await run(
+      await acquireFromStackWith({ 'db-hoisted-tx-settings': '^search_path=.*pg_catalog$' })
+    )
+    // a configuration that is blank: upstream splits it into one empty pattern, which matches every setting
+    blank = await run(await acquireFromStackWith({ 'db-hoisted-tx-settings': ' ' }))
   }, 900_000)
+
+  it('is in the schema dump of an acquisition that hoists `search_path`, and only there (controls)', () => {
+    expect(dumpedSettings(hoistedSchema, 's98_nest_children')).toEqual([
+      ['search_path', 's82_ops, public, pg_catalog'],
+    ])
+    expect(dumpedSettings(acquired, 's98_nest_children')).toEqual([])
+  })
 
   it('proves the embeds of the rows of a function, of a table and of a view without it (controls)', () => {
     for (const key of Object.values(KEYS)) expect(nestRoot(normal.text, key)).toBe(NEST_INT)
@@ -134,7 +164,9 @@ describe('a function whose own `search_path` PostgREST hoists to the request', (
     'keeps the embed of the %s nullable when `search_path` is hoisted',
     (_, key) => {
       expect(nestRoot(hoisted.text, key)).toBe(`${NEST_INT} | null`)
+      // whatever the configuration spelled: the dump is what carries the hoisted setting
       expect(nestRoot(pattern.text, key)).toBe(`${NEST_INT} | null`)
+      expect(nestRoot(blank.text, key)).toBe(`${NEST_INT} | null`)
     }
   )
 })
@@ -151,12 +183,19 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
     planner = await loadPlanner(wasmPath ? { wasmPath } : {})
   })
 
-  /** What `printSelects` prints for the view's embed, from the plan of a planner loaded with `config` and nothing else */
-  function printedEmbed(config: Record<string, unknown>): string {
+  /**
+   * What `printSelects` prints for the view's embed, from the plan of a planner loaded with `config` over the schema
+   * dump of `from` and nothing else; `query` is added to the select (`&s96_nest_root.limit=0`), `claims` are the embed
+   * declarations of the overrides file the printer reads
+   */
+  function printedEmbed(
+    config: Record<string, unknown>,
+    { from = acquired, query = '', claims = false } = {}
+  ): string {
     const loaded = planner.load({
-      config: { ...acquired.config, ...config },
-      schema: acquired.dump,
-      supplementary: acquired.supplementary as unknown as Supplementary,
+      config: { ...from.config, ...config },
+      schema: from.dump,
+      supplementary: from.supplementary as unknown as Supplementary,
     })
     if (!loaded.ok) throw new Error(`load failed: ${JSON.stringify(loaded)}`)
     try {
@@ -164,8 +203,25 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
         planner.plan(loaded.handle, { method: 'GET', url }) as PlanSuccess
       const fieldsOf = (relation: string): readonly ShapeField[] =>
         plan(`/${relation}?select=*`).shape!.fields
+      const shape = plan(`/s98_nest_view?select=${NEST_SELECT}${query}`).shape!
+      // `PrintedOverrides` as the declarations of a caller build it: the relationship is present, nothing else is said
+      const overrides = new PrintedOverrides(
+        './supabase.overrides.js',
+        [],
+        claims
+          ? [
+              {
+                origin: relationKey('public', 's98_nest_view'),
+                via: shape.embeds[0]!.relationship!.constraint!,
+                target: relationKey('public', 's96_nest_root'),
+                requires: [],
+                queries: [],
+              },
+            ]
+          : []
+      )
       const context = createSelectsContext({
-        supplementary: acquired.supplementary,
+        supplementary: from.supplementary,
         plans: new Map(
           ['s98_nest_view', 's96_nest_child', 's96_nest_root'].map((name) => [
             relationKey('public', name),
@@ -179,8 +235,8 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
           ],
         ]),
         jsonSchemas: new Map(),
+        overrides,
       })
-      const shape = plan(`/s98_nest_view?select=${NEST_SELECT}`).shape!
       return nestRoot(printSelects(context, [{ key: VIEW_KEY, shape }]), VIEW_KEY)
     } finally {
       planner.freeCache(loaded.handle)
@@ -209,7 +265,31 @@ describe('the exported selects printer, given a plan of an explicit `pg_catalog`
     }
   })
 
-  it('keeps it nullable under a hoisted `search_path`', () => {
-    expect(printedEmbed({ 'db-hoisted-tx-settings': 'search_path' })).toBe(`${NEST_INT} | null`)
+  it('keeps it nullable under a hoisted `search_path` of the schema dump', () => {
+    expect(printedEmbed({}, { from: hoistedSchema })).toBe(`${NEST_INT} | null`)
+  })
+
+  describe('with a declaration that the relationship is present', () => {
+    const LIMIT_0 = '&s96_nest_root.limit=0'
+
+    it('removes the null the data decides, withdrawal or not (control)', () => {
+      expect(printedEmbed({}, { claims: true })).toBe(NEST_INT)
+      expect(printedEmbed({ 'db-extra-search-path': 's82_ops,pg_catalog' }, { claims: true })).toBe(
+        NEST_INT
+      )
+      expect(printedEmbed({}, { from: hoistedSchema, claims: true })).toBe(NEST_INT)
+    })
+
+    it('cannot remove the null of a `limit=0` on the embed, whatever withdrew the proofs', () => {
+      const kept = `${NEST_INT} | null`
+      expect(printedEmbed({}, { query: LIMIT_0, claims: true })).toBe(kept)
+      expect(
+        printedEmbed(
+          { 'db-extra-search-path': 's82_ops,pg_catalog' },
+          { query: LIMIT_0, claims: true }
+        )
+      ).toBe(kept)
+      expect(printedEmbed({}, { from: hoistedSchema, query: LIMIT_0, claims: true })).toBe(kept)
+    })
   })
 })

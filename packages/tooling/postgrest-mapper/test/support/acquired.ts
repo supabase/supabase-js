@@ -73,6 +73,20 @@ export function acquireFromStack(): Promise<AcquiredSchema> {
 }
 
 /**
+ * Acquires the stack as `acquireFromStack` does, with `config` (`PGRST_*` as `postgrest --dump-config` names the keys)
+ * set on the PostgREST that dumps the schema: what an operator's configuration puts into the dump (a hoisted setting
+ * of a function appears in its settings only when `db-hoisted-tx-settings` matches it).
+ */
+export async function acquireFromStackWith(
+  config: Record<string, string>
+): Promise<AcquiredSchema> {
+  return acquireSchema(
+    { source: 'postgrest', dbUrl: await stackDbUrl(), config },
+    { exec: stackPostgrestExec }
+  )
+}
+
+/**
  * The pinned planner build the tests run against (set by whoever runs them, because the planner package rebuilds its
  * wasm). Test setup only: production code takes the `wasmPath` option.
  */
