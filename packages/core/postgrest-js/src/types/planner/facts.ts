@@ -27,14 +27,20 @@ export type Init<T extends readonly string[]> = T extends readonly [
   : never
 
 // An embed filter (`.not('channels.channel_details', 'is', null)`) names the tested embed itself as the entry's
-// `embed`. Its predicate runs inside the embed it is written under, so that enclosing embed is the one a failing
-// row takes down with it.
+// `embed`, marked `kind: 'embed'`. Its predicate runs inside the embed it is written under, so that enclosing embed is
+// the one a failing row takes down with it. It is read from the resolved path of the entry, never from the string of
+// the filter: the filter may name the embeds by their relations while the select aliases them.
 export type EnclosingOf<B extends BState, C extends string> =
   OperandEntry<B, C> extends infer En
-    ? En extends { embed: infer P extends readonly string[] }
-      ? [Join<P>] extends [C]
-        ? Init<P>
-        : never
+    ? En extends { kind: 'embed'; embed: infer P extends readonly string[] }
+      ? Init<P>
+      : never
+    : never
+// the resolved path of the embed an embed filter tests (`never` for a column of an embed)
+export type TestedEmbedOf<B extends BState, C extends string> =
+  OperandEntry<B, C> extends infer En
+    ? En extends { kind: 'embed'; embed: infer P extends readonly string[] }
+      ? Join<P>
       : never
     : never
 
@@ -54,6 +60,19 @@ type Widening<X> = ([WideOf<X>] extends [never] ? {} : { wide: true }) &
   ([WidenedEmbeds<X>] extends [never]
     ? {}
     : { embeds: { [P in WidenedEmbeds<X>]: { widen: true } } })
+
+// The facts a `.select()` after a filter keeps. The facts of embeds are keyed by the embeds of the select they were
+// made under, and the request keeps the filters (PostgREST applies each to whichever embed of the final select answers to
+// its name), so nothing says they are the embeds of the new select: an embed that was widened (or the filter named by a
+// `referencedTable`) widens every left-joined to-one embed, and `nn` is dropped. Facts of columns of the row are kept.
+export type ReselectFacts<F> = F extends { embeds: unknown }
+  ? (F extends { cols: infer C } ? { cols: C } : {}) &
+      (F extends { wide: true }
+        ? { wide: true }
+        : [WidenedEmbeds<F>] extends [never]
+          ? {}
+          : { wide: true })
+  : F
 
 // enum / boolean-like: a finite set of literals (text, numbers, json are not narrowed)
 export type IsFinite<T> = T extends string
@@ -130,7 +149,7 @@ export type NotNullFact<B extends BState, C extends string> =
     : C extends keyof B['opRow']
       ? { cols: { [P in C]: {} } }
       : [JsonNotNull<OperandEntry<B, C>>] extends [never]
-        ? { embeds: { [P in EmbedPathOf<B, C> & C]: { nn: true } } }
+        ? { embeds: { [P in TestedEmbedOf<B, C>]: { nn: true } } }
         : JsonNotNull<OperandEntry<B, C>>
 
 // the table an option bag member names: `referencedTable`, and `foreignTable` (its deprecated alias) when that is
@@ -277,6 +296,14 @@ type NonMany<E, EK> = EK extends keyof E
     ? never
     : EK
   : never
+// Whether the value at output path `Path` is a field of a spread of the embed `EK`: its output path differs from the
+// embed key, unless the embed says it is a spread (`spread: true`, printed where a spread has an output at the very
+// path of its key: `...channels(channels:slug)`, whose output path is the key but whose value is the field)
+type IsSpreadOutput<I, Path, EK> = I extends { spread: true }
+  ? true
+  : Path extends EK
+    ? false
+    : true
 type Claim<V, E, F, Path, EK> = EK extends keyof E
   ? AtDepth<
       V,
@@ -284,7 +311,7 @@ type Claim<V, E, F, Path, EK> = EK extends keyof E
       E[EK],
       EmbedFactsOf<F, EK>,
       F,
-      Path extends EK ? false : true
+      IsSpreadOutput<E[EK], Path, EK>
     >
   : never
 type Claims<V, E, F, Path, EK> = [NonMany<E, EK>] extends [never]

@@ -55,3 +55,13 @@ type _13k = Expect<Equal<Data<typeof e1>, { id: number; channels: { id: number }
 // an aliased embed's output is its alias
 const e2 = supabase.from('messages').select('id, chan:channels(id)').eq('chan.id', 1)
 type _13l = Expect<Equal<Data<typeof e2>, { id: number; chan: { id: number } | null }[]>>
+
+// a spread field named like the embed it comes from is a field, not the embed: the existence test narrows no field of a
+// spread, so the field that is nullable on its own stays nullable
+const same = supabase
+  .from('messages')
+  .select('id, ...channels(k:id, channels:slug)')
+  .not('channels', 'is', null)
+type _13same = Expect<
+  Equal<Data<typeof same>, { id: number; k: number; channels: string | null }[]>
+>
