@@ -54,6 +54,11 @@ export interface RoutineOverload {
   source: string | null
   /** The function's own `SET search_path`, as stored; null when it sets none */
   searchPath: string | null
+  /**
+   * Another function of the same schema and name exists. A call of one then may resolve to another (a sibling with
+   * defaults takes the same arguments), so no call is known to run this body
+   */
+  overloaded?: true
 }
 
 const VOLATILITY = { i: 'immutable', s: 'stable', v: 'volatile' } as const
@@ -73,7 +78,7 @@ export function signatureName(signature: string): string {
 }
 
 /** The descriptor of one function: its arguments, result, volatility, strictness, language and body. */
-export function routineOverload(fn: SupplementaryFunction): RoutineOverload {
+export function routineOverload(fn: SupplementaryFunction, overloaded = false): RoutineOverload {
   const firstDefault = fn.argTypes.length - fn.defaults
   return {
     schema: fn.schema,
@@ -93,6 +98,7 @@ export function routineOverload(fn: SupplementaryFunction): RoutineOverload {
     language: fn.language,
     source: fn.source,
     searchPath: fn.searchPath,
+    ...(overloaded ? { overloaded: true as const } : {}),
   }
 }
 
@@ -321,5 +327,17 @@ export function routineOutput(
 export function routineOverloads(
   supplementary: Pick<Supplementary, 'functions'>
 ): RoutineOverload[] {
-  return supplementary.functions.map(routineOverload)
+  const overloaded = overloadedFunctions(supplementary.functions)
+  return supplementary.functions.map((fn) => routineOverload(fn, overloaded(fn)))
+}
+
+/** Whether another function of the same schema and name exists (`RoutineOverload.overloaded`) */
+export function overloadedFunctions(
+  functions: readonly Pick<SupplementaryFunction, 'schema' | 'name'>[]
+): (fn: Pick<SupplementaryFunction, 'schema' | 'name'>) => boolean {
+  const key = (fn: Pick<SupplementaryFunction, 'schema' | 'name'>): string =>
+    JSON.stringify([fn.schema, fn.name])
+  const counts = new Map<string, number>()
+  for (const fn of functions) counts.set(key(fn), (counts.get(key(fn)) ?? 0) + 1)
+  return (fn) => (counts.get(key(fn)) ?? 0) > 1
 }

@@ -32,8 +32,9 @@ export interface TracedColumn {
    * supported literals (`NULL::int4`, `NULL::text`, `int4` and `text` constants, and a bare NULL only inside a VALUES
    * column another row gives the type of), alone or in a VALUES list, a UNION ALL of such, or a projection of one through a single derived table or single-use CTE, ordered by an integer
    * column where every row is read; or a `NULL::composite` that the function returns as a whole row. Only for a routine
-   * some legal call runs the body of: every argument type is a `pg_catalog` non-domain base type (or an array of one) or
-   * a relation row type of non-domain attributes. These NULLs are the
+   * some legal call runs the body of: no other function of its schema has its name, and every argument type is a
+   * `pg_catalog` non-domain base type with an ordinary value (or an array of one) or a relation row type of non-domain
+   * attributes. These NULLs are the
    * query's, not the data's: no declaration that the column is never NULL can be true of them. Every other query makes
    * no such claim, whatever NULL it makes (a CASE with no ELSE, a COALESCE, the nullable side of an outer join, a set
    * operation, a filter, a conversion): the declaration is accepted, a documented missed refusal. A stored column, and
@@ -306,6 +307,12 @@ export interface TraceInput {
   parameterTypes?: string[]
   /** The function's name, for `function_name.param` references. */
   functionName?: string
+  /**
+   * Another function of the same schema and name exists (`RoutineOverload.overloaded`): a call may resolve to it instead
+   * (a sibling with defaults takes the same arguments), so no legal call is known to run this body and the trace
+   * certifies no NULL
+   */
+  overloaded?: boolean
   /**
    * `false` for a function that returns one value or row (`RoutineDescriptor.result.setof`), which returns the first row
    * of its query: the refusal certifier then certifies a NULL only where the query has exactly one row

@@ -315,7 +315,7 @@ export async function planDatabase(options: PlanDatabaseOptions): Promise<Databa
     // a value has no rows to read: it is proven instead
     if (f.output.wire.form === 'value') {
       if (f.output.declared.kind !== 'void') {
-        const overload = routineOverload(fn)
+        const overload = routineOverload(fn, f.input.overloaded === true)
         routineProofs.set(
           overload.signature,
           await tracer.proveRoutineResultNonNull(overload, f.output, f.input.catalog)

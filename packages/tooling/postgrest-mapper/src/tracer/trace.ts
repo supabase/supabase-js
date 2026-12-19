@@ -1,6 +1,6 @@
 import { relationKey } from '../keys'
 import { domainChain, normalizeType } from '../printer/pg-types'
-import { BUILTIN_TYPES } from './builtin-types'
+import { BUILTIN_TYPES, NO_ORDINARY_VALUE_TYPES } from './builtin-types'
 import { aggregateOverloaded } from './overloads'
 import { certifyNullDatum, certifyRows, type RefusalEnv } from './refusal'
 import type { RoutineOutput, RoutineOverload } from '../schema/routines'
@@ -999,11 +999,12 @@ function figureName(node: Node): FigureName {
       if (sub?.valuesLists?.length) return strong('column1')
       const first = sub?.targetList?.[0]?.ResTarget
       if (!first) return UNREAD_NAME
-      if (first.name) return strong(first.name)
-      // PostgreSQL names the column by the target it transformed, and a star is expanded first: the name is the first
-      // column it expands to, which the tracer does not resolve here (the star's relation, `r` of `r.*`, is no column's
-      // name either). The column's name is unknown, and nothing unqualified is bound to it
+      // PostgreSQL names the column by the target it transformed, and a star is expanded first, before any alias (`x.* AS
+      // y` is still `x`'s first column): the name is the first column it expands to, which the tracer does not resolve
+      // here (the star's relation, `r` of `r.*`, is no column's name either). The column's name is unknown, and nothing
+      // unqualified is bound to it
       if (starRef(first.val) || expandsRow(first.val)) return UNREAD_NAME
+      if (first.name) return strong(first.name)
       const inner = figureName(first.val)
       return inner.unknown ? inner : strong(inner.name ?? '?column?')
     }
@@ -1532,19 +1533,21 @@ class Run {
   }
 
   /**
-   * Whether a qualified name is a call of a function in functional notation (`rel.f` is `f(rel)`): it names no column
-   * of the query or of an enclosing one, and is no `function.parameter`. `rel.*` is no call.
+   * Whether a qualified name is a call of a function in functional notation (`rel.f` is `f(rel)`): the nearest query
+   * whose range table has an entry of that qualifier has no column of the name (or may have, being open), or no query
+   * has one and the name is no `function.parameter`. Only that nearest entry counts: an enclosing one of the same name is
+   * shadowed. `rel.*` is no call.
    */
   private mayCallFunction(ref: Node, scope: Scope, ctx: Ctx): boolean {
     const fields: unknown[] = (ref.fields ?? []).map((f: Node) => f.String?.sval)
     if (fields.length < 2 || fields.some((f) => typeof f !== 'string')) return false
     const names = fields as string[]
-    if (names.length === 2 && ctx.functionName === names[0] && ctx.params.includes(names[1]!))
-      return false
-    return [scope, ...ctx.outer].every((candidate) => {
+    for (const candidate of [scope, ...ctx.outer]) {
+      if (!this.findRel(candidate, names.slice(0, -1))) continue
       const found = this.findColumn(candidate, names)
       return found === undefined || found === 'open'
-    })
+    }
+    return !(names.length === 2 && ctx.functionName === names[0] && ctx.params.includes(names[1]!))
   }
 
   /** Whether `call` is `count` or one of `TRUSTED_AGGREGATES` and no function of the search path may stand in for it */
@@ -1837,6 +1840,10 @@ class Run {
   // ---- joins ----------------------------------------------------------------------------------------------------
 
   private async joinExpr(join: Node, ctx: Ctx, acc: Scope): Promise<Scope> {
+    // `JOIN ... USING (c) AS u` names a range table entry of the merged columns, which the tracer does not register: a
+    // `u.c` would resolve to an enclosing `u` instead
+    if (join.join_using_alias)
+      throw new Unsupported('JOIN USING with an alias for the merged columns')
     let left = await this.fromItem(join.larg, ctx, acc)
     let right = await this.fromItem(join.rarg, ctx, concat(acc, left))
     const type: string = join.jointype ?? 'JOIN_INNER'
@@ -2385,6 +2392,11 @@ class Run {
       if (fields.length === 1 && candidate.rels.some((r) => r.alias === fields[0])) {
         return nullable('whole-row reference')
       }
+      // The nearest entry of a qualifier decides: without the column it is a call in functional notation (`q.f` is
+      // `f(q)`), never the column of an enclosing entry of the same name, and no function parameter
+      if (fields.length > 1 && this.findRel(candidate, fields.slice(0, -1))) {
+        return nullable('unresolved column reference')
+      }
     }
     const param =
       fields.length === 1
@@ -2460,10 +2472,9 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     const { select, cols } = await run.body(input.sql, ctx)
     const refusal = refusalEnv(run.catalog, ctx)
     // a certificate is for a routine some legal call runs the body of (`admitsCall`)
-    const callable = admitsCall(
-      run.catalog,
-      input.parameterTypes ?? (input.parameters?.length ? undefined : [])
-    )
+    const callable =
+      input.overloaded !== true &&
+      admitsCall(run.catalog, input.parameterTypes ?? (input.parameters?.length ? undefined : []))
     const body = input.body
     if (body?.mode === 'unknown') return fallback(input, 'the columns of the result are not known')
     // the row type the one selected expression converts to as a whole, and the type each column converts to
@@ -2641,6 +2652,7 @@ export async function proveRoutineResult(
       // function reads it (`certifyRows`): a set returns every row, a function that returns one value reads one
       const reason =
         column.nullable &&
+        overload.overloaded !== true &&
         admitsCall(
           run.catalog,
           overload.args.map((a) => a.type)
@@ -2738,7 +2750,8 @@ function toTraced(c: Verdict, queryNull?: string): TracedColumn {
  * call's only where some call returns it, and a body that no legal call reaches (a STRICT routine whose every legal
  * argument is NULL, as of a domain `CHECK (VALUE IS NULL)`) returns no row. Only a `pg_catalog` type (a non-domain base
  * type, or an array of one) and the row type of a table or view whose attributes are none of them a domain do: a value of
- * each exists, and a row of NULL attributes is one. Any other type (a domain or an array of one, a composite or enum of
+ * each exists (but for `NO_ORDINARY_VALUE_TYPES`, which only an array of them does), and a row of NULL attributes is
+ * one. A routine with a sibling of its schema and name has none either (`TraceInput.overloaded`). Any other type (a domain or an array of one, a composite or enum of
  * a user, one the catalog does not list, an unread spelling) may admit none: the routine has no certificate, a documented
  * missed refusal. Argument types that are not known (`undefined`) are some arguments of unknown type.
  */
@@ -2753,7 +2766,12 @@ function admitsCall(index: CatalogIndex, types: readonly string[] | undefined): 
     const type = exactOf(spelled)
     if (type === undefined) return false
     if (type.schema === 'pg_catalog') {
-      return BUILTIN_TYPES.has(type.name) && type.name !== 'record' && type.name !== 'void'
+      return (
+        BUILTIN_TYPES.has(type.name) &&
+        type.name !== 'record' &&
+        type.name !== 'void' &&
+        !(type.dims === 0 && NO_ORDINARY_VALUE_TYPES.has(type.name))
+      )
     }
     if (type.dims !== 0 || index.domains.has(typeKey(type))) return false
     const relation = index.lookup(type.schema, type.name)

@@ -7,7 +7,13 @@ import type {
   TraceInput,
   UserDefinitions,
 } from '../tracer/types'
-import { routineOutput, routineTypesOf, wireFieldsOf, type RoutineOutput } from './routines'
+import {
+  overloadedFunctions,
+  routineOutput,
+  routineTypesOf,
+  wireFieldsOf,
+  type RoutineOutput,
+} from './routines'
 import type {
   Supplementary,
   SupplementaryFunction,
@@ -349,6 +355,7 @@ export function buildFunctionTraceInputs(
   // one catalog per search path: the functions of a schema share it
   const catalogs = new Map<string, TraceCatalog>()
   const out: ReturnType<typeof buildFunctionTraceInputs> = []
+  const overloaded = overloadedFunctions(supplementary.functions)
   for (const fn of supplementary.functions) {
     if (fn.language !== 'sql' || !fn.source) continue
     const output = routineOutput(fn, types)
@@ -392,6 +399,7 @@ export function buildFunctionTraceInputs(
         parameterTypes: fn.argTypes,
         functionName: fn.name,
         setof: fn.returns.setof,
+        ...(overloaded(fn) ? { overloaded: true } : {}),
       },
     })
   }
