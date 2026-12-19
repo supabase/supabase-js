@@ -97,7 +97,7 @@ describe('(c): at most one direct member', () => {
     expect(escaped(r)).toEqual([])
   })
 
-  it('does not prove an array: a maybe-key', () => {
+  it('does not prove an array, and plans its key as sent', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -107,7 +107,9 @@ describe('(c): at most one direct member', () => {
         '}'
       )
     )
-    expect(targetOf(r)).toMatchObject({ keys: ['p'], maybe: ['p'] })
+    // round 39 (F11): a key written with an array is present whether or not the array is proven
+    expect(targetOf(r)).toMatchObject({ keys: ['p'] })
+    expect(targetOf(r).maybe).toBeUndefined()
     expect(escaped(r)).toEqual([])
   })
 

@@ -211,16 +211,22 @@ export function isUndefinedLiteral(node: Node, scope: Scope): boolean {
  *   number of times: a primitive does not change);
  * - (b) an object literal, written inline or through unannotated, unexported, same-file `const`s that the use being
  *   resolved is the only read of (`once`): nothing else can change it before the request runs;
- * - (c) one direct member of such an object literal (`opts.p`, `opts['p']`), written as a primitive literal.
+ * - (c) one direct member of such an object literal (`opts.p`, `opts['p']`), written as a primitive literal, found among
+ *   plain properties only (`provenProperty`).
  * The wrappers that keep a value and its type are transparent: parentheses, `!`, `satisfies` and `as const`; `as T`
  * replaces the type with `T`, so it ends the proof. Everything else is no proof, and says whether anything suggests that
  * it differs from what is written:
- * - `changed`: the literal is a candidate and its source is held: an object literal that something else reads, exports
- *   or another file holds, or a member read out of one. It may have changed since it was written;
+ * - `changed`: some binding the value was reached through is held, whatever the value ends at (a primitive, an object, a
+ *   parameter): a member read out of an object that something else reads, exports or another file holds, an alias of an
+ *   object that something else reads, a computed key of the object that may replace the member, or a template or a
+ *   conditional with a part of it that is. It may have changed since it was written. The evidence that it was held
+ *   dominates: it is not lost where the value ends at something the scanner does not see;
  * - `opaque`: nothing suggests a change, the scanner just does not see the value (a parameter, a call, a `let`, an
  *   annotated or imported `const`, a member path of two levels, an array, a template with substitutions).
  * The scanner plans the candidate where there is one and the key sets of an unseen value both ways, so it is quiet for
- * an `opaque` value and warns where a `changed` one can invalidate what it assumes (`argumentKeys`).
+ * an `opaque` value and warns where a `changed` one can invalidate what it assumes (`argumentKeys`, an rpc name, the
+ * column of a filter the consumer narrows on). Every reader goes through here: `provenString` and `provenUndefined` ask
+ * the question most of them have.
  * Precision loss: an object read again is `changed` though the read may not change it, and an exported or imported
  * primitive, an array or a nested member is `opaque` though it cannot change.
  */
@@ -234,9 +240,13 @@ export interface Classified {
 }
 
 export function classify(node: Node, scope: Scope, access: Access): Classified {
+  return classifyIn(node, scope, access, new Set())
+}
+
+function classifyIn(node: Node, scope: Scope, access: Access, composing: Set<Node>): Classified {
   const followed = followConst(node, scope)
   return {
-    kind: prove(node, scope, followed, access),
+    kind: prove(node, scope, followed, access, composing),
     node: followed.node,
     scope: followed.scope,
     via: followed.via,
@@ -248,38 +258,123 @@ function prove(
   node: Node,
   scope: Scope,
   { node: end, scope: endScope, followed, bases, via }: Followed,
-  access: Access
+  access: Access,
+  composing: Set<Node>
 ): Classified['kind'] {
+  const once = (b: Binding): boolean => access(b) === 'once'
   if (via === 'member') {
-    // (c) or a member of an object that something else may have changed
-    if (bases.every((b) => access(b) === 'once')) {
-      return isPrimitive(end, endScope) && isDirectMember(node, scope, access)
-        ? 'literal'
-        : 'opaque'
-    }
-    return end.type === 'ObjectExpression' || isPrimitive(end, endScope) ? 'changed' : 'opaque'
+    // a member read out of an object that something else may have changed is the value the object had when it was
+    // written, whatever that was: a primitive, an object, a parameter
+    if (!bases.every(once)) return 'changed'
+    // (c), or the member of an object a computed key may have replaced it in
+    const member = directMember(node, scope, access)
+    if (member !== 'opaque') return member
+    // an alias of the object that something else reads may have changed it too
+    if (end.type === 'ObjectExpression' && !followed.every(once)) return 'changed'
+    return composite(end, endScope, access, composing)
   }
   if (isPrimitive(end, endScope)) {
     return followed.every((b) => access(b) !== 'public') ? 'literal' : 'opaque'
   }
-  if (end.type !== 'ObjectExpression') return 'opaque'
-  return followed.every((b) => access(b) === 'once') ? 'literal' : 'changed'
+  if (end.type === 'ObjectExpression') return followed.every(once) ? 'literal' : 'changed'
+  return composite(end, endScope, access, composing)
 }
 
 /**
- * (c): `node` reads a property that an object literal writes itself (a spread does not count) and whose value is
- * written as a primitive literal, out of an object literal that is (b), not out of a member read.
+ * A template or a conditional is no proof, and it is `changed` when a substitution or a branch is: the candidates the
+ * scanner reads out of it are what those parts were written as. Nothing else resolves into candidates (concatenation,
+ * a call), so nothing else has parts to read.
  */
-function isDirectMember(node: Node, scope: Scope, access: Access): boolean {
+function composite(
+  end: Node,
+  scope: Scope,
+  access: Access,
+  composing: Set<Node>
+): Classified['kind'] {
+  const parts: Node[] =
+    end.type === 'TemplateLiteral'
+      ? (end.expressions as Node[])
+      : end.type === 'ConditionalExpression'
+        ? [end.consequent as Node, end.alternate as Node]
+        : []
+  if (parts.length === 0 || composing.has(end)) return 'opaque'
+  composing.add(end)
+  try {
+    return parts.some((p) => classifyIn(p, scope, access, composing).kind === 'changed')
+      ? 'changed'
+      : 'opaque'
+  } finally {
+    composing.delete(end)
+  }
+}
+
+/**
+ * (c): `node` reads a property that an object literal writes itself and whose value is written as a primitive literal,
+ * out of an object literal that is (b), not out of a member read. `changed` when a computed key that is not a constant
+ * string and that something else holds may have replaced it; `opaque` for any other member (`provenProperty`).
+ */
+function directMember(node: Node, scope: Scope, access: Access): Classified['kind'] {
   const member = unwrapValue(node)
-  if (member.type !== 'MemberExpression') return false
+  if (member.type !== 'MemberExpression') return 'opaque'
   const key = staticKey(member)
-  if (key === undefined) return false
+  if (key === undefined) return 'opaque'
   const object = followConst(member.object as Node, scope)
-  if (object.node.type !== 'ObjectExpression' || object.via === 'member') return false
-  if (!object.followed.every((b) => access(b) === 'once')) return false
-  const p = objectProperty(object.node, object.scope, key)
-  return p !== 'absent' && p !== 'unknown' && isPrimitive(p.value, p.scope)
+  if (object.node.type !== 'ObjectExpression' || object.via === 'member') return 'opaque'
+  const p = provenProperty(object.node, object.scope, key, access)
+  if (p === 'changed') return 'changed'
+  return p !== 'absent' && p !== 'unknown' && isPrimitive(p.value, p.scope) ? 'literal' : 'opaque'
+}
+
+/**
+ * The string an expression stands for when nothing can change it (`classify`, `literal`): a string literal, a template
+ * without substitutions, a same-file `const` bound to one through a chain of `const`s, or a direct member of an object
+ * literal that nothing else reads. A parameter, a `let`, an annotated, exported or imported `const` or a computed string
+ * is not constant, and neither is a value behind `as T`: the expression is classified as it is written, and `as T` ends
+ * the proof.
+ */
+export function provenString(node: Node, scope: Scope, access: Access): string | undefined {
+  const { kind, node: n } = classify(node, scope, access)
+  if (kind !== 'literal') return undefined
+  if (n.type === 'Literal') return typeof n.value === 'string' ? n.value : undefined
+  const cooked = n.type === 'TemplateLiteral' ? n.quasis[0]?.value?.cooked : undefined
+  return n.expressions?.length === 0 && typeof cooked === 'string' ? cooked : undefined
+}
+
+/**
+ * Whether `node` is `undefined` for sure (`classify`: a literal), so that the argument it is, or the property it is the
+ * value of, is not given: the SDK's default applies (`select(undefined)` selects the star, `rpc(f, undefined)` has no
+ * arguments).
+ */
+export function provenUndefined(node: Node, scope: Scope, access: Access): boolean {
+  const { kind, node: n, scope: s } = classify(node, scope, access)
+  return kind === 'literal' && isUndefinedLiteral(n, s)
+}
+
+/**
+ * Whether what a value follows to (`classify`) may be `undefined` where it is written, by its form: an array, an object,
+ * a function, a string, a number, a `new` and the operators that make one never are, and anything else (a name, a call,
+ * a conditional, `??`, `await`, `as T`) may be. A value the scanner does not prove (`opaque`) is sent when it is not
+ * (`argumentKeys`): its presence is what is written, as it was before the proof grammar closed.
+ */
+function mayBeUndefined(n: Node): boolean {
+  switch (n.type) {
+    case 'ArrayExpression':
+    case 'ObjectExpression':
+    case 'ArrowFunctionExpression':
+    case 'FunctionExpression':
+    case 'ClassExpression':
+    case 'NewExpression':
+    case 'TemplateLiteral':
+    case 'BinaryExpression':
+    case 'UpdateExpression':
+      return false
+    case 'Literal':
+      return false
+    case 'UnaryExpression':
+      return n.operator === 'void'
+    default:
+      return true
+  }
 }
 
 function union(parts: string[][]): string[] | undefined {
@@ -448,24 +543,25 @@ export interface Sent {
 /**
  * The keys an rpc `args` object (or a `match` object) serializes. The SDK drops a key whose value is `undefined` from
  * the request, so a key written `undefined` is absent, a key with a literal value (`classify`: a primitive, an object
- * literal, a member of one) is sent for sure, and any other key may be absent whatever its value: the scanner has no
- * types, so a parameter, a call, an import or a `let` may hold `undefined` (`opaque`). A value read out of an object
- * that something else may have changed (`changed`) is planned as written. The keys are unknown (`keys` is `null`) when
- * the object is not an object literal the scanner reads (a parameter, an annotated `const`, a call), has a spread, or
- * has a computed key that does not resolve to one string.
+ * literal, a member of one) is sent for sure, and a key whose value the scanner does not prove (`opaque`) is sent for
+ * sure unless what is written may be `undefined` (`mayBeUndefined`): the scanner has no types, so a parameter, a call,
+ * an import or a `let` may hold `undefined`, an array or an object may not. A value read out of an object that
+ * something else may have changed (`changed`) is planned as written, absent when it was written `undefined`, with the
+ * warning that the object may differ. The keys are unknown (`keys` is `null`) when the object is not an object literal
+ * the scanner reads (a parameter, an annotated `const`, a call), has a spread, or has a computed key that does not
+ * resolve to one string.
  *
  * The keys are a candidate where `unstable` is set, the object literal as it is written: a POST request keeps the
  * object it is given and serializes it when it runs, and `match` reads it when it is called, so a change of the object
  * before that moves the keys. `unstable` is the node where that may happen, the first of: the object itself when its
  * source is held (`changed`: a `const` that something else reads, an export, another file's); a value or a computed key
- * read out of an object something else holds (`changed`, a member: what is written there may be gone); the object when
- * its keys are not known. An `opaque` value does not make it unstable: it is a maybe-key, and is planned for both, and
- * so is every key of an `opaque` object (the object a member path reaches: nothing suggests a change, but the scanner
- * does not prove its contents). A caller that grades a request by the keys (a `match` that sends nothing, the call an
- * rpc answers with a row) must not take them for what is sent there, and warns.
+ * read out of an object something else holds (`changed`: what is written there may be gone); the object when its keys
+ * are not known. An `opaque` value does not make it unstable: it is a maybe-key where it may be `undefined`, planned
+ * for both, and so is every key of an `opaque` object (the object a member path reaches: nothing suggests a change, but
+ * the scanner does not prove its contents). A caller that grades a request by the keys (a `match` that sends nothing,
+ * the call an rpc answers with a row) must not take them for what is sent there, and warns.
  *
- * Precision loss: a value or key that is built from members of a held object (a template, a conditional) is not read for
- * a change, and an object read again is unstable though the read may not change it.
+ * Precision loss: an object read again is unstable though the read may not change it.
  */
 export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const object = classify(node, scope, access)
@@ -489,11 +585,17 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     // the last write of a key wins
     sent.set(
       key,
-      object.kind === 'opaque' || !value || value.kind === 'opaque'
+      object.kind === 'opaque' || !value
         ? 'maybe'
-        : isUndefinedLiteral(value.node, value.scope)
-          ? 'absent'
-          : 'sure'
+        : value.kind === 'opaque'
+          ? // what is written is sent unless it may be `undefined`: its value is unproven, its presence is not. A member
+            // read is not what is written there: the property it reads may be undefined
+            value.via === 'member' || mayBeUndefined(value.node)
+            ? 'maybe'
+            : 'sure'
+          : isUndefinedLiteral(value.node, value.scope)
+            ? 'absent'
+            : 'sure'
     )
   }
   const keysOf = (keep: (v: 'sure' | 'maybe' | 'absent') => boolean): string[] =>
@@ -538,6 +640,44 @@ export function treeColumns(node: Node, scope: Scope, seen = new Set<Node>()): s
 
 /** How many spreads deep `objectProperty` follows an object before it gives up (`const a = { ...a }` has no end). */
 const SPREAD_DEPTH = 8
+
+/**
+ * The property of an object literal that (c) may read (`classify`): the last write wins, and only a key the scanner
+ * proves is a key. A key written as an identifier or a literal is one, and so is a computed key that is a constant string
+ * (`provenString`). A spread, or a computed key that is not proven, may write `name` (or may have replaced it), so the
+ * property is `unknown` until a plain write of `name` follows it: that write is definite. It is `changed` when the key
+ * that may replace it is held (`classify`: a member of an object something else reads), so that the value written here
+ * may be gone. `absent` only when nothing may have written `name`. `objectProperty` reads the candidate instead.
+ */
+export function provenProperty(
+  node: Node,
+  scope: Scope,
+  name: string,
+  access: Access
+): { value: Node; scope: Scope } | 'absent' | 'unknown' | 'changed' {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression') return 'unknown'
+  let found: { value: Node; scope: Scope } | undefined
+  let unsure = false
+  let held = false
+  for (const p of n.properties as Node[]) {
+    const key =
+      p.type !== 'Property'
+        ? undefined
+        : p.computed
+          ? provenString(p.key as Node, s, access)
+          : propertyKey(p, s)
+    if (key === undefined) {
+      found = undefined
+      unsure = true
+      held ||= p.type === 'Property' && classify(p.key as Node, s, access).kind === 'changed'
+    } else if (key === name) {
+      found = { value: p.value as Node, scope: s }
+      held = false
+    }
+  }
+  return found ?? (unsure ? (held ? 'changed' : 'unknown') : 'absent')
+}
 
 /**
  * An object literal's property by key, as at run time: the last write wins. A property written after the last spread

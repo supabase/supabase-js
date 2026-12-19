@@ -23,6 +23,9 @@ import {
   isUndefinedLiteral,
   objectKeys,
   objectProperty,
+  provenProperty,
+  provenString,
+  provenUndefined,
   resolveStrings,
   treeColumns,
   unwrapReceiver,
@@ -80,12 +83,13 @@ interface Chain {
   request: Node | undefined
 }
 /**
- * The select strings an argument stands for. A column list (`.select(['id', 'name'] as const)`, a parameter annotated
- * with a list of literals) selects plain columns of the relation, so it plans like the star: nothing in it names an
- * embed, a cast or a JSON path.
+ * The select strings an argument stands for. No argument, or one that is `undefined` for sure (`provenUndefined`: an
+ * alias of it too), selects the star, as the SDK does. A column list (`.select(['id', 'name'] as const)`, a parameter
+ * annotated with a list of literals) selects plain columns of the relation, so it plans like the star: nothing in it
+ * names an embed, a cast or a JSON path.
  */
-function selectValues(arg: Node | undefined, scope: Scope): string[] | undefined {
-  if (!arg || isUndefinedLiteral(arg, scope)) return ['*']
+function selectValues(arg: Node | undefined, scope: Scope, access: Access): string[] | undefined {
+  if (!arg || provenUndefined(arg, scope, access)) return ['*']
   const { type } = followConst(arg, scope).node
   if (type === 'ArrayExpression' || type === COLUMN_LIST) return ['*']
   return resolveStrings(arg, scope)
@@ -214,6 +218,12 @@ export class LineIndex {
  */
 const RESULT_METHODS: ReadonlySet<string> = new Set(['then', 'catch', 'finally'])
 const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(['all', 'allSettled', 'race', 'any'])
+
+/**
+ * The filters whose column the consumer narrows the row type on (`eq`, `in`, `is`, `not`): the column is part of what
+ * the type says, so one that may differ from what is written is a warning where the others have no such effect.
+ */
+const NARROWING_METHODS: ReadonlySet<string> = new Set(['eq', 'in', 'is', 'not'])
 
 /** Wrappers that change nothing about the value they hold: `(x)`, `x!`, `x as T`, `x satisfies T`, `x?.y`. */
 const TRANSPARENT: ReadonlySet<string> = new Set([
@@ -423,25 +433,26 @@ function optionsEvidence(
   scope: Scope,
   access: Access
 ): { methods: RpcMethod[]; unstable: boolean } {
-  if (!options || isUndefinedLiteral(options, scope)) return { methods: ['POST'], unstable: false }
+  if (!options || provenUndefined(options, scope, access)) {
+    return { methods: ['POST'], unstable: false }
+  }
   const object = classify(options, scope, access)
   const widenedObject = object.via !== 'inline' && !object.asConst
   const flag = (name: string): boolean[] => {
-    const p = objectProperty(options, scope, name)
-    if (object.kind !== 'literal' || p === 'unknown') return [true, false]
-    if (p === 'absent') return [false]
+    const p = provenProperty(options, scope, name, access)
+    if (object.kind !== 'literal' || p === 'unknown' || p === 'changed') return [true, false]
+    if (p === 'absent' || provenUndefined(p.value, p.scope, access)) return [false]
     const value = classify(p.value, p.scope, access)
     if (value.kind !== 'literal') return [true, false]
-    if (isUndefinedLiteral(value.node, value.scope)) return [false]
     const widened = widenedObject || (value.via === 'member' && !value.asConst)
     return value.node.type === 'Literal' && typeof value.node.value === 'boolean' && !widened
       ? [value.node.value]
       : [true, false]
   }
   const written = (name: string): boolean => {
-    const p = objectProperty(options, scope, name)
+    const p = provenProperty(options, scope, name, access)
     if (p === 'absent') return true
-    if (p === 'unknown') return false
+    if (p === 'unknown' || p === 'changed') return false
     const { kind, node, scope: s } = classify(p.value, p.scope, access)
     return kind === 'literal' && isPrimitive(node, s)
   }
@@ -483,12 +494,13 @@ type RefTable =
   | { tables: string[]; root: boolean }
 
 /** The `referencedTable` (or deprecated `foreignTable`) option of a call. */
-function refTableOf(options: Node | undefined, scope: Scope): RefTable {
-  if (!options || isUndefinedLiteral(options, scope)) return { none: true }
+function refTableOf(options: Node | undefined, scope: Scope, access: Access): RefTable {
+  if (!options || provenUndefined(options, scope, access)) return { none: true }
   for (const name of ['referencedTable', 'foreignTable']) {
     const p = objectProperty(options, scope, name, true)
     if (p === 'unknown') return { unknown: true }
     if (p === 'absent') continue
+    // the candidate: what is written, whatever the object has become (`tableStable` asks whether it is proven)
     const value = followConst(p.value, p.scope)
     if (isUndefinedLiteral(value.node, value.scope)) continue
     const values = resolveStrings(p.value, p.scope)
@@ -499,20 +511,6 @@ function refTableOf(options: Node | undefined, scope: Scope): RefTable {
     return { tables, root: tables.length < values.length }
   }
   return { none: true }
-}
-
-/**
- * The string an expression stands for when nothing can change it (`classify`, `literal`): a string literal, a template
- * without substitutions, a same-file `const` bound to one through a chain of `const`s, or a direct member of an object
- * literal that nothing else reads. A parameter, a `let`, an annotated, exported or imported `const` or a computed string
- * is not constant. Precision loss: a cast inside a `const`'s initializer (`'a' as string`) ends the chain.
- */
-function constantString(node: Node, scope: Scope, access: Access): string | undefined {
-  const { kind, node: n } = classify(unwrapReceiver(node), scope, access)
-  if (kind !== 'literal') return undefined
-  if (n.type === 'Literal') return typeof n.value === 'string' ? n.value : undefined
-  const cooked = n.type === 'TemplateLiteral' ? n.quasis[0]?.value?.cooked : undefined
-  return n.expressions?.length === 0 && typeof cooked === 'string' ? cooked : undefined
 }
 
 // ---------------------------------------------------------------- per-file scan
@@ -733,7 +731,7 @@ export class FileScanner {
         const names = resolveStrings(args[0], scope)
         const a = args[1]
         const sent: Sent =
-          !a || isUndefinedLiteral(a, scope)
+          !a || provenUndefined(a, scope, this.access)
             ? { keys: [], maybe: [] }
             : argumentKeys(a, scope, this.access)
         // a spread in the place of the arguments or the options means the options are not where they are written
@@ -741,6 +739,14 @@ export class FileScanner {
         const options = optionsEvidence(optionsArg, scope, this.access)
         // an imported builder is followed into another file: its own walk reports what is wrong with it, here
         if (names && scope.file === this.fileName) {
+          // the name is what the object it is read from says, and something else holds that object
+          if (classify(args[0], scope, this.access).kind === 'changed') {
+            this.warn(
+              args[0],
+              call,
+              `the function name ${names.join(' | ')} may differ from what is written: it is read out of an object that something else holds`
+            )
+          }
           if (a && (sent.keys === null || sent.unstable)) {
             this.warn(
               sent.unstable ?? a,
@@ -783,7 +789,7 @@ export class FileScanner {
           : recv
       case 'select': {
         if (!recv.root) return recv
-        const select = selectValues(args[0], scope)
+        const select = selectValues(args[0], scope, this.access)
         const request = recv.request ?? call
         // each select the request has counts, the ones that follow a filter too: `decideWarnings` asks
         if (mayEmbed(select)) this.embedding.add(request)
@@ -955,15 +961,17 @@ export class FileScanner {
 
   /**
    * `setHeader` with a header the response depends on (`RESPONSE_HEADERS`), or with a name that is not a constant
-   * string (`constantString`: it may be one of them). The builder's type keeps the one it had while the response changes
+   * string (`provenString`: it may be one of them). The builder's type keeps the one it had while the response changes
    * (`csv()` does it through `Accept`). Any other constant header (a tracing id, an authorization) does not change what
-   * the response is. Precision loss: a name held in an object, a parameter, a `let` or an annotated `const` warns though
-   * it may be a harmless header.
+   * the response is. A constant name is a string literal, a `const` alias of one, or a direct member of an object
+   * literal that nothing else reads (`const H = { name: 'x-id' }`, read once); a name behind `as T`, a member of an
+   * object that is read again, a parameter, a `let` and an annotated `const` are not. Precision loss: those warn though
+   * the name may be a harmless header.
    */
   private responseHeader(call: Node, scope: Scope): string | undefined {
     if (memberName(unwrapReceiver(call.callee as Node)) !== 'setHeader') return undefined
     const name = call.arguments[0] as Node | undefined
-    const constant = name && constantString(name, scope, this.access)
+    const constant = name && provenString(name, scope, this.access)
     return constant !== undefined && !RESPONSE_HEADERS.has(constant.toLowerCase())
       ? undefined
       : 'given a header that may change the response, which its type does not follow'
@@ -1272,7 +1280,7 @@ export class FileScanner {
       const at = OPTIONS_ARG_INDEX[name as ReferencedTableMethod]
       const options = args[at]
       if (spreadUpTo(args, at) || (options && !this.tableStable(options, scope))) return undefined
-      const ref = refTableOf(options, scope)
+      const ref = refTableOf(options, scope, this.access)
       if ('tables' in ref) {
         return {
           reason: `\`${name}\` with referencedTable changes the request, not the builder's type`,
@@ -1280,7 +1288,7 @@ export class FileScanner {
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      const column = constantString(args[0], scope, this.access)
+      const column = provenString(args[0], scope, this.access)
       if (column !== undefined && onEmbed(column)) {
         return {
           reason: `a filter on an embed (\`${column}\`) changes the request, not the builder's type`,
@@ -1341,7 +1349,7 @@ export class FileScanner {
 
   /**
    * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object or a
-   * value or key it reads (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`:
+   * value or key it reads (`argumentKeys`), `constant` when every computed key is a constant string (`provenString`:
    * a key read through a member of an object something else reads may name another column by the time the call runs).
    * `keys` are the keys it may send, none when they are not known.
    */
@@ -1354,26 +1362,25 @@ export class FileScanner {
       return { keys: [], maybe: [], stable: sent.unstable === undefined, constant: false }
     const { node, scope: s } = classify(arg, scope, this.access)
     const constant = (node.properties as Node[]).every(
-      (p) => !p.computed || constantString(p.key as Node, s, this.access) !== undefined
+      (p) => !p.computed || provenString(p.key as Node, s, this.access) !== undefined
     )
     return { keys: sent.keys, maybe: sent.maybe, stable: sent.unstable === undefined, constant }
   }
 
   /**
    * Whether the table a `referencedTable` option names is what is written: the options are a stable object
-   * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`constantString`) or `undefined`.
+   * (`argumentKeys`) and the table (`foreignTable` too) is a constant string (`provenString`) or `undefined`.
    */
   private tableStable(options: Node, scope: Scope): boolean {
-    if (isUndefinedLiteral(options, scope)) return true
+    if (provenUndefined(options, scope, this.access)) return true
     if (argumentKeys(options, scope, this.access).unstable !== undefined) return false
     return ['referencedTable', 'foreignTable'].every((name) => {
-      const p = objectProperty(options, scope, name)
+      const p = provenProperty(options, scope, name, this.access)
       if (p === 'absent') return true
-      if (p === 'unknown') return false
-      const { kind, node, scope: s } = classify(p.value, p.scope, this.access)
+      if (p === 'unknown' || p === 'changed') return false
       return (
-        (kind === 'literal' && isUndefinedLiteral(node, s)) ||
-        constantString(p.value, p.scope, this.access) !== undefined
+        provenUndefined(p.value, p.scope, this.access) ||
+        provenString(p.value, p.scope, this.access) !== undefined
       )
     })
   }
@@ -1409,7 +1416,15 @@ export class FileScanner {
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      if (constantString(args[0], scope, this.access) === undefined) {
+      if (NARROWING_METHODS.has(name) && classify(args[0], scope, this.access).kind === 'changed') {
+        // the consumer narrows what the column names, wherever the select has an embed or not: the column it is planned
+        // for is the one written, which the object that something else holds may have changed
+        this.warn(
+          args[0],
+          recv.request,
+          `the column of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer narrows on it`
+        )
+      } else if (provenString(args[0], scope, this.access) === undefined) {
         ifEmbedding(args[0], differs(`the column of \`${name}\``))
       }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
@@ -1938,8 +1953,8 @@ export class FileScanner {
 
   private recordSelect(call: Node, args: Node[], recv: Chain, scope: Scope): void {
     const arg = args[0]
-    const bare = !arg || isUndefinedLiteral(arg, scope)
-    const values = selectValues(arg, scope)
+    const bare = !arg || provenUndefined(arg, scope, this.access)
+    const values = selectValues(arg, scope, this.access)
     const at = bare ? this.locateCall(call) : this.locateNode(arg)
     const root = recv.root
     if (root?.names) {
@@ -2009,7 +2024,7 @@ export class FileScanner {
       const spread = spreadUpTo(args, position)
       const options = args[position]
       // a slot that is not written after a spread is no proof that there are no options
-      ref = spread ? { unknown: true } : refTableOf(options, scope)
+      ref = spread ? { unknown: true } : refTableOf(options, scope, this.access)
       if ('tables' in ref) {
         const at = this.locateNode(options!)
         for (const t of ref.tables)
