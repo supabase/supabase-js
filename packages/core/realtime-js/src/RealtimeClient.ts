@@ -684,6 +684,9 @@ export default class RealtimeClient {
           channel.channelAdapter.push(CHANNEL_EVENTS.access_token, {
             access_token: tokenToSend,
           })
+        } else if (channel.channelAdapter.isJoining()) {
+          // The join on the wire still carries the previous token
+          channel._pushAccessTokenAfterJoin = true
         }
       })
     }
