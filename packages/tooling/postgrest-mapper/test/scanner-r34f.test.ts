@@ -182,8 +182,6 @@ describe('the header a builder is given', () => {
   })
 
   it.each([
-    ['q.setHeader(H.name, id)', "const H = { name: 'x-id' }"],
-    ['q.setHeader(H.name, id)', "const H = { name: 'x-id' } as const"],
     ['q.setHeader(h.name, id)', "const h = { name: 'x-id' }\n          h.name = 'Accept'"],
     ['q.setHeader(PREFER, id)', "const PREFER = 'prefer'"],
     ['q.setHeader(ALIAS, id)', "const PREFER = 'Prefer'\n          const ALIAS = PREFER"],
@@ -198,6 +196,9 @@ describe('the header a builder is given', () => {
     ['q.setHeader(`x-request-id`, id)', ''],
     ['q.setHeader(TRACE, id)', "const TRACE = 'x-trace-id'"],
     ['q.setHeader(ALIAS, id)', "const TRACE = 'x-trace-id'\n          const ALIAS = TRACE"],
+    // a member of a const object literal nothing else reads is the string written there
+    ['q.setHeader(H.name, id)', "const H = { name: 'x-id' }"],
+    ['q.setHeader(H.name, id)', "const H = { name: 'x-id' } as const"],
     ["q.setHeader('Content-Type', 'application/json')", ''],
   ])('does not warn for %s', (call, declarations) => {
     expect(header(call, declarations)).toEqual([])
