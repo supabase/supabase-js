@@ -47,7 +47,7 @@ export interface RoutineDescriptor {
   strict: boolean
   /** The names a call must pass, each once, in argument order */
   requiredKeys: readonly string[]
-  /** Every name a call may pass, each once, in argument order: the required ones and those with a default value or variadic */
+  /** Every name a call may pass, each once, in argument order: the required ones and those with a default value */
   allowedKeys: readonly string[]
   /** How the request reaches it */
   transport: {
@@ -190,7 +190,8 @@ export function buildRoutineDescriptors(
       if (seen.has(arg.name)) continue
       seen.add(arg.name)
       allowed.push(arg.name)
-      if (!arg.hasDefault && arg.mode !== 'variadic') required.push(arg.name)
+      // PostgREST keeps requiredness and VARIADIC apart (`SchemaCache.hs`): a variadic argument without a default is required
+      if (!arg.hasDefault) required.push(arg.name)
     }
 
     const body =
@@ -370,7 +371,7 @@ export const leavesOutNullDefault = (
 export interface RoutineSignature {
   /** Names the caller must pass: required members of `Args` (`''` is an unnamed argument) */
   required: string[]
-  /** Members printed optional (`name?:`): a default value, or variadic */
+  /** Members printed optional (`name?:`): a default value */
   optional: string[]
   /** A lone unnamed json or jsonb parameter: a POST hands it the whole body, whatever keys the body has */
   body: boolean

@@ -979,6 +979,9 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
     /** A failure the call has no entry for: a guessed key set, or a function of another schema of the candidates */
     const dropped = (id: string, exact: boolean, schemaCount: number): boolean =>
       !exact || (codeOf(id) === 'PGRST202' && schemaCount > 1)
+    /** No function takes the key set (`PGRST202`) or several do (`PGRST203`): the request is an error, never a row */
+    const dispatchError = (id: string): boolean =>
+      codeOf(id) === 'PGRST202' || codeOf(id) === 'PGRST203'
     const rpcKeyById = new Map(rpcKeys.map((k) => [k.id, k]))
     /**
      * Whether every call of an rpc root answers with a set: the calls planned for its own schemas, every key set the
@@ -986,7 +989,10 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
      * the call can dispatch to the overload without it) and method, each with the root's default select. A plan that
      * failed, none for a key set, a call whose key sets cannot all be listed (`canEnumerate`), or no function of that name
      * in any of the schemas does not say so: another overload, method or schema of the same name is another call, and
-     * says nothing about this one.
+     * says nothing about this one. A key set that no overload takes or that several do (a dispatch error) answers with an
+     * error, not a row, so it is left out of the grading, provided another key set has a plan and every plan answers with
+     * rows; any other failure to plan keeps the finding. Precision loss: a call whose only successful plans are a set while
+     * it can also dispatch to nothing is taken as a set.
      */
     const answersWithRows = (target: FunctionTarget): boolean => {
       if (target.schemas === 'exposed') return false
@@ -1004,7 +1010,12 @@ export function createGenerator(deps: GeneratorDeps = {}): Generator {
           )
           if (!k) return false
           const outcome = outcomeOf(k.id)
-          if (outcome && 'error' in outcome && dropped(k.id, k.exact, k.schemaCount)) continue
+          if (
+            outcome &&
+            'error' in outcome &&
+            (dropped(k.id, k.exact, k.schemaCount) || dispatchError(k.id))
+          )
+            continue
           const form = outcome && 'plan' in outcome ? outcome.plan.form : null
           if (form !== 'rowset' && form !== 'setof-scalar') return false
           planned = true

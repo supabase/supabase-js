@@ -71,16 +71,27 @@ export type Seven = Expect<Equal<Data<typeof seven> extends { username: string }
 })
 
 describe('F5: an unknown args object whose overloads are all listed', () => {
-  it('is not a finding when every overload answers with a set', async () => {
-    expect(
-      await findings(
-        `  const q = supabase.rpc('get_user_recent_messages', args)
+  // `get_user_recent_messages(user_row users)` and `(active_user_row active_users)`: both answer with a set. The caller
+  // is typed by the generated arguments of the function, so the call is one the consumer accepts
+  const APP = `import type { PostgrestClient } from '@supabase/postgrest-js'
+declare const supabase: PostgrestClient
+type Args = SupabaseDatabase['public']['Functions']['get_user_recent_messages']['Args']
+export async function recent(args: Args) {
+  const q = supabase.rpc('get_user_recent_messages', args)
   q.limit(10)
-  return await q`,
-        'args: { user_id: number } | { user_name: string }'
-      )
-    ).toEqual([])
-  }, 120_000)
+  return await q
+}
+`
+
+  it('is not a finding when every overload answers with a set, for a caller typed by the generated arguments', async () => {
+    const result = await generateResult(acquired, APP)
+    expect(result.coverage).toEqual([])
+    expect(result.text).toContain("keys: 'active_user_row'")
+    expect(result.text).toContain("keys: 'user_row'")
+    const checked = typecheckConsumer({ files: { 'db.d.ts': result.text, 'app.ts': APP } })
+    expect(checked.byFile.get('db.d.ts') ?? []).toEqual([])
+    expect(checked.byFile.get('app.ts') ?? []).toEqual([])
+  }, 240_000)
 
   it('is one when an overload answers with a row', async () => {
     expect(
