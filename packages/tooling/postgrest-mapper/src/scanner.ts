@@ -121,6 +121,20 @@ const RESPONSE_MODIFIERS: ReadonlySet<string> = new Set([
   'stripNulls',
 ])
 
+/**
+ * The headers (lower case) that change what a request answers with, which the builder's type keeps describing as it
+ * was: the format (`Accept`), the representation (`Prefer`), the rows (`Range`, `Range-Unit`) and the schema
+ * (`Accept-Profile`, `Content-Profile`).
+ */
+const RESPONSE_HEADERS: ReadonlySet<string> = new Set([
+  'accept',
+  'prefer',
+  'range',
+  'range-unit',
+  'accept-profile',
+  'content-profile',
+])
+
 /** Accumulates deduplicated requests across files. */
 export class Accumulator {
   readonly selects = new Map<string, SelectRequest>()
@@ -328,6 +342,29 @@ function createdIn(expression: Node, request: Node): boolean {
 }
 
 /**
+ * Whether `child` of `parent` runs only on some of the paths through `parent`: an alternative of `? :` or `if`, the
+ * right of `&&`, `||`, `??` (and their assignments), a `case`, a `catch` or `finally`, and anything in a function or a
+ * loop (the body runs any number of times, the rest of a loop header counted with it).
+ */
+function isBranch(parent: Node, child: Node): boolean {
+  switch (parent.type) {
+    case 'ConditionalExpression':
+    case 'IfStatement':
+      return child !== parent.test
+    case 'LogicalExpression':
+      return child === parent.right
+    case 'AssignmentExpression':
+      return child === parent.right && ['&&=', '||=', '??='].includes(parent.operator)
+    case 'SwitchStatement':
+      return child !== parent.discriminant
+    case 'TryStatement':
+      return child === parent.handler || child === parent.finalizer
+    default:
+      return CONTAINERS.has(parent.type)
+  }
+}
+
+/**
  * Whether an object is reached through an unannotated `const` whose initializer is not `as const`: TypeScript widens
  * its boolean properties to `boolean`, while an inline literal (contextually typed) or an `as const` object keeps them.
  */
@@ -403,6 +440,29 @@ function refTableOf(options: Node | undefined, scope: Scope): RefTable {
   return { none: true }
 }
 
+/**
+ * The string an expression stands for when nothing can change it: a string literal, a template without substitutions,
+ * or a `const` bound to one through any chain of `const`s. A member of an object is not constant, a `const` object's
+ * included (its properties are assigned), nor is a parameter, a `let`, an annotated `const` or a computed string.
+ */
+function constantString(node: Node, scope: Scope): string | undefined {
+  const seen = new Set<Node>()
+  for (;;) {
+    const e = unwrapReceiver(node)
+    if (seen.has(e)) return undefined
+    seen.add(e)
+    if (e.type === 'Literal') return typeof e.value === 'string' ? e.value : undefined
+    if (e.type === 'TemplateLiteral') {
+      const cooked = e.quasis[0]?.value?.cooked
+      return e.expressions.length === 0 && typeof cooked === 'string' ? cooked : undefined
+    }
+    const b = e.type === 'Identifier' ? scope.resolve(e.name) : undefined
+    if (!b?.init || b.annotated) return undefined
+    node = b.init
+    scope = b.scope
+  }
+}
+
 // ---------------------------------------------------------------- per-file scan
 export class FileScanner {
   private readonly lines: LineIndex
@@ -422,6 +482,11 @@ export class FileScanner {
   private readonly changes = new Map<Node, Change[]>()
   /** The uses of a traced request that `checkPending` reads once the whole file has been walked (`checkUse`) */
   private readonly holds: { use: Node; scope: Scope; request: Node }[] = []
+  /**
+   * Where each request was first given an `escaped-builder` warning for a use the scanner does not follow (`warn`), as
+   * the offset of that use: what it finds out about the request from there on is no finding (`traced`)
+   */
+  private readonly warned = new Map<Node, number>()
 
   constructor(
     private readonly acc: Accumulator,
@@ -703,26 +768,37 @@ export class FileScanner {
       if (binding && chain.request) this.holds.push({ use: node, scope, request: chain.request })
       return
     }
-    this.addCoverage(
-      'escaped-builder',
-      this.locateNode(node),
+    this.warn(
+      node,
+      chain.request,
       `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
     )
   }
 
   /**
-   * `setHeader` with `Accept`, which changes the format of the response (`csv()` does it through the same header) while
-   * the builder's type keeps the one it had, or with a name that does not resolve to a constant (it may be `Accept`).
-   * Another header (a tracing id, an authorization) does not change what the response is. Precision loss: `Prefer` and
-   * the profile headers, which can change the response too, are not read.
+   * An `escaped-builder` warning at `node`, a use of `request` that the scanner does not follow. A warned request is not
+   * traced further: what the scanner finds out about it from `node` on is no finding (`traced`).
+   */
+  private warn(node: Node, request: Node | undefined, reason: string): void {
+    this.addCoverage('escaped-builder', this.locateNode(node), reason)
+    if (request)
+      this.warned.set(request, Math.min(node.start, this.warned.get(request) ?? node.start))
+  }
+
+  /**
+   * `setHeader` with a header the response depends on (`RESPONSE_HEADERS`), or with a name that is not a constant
+   * string (`constantString`: it may be one of them). The builder's type keeps the one it had while the response changes
+   * (`csv()` does it through `Accept`). Any other constant header (a tracing id, an authorization) does not change what
+   * the response is. Precision loss: a name held in an object, a parameter, a `let` or an annotated `const` warns though
+   * it may be a harmless header.
    */
   private responseHeader(call: Node, scope: Scope): string | undefined {
     if (memberName(unwrapReceiver(call.callee as Node)) !== 'setHeader') return undefined
     const name = call.arguments[0] as Node | undefined
-    const names = name && resolveStrings(name, scope)
-    return !names || names.some((n) => n.toLowerCase() === 'accept')
-      ? 'given a header that may be `Accept`, which changes the response its type describes'
-      : undefined
+    const constant = name && constantString(name, scope)
+    return constant !== undefined && !RESPONSE_HEADERS.has(constant.toLowerCase())
+      ? undefined
+      : 'given a header that may change the response, which its type does not follow'
   }
 
   /**
@@ -742,11 +818,12 @@ export class FileScanner {
    * Everything else warns: a logical, conditional or sequence operand whose value is used, a computed or unknown member,
    * a default value, an argument, a property, a nested or spread array, a combinator whose promise is kept (it sends
    * its inputs later, after what follows has changed them), `return q` (the caller holds it), a `let`, an annotated or
-   * destructured binding, an export (`export default q`, `export = q`, `export { q }`), and a `setHeader` of `Accept`
-   * or of a name that is not a constant (`responseHeader`). Precision losses: a warned request is not traced further,
-   * so what is done to it there is not seen and no later report about it proves it safe (the findings made before it,
-   * a use after a change or a sibling input, are kept); and ordinary code the list does not name warns (a conditional
-   * builder that is awaited at once, a builder returned to a caller that only awaits it).
+   * destructured binding, an export (`export default q`, `export = q`, `export { q }`), and a `setHeader` of a header the
+   * response depends on or of a name that is not a constant string (`responseHeader`). Precision losses: a warned
+   * request is not traced further (`warn`), so what is done to it there is not seen and no later finding is made about
+   * it (the findings made before it, a use after a change or a sibling input, are kept); and ordinary code the list
+   * does not name warns (a conditional builder that is awaited at once, a builder returned to a caller that only awaits
+   * it).
    */
   private escapeContext(node: Node): string | undefined {
     if (this.isDropped(node)) return undefined
@@ -1060,7 +1137,8 @@ export class FileScanner {
    * created in the receiver itself is held by no one yet. The transition from a bare `from()` builder to its first
    * select or mutation is such a creation, so a change made to that new request does not reach the bare builder.
    * Only a change the allowlist reads is noted (`traced`): one made where the builder has already escaped (an
-   * alternative of a `?:` or `&&`, the value of a sequence) is a warning there, and no use is compared with it.
+   * alternative of a `?:` or `&&`, the value of a sequence) is a warning there, and no use is compared with it. Whether
+   * the request warned elsewhere is not known yet, the receivers of the call have not been walked: `useOfChanged` asks.
    */
   private noteChange(node: Node, scope: Scope): void {
     if (node.type === 'Identifier') return this.useOfChanged(node, scope)
@@ -1102,9 +1180,16 @@ export class FileScanner {
     }
   }
 
-  /** Whether the allowlist reads where the builder of `node` goes (`escapeContext`), not only where `node` is in it. */
-  private traced(node: Node): boolean {
-    return this.escapeContext(this.chainTop(node)) === undefined
+  /**
+   * Whether the allowlist reads where the builder of `node` goes (`escapeContext`), not only where `node` is in it. With
+   * the `request` it is a use of, also whether the request has not warned at `node` or before it, for any cause (`warn`):
+   * a warned request is not traced further. Ask it only once the walk is past the receivers of `node`, which can warn.
+   */
+  private traced(node: Node, request?: Node): boolean {
+    return (
+      this.escapeContext(this.chainTop(node)) === undefined &&
+      !(request && (this.warned.get(request) ?? Infinity) <= node.start)
+    )
   }
 
   /**
@@ -1112,19 +1197,20 @@ export class FileScanner {
    * q.limit(0)).error !== null)`: a builder is held, unconsumed, while the code that follows it is evaluated, and what
    * is evaluated meanwhile can reach its request: the inputs of a combinator are built before any is sent (a thenable's
    * `then` is called from a queued job), and a receiver is evaluated before its arguments. A use of a traced request
-   * holds it (`pendingWindow`) in a position the allowlist reads. If a call evaluated meanwhile changes the request
-   * unconditionally, whatever it is wrapped in (`await`, `void`, another combinator), the held builder keeps its old
-   * type: a `discarded-widening`. Otherwise, if what runs meanwhile suspends (`await`, `yield`: other code runs) or
-   * calls a method on the request the use holds (a change under a condition included, or one that changes nothing),
-   * the scanner does not follow the evaluation: an `escaped-builder` warning at the builder. Precision losses: a
-   * suspension warns though only code that already warns could use the request (a captured or escaped use); a default
-   * value and an optional call count as unconditional, and a callback that runs at once (`(() => …)()`) is not read,
-   * like any nested function.
+   * holds it (`pendingWindow`) in a position the allowlist reads. A call evaluated meanwhile that changes the request
+   * unconditionally, whatever it is wrapped in (`await`, `void`, another combinator), leaves the held builder with its
+   * old type: a `discarded-widening`. Whatever else runs meanwhile is not followed, and is an `escaped-builder` warning at
+   * the builder, even next to such a finding: an `await` or `yield` (other code runs), and a call of a method on the
+   * request that is not such a change (a change under a condition, one that changes nothing). Precision losses: the
+   * warning does not depend on the findings because the generator may drop them (`answersWithRows`), so a suspension
+   * warns though only code that already warns could use the request (a captured or escaped use); a default value and an
+   * optional call count as unconditional, and a callback that runs at once (`(() => …)()`) is not read, like any nested
+   * function.
    */
   private checkPending(): void {
     for (const { use, scope, request } of this.holds) {
       const { top, window } = this.pendingWindow(use)
-      if (window.length === 0 || !this.traced(top)) continue
+      if (window.length === 0 || !this.traced(top, request)) continue
       const seen = { suspends: false, touches: false }
       const changes: { call: Node; widening: Widening }[] = []
       for (const node of window) this.scanPending(node, scope, request, false, seen, changes)
@@ -1136,7 +1222,7 @@ export class FileScanner {
           widening.rpc
         )
       }
-      if (changes.length > 0 || (!seen.suspends && !seen.touches)) continue
+      if (!seen.suspends && !seen.touches) continue
       const names = this.chainOf(use, scope).root?.names?.join(' | ')
       this.addCoverage(
         'escaped-builder',
@@ -1178,9 +1264,15 @@ export class FileScanner {
     const inputs = array.elements as (Node | null)[]
     window.push(...inputs.slice(inputs.indexOf(top) + 1).filter((input): input is Node => !!input))
     for (let promise = combinator; ; ) {
-      const parent = this.parents.get(promise)
+      // the wrappers that change nothing (`!`, `as`, parentheses) between two hops of the promise's chain, as in `isSettled`
+      let child = promise
+      let parent = this.parents.get(child)
+      while (parent && TRANSPARENT.has(parent.type)) {
+        child = parent
+        parent = this.parents.get(child)
+      }
       const call =
-        parent?.type === 'MemberExpression' && parent.object === promise
+        parent?.type === 'MemberExpression' && parent.object === child
           ? this.parents.get(parent)
           : undefined
       if (!call || call.type !== 'CallExpression' || call.callee !== parent) break
@@ -1192,9 +1284,9 @@ export class FileScanner {
   }
 
   /**
-   * Reads what runs in `node` (a nested function does not run here) for `checkPending`: whether it suspends, whether it
-   * calls a method on the `request`, and the calls that change it, with whether they run unconditionally where the allowlist reads
-   * them. A condition is a branch of `?:` or the right of `&&`, `||`, `??` (and their assignments).
+   * Reads what runs in `node` (a nested function does not run here) for `checkPending`: whether it suspends, whether
+   * it calls a method on the `request` that is not a reported change (a touch), and the calls that change it
+   * unconditionally where the allowlist reads them, which are reported. A condition is a branch (`isBranch`).
    */
   private scanPending(
     node: Node,
@@ -1212,24 +1304,22 @@ export class FileScanner {
       const receiver =
         name && BUILDER_METHODS.has(name) ? unwrapReceiver(callee.object as Node) : undefined
       if (name && receiver && this.chainOf(receiver, scope).request === request) {
-        seen.touches = true
         const widening = RESULT_METHODS.has(name)
           ? undefined
           : this.discardedWidening(name, node.arguments as Node[], scope, receiver)
-        if (widening && !conditional && this.traced(node)) changes.push({ call: node, widening })
+        if (widening && !conditional && this.traced(node, request)) {
+          changes.push({ call: node, widening })
+        } else {
+          seen.touches = true
+        }
       }
     }
     for (const key of visitorKeys[node.type] ?? []) {
       const child = node[key] as unknown
-      const later =
-        conditional ||
-        (node.type === 'ConditionalExpression' && key !== 'test') ||
-        (node.type === 'LogicalExpression' && key === 'right') ||
-        (node.type === 'AssignmentExpression' &&
-          key === 'right' &&
-          ['&&=', '||=', '??='].includes(node.operator))
       for (const c of Array.isArray(child) ? child : [child]) {
-        if (isNode(c)) this.scanPending(c, scope, request, later, seen, changes)
+        if (isNode(c)) {
+          this.scanPending(c, scope, request, conditional || isBranch(node, c), seen, changes)
+        }
       }
     }
   }
@@ -1239,34 +1329,65 @@ export class FileScanner {
    * (`const a = q.eq(...)`, `await q.eq(...)`, an input of a combinator) and through whichever variable: the use has the
    * type the variable had, which reads the calls of its own chain only (`reflects`). The change and the use are read
    * only where the allowlist reads them (`traced`): a conflict that only alternatives which already escaped bring
-   * together (`cond ? q.limit(0) : q`, `cond && q`) is the warning at each of them, not a failure. Precision losses:
-   * any later use counts, harmless calls included (a second `q.eq(...)`, a use in another branch than the call), and
-   * so does one in a callback or a loop, which the scanner reads in source order only.
+   * together (`cond ? q.limit(0) : q`, `cond && q`) is the warning at each of them, not a failure, and a request that
+   * warned at or before the use is not compared with it (`traced`). A failure only when the change comes before the use
+   * on every path, as far as the syntax shows (`dominates`); a change that may not have run (an `if`, a `?:`, the right
+   * of a `&&`, a `catch`, a loop, a function) is an `escaped-builder` warning at the use. Precision losses: any later use counts, harmless calls
+   * included (a second `q.eq(...)`), and so does one in a callback or a loop, which the scanner reads in source order
+   * only; a change in a branch warns though the branch may return before the use, and a `try` that fails before the
+   * change is not read.
    */
   private useOfChanged(node: Node, scope: Scope): void {
-    if (this.changes.size === 0) return
-    if (!isReference(node, this.parents.get(node)) || !this.traced(node)) return
+    if (this.changes.size === 0 || !isReference(node, this.parents.get(node))) return
     const binding = scope.resolve(node.name as string)
     if (!binding?.init || binding.annotated) return
     const { request } = this.chainOf(node, scope)
-    const stale = request
-      ? this.changes
-          .get(request)
-          ?.filter(
-            (c) => c.call.end <= node.start && !this.reflects(binding.init!, binding.scope, c.call)
-          )
-      : undefined
+    if (!request || !this.traced(node, request)) return
+    const stale = this.changes
+      .get(request)
+      ?.filter(
+        (c) => c.call.end <= node.start && !this.reflects(binding.init!, binding.scope, c.call)
+      )
     if (!stale?.length) return
-    // a call is known only when every change names its own: one that changes the shape fails whatever it returns
-    const rpc = stale.every((c) => c.rpc)
-      ? [...new Map(stale.flatMap((c) => c.rpc!).map((t) => [JSON.stringify(t), t])).values()]
-      : undefined
-    this.addCoverage(
-      'discarded-widening',
-      this.locateNode(node),
-      `\`${node.name}\` is used after a call changed it in place (${stale[0]!.reason}): it keeps its old type`,
-      rpc
-    )
+    const sure = stale.filter((c) => this.dominates(c.call, node))
+    if (sure.length > 0) {
+      // a call is known only when every change names its own: one that changes the shape fails whatever it returns
+      const rpc = sure.every((c) => c.rpc)
+        ? [...new Map(sure.flatMap((c) => c.rpc!).map((t) => [JSON.stringify(t), t])).values()]
+        : undefined
+      this.addCoverage(
+        'discarded-widening',
+        this.locateNode(node),
+        `\`${node.name}\` is used after a call changed it in place (${sure[0]!.reason}): it keeps its old type`,
+        rpc
+      )
+    }
+    const unsure = stale.find((c) => !sure.includes(c))
+    if (unsure) {
+      this.warn(
+        node,
+        request,
+        `\`${node.name}\` is used after a call in a branch it is not in changed it in place (${unsure.reason}): whether it keeps its old type is not seen`
+      )
+    }
+  }
+
+  /**
+   * Whether `call` runs before `use` on every path to it, as far as the syntax shows: it is in no branch (`isBranch`)
+   * below the lowest common ancestor of the two, or of that ancestor itself that the use is not in.
+   */
+  private dominates(call: Node, use: Node): boolean {
+    const above = new Set<Node>()
+    for (let n = this.parents.get(use); n; n = this.parents.get(n)) above.add(n)
+    for (
+      let child = call, parent = this.parents.get(call);
+      parent;
+      child = parent, parent = this.parents.get(parent)
+    ) {
+      if (isBranch(parent, child)) return false
+      if (above.has(parent)) return true
+    }
+    return true
   }
 
   /** Whether `call` is in the chain a variable was made by (through the variables it aliases): its type reads that call. */
