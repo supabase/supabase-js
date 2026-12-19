@@ -29,9 +29,11 @@ export interface TracedColumn {
   /**
    * Set on a nullable column the query itself makes NULL, with why, only where the refusal certifier (`refusal.ts`, the
    * sole producer of this evidence) recognizes the whole statement and the way its rows are consumed: a statement of
-   * supported literals (NULL, `NULL::int4`, `NULL::text`, `int4` and `text` constants), alone or in a VALUES list, a
-   * UNION ALL of such, or a projection of one through a single derived table or single-use CTE, ordered by an integer
-   * column where every row is read; or a `NULL::composite` that the function returns as a whole row. These NULLs are the
+   * supported literals (`NULL::int4`, `NULL::text`, `int4` and `text` constants, and a bare NULL only inside a VALUES
+   * column another row gives the type of), alone or in a VALUES list, a UNION ALL of such, or a projection of one through a single derived table or single-use CTE, ordered by an integer
+   * column where every row is read; or a `NULL::composite` that the function returns as a whole row. Only for a routine
+   * some legal call runs the body of: every argument type is a `pg_catalog` non-domain base type (or an array of one) or
+   * a relation row type of non-domain attributes. These NULLs are the
    * query's, not the data's: no declaration that the column is never NULL can be true of them. Every other query makes
    * no such claim, whatever NULL it makes (a CASE with no ELSE, a COALESCE, the nullable side of an outer join, a set
    * operation, a filter, a conversion): the declaration is accepted, a documented missed refusal. A stored column, and
