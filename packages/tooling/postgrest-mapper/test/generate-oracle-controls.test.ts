@@ -315,6 +315,89 @@ describe('F1 (single composite): a function that returns ONE composite prints ev
   })
 })
 
+/** The `row:` line of the planned embed `'r|public|<parent>|*, <fn>(*)'`, as printed */
+function embedRowOf(text: string, parent: string, fn: string): string {
+  const start = text.indexOf(`'r|public|${parent}|*, ${fn}(*)': {`)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const entry = text.slice(start, text.indexOf('\n    }', start))
+  const row = /\n\s+row: (.*)\n/.exec(entry)
+  expect(row).not.toBeNull()
+  return shortened(row![1]!.trim())
+}
+
+// The embeds of a computed relationship are consumed through the relationship, not through `Functions` (an unnamed
+// argument keeps the relationship and drops the routine: `exposed: false`). Each control is the same assertion in two
+// states: the plain generation prints the whole embedded row with the exact plain types, and with the ONE declaration
+// of a nullable field that field alone loses its NULL while every other field and the outer relationship keep their
+// exact plain type. Both states are acceptance controls of a conforming merged generator.
+describe('computed relationships: the embedded row in two states (plain, one declared field)', () => {
+  // `arity_child(public.arity_parents)` and `computed_child(public.computed_parents)`: computed-only SETOF results
+  // (`ROWS 1`, so the relationship is to-one and nullable) next to a competing same-name overload that is no relationship
+  // (type_inference_cases.sql:127-147, 237-252). `id` is the proven primary key, `parent_id` an honest unknown whose
+  // declaration the oracle measures as accepted (`tracerClass: nullable`)
+  const CASES = [
+    { fn: 'arity_child', parent: 'arity_parents' },
+    { fn: 'computed_child', parent: 'computed_parents' },
+  ].map(({ fn, parent }) => ({
+    fn,
+    parent,
+    signature: `public.${fn}(public.${parent})`,
+    source: `supabase.from('${parent}').select('*, ${fn}(*)')\n`,
+    rowWith: (parentId: string): string =>
+      `PgrstObject<{ id: number; ${fn}: PgrstObject<{ id: number; parent_id: ${parentId} }> | null }>`,
+  }))
+
+  // `s23_rows(public.users)` is one of two overloads of the same name (the other takes `personal.users` and prints
+  // every field nullable): the embed is the independent evidence of which one the mapper resolved. The proven fields
+  // are `id`, `username` and `channel_id`; `data` and `message` are honest unknowns (frozen `Returns` of the public
+  // overload, fixtures/published-rpc@d1ffcc21-r9.d.ts:7782-7791)
+  const S23_SOURCE = "supabase.from('users').select('*, s23_rows(*)')\n"
+  const parentFields =
+    "username: string; data: Json | null; age_range: unknown | null; status: SupabaseDatabase['public']['Enums']['user_status'] | null; catchphrase: unknown | null"
+  const s23RowWith = (message: string): string =>
+    `PgrstObject<{ ${parentFields}; s23_rows: PgrstObject<{ id: number; data: Json | null; message: ${message}; username: string; channel_id: number }>[] }>`
+
+  // generated once per state, like every other control of this file: a generation outlasts the 5s timeout of a test
+  const plainEmbeds: Record<string, GenerateDeclarationsResult> = {}
+  const declaredEmbeds: Record<string, GenerateDeclarationsResult> = {}
+  beforeAll(async () => {
+    const none = 'export type Overrides = {}\n'
+    for (const c of CASES) {
+      plainEmbeds[c.fn] = await run(none, c.source)
+      declaredEmbeds[c.fn] = await run(field(c.signature, 'parent_id'), c.source)
+    }
+    plainEmbeds.s23_rows = await run(none, S23_SOURCE)
+    declaredEmbeds.s23_rows = await run(
+      field('public.s23_rows(public.users)', 'message'),
+      S23_SOURCE
+    )
+  }, 300_000)
+
+  for (const { fn, parent, rowWith } of CASES) {
+    it(`prints the plain embed of ${fn}: id is proven, parent_id and the relationship are nullable`, () => {
+      expect(embedRowOf(plainEmbeds[fn]!.text, parent, fn)).toBe(rowWith('number | null'))
+    })
+
+    it(`narrows only parent_id of ${fn} when it alone is declared: id and the relationship NULL are preserved`, () => {
+      expect(declaredEmbeds[fn]!.diagnostics).toEqual([])
+      expect(embedRowOf(declaredEmbeds[fn]!.text, parent, fn)).toBe(rowWith('number'))
+    })
+  }
+
+  it('prints the complete plain embedded row of s23_rows(public.users): three proven fields, data and message nullable', () => {
+    expect(embedRowOf(plainEmbeds.s23_rows!.text, 'users', 's23_rows')).toBe(
+      s23RowWith('string | null')
+    )
+  })
+
+  it('narrows only message of s23_rows(public.users) when it alone is declared: every other field is exactly preserved', () => {
+    expect(declaredEmbeds.s23_rows!.diagnostics).toEqual([])
+    expect(embedRowOf(declaredEmbeds.s23_rows!.text, 'users', 's23_rows')).toBe(
+      s23RowWith('string')
+    )
+  })
+})
+
 describe('F4: a scalar SQL function returns the first row of its query', () => {
   it('returns 1, a NULL where the NULL is the first row, and the NULL row where the function is a set', async () => {
     const client = new Client({ connectionString: await stackDbUrl() })
