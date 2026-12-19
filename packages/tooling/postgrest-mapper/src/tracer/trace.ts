@@ -112,6 +112,11 @@ interface Ctx {
   ctes: ReadonlyMap<string, CteEntry>
   /** enclosing scopes visible through LATERAL, innermost first */
   outer: Scope[]
+  /**
+   * The enclosing scopes a CTE of the query was made in (`withClause`): a column it reads from them is a column of
+   * another query's row, which a join proof does not follow (`columnRef` drops its `source`)
+   */
+  imported?: ReadonlySet<Scope>
   params: string[]
   /**
    * The declared type of each parameter by name and by position (`$1` is `[0]`), when the caller knows it
@@ -1819,7 +1824,7 @@ class Run {
         // A CTE sees the ones before it, and in a recursive WITH the ones after it as unreadable. Lookups of its own name
         // are handled in `cte`. It reads the enclosing queries' relations as its query does (`ctx.outer`: those of a
         // LATERAL item or a sublink around it), and not the FROM items of its own level, which are made after it
-        ctx: { ...ctx, ctes: new Map(map) },
+        ctx: { ...ctx, ctes: new Map(map), imported: new Set(ctx.outer) },
       })
     }
     return map
@@ -2000,6 +2005,9 @@ class Run {
           ? forward
           : [own(equality.rexpr, preserved, nullable), own(equality.lexpr, nullable, preserved)]
       if (!from?.source || from.nullable || !to?.source) return false
+      // the foreign key's equality is that of the type of its columns: two different types may be compared by another
+      // (`char(1)` = `text` is `text`'s, which tells `'A '` from `'A'`)
+      if (!sameExact(from.exact, to.exact)) return false
       if (
         holder &&
         (holder.schema !== from.source.schema || holder.relation !== from.source.relation)
@@ -2397,7 +2405,10 @@ class Run {
         return {
           nullable: found.nullable,
           reason: found.reason,
-          source: found.source,
+          // a column a CTE reads from the query around it is no source of a foreign key's proof: the CTE's rows are not
+          // the rows of that query, and a retrace that assumes its stored columns non-null (`storedNulls`) would prove the
+          // join a match for a key it does not hold. A precision loss: the output is no pass-through of the stored column
+          source: ctx.imported?.has(candidate) ? undefined : found.source,
           via: found.via,
           type: found.type,
           exact: found.exact,

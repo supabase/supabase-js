@@ -77,8 +77,14 @@ export function signatureName(signature: string): string {
   return signature
 }
 
-/** The descriptor of one function: its arguments, result, volatility, strictness, language and body. */
-export function routineOverload(fn: SupplementaryFunction, overloaded = false): RoutineOverload {
+/**
+ * The descriptor of one function: its arguments, result, volatility, strictness, language and body. Unless the caller
+ * says whether another routine has its name, the function is taken to have one when its sibling count is not a known 0.
+ */
+export function routineOverload(
+  fn: SupplementaryFunction,
+  overloaded = fn.siblings !== 0
+): RoutineOverload {
   const firstDefault = fn.argTypes.length - fn.defaults
   return {
     schema: fn.schema,
@@ -334,7 +340,8 @@ export function routineOverloads(
 /**
  * Whether another routine of the same schema and name exists (`RoutineOverload.overloaded`): another listed function, or
  * any other `pg_proc` entry the acquisition counted (`SupplementaryFunction.siblings`: a procedure or an aggregate too, as
- * PostgreSQL resolves a call among all of them)
+ * PostgreSQL resolves a call among all of them). A function with no count (a snapshot taken before the mapper kept it) is
+ * not known to have no sibling, so it counts as overloaded: only a counted 0 makes a function the sole one of its name.
  */
 export function overloadedFunctions(
   functions: readonly Pick<SupplementaryFunction, 'schema' | 'name' | 'siblings'>[]
@@ -343,5 +350,5 @@ export function overloadedFunctions(
     JSON.stringify([fn.schema, fn.name])
   const counts = new Map<string, number>()
   for (const fn of functions) counts.set(key(fn), (counts.get(key(fn)) ?? 0) + 1)
-  return (fn) => (counts.get(key(fn)) ?? 0) > 1 || (fn.siblings ?? 0) > 0
+  return (fn) => (counts.get(key(fn)) ?? 0) > 1 || fn.siblings !== 0
 }
