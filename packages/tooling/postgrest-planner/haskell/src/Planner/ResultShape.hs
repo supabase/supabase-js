@@ -354,6 +354,11 @@ entryCount Spread{} (Node rp kids) = length (RP.select rp) + sum [entryCount s k
 -- The select list counts whatever the lookup resolves it to and whatever wraps it (a cast, a JSON path, an
 -- aggregate): an item the planner leaves unresolved for another reason than a set is no less a set. So do the order
 -- terms a to-many spread moves into its select list (@stExtraSelect@; @addToManyOrderSelects@ clears the order).
+--
+-- Precision loss, on purpose: a related order term (@order=child(col)@) counts, whatever its field is, and so does an
+-- extra projection that keeps the qualifier of one: the field is read from the lateral alias of the child, which
+-- exposes the columns that child selects, and any other name is looked up by PostgreSQL as a function of the whole row
+-- of the alias, which this lookup does not model.
 removesRows :: Ctx -> RP.ReadPlan -> Bool
 removesRows ctx rp =
   not (null (RP.where_ rp))
@@ -361,7 +366,7 @@ removesRows ctx rp =
     || any (orderRemovesRows ctx rel) (RP.order rp)
     || any (selectRemovesRows ctx rel) (RP.select rp)
     || case RP.relSpread rp of
-      Just ToManySpread{stExtraSelect} -> any (selectRemovesRows ctx rel . snd) stExtraSelect
+      Just ToManySpread{stExtraSelect} -> any (\(qualifier, sel) -> isJust qualifier || selectRemovesRows ctx rel sel) stExtraSelect
       _ -> False
   where
     rel = RP.from rp
@@ -370,17 +375,24 @@ removesRows ctx rp =
 orderRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleOrderTerm -> Bool
 orderRemovesRows ctx rel = \case
   CoercibleOrderTerm{coField = CoercibleField{cfName}} -> fieldMaySet ctx rel cfName
-  _ -> False
+  CoercibleOrderRelationTerm{} -> True
 
 -- | Whether an item of the select list of a read of @rel@ can be a set-returning computed field. A star and the row
 -- of a spread (a count over it) name no field.
 selectRemovesRows :: Ctx -> QualifiedIdentifier -> CoercibleSelectField -> Bool
-selectRemovesRows ctx rel CoercibleSelectField{csField = CoercibleField{cfName, cfFullRow}}
+selectRemovesRows ctx rel CoercibleSelectField{csField = cf@CoercibleField{cfName, cfFullRow}}
   | cfFullRow || cfName == "*" = False
+  | legacyCount ctx rel cf = False -- an aggregate, never a set
   | otherwise = fieldMaySet ctx rel cfName
 
 -- | Whether the field @name@ of @rel@ can be a computed field that returns a set. A column of that name wins; without
 -- an entry for the relation or a catalog the answer is yes, and so it is for every lookup that leaves it open.
+--
+-- Precision loss, on purpose: the lookup finding no function ('Absent') is no proof that there is none, since
+-- PostgreSQL also calls a function whose first argument the row coerces to (a domain over the row type, a type of an
+-- extension the catalog leaves out), and the planner is no resolver of those coercions. A name that is no column of the
+-- relation may be a set whatever the lookup says. What it costs is a field that names nothing, which PostgreSQL
+-- refuses, and an unresolved one a cast or the like lets through.
 fieldMaySet :: Ctx -> QualifiedIdentifier -> Text -> Bool
 fieldMaySet Ctx{cxTables, cxSupp, cxSearchPath} rel name = case HM.lookup rel cxTables of
   Nothing -> True
@@ -389,7 +401,6 @@ fieldMaySet Ctx{cxTables, cxSupp, cxSearchPath} rel name = case HM.lookup rel cx
     | otherwise -> case cxSupp of
         Nothing -> True
         Just supp -> case findComputedField supp cxSearchPath rel name of
-          Absent -> False
           Found SuppFunction{sfReturns = SuppReturn{srSetof}} -> srSetof
           _ -> True
 
@@ -654,7 +665,12 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
 
     (start, startNotes)
       | isStar = (Expr Nothing Nothing False Null False, []) -- count(*): nothing is read
-      | isNothing agg, legacyCount ctx rel cf = (applyAggregate Count (Expr Nothing Nothing False Null False), [])
+      | isNothing agg, legacyCount ctx rel cf =
+          -- @users.count@ is the call @count(users)@ over the whole row, as the spread count below: an aggregate of the
+          -- path that takes the row of the relation can win over the builtin
+          if rowAggregateOverloaded
+            then (unresolvedExpr "a function named count of the search path may be called instead of the builtin aggregate", ["aggregate:count"])
+            else (applyAggregate Count (Expr Nothing Nothing False Null False), [])
       | otherwise = baseExpr ctx rel cf
 
     notes =
@@ -671,6 +687,7 @@ resolveOne ctx rel csf@CoercibleSelectField{csField = cf, csAggFunction = agg, c
     operand
       | cfFullRow cf = Just [typeSpelling rel]
       | otherwise = (\t -> t : maybeToList (eBase inner)) <$> eType inner
+    rowAggregateOverloaded = maybe False (\supp -> aggregateOverloaded supp (cxSearchPath ctx) "count" (Just [typeSpelling rel])) (cxSupp ctx)
     aggregate fn e
       | overloaded fn = unresolvedExpr ("a function named " <> aggName fn <> " of the search path may be called instead of the builtin aggregate")
       | otherwise = applyAggregate fn e
@@ -744,7 +761,8 @@ columnExpr Ctx{cxRows} rel col = case cxRows of
 -- field; Postgres reads @<table>.count@ as the function @count(<table>)@ (attribute notation on a row), which
 -- is the @count@ aggregate over the rows, so it is @count()@: @int8@, never null. No other aggregate has this
 -- spelling (@sum@ and the like are not functions of a row), and a column or computed field of that name wins.
--- It needs the supplementary catalog to rule a computed field out.
+-- It needs the supplementary catalog to rule a computed field out. An aggregate of the path that takes the row of the
+-- relation can win over the builtin: 'resolveOne' checks that before it grants the type.
 legacyCount :: Ctx -> QualifiedIdentifier -> CoercibleField -> Bool
 legacyCount Ctx{cxTables, cxSupp, cxRows, cxSearchPath} rel CoercibleField{cfName, cfJsonPath} =
   cfName == "count" && null cfJsonPath && rowsAreTable && case (HM.lookup rel cxTables, cxSupp) of

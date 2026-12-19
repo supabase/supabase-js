@@ -2183,6 +2183,8 @@ describe('postgrest-planner', () => {
           set('rec_values', 'record'),
           set('inh_values', 'public.inh_projects'),
           set('msg_values', 'public.messages'),
+          // a domain over the row type: PostgreSQL coerces the row to it (the catalog does not follow that)
+          set('dom_values', 'public.user_row'),
           // a function of another table is no candidate for a field of `users`
           set('other_values', 'public.channels')
         )
@@ -2193,7 +2195,13 @@ describe('postgrest-planner', () => {
         plan(open, `/best_friends?select=id,friend:users!second_user(${items})${extra}`)
 
       it('makes the embed `filtered` for a candidate that may be called', () => {
-        for (const name of ['empty_values', 'poly_values', 'rec_values', 'inh_values']) {
+        for (const name of [
+          'empty_values',
+          'poly_values',
+          'rec_values',
+          'inh_values',
+          'dom_values',
+        ]) {
           expect(verdict(only(friend(`username,${name}::text`)))).toEqual([
             'friend',
             'one',
@@ -2205,10 +2213,60 @@ describe('postgrest-planner', () => {
       })
 
       it('keeps the embed when the select list names no field a function may return', () => {
-        // a function of another table is no candidate, a column of that name wins and a star names no function
-        for (const items of ['username,other_values::text', 'username,status::text', '*']) {
+        // a column of that name wins and a star names no function
+        for (const items of ['username,status::text', '*']) {
           expect(verdict(only(friend(items)))).toEqual(['friend', 'one', false, 'fk-proven', true])
         }
+      })
+
+      it('makes the embed `filtered` for a name the lookup finds nothing for (precision loss)', () => {
+        // the lookup is not a resolver of the coercions PostgreSQL applies to the row (a domain over the row type, an
+        // extension member the catalog leaves out): `Absent` proves no absence. A function of another table is no
+        // candidate and the request fails, so the loss costs a declaration nothing that can be answered
+        expect(verdict(only(friend('username,other_values::text')))).toEqual([
+          'friend',
+          'one',
+          true,
+          'filtered',
+          true,
+        ])
+        expect(verdict(only(friend('username,no_such_field::text'))).slice(2, 4)).toEqual([
+          true,
+          'filtered',
+        ])
+        // in the order as well
+        expect(
+          verdict(only(friend('username', '&friend.order=other_values.asc'))).slice(2, 4)
+        ).toEqual([true, 'filtered'])
+      })
+
+      it('counts a related order term and a qualified extra order projection as removing', () => {
+        // the lateral alias of the related embed exposes its selected columns: a term it has none of is the function
+        // PostgreSQL calls for the row of the alias, and an empty set removes the row (a column of the related
+        // relation costs the same: the planner does not tell them apart)
+        const related = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/messages?select=id,c:channels(id,channel_details(id))&c.order=channel_details(${order}).asc`
+              )
+            )
+          )
+        expect(related('poly_values')).toEqual(['c', 'one', true, 'filtered', true])
+        expect(related('id')).toEqual(['c', 'one', true, 'filtered', true])
+        // a to-many spread moves its order terms into its select list, keeping the qualifier of a related one
+        const spread = (order: string) =>
+          verdict(
+            only(
+              plan(
+                open,
+                `/channel_details?select=id,channels(id,...messages!inner(id,users(id)))&channels.messages.order=${order}.asc`
+              )
+            )
+          )
+        expect(spread('users(id)')).toEqual(['channels', 'one', true, 'filtered', true])
+        expect(spread('id')).toEqual(['channels', 'one', true, 'nested-inner', true])
       })
 
       it('carries the removal to the embed above an `!inner` chain', () => {
@@ -3710,6 +3768,32 @@ describe('postgrest-planner', () => {
       })
       // a bare `count` is count(*), which reads no argument: the user aggregate does not apply
       expect(typed('agg_a', '/cast_cases?select=count')).toEqual({
+        types: [['int8', null, false]],
+        degraded: [],
+      })
+    })
+
+    it('does not type a bare count when an aggregate of the path takes the row of its table', () => {
+      // `users.count` is count(users), the whole-row call: agg_b.count(public.users) is an aggregate for it, and wins
+      // over the builtin count(any) on an exact match; its transition function returns NULL
+      expect(typed('agg_b', '/users?select=count')).toEqual({
+        types: [[null, null, true]],
+        degraded: ['aggregate:count'],
+      })
+      expect(typed('agg_b', '/users?select=n:count,username')).toMatchObject({
+        types: [
+          [null, null, true],
+          ['text', null, false],
+        ],
+      })
+      // a path without it, and one whose aggregate takes another type, keep the proof; so does the count of the rows
+      for (const path of ['public,extensions', 'agg_a']) {
+        expect(typed(path, '/users?select=count')).toEqual({
+          types: [['int8', null, false]],
+          degraded: [],
+        })
+      }
+      expect(typed('agg_b', '/users?select=count()')).toEqual({
         types: [['int8', null, false]],
         degraded: [],
       })
