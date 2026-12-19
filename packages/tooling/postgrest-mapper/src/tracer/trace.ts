@@ -1595,7 +1595,14 @@ class Run {
     if (node.RangeFunction) {
       const rf = node.RangeFunction
       const first = rf.functions?.[0]?.List?.items?.[0]?.FuncCall
-      const alias: string = rf.alias?.aliasname ?? strings(first?.funcname).pop() ?? ''
+      // PostgreSQL names an unaliased function after the function; the name of any other expression is one the tracer does
+      // not reproduce (`FROM current_date`), and a qualifier that is looked up outward must not skip it
+      if (!rf.alias?.aliasname && !first) {
+        throw new Unsupported(
+          'a function in FROM that is no function call has a name that is not read'
+        )
+      }
+      const alias: string = rf.alias?.aliasname ?? strings(first.funcname).pop() ?? ''
       // The width of what a function returns is known where the query says it: a column definition list names every
       // column. An alias list renames the first columns only (`f() AS t(a)` over a function of two), and an unread
       // function has as many as it has: no width, so no position of what follows it can be followed (`SELECT t.*, 1`)
@@ -1613,8 +1620,16 @@ class Run {
           : null
       )
     }
-    // any other item the tracer does not read (a table function such as XMLTABLE) may have no row either
-    return this.single(node[Object.keys(node)[0]]?.alias?.aliasname ?? '', null)
+    // A table function may have no row either. Unaliased, each is a relation of the name PostgreSQL gives it, which a
+    // qualified reference reads (`json_table.x`), and never one of an enclosing query
+    if (node.JsonTable) return this.single(node.JsonTable.alias?.aliasname ?? 'json_table', null)
+    if (node.RangeTableFunc) {
+      return this.single(node.RangeTableFunc.alias?.aliasname ?? 'xmltable', null)
+    }
+    // any other item the tracer does not read has a name only where the query gives it one
+    const alias: string | undefined = node[Object.keys(node)[0]]?.alias?.aliasname
+    if (!alias) throw new Unsupported(`a FROM item the tracer does not read has no name`)
+    return this.single(alias, null)
   }
 
   private single(alias: string, cols: Col[] | null, schema?: string, plain?: boolean): Scope {
@@ -1802,8 +1817,9 @@ class Run {
         recursive: !!wc.recursive,
         extended: !!(cte.search_clause || cte.cycle_clause),
         // A CTE sees the ones before it, and in a recursive WITH the ones after it as unreadable. Lookups of its own name
-        // are handled in `cte`.
-        ctx: { ...ctx, ctes: new Map(map), outer: [] },
+        // are handled in `cte`. It reads the enclosing queries' relations as its query does (`ctx.outer`: those of a
+        // LATERAL item or a sublink around it), and not the FROM items of its own level, which are made after it
+        ctx: { ...ctx, ctes: new Map(map) },
       })
     }
     return map

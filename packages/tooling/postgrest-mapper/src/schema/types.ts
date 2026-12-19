@@ -155,6 +155,13 @@ export interface SupplementaryFunction {
   /** `pg_proc.proisstrict`: the function returns null without running when an argument is null */
   strict: boolean
   /**
+   * How many other `pg_proc` entries of any kind (functions, procedures, aggregates, window functions, members of an
+   * extension) have the schema and name of this function, whatever the filter that lists the exposed functions (mapper-only).
+   * A call by that name may resolve to one of them, or be ambiguous between them. Absent from a snapshot taken before the
+   * mapper kept it: only the siblings among the listed functions are known
+   */
+  siblings?: number
+  /**
    * The value of the function's own `SET search_path` (`proconfig`), as PostgreSQL stores it: identifiers separated by
    * commas, quoted where needed. null when the function sets none and runs along the search path of the request.
    */

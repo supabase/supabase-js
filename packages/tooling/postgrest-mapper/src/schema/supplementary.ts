@@ -341,6 +341,9 @@ select jsonb_build_object(
       'source', case when l.lanname = 'sql' and p.prosrc <> '' then p.prosrc end,
       -- the routine metadata a proof or a call descriptor needs (mapper-only): STRICT, and the mode of every input argument
       'strict', p.proisstrict,
+      -- the other entries of pg_proc of this schema and name, of any kind and owner (mapper-only): a call by the name may resolve to
+      -- one of them or be ambiguous between them, whether or not the filter below lists it
+      'siblings', (select count(*) from pg_proc q where q.pronamespace = p.pronamespace and q.proname = p.proname and q.oid <> p.oid),
       'argModes', case when p.proargmodes is null then (select coalesce(jsonb_agg('in'::text), '[]') from generate_series(1, p.pronargs))
                        else (select coalesce(jsonb_agg(case p.proargmodes[i] when 'b' then 'inout' when 'v' then 'variadic' else 'in' end order by i), '[]')
                              from generate_subscripts(p.proargmodes, 1) i where p.proargmodes[i] in ('i', 'b', 'v'))

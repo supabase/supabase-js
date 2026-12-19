@@ -197,7 +197,7 @@ describe('a certificate needs a call that resolves to the routine', () => {
     expect((await db.query('select * from public.s92_ovl(1, 2)')).rows).toEqual([{ s92_ovl: 1 }])
   })
 
-  it('accepts the declaration over an overload whose body returns the NULL (missed refusal)', () => {
+  it('accepts the declaration over an overload no call reaches (corrected acceptance: a valid declaration)', () => {
     expect(accepted.diagnostics).toEqual([])
     expect(refusals(accepted, 'public.s92_ovl(integer)')).toEqual([])
     expect(refusals(accepted, 'public.s92_ovl_t(integer)')).toEqual([])

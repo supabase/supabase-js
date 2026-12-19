@@ -331,13 +331,17 @@ export function routineOverloads(
   return supplementary.functions.map((fn) => routineOverload(fn, overloaded(fn)))
 }
 
-/** Whether another function of the same schema and name exists (`RoutineOverload.overloaded`) */
+/**
+ * Whether another routine of the same schema and name exists (`RoutineOverload.overloaded`): another listed function, or
+ * any other `pg_proc` entry the acquisition counted (`SupplementaryFunction.siblings`: a procedure or an aggregate too, as
+ * PostgreSQL resolves a call among all of them)
+ */
 export function overloadedFunctions(
-  functions: readonly Pick<SupplementaryFunction, 'schema' | 'name'>[]
-): (fn: Pick<SupplementaryFunction, 'schema' | 'name'>) => boolean {
+  functions: readonly Pick<SupplementaryFunction, 'schema' | 'name' | 'siblings'>[]
+): (fn: Pick<SupplementaryFunction, 'schema' | 'name' | 'siblings'>) => boolean {
   const key = (fn: Pick<SupplementaryFunction, 'schema' | 'name'>): string =>
     JSON.stringify([fn.schema, fn.name])
   const counts = new Map<string, number>()
   for (const fn of functions) counts.set(key(fn), (counts.get(key(fn)) ?? 0) + 1)
-  return (fn) => (counts.get(key(fn)) ?? 0) > 1
+  return (fn) => (counts.get(key(fn)) ?? 0) > 1 || (fn.siblings ?? 0) > 0
 }
