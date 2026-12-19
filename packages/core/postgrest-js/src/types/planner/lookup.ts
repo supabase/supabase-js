@@ -259,25 +259,35 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
 // One value that may be an array (`Bs` is 'one', a scalar array or a `jsonb` document) replaced after `maybeSingle()`:
 // the request fetched the list and took the one element out of the value, so `T` is that element and the value itself,
 // which a later `single()` answers whole, is not `T`. It is `unknown` (`ScalarOne`). Precision loss: the array is not
-// rebuilt from its element.
-export type Recast<E, T, Card = 'default'> = E extends {
+// rebuilt from its element. The row the descriptor keeps is the list that holds `T` (`Listed`), because `Card` takes
+// the element out of a one-cardinality row again: an element that is an array (a document `[[1]]`) must not lose a level.
+// A descriptor that inherits its base (a dynamic projection) takes the base of the call (`Base`, `M['base']`).
+// Precision loss: a row that proves nothing (`unknown`, an opaque projection) may be an array, so a dynamic projection of
+// one value that is no scalar (a composite row) answers `unknown` after the same replacement.
+export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
   base: infer Bs extends 'many' | 'one' | 'inherit'
 }
   ? E extends Scalars
     ? [Card] extends ['one']
       ? Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
       : Desc<T, {}, {}, Bs> & (E extends { one: infer W } ? ScalarOne<W> : Scalars)
-    : [Card, Bs] extends ['maybe', 'one']
-      ? Desc<T, {}, {}, Bs> & (MayBeArray<E> extends true ? ScalarOne<unknown> : {})
+    : [Card, Bs extends 'inherit' ? Base : Bs] extends ['maybe', 'one']
+      ? MayBeArray<E> extends true
+        ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<unknown>
+        : Desc<T, {}, {}, Bs>
       : Desc<T, {}, {}, Bs>
   : Desc<T>
+// a row that proves nothing (`unknown`) may be an array
 type MayBeArray<E> = E extends { row: infer W }
   ? IsAny<W> extends true
     ? false
     : [Extract<NonNullable<W>, readonly unknown[]>] extends [never]
-      ? false
+      ? [unknown] extends [W]
+        ? true
+        : false
       : true
   : false
+type Listed<T> = [Extract<NonNullable<T>, readonly unknown[]>] extends [never] ? T : T[]
 // the element a wrapped row holds; a row that is not one says nothing of it
 type WrappedOf<T> = IsAny<T> extends true ? any : T extends { pgrst_scalar: infer V } ? V : unknown
 // A planned row as the plain object: the row, and the embedded rows below it (an embed key is its own output, a

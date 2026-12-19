@@ -79,7 +79,7 @@ type ExplainBody<O, M extends MState> =
 type Overridden<B extends BState, E, F, M extends MState, New, Options> =
   Out<E, F, M> extends infer R
     ? IsAny<New> extends true
-      ? PostgrestFilterBuilder<B, Recast<E, any, M['card']>, F, M>
+      ? PostgrestFilterBuilder<B, Recast<E, any, M['card'], M['base']>, F, M>
       : // an untyped result has no shape to validate: the override applies as is (an untyped rpc is a 'one' base: its array stays whole)
         IsAny<R> extends true
         ? PostgrestFilterBuilder<
@@ -87,7 +87,8 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
             Recast<
               E,
               [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>,
-              M['card']
+              M['card'],
+              M['base']
             >,
             F,
             M
@@ -95,7 +96,12 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M, R, E>, M['card']>,
+              Recast<
+                E,
+                OverrideRow<OverrideData<R, New, Options>, New, M, R, E>,
+                M['card'],
+                M['base']
+              >,
               F,
               M
             >
@@ -732,7 +738,7 @@ export default class PostgrestTransformBuilder<
   /** @deprecated Use `.cast<T>().single()` */
   single<T>(): PostgrestFilterBuilder<
     B,
-    Recast<E, T, M['card']>,
+    Recast<E, T, M['card'], M['base']>,
     F,
     SetM<M, { card: 'one'; fmt: 'json' }>
   >
@@ -786,7 +792,7 @@ export default class PostgrestTransformBuilder<
   /** @deprecated Use `.cast<T>().maybeSingle()` */
   maybeSingle<T>(): PostgrestFilterBuilder<
     B,
-    Recast<E, T, M['card']>,
+    Recast<E, T, M['card'], M['base']>,
     F,
     SetM<M, { card: 'maybe' }>
   >
@@ -1067,7 +1073,7 @@ export default class PostgrestTransformBuilder<
    * // data: { id: number; name: string }[]
    * ```
    */
-  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T, M['card']>, F, M> {
+  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T, M['card'], M['base']>, F, M> {
     return this as any
   }
 

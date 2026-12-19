@@ -648,10 +648,11 @@ would read as a row, and a function that returns one `jsonb` document an array o
 or as a row to project; PostgREST still answers a set's one row as `{ pgrst_scalar: value }` and one scalar as the value
 itself (`null` when a limit removes it), so the marker decides, and the element type decides only for a Database without
 it (`supabase gen types`, or a generator that predates it). One scalar has `SetofOptions` only in the generated form: a
-function that returns a row, a table's columns or nothing has none. An object (`RETURNS TABLE`, a composite type)
-is a row, which `.single()` answers as the plain object. A primitive or an array is a scalar: PostgREST unwraps the
-`pgrst_scalar` column of the singular response for a function that returns one scalar only, so the one row of a set of
-scalars is `{ pgrst_scalar: value }`, which is the data of `.single()`, while `.maybeSingle()` takes the element of the
+function that returns one row (a composite type, `OUT` columns) or nothing has none, while a set of rows has it even
+when its type names no table (`RETURNS TABLE`: `isSetofReturn: true`, `isScalar: false`, `to: ''`). An object
+(`RETURNS TABLE`, a composite type) is a row, which `.single()` answers as the plain object. A primitive or an array is a
+scalar: PostgREST unwraps the `pgrst_scalar` column of the singular response for a function that returns one scalar
+only, so the one row of a set of scalars is `{ pgrst_scalar: value }`, which is the data of `.single()`, while `.maybeSingle()` takes the element of the
 list. Without `isScalar`, an element that could be either (`Json`, a record, `unknown`) stays rows: `.single()` is the element
 type, which holds the wrapped object without naming the wrapper. A select that names columns of a call known to answer a scalar (one
 value, one array, a set of scalars) has no column to resolve against and can change the value and its name

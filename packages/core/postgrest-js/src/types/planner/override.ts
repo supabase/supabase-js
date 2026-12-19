@@ -72,9 +72,11 @@ export type OverrideData<Result, New, Options> =
 // `Result` is the result the override replaces (omitted for an untyped one, whose shape is unknown). After
 // `.maybeSingle()` a result that is an array is one element that is an array (a set of arrays): the list's array is
 // already gone, so the array stays, whole. `OverrideValid` makes the override an array for it too.
-// `E` is the descriptor replaced: an element it can carry as NULL (a set of `int4` that holds one, one nullable scalar)
-// stays one where the override admits `null`, which `.maybeSingle()` takes for its own (no row) and strips. A row
-// that cannot be NULL keeps the strip, so a later `single()` still proves it.
+// `E` is the descriptor replaced: an element it can carry as NULL (a set of `int4` that holds one, one nullable scalar,
+// the one-value member of a dispatch) stays one where the override admits `null`, which `.maybeSingle()` takes for its
+// own (no row) and strips. A row that cannot be NULL keeps the strip, so a later `single()` still proves it. Precision
+// loss: a dispatch between a set and one nullable value gives both members the one row type the override is, so the set's
+// elements may be NULL too.
 export type OverrideRow<
   Data,
   New,
@@ -83,13 +85,13 @@ export type OverrideRow<
   E = unknown,
 > = M['card'] extends 'maybe'
   ? [NonNullable<Result>] extends [readonly unknown[]]
-    ? NonNullable<Data>
+    ? KeepsNull<NonNullable<Data>, New, E>
     : KeepsNull<RowOf<NonNullable<Data>>, New, E>
   : [KeepsWhole<M>] extends [true]
     ? [null] extends [New]
       ? Data
       : NonNullable<Data>
-    : RowOf<NonNullable<Data>>
+    : KeepsNull<RowOf<NonNullable<Data>>, New, E>
 type KeepsWhole<M extends MState> = M['card'] extends 'one'
   ? true
   : [M['base']] extends ['one']

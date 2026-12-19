@@ -309,6 +309,13 @@ declare global {
         r26w_arrays: { Args: Record<string, never>; Returns: (number[] | null)[] }
         // a set of scalars whose one element is NULL (test/types/common/70-r32w.test-d.ts)
         r32w_null_ints: { Args: Record<string, never>; Returns: (number | null)[] }
+        // round 34 (types, test/types/common/71-r34t.test-d.ts): a set of arrays that holds no NULL, one jsonb document
+        // that is an array of arrays, and two overloads of different cardinality
+        s115_arrays: { Args: Record<string, never>; Returns: number[][] }
+        s115_nested: { Args: Record<string, never>; Returns: number[][] }
+        s115_mixed:
+          | { Args: { a: string }; Returns: number[] }
+          | { Args: { b: number }; Returns: number | null }
       }
       Enums: { user_status: Status }
     }
@@ -1719,6 +1726,34 @@ declare global {
           scalar: true
           source: never
         },
+      ]
+    }
+    // round 34 (types): sets of arrays that hold no NULL, one document that is an array of arrays, the projection of a
+    // scalar that is an array (unproven: `unknown`), and a dispatch between a set of integers and one that can be NULL
+    'f|public|s115_arrays|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: number[]
+          scalar: true
+          source: never
+        },
+      ]
+    }
+    'f|public|s115_nested|*': {
+      calls: [
+        { allowed: never; method: 'POST'; form: 'single-scalar'; row: number[][]; source: never },
+      ]
+    }
+    'f|public|int_array_upto|pgrst_scalar': {
+      calls: [{ keys: 'n'; method: 'POST'; form: 'single-scalar'; row: unknown; source: never }]
+    }
+    'f|public|s115_mixed|*': {
+      calls: [
+        { keys: 'a'; method: 'POST'; form: 'rows'; row: number; scalar: true; source: never },
+        { keys: 'b'; method: 'POST'; form: 'single-scalar'; row: number | null; source: never },
       ]
     }
   }
