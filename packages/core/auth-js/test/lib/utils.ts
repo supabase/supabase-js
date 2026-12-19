@@ -1,9 +1,14 @@
-import { faker } from '@faker-js/faker'
+import { randomBytes, randomInt } from 'crypto'
 import jwt from 'jsonwebtoken'
 
 import { serviceRoleApiClient } from './clients'
 
 import { GOTRUE_JWT_SECRET } from './clients'
+
+const randomAlphanumeric = (length: number): string =>
+  randomBytes(Math.ceil(length / 2))
+    .toString('hex')
+    .slice(0, length)
 
 export const mockAccessToken = () => {
   return jwt.sign(
@@ -27,9 +32,9 @@ export const mockUserCredentials = (
   const randNumbers = Date.now().toString()
 
   return {
-    email: options?.email || faker.internet.email().toLowerCase(),
+    email: options?.email || `user-${randomAlphanumeric(16)}@example.com`,
     phone: options?.phone || `1${randNumbers.substring(randNumbers.length - 12, 11)}`,
-    password: options?.password || faker.internet.password(),
+    password: options?.password || randomAlphanumeric(16),
   }
 }
 
@@ -39,7 +44,7 @@ export const mockVerificationOTP = (): string => {
 
 export const mockUserMetadata = () => {
   return {
-    profile_image: faker.image.avatarGitHub(),
+    profile_image: `https://avatars.githubusercontent.com/u/${randomInt(100_000_000)}`,
   }
 }
 
@@ -69,10 +74,10 @@ export const createNewUserWithEmail = async ({
 
 export const mockOAuthClientParams = () => {
   return {
-    client_name: `Test OAuth Client ${faker.string.alphanumeric(8)}`,
+    client_name: `Test OAuth Client ${randomAlphanumeric(8)}`,
     redirect_uris: [
-      `https://${faker.internet.domainName()}/callback`,
-      `https://example.com/callback/${faker.string.alphanumeric(8)}`,
+      `https://${randomAlphanumeric(8)}.example.com/callback`,
+      `https://example.com/callback/${randomAlphanumeric(8)}`,
     ],
     grant_types: ['authorization_code' as const, 'refresh_token' as const],
     response_types: ['code' as const],
@@ -81,8 +86,8 @@ export const mockOAuthClientParams = () => {
 
 export const mockOAuthUpdateParams = () => {
   return {
-    client_name: `Updated OAuth Client ${faker.string.alphanumeric(8)}`,
-    logo_uri: faker.image.url(),
+    client_name: `Updated OAuth Client ${randomAlphanumeric(8)}`,
+    logo_uri: `https://example.com/logos/${randomAlphanumeric(8)}.png`,
   }
 }
 
