@@ -5,7 +5,7 @@ import type { InvalidMethodError } from './PostgrestFilterBuilder'
 import { serializeColumns } from './selectColumns'
 import type { ColumnName, ListArg, ListDesc } from './types/planner/columns'
 import type { ColumnsArg, Selected } from './types/planner/distribute'
-import type { Gate, RefFacts } from './types/planner/facts'
+import type { Gate, RefFacts, ReselectFacts } from './types/planner/facts'
 import type { PgrstFeature } from './types/planner/globals'
 import type {
   BState,
@@ -149,7 +149,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    F,
+    ReselectFacts<F>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   /**
@@ -167,7 +167,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Q0>,
     ListDesc<B, Cols>,
-    F,
+    ReselectFacts<F>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   // declared last so that a rejected select string reports its own error (TypeScript shows the last overload's)
@@ -179,7 +179,7 @@ export default class PostgrestTransformBuilder<
   ): PostgrestFilterBuilder<
     Reselect<B, Selected<Q>>,
     Descs<B, Selected<Q>>,
-    F,
+    ReselectFacts<F>,
     SetM<M, { op: SelOp<B, M, O>; ret: true; count: OrCount<M['count'], SelCount<O>> }>
   >
   select(columns?: string | readonly string[], options?: SelectOptions): any {

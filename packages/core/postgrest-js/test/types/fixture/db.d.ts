@@ -418,6 +418,23 @@ declare global {
       }
     }
 
+    // a spread field named like the embed it comes from: the embed key and the output path are the same string, and
+    // the output is the spread's field, not the embed (`spread` says so)
+    'r|public|messages|id, ...channels(k:id, channels:slug)': {
+      row: PgrstObject<{ id: number; k: number; channels: string | null }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: {
+          path: ['channels']
+          outputs: [['k'], ['channels']]
+          spread: true
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+
     // ---- messages with embeds
     'r|public|messages|id': {
       row: PgrstObject<{ id: number }>
@@ -478,6 +495,35 @@ declare global {
         'messages.channels': {
           path: ['messages', 'channels']
           outputs: [['messages', 'channels']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    // the same relation under two aliases, by two selects: a filter written before the second names the first's embed
+    'r|public|messages|id, a:channels(id)': {
+      row: PgrstObject<{ id: number; a: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        a: {
+          path: ['a']
+          rels: ['channels']
+          outputs: [['a']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    'r|public|messages|id, b:channels(id)': {
+      row: PgrstObject<{ id: number; b: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        b: {
+          path: ['b']
+          rels: ['channels']
+          outputs: [['b']]
           join: 'left'
           cardinality: 'one'
         }
@@ -601,6 +647,32 @@ declare global {
         'channels.channel_details': {
           path: ['channels', 'channel_details']
           outputs: [['channels', 'channel_details']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
+    // the same walk under an alias: the filter names the embed by its relation (`channels.channel_details`), the result
+    // key is the alias
+    'r|public|messages|id, c:channels(id, channel_details(id))': {
+      row: PgrstObject<{
+        id: number
+        c: PgrstObject<{ id: number; channel_details: PgrstObject<{ id: number }> }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        c: {
+          path: ['c']
+          rels: ['channels']
+          outputs: [['c']]
+          join: 'left'
+          cardinality: 'one'
+        }
+        'c.channel_details': {
+          path: ['c', 'channel_details']
+          rels: ['channels', 'channel_details']
+          outputs: [['c', 'channel_details']]
           join: 'left'
           cardinality: 'one'
         }
@@ -1269,6 +1341,11 @@ declare global {
       embed: ['channels']
       kind: 'embed'
     }
+    'r|public|messages|id, ...channels(k:id, channels:slug)|channels': {
+      type: unknown
+      embed: ['channels']
+      kind: 'embed'
+    }
     // rpc operands: matched by the same dispatch as the call, value type = union over the possible calls
     'f|public|find_messages|*|channels.id': {
       calls: [
@@ -1304,6 +1381,8 @@ declare global {
       kind: 'embed'
     }
     'r|public|messages|id, chan:channels(id)|chan.id': { type: number; embed: ['chan'] }
+    'r|public|messages|id, a:channels(id)|channels.id': { type: number; embed: ['a'] }
+    'r|public|messages|id, b:channels(id)|channels.id': { type: number; embed: ['b'] }
     'r|public|users|username, messages(id, channels(id))|messages.channels.id': {
       type: number
       embed: ['messages', 'channels']
@@ -1337,6 +1416,12 @@ declare global {
     'r|public|messages|id, channels(id, channel_details(id))|channels.channel_details': {
       type: unknown
       embed: ['channels', 'channel_details']
+      kind: 'embed'
+    }
+    // the embed filter under an alias: the operand names the resolved embed, not the string the filter wrote
+    'r|public|messages|id, c:channels(id, channel_details(id))|channels.channel_details': {
+      type: unknown
+      embed: ['c', 'channel_details']
       kind: 'embed'
     }
     'r|public|messages|id, channels(id, channel_details!inner(id))|channels.channel_details.id': {
