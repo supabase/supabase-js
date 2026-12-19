@@ -335,6 +335,14 @@ innerRemovesRows (Node rp kids)
   | RP.relJoinType rp == Just JTInner = removesRows rp || any innerRemovesRows kids
   | otherwise = False
 
+-- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, reads a relation
+-- the statement of a mutation of @mutated@ can hide (see 'embedHidden'): the INNER JOIN of that descendant finds no
+-- row for what the statement writes, and carries the removal up to the embed that is left-joined above the chain.
+innerHidden :: Ctx -> QualifiedIdentifier -> ReadPlanTree -> Bool
+innerHidden ctx mutated (Node rp kids)
+  | RP.relJoinType rp == Just JTInner = embedHidden ctx mutated (RP.from rp) || any (innerHidden ctx mutated) kids
+  | otherwise = False
+
 -- | One embed: how it is joined, whether its value can be null, what it merges or nests, and its own shape.
 embedEntry :: Env -> Parent -> Maybe Hoist -> RelSelectField -> ReadPlanTree -> Emb
 embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb json outputs notes
@@ -373,7 +381,9 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
       | not toOne = (False, "array")
       | joinInner = (False, "inner-join")
       | singleComposite, not filtered, not nestedInner = (False, "single-composite")
-      | Just mutated <- evWrite, embedHidden ctx mutated rel = (True, "write")
+      -- the embed reads the written relation, or an @!inner@ descendant of its chain does: that join drops the row of
+      -- this embed (a declaration cannot say what the statement hides, so @write@ is not claimable)
+      | Just mutated <- evWrite, embedHidden ctx mutated rel || any (innerHidden ctx mutated) kids = (True, "write")
       -- a filter or a !inner child can drop the row whatever the function returns: a printer that restores the embed
       -- from the trace (only reason @function-rows@) must not see these
       | pFunctionRows par, filtered = (True, "filtered")

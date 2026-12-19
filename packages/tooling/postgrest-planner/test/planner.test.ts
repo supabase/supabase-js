@@ -1847,6 +1847,98 @@ describe('postgrest-planner', () => {
       ])
     })
 
+    describe('an `!inner` descendant that reads the written relation', () => {
+      // an embed of a mutation reads the physical tables under the snapshot of the statement, which cannot see the
+      // row the statement writes: an `!inner` descendant (through consecutive `!inner` joins) that reads the written
+      // relation finds no row for it, and its INNER JOIN drops the left-joined to-one embed above the chain
+      const reasonsOf = (p: PlanSuccess): string[] => {
+        const walk = (embeds: ShapeEmbed[]): string[] =>
+          embeds.flatMap((e) => [`${e.path.join('.')}:${e.reason}`, ...walk(e.shape.embeds)])
+        return walk(p.shape!.embeds)
+      }
+      const post = (relation: string, select: string, extra = '') =>
+        ok(
+          planner.plan(catalog, {
+            method: 'POST',
+            url: `/${relation}?select=${select}${extra}`,
+            headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+            body: JSON.stringify({ id: 3 }),
+          })
+        )
+      const read = (relation: string, select: string, extra = '') =>
+        plan(catalog, `/${relation}?select=${select}${extra}`)
+      const direct = 'id,channels(id,channel_details!inner(id))'
+
+      it('makes the embed `write`: nullable, whatever else holds', () => {
+        const p = post('channel_details', direct)
+        expect(verdict(only(p))).toEqual(['channels', 'one', true, 'write', true])
+        expect(reasonsOf(p)).toEqual(['channels:write', 'channels.channel_details:inner-join'])
+        // it outranks `filtered`, as the guard for the written relation itself does
+        expect(
+          reasonsOf(post('channel_details', direct, '&channels.channel_details.limit=0'))
+        ).toEqual(['channels:write', 'channels.channel_details:inner-join'])
+        // a read has no statement snapshot: the same select is `nested-inner`
+        expect(reasonsOf(read('channel_details', direct))).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+      })
+
+      it('reaches the embed through a chain of consecutive `!inner` descendants', () => {
+        // the written relation in the middle of the chain
+        expect(
+          reasonsOf(
+            post('channel_details', 'id,channels(id,channel_details!inner(id,channels!inner(id)))')
+          )
+        ).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+        ])
+        // and at its bottom
+        const bottom =
+          'id,channels(id,channel_details!inner(id,channels!inner(id,messages!inner(id))))'
+        expect(reasonsOf(post('messages', bottom))).toEqual([
+          'channels:write',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+          'channels.channel_details.channels.messages:array',
+        ])
+        expect(reasonsOf(read('messages', bottom))).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+          'channels.channel_details.channels.messages:array',
+        ])
+        // a left-joined descendant stops the chain: it does not remove the row of what is above it
+        expect(
+          reasonsOf(
+            post(
+              'channel_details',
+              'id,channels(id,messages!inner(id,channels(id,channel_details!inner(id))))'
+            )
+          )
+        ).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+          'channels.messages.channels:write',
+          'channels.messages.channels.channel_details:inner-join',
+        ])
+      })
+
+      it('leaves an ordinary write whose `!inner` descendants read other relations `nested-inner`', () => {
+        const select = 'id,channels(id,messages!inner(id))'
+        expect(reasonsOf(post('channel_details', select))).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+        ])
+        expect(reasonsOf(read('channel_details', select))).toEqual([
+          'channels:nested-inner',
+          'channels.messages:array',
+        ])
+      })
+    })
+
     it('keeps a to-one whose target is a view nullable after a mutation: its base tables are unknown', () => {
       const post = mutate('/messages?select=id,active_users(username)')
       expect(embedsOf(post).map(verdict)).toEqual([['active_users', 'one', true, 'write', false]])
