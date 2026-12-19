@@ -47,6 +47,7 @@ const encodeNode = (node: FilterTree, negated: boolean): string => {
 }
 import type {
   Gate,
+  KeysOf,
   MultiOpFacts,
   NotNullFact,
   OpFacts,
@@ -1724,7 +1725,7 @@ export default class PostgrestFilterBuilder<
    */
   match<const Q extends Record<string, unknown>>(
     query: MatchArg<B, Q>
-  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, MultiOpFacts<B, keyof Q & string>>, M>
+  ): PostgrestFilterBuilder<B, E, F & Gate<B, E, MultiOpFacts<B, KeysOf<Q>>>, M>
   match(query: Record<string, unknown>): any {
     // every value is encoded before any is appended, so a value that throws leaves the builder unchanged
     const filters = Object.entries(query)

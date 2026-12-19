@@ -18,6 +18,7 @@ import type {
   BState,
   Desc,
   Descs,
+  Recast,
   IsAny,
   MState,
   OrderColumn,
@@ -77,12 +78,13 @@ type ExplainBody<O, M extends MState> =
 type Overridden<B extends BState, E, F, M extends MState, New, Options> =
   Out<E, F, M> extends infer R
     ? IsAny<New> extends true
-      ? PostgrestFilterBuilder<B, Desc<any>, F, M>
+      ? PostgrestFilterBuilder<B, Recast<E, any>, F, M>
       : // an untyped result has no shape to validate: the override applies as is (an untyped rpc is a 'one' base: its array stays whole)
         IsAny<R> extends true
         ? PostgrestFilterBuilder<
             B,
-            Desc<
+            Recast<
+              E,
               [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>
             >,
             F,
@@ -91,7 +93,7 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Desc<OverrideRow<OverrideData<R, New, Options>, New, M>>,
+              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M>>,
               F,
               M
             >
@@ -726,7 +728,7 @@ export default class PostgrestTransformBuilder<
    */
   single(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'one'; fmt: 'json' }>>
   /** @deprecated Use `.cast<T>().single()` */
-  single<T>(): PostgrestFilterBuilder<B, Desc<T>, F, SetM<M, { card: 'one'; fmt: 'json' }>>
+  single<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, SetM<M, { card: 'one'; fmt: 'json' }>>
   single(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'one'; fmt: 'json' }>> {
     this.headers.set('Accept', 'application/vnd.pgrst.object+json')
     // the last of single() and maybeSingle() wins: the server answers with the object, nothing is left to unwrap
@@ -775,7 +777,7 @@ export default class PostgrestTransformBuilder<
    */
   maybeSingle(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'maybe' }>>
   /** @deprecated Use `.cast<T>().maybeSingle()` */
-  maybeSingle<T>(): PostgrestFilterBuilder<B, Desc<T>, F, SetM<M, { card: 'maybe' }>>
+  maybeSingle<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, SetM<M, { card: 'maybe' }>>
   maybeSingle(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'maybe' }>> {
     // No Accept header override — we fetch as a list and enforce cardinality client-side.
     // Fixes https://github.com/supabase/postgrest-js/issues/361 for all request methods.
@@ -1051,7 +1053,7 @@ export default class PostgrestTransformBuilder<
    * // data: { id: number; name: string }[]
    * ```
    */
-  cast<T>(): PostgrestFilterBuilder<B, Desc<T>, F, M> {
+  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, M> {
     return this as any
   }
 

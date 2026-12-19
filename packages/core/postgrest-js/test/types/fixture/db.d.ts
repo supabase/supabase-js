@@ -99,6 +99,13 @@ declare global {
           Update: { id?: number; limit?: string | null; offset?: 'a' | 'b' | null }
           Relationships: []
         }
+        // round 26: a column named like an embed's operand (`"s105_ref.id"`), and the embed of its foreign key
+        s105_dotted: {
+          Row: { id: number; 's105_ref.id': number | null; ref_id: number }
+          Insert: { id: number; 's105_ref.id'?: number | null; ref_id: number }
+          Update: { id?: number; 's105_ref.id'?: number | null; ref_id?: number }
+          Relationships: []
+        }
         // Database-only: no generated entry for any select
         notes: {
           Row: { id: number; body: string | null; owner: string }
@@ -1599,6 +1606,31 @@ declare global {
         },
       ]
     }
+    // round 26 (consumer): a union of facts across a reselection, a physical column named like an operand
+    'r|public|messages|id, channels(id, slug)': {
+      row: PgrstObject<{
+        id: number
+        channels: PgrstObject<{ id: number; slug: string | null }>
+      }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        channels: { path: ['channels']; outputs: [['channels']]; join: 'left'; cardinality: 'one' }
+      }
+    }
+    'r|public|s105_dotted|id, actual:"s105_ref.id", s105_ref(id)': {
+      row: PgrstObject<{ id: number; actual: number | null; s105_ref: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id'; actual: 's105_ref.id' }
+      embeds: {
+        s105_ref: {
+          path: ['s105_ref']
+          outputs: [['s105_ref']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
+    }
   }
 
   interface SupabaseOperands {
@@ -1885,6 +1917,8 @@ declare global {
     }
     // same JSON path operand on a root column
     'r|public|users|username, data|data->theme': { type: string }
+    // round 26 (consumer): a cast of an embed's column
+    'r|public|messages|id, channels(id)|channels.id::text': { type: string; embed: ['channels'] }
   }
 }
 
