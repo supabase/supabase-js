@@ -148,6 +148,32 @@ describe('decodeJWT', () => {
     )
   })
 
+  it('should reject a JWT whose header or payload is not a JSON object', () => {
+    const emptyObject = 'e30' // base64url('{}')
+    const notObjects = [
+      'bnVsbA', // base64url('null')
+      'W10', // base64url('[]')
+      'MQ', // base64url('1')
+      'Ingi', // base64url('"x"')
+    ]
+    for (const notObject of notObjects) {
+      expect(() => decodeJWT(`${notObject}.${emptyObject}.c2ln`)).toThrow(
+        new AuthInvalidJwtError('JWT header or payload is not a JSON object')
+      )
+      expect(() => decodeJWT(`${emptyObject}.${notObject}.c2ln`)).toThrow(
+        new AuthInvalidJwtError('JWT header or payload is not a JSON object')
+      )
+    }
+  })
+
+  it('should reject a JWT whose alg is not a string', () => {
+    const numberAlg = 'eyJhbGciOjEyM30' // base64url('{"alg":123}')
+    const emptyObject = 'e30' // base64url('{}')
+    expect(() => decodeJWT(`${numberAlg}.${emptyObject}.c2ln`)).toThrow(
+      new AuthInvalidJwtError('Invalid alg claim')
+    )
+  })
+
   it('should decode JWT successfully', () => {
     expect(
       decodeJWT(
