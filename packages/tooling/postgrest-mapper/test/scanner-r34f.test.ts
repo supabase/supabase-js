@@ -102,13 +102,12 @@ describe('a use after a change that does not come before it on every path', () =
     expect(
       failing(flow('if (single) {\n      await q.maybeSingle()\n      await q\n    }'))
     ).toEqual(widening(6))
-    expect(
-      failing(
-        flow(
-          'try {\n      await q.maybeSingle()\n    } catch (e) {\n      log(e)\n    }\n    await q'
-        )
-      )
-    ).toEqual(widening(9))
+    // r36f: a change in the block of a `try` may be skipped by an earlier throw, so a use after it only warns
+    const tried = flow(
+      'try {\n      await q.maybeSingle()\n    } catch (e) {\n      log(e)\n    }\n    await q'
+    )
+    expect(failing(tried)).toEqual([])
+    expect(escaped(tried)).toEqual([9])
     expect(failing(flow('const a = (await q.maybeSingle()) && single\n    await q'))).toEqual(
       widening(5)
     )

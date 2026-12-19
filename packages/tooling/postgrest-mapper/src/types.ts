@@ -138,7 +138,9 @@ export interface FallbackPair {
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
  *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing). The change belongs to the request, not to a variable: a later use of any
  *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
- *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning),
+ *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning: an
+ *   alternative of `? :` or `if`, the right of a logical operator, a `case`, the block of a `try` for a use in its `catch` or
+ *   `finally` or after it, an argument or computed key after a `?.`, a default value, a loop or a function),
  *   and so are two inputs of a
  *   `Promise.all` / `allSettled` / `race` / `any` array literal when one changes the request the other consumes, and a
  *   change that runs while an earlier use holds the request (an `await` or an argument evaluated after the receiver).
@@ -158,7 +160,8 @@ export interface FallbackPair {
  *   made in a branch the use is not in, and for a request held while code runs that may suspend (`await`, `yield`) or
  *   call a method on the same request that is not a reported change, whose effect the scanner does not follow: the
  *   warning is at the builder, whether or not a `discarded-widening` of the same window is reported. A warned request
- *   is not traced further: nothing is reported about it from the warned use on. It is also reported at the argument of
+ *   is not traced further: nothing is reported about it from the warned use on, a direct discard included (it is graded
+ *   after the whole file is read; a finding made before the warning stands). It is also reported at the argument of
  *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
  *   another file's, a member path, or a value read through a member of another object): the call is planned for the
  *   keys the literal names.

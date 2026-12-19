@@ -342,9 +342,30 @@ function createdIn(expression: Node, request: Node): boolean {
 }
 
 /**
+ * Whether a call or member `node` is on the short-circuited side of an optional chain: the `?.` is its own or one of
+ * the links below it, up to the chain's end (a parenthesis ends it).
+ */
+function inOptionalChain(node: Node): boolean {
+  for (let n: Node | undefined = node; n; ) {
+    if (n.optional) return true
+    n =
+      n.type === 'CallExpression'
+        ? n.callee
+        : n.type === 'MemberExpression' || n.type === 'TSNonNullExpression'
+          ? (n.object ?? n.expression)
+          : undefined
+  }
+  return false
+}
+
+/**
  * Whether `child` of `parent` runs only on some of the paths through `parent`: an alternative of `? :` or `if`, the
- * right of `&&`, `||`, `??` (and their assignments), a `case`, a `catch` or `finally`, and anything in a function or a
- * loop (the body runs any number of times, the rest of a loop header counted with it).
+ * right of `&&`, `||`, `??` (and their assignments), a `case`, a `catch` or `finally`, the protected block of a `try`
+ * (an earlier throw skips what follows it, so a use in its `catch` or `finally` or after it may not see it), an argument
+ * of a call or a computed key in an optional chain after its `?.` (`f?.(x)`, `a?.b.c(x)`, `a?.[k]`, `a?.b[k]`: it runs
+ * only when the chain does), a default value (`{ a = x }`,
+ * `(p = x) => …`), and anything in a function or a loop (the body runs any number of times, the rest of a loop header
+ * counted with it).
  */
 function isBranch(parent: Node, child: Node): boolean {
   switch (parent.type) {
@@ -355,10 +376,16 @@ function isBranch(parent: Node, child: Node): boolean {
       return child === parent.right
     case 'AssignmentExpression':
       return child === parent.right && ['&&=', '||=', '??='].includes(parent.operator)
+    case 'AssignmentPattern':
+      return child === parent.right
+    case 'CallExpression':
+      return child !== parent.callee && inOptionalChain(parent)
+    case 'MemberExpression':
+      return child === parent.property && parent.computed && inOptionalChain(parent)
     case 'SwitchStatement':
       return child !== parent.discriminant
     case 'TryStatement':
-      return child === parent.handler || child === parent.finalizer
+      return child === parent.block || child === parent.handler || child === parent.finalizer
     default:
       return CONTAINERS.has(parent.type)
   }
@@ -487,6 +514,8 @@ export class FileScanner {
    * the offset of that use: what it finds out about the request from there on is no finding (`traced`)
    */
   private readonly warned = new Map<Node, number>()
+  /** The changes a dropped chain makes (`checkDiscarded`), graded once the walk has seen every warning (`checkDiscards`) */
+  private readonly discards: { call: Node; request: Node | undefined; widening: Widening }[] = []
 
   constructor(
     private readonly acc: Accumulator,
@@ -504,6 +533,7 @@ export class FileScanner {
       this.parents.set(statement, module.program)
       this.walk(statement, scope)
     }
+    this.checkDiscards()
     this.checkPending()
     const truncated = this.finishFallbacks()
     this.acc.files.push({
@@ -1035,7 +1065,8 @@ export class FileScanner {
    *
    * The scanner follows the builder through `const` variables and chains. A builder that leaves them (a parameter, a
    * `let`, an annotated `const`, a property, a callback) has no traced root: what is discarded on it is not seen, and
-   * an `escaped-builder` warning reports where it left, when it is built where the scanner can see it.
+   * an `escaped-builder` warning reports where it left, when it is built where the scanner can see it. A request that
+   * warned at or before a call is not traced there: the call is no finding (`checkDiscards`).
    */
   private checkDiscarded(expression: Node, scope: Scope): void {
     const e = unwrapReceiver(expression)
@@ -1063,14 +1094,27 @@ export class FileScanner {
       this.discarded.add(call)
       const widening = this.discardedWidening(name, call.arguments as Node[], scope, receiver)
       if (widening) {
-        this.addCoverage(
-          'discarded-widening',
-          this.locateCall(call),
-          `${widening.reason}: its result is discarded, so the builder keeps its old type`,
-          widening.rpc
-        )
+        this.discards.push({ call, request: this.chainOf(receiver, scope).request, widening })
       }
       call = receiver
+    }
+  }
+
+  /**
+   * Reports what `checkDiscarded` found, where the request has not warned at or before the call (`traced`). It is asked
+   * once the whole file is walked: the walk reaches a statement before the expressions in it, which may warn
+   * (`(register(q), q.limit(0), 0)`). A call is a finding only when the request has not warned at or before it, like a
+   * use after a change (`useOfChanged`): a finding made before the request warned stands.
+   */
+  private checkDiscards(): void {
+    for (const { call, request, widening } of this.discards) {
+      if (!this.traced(call, request)) continue
+      this.addCoverage(
+        'discarded-widening',
+        this.locateCall(call),
+        `${widening.reason}: its result is discarded, so the builder keeps its old type`,
+        widening.rpc
+      )
     }
   }
 
@@ -1344,10 +1388,11 @@ export class FileScanner {
    * together (`cond ? q.limit(0) : q`, `cond && q`) is the warning at each of them, not a failure, and a request that
    * warned at or before the use is not compared with it (`traced`). A failure only when the change comes before the use
    * on every path, as far as the syntax shows (`dominates`); a change that may not have run (an `if`, a `?:`, the right
-   * of a `&&`, a `catch`, a loop, a function) is an `escaped-builder` warning at the use. Precision losses: any later use counts, harmless calls
-   * included (a second `q.eq(...)`), and so does one in a callback or a loop, which the scanner reads in source order
-   * only; a change in a branch warns though the branch may return before the use, and a `try` that fails before the
-   * change is not read.
+   * of a `&&`, an argument of an optional call, a default value, the block of a `try` (an earlier throw skips it), a
+   * `catch`, a loop, a function) is an `escaped-builder` warning at the use. Precision losses: any later use counts,
+   * harmless calls included (a second `q.eq(...)`), and so does one in a callback or a loop, which the scanner reads in
+   * source order only; a change in a branch warns though the branch may return before the use, and so does a change
+   * in a `try` block that cannot throw.
    */
   private useOfChanged(node: Node, scope: Scope): void {
     if (this.changes.size === 0 || !isReference(node, this.parents.get(node))) return
