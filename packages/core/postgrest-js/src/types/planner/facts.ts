@@ -168,7 +168,9 @@ type IsReserved<C extends string> = C extends 'select' | 'columns' | 'on_conflic
 // another name: `IsUnreadable`) is not what the request filters: it is read back as the embed's or the path, so the
 // column gets no proof from the filter and the filter widens all (`OpFacts`). Precision loss: a physical column named
 // so is never narrowed.
-type IsPathSpelled<C extends string> = C extends `${string}.${string}` | `${string}->${string}`
+export type IsPathSpelled<C extends string> = C extends
+  | `${string}.${string}`
+  | `${string}->${string}`
   ? true
   : IsUnreadable<C>
 export type ColFact<B extends BState, C extends string, T> = C extends keyof B['opRow']
@@ -342,9 +344,63 @@ export type HitsRoot<O> =
 // identifier ends and keeps the embed path it has read, so the name can be that of any embed above the one it spells (the
 // JSON path of a column comes after its own `->`, and is not an embed path). Precision loss: a name that is written so on
 // purpose (`"a.b"`, `not`) widens all.
-// a letter (a character that has a case: `é` too), a digit, `_`, `$`, a space, the dots and dashes of paths
-// (the digits are spelled out: `${number}` also takes a tab or a newline, which PostgREST does not read as part of a name)
+// an ASCII letter, a digit, `_`, `$`, a space, the dots and dashes of paths (the digits are spelled out: `${number}` also
+// takes a tab or a newline, which PostgREST does not read as part of a name). PostgREST's `letter` is any Unicode
+// alphabetic, but a character that merely has a case (`Ⓐ`) is not one and there is no safe test for the rest, so a
+// non-ASCII character is no identifier character here. Precision loss: a name with an accented letter widens all.
 type IsIdentChar<H extends string> = H extends
+  | 'a'
+  | 'b'
+  | 'c'
+  | 'd'
+  | 'e'
+  | 'f'
+  | 'g'
+  | 'h'
+  | 'i'
+  | 'j'
+  | 'k'
+  | 'l'
+  | 'm'
+  | 'n'
+  | 'o'
+  | 'p'
+  | 'q'
+  | 'r'
+  | 's'
+  | 't'
+  | 'u'
+  | 'v'
+  | 'w'
+  | 'x'
+  | 'y'
+  | 'z'
+  | 'A'
+  | 'B'
+  | 'C'
+  | 'D'
+  | 'E'
+  | 'F'
+  | 'G'
+  | 'H'
+  | 'I'
+  | 'J'
+  | 'K'
+  | 'L'
+  | 'M'
+  | 'N'
+  | 'O'
+  | 'P'
+  | 'Q'
+  | 'R'
+  | 'S'
+  | 'T'
+  | 'U'
+  | 'V'
+  | 'W'
+  | 'X'
+  | 'Y'
+  | 'Z'
   | '_'
   | '$'
   | ' '
@@ -361,9 +417,7 @@ type IsIdentChar<H extends string> = H extends
   | '8'
   | '9'
   ? true
-  : [Lowercase<H>] extends [Uppercase<H>]
-    ? false
-    : true
+  : false
 type OnlyIdentChars<S extends string> = S extends `${infer H}${infer R}`
   ? IsIdentChar<H> extends true
     ? OnlyIdentChars<R>

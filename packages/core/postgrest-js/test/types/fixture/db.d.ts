@@ -106,6 +106,28 @@ declare global {
           Update: { id?: number; 's105_ref.id'?: number | null; ref_id?: number }
           Relationships: []
         }
+        // round 28 (consumer): a text column named like the operand of an embedded integer (`"s109_ref.id"`)
+        s109_dotted: {
+          Row: {
+            id: number
+            's109_ref.id': string | null
+            's109_colⒶ': string | null
+            ref_id: number
+          }
+          Insert: {
+            id: number
+            's109_ref.id'?: string | null
+            's109_colⒶ'?: string | null
+            ref_id: number
+          }
+          Update: {
+            id?: number
+            's109_ref.id'?: string | null
+            's109_colⒶ'?: string | null
+            ref_id?: number
+          }
+          Relationships: []
+        }
         // Database-only: no generated entry for any select
         notes: {
           Row: { id: number; body: string | null; owner: string }
@@ -1654,6 +1676,20 @@ declare global {
           source: never
         },
       ]
+    }
+    // round 28 (consumer): the embed of a text column named like its operand
+    'r|public|s109_dotted|id, s109_ref(id)': {
+      row: PgrstObject<{ id: number; s109_ref: PgrstObject<{ id: number }> }>
+      base: 'inherit'
+      sources: { id: 'id' }
+      embeds: {
+        s109_ref: {
+          path: ['s109_ref']
+          outputs: [['s109_ref']]
+          join: 'left'
+          cardinality: 'one'
+        }
+      }
     }
   }
 
