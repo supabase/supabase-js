@@ -309,10 +309,12 @@ export function printDatabase(input: PrintDatabaseInput): string {
     if (r.setof === null) return undefined
     const { isSetofReturn, elementType } = r.setof
     const c = isSetofReturn && elementType !== null ? classifyType(elementType, ctx) : undefined
+    // An array of rows of a table (`SETOF users[]`) is a set of arrays, which are scalars: it names no relation.
+    const relation = c?.kind === 'relation' && c.dims === 0 ? c.name : ''
     return object(
       [
         { name: 'from', type: quote('*') },
-        { name: 'to', type: quote(c?.kind === 'relation' ? c.name : '') },
+        { name: 'to', type: quote(relation) },
         { name: 'isOneToOne', type: 'false' },
         { name: 'isSetofReturn', type: String(isSetofReturn) },
       ],

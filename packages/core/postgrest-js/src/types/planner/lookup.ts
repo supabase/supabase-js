@@ -247,9 +247,13 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
 // The descriptor of a row type the caller states (`cast<T>()`, the type argument of `single<T>()`): the row is theirs,
 // the cardinality of the call is not, and a descriptor that lost it (`inherit`) would be taken for a possible single
 // row by the gate of an rpc (`DropsOf`), so a set-returning call would not accept its own builder back under a filter.
-// One descriptor per call (a union keeps each base).
-export type Recast<E, T> = E extends { base: infer Bs extends 'many' | 'one' | 'inherit' }
-  ? Desc<T, {}, {}, Bs>
+// One descriptor per call (a union keeps each base). A set of scalars (`scalar: true`) keeps its marker: `T` is the type
+// of one element and `single()` still answers the wrapped row. A response that is already one object (`Card` is
+// 'one', the builder after `single()`) is replaced as it is, so it takes no second wrapper.
+export type Recast<E, T, Card = 'default'> = E extends {
+  base: infer Bs extends 'many' | 'one' | 'inherit'
+}
+  ? Desc<T, {}, {}, Bs> & ([Card] extends ['one'] ? {} : E extends Scalars ? Scalars : {})
   : Desc<T>
 // A planned row as the plain object: the row, and the embedded rows below it (an embed key is its own output, a
 // spread's output is a field of its parent), with every property remapped (see `Plain`). The walk only enters a
@@ -358,15 +362,17 @@ export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
       : Ret extends ScalarSet<unknown> | readonly unknown[]
         ? 'many'
         : 'one'
-// a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a scalar, or a
-// call's own rows (`Star`), stay as written
+// a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a call's own
+// rows (`Star`) stay as written. A value that is no row (a scalar, an array) has no column to name: its select can
+// change its value and its name (`pgrst_scalar:pgrst_scalar->>0` of `[1]` is the text `"1"`), so it is unknown, as the
+// generator prints it. Precision loss.
 type ReturnsRow<R, Star extends boolean, Q extends string, Sx extends boolean> = Star extends true
   ? R
   : R extends readonly unknown[]
-    ? R
+    ? unknown
     : R extends object
       ? UnplannedRows<R, R, Q, R, Sx>
-      : R
+      : unknown
 // A function that returns nothing (`void`, which the Database spells `undefined` or `void`) answers with a null body.
 export type ReturnsDesc<
   Ret,
@@ -380,10 +386,12 @@ export type ReturnsDesc<
     : [unknown] extends [Ret]
       ? Desc<unknown, {}, {}, 'one'>
       : Ret extends ValueArray<infer V>
-        ? Desc<V, {}, {}, 'one'>
+        ? // one scalar array: a projection of it is unknown (`ReturnsRow`)
+          Star extends true
+          ? Desc<V, {}, {}, 'one'>
+          : Desc<unknown, {}, {}, 'one'>
         : Ret extends ScalarSet<infer U>
-          ? // a projection of the scalar column can change its value and its name: unknown, as the generator prints it
-            Star extends true
+          ? Star extends true
             ? Desc<U, {}, {}, 'many'> & Scalars
             : Desc<unknown, {}, {}, 'many'>
           : Ret extends readonly (infer U)[]
