@@ -342,6 +342,11 @@ export type CallSources<Call, Star extends boolean> = Call extends { sources: in
 // An array that is one value: what a function returns as a scalar array (`int[]`), the Database says so with
 // `SetofOptions.isSetofReturn: false` (`ReturnsOf`). A plain array is rows, as a set is.
 export type ValueArray<R> = { readonly '~valueArray': R }
+// The elements of a set of scalars, which `SetofOptions.to: ''` says (`ReturnsOf`), and the member `scalar: true` that
+// marks the descriptor of one (a planned call carries it, `ReturnsDesc` adds it): `single()` answers its one row, whose
+// column PostgREST names `pgrst_scalar` and unwraps for one scalar only (`OutGroup`).
+export type ScalarSet<U> = { readonly '~scalarSet': U }
+export type Scalars = { scalar: true }
 // the data of an rpc no planned call matches: the function's `Returns` from the Database. An array is rows (the
 // setof / table form), anything else the one value; without a known `Returns` the call form is unknown, so is the data
 export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
@@ -350,7 +355,7 @@ export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
     ? 'one'
     : [unknown] extends [Ret]
       ? 'one'
-      : Ret extends readonly unknown[]
+      : Ret extends ScalarSet<unknown> | readonly unknown[]
         ? 'many'
         : 'one'
 // a re-select that names columns reads the `Returns` rows as a relation's Row is read (`UnplannedRows`); a scalar, or a
@@ -376,11 +381,16 @@ export type ReturnsDesc<
       ? Desc<unknown, {}, {}, 'one'>
       : Ret extends ValueArray<infer V>
         ? Desc<V, {}, {}, 'one'>
-        : Ret extends readonly (infer U)[]
-          ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
-          : Ret extends undefined | void
-            ? Desc<null, {}, {}, 'one'>
-            : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
+        : Ret extends ScalarSet<infer U>
+          ? // a projection of the scalar column can change its value and its name: unknown, as the generator prints it
+            Star extends true
+            ? Desc<U, {}, {}, 'many'> & Scalars
+            : Desc<unknown, {}, {}, 'many'>
+          : Ret extends readonly (infer U)[]
+            ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
+            : Ret extends undefined | void
+              ? Desc<null, {}, {}, 'one'>
+              : Desc<ReturnsRow<Ret, Star, Q, Sx>, {}, {}, 'one'>
 export type RpcDesc<
   En,
   Star extends boolean = false,
@@ -395,7 +405,8 @@ export type RpcDesc<
       : En extends Dynamic
         ? Desc<unknown>
         : En extends { row: infer R }
-          ? Desc<R, CallSources<En, Star>, En extends { embeds: infer E } ? E : {}, CallBase<En>>
+          ? Desc<R, CallSources<En, Star>, En extends { embeds: infer E } ? E : {}, CallBase<En>> &
+              (En extends Scalars ? Scalars : {})
           : never
 
 export type Descs<B extends BState, Q extends string> =

@@ -48,13 +48,14 @@ declare const db: PostgrestClient<Db>
 const s1 = db.rpc('ints')
 type _s1 = Expect<Equal<Data<typeof s1>, (number | null)[]>>
 const s2 = db.rpc('ints').single()
-type _s2 = Expect<Equal<Data<typeof s2>, number | null>>
+// PostgREST unwraps the `pgrst_scalar` column of the singular handler for one scalar only: a set answers it
+type _s2 = Expect<Equal<Data<typeof s2>, { pgrst_scalar: number | null }>>
 const s3 = db.rpc('ints').maybeSingle()
 type _s3 = Expect<Equal<Data<typeof s3>, number | null>>
 const s4 = db.rpc('int_arrays')
 type _s4 = Expect<Equal<Data<typeof s4>, (number[] | null)[]>>
 const s5 = db.rpc('int_arrays').single()
-type _s5 = Expect<Equal<Data<typeof s5>, number[] | null>>
+type _s5 = Expect<Equal<Data<typeof s5>, { pgrst_scalar: number[] | null }>>
 const s6 = db.rpc('rows')
 type _s6 = Expect<Equal<Data<typeof s6>, Row[]>>
 const s7 = db.rpc('rows').single()

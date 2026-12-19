@@ -282,6 +282,9 @@ declare global {
         postgrest_unresolvable_function:
           | { Args: { a: string }; Returns: undefined }
           | { Args: { a: number }; Returns: undefined }
+        // sets of scalars (test/types/common/65-r26w.test-d.ts)
+        r26w_ints: { Args: Record<string, never>; Returns: number[] }
+        r26w_arrays: { Args: Record<string, never>; Returns: (number[] | null)[] }
       }
       Enums: { user_status: Status }
     }
@@ -1630,6 +1633,27 @@ declare global {
           cardinality: 'one'
         }
       }
+    }
+    // sets of scalars: `single()` answers the one row, `{ pgrst_scalar: value }`; a projection is unproven
+    'f|public|r26w_ints|*': {
+      calls: [
+        { allowed: never; method: 'POST'; form: 'rows'; row: number; scalar: true; source: never },
+      ]
+    }
+    'f|public|r26w_ints|pgrst_scalar:pgrst_scalar->>missing': {
+      calls: [{ allowed: never; method: 'POST'; form: 'rows'; row: unknown; source: never }]
+    }
+    'f|public|r26w_arrays|*': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: number[] | null
+          scalar: true
+          source: never
+        },
+      ]
     }
   }
 

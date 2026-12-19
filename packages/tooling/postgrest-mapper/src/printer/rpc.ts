@@ -220,9 +220,18 @@ function callMembers(
     if (!routine || routine.result.kind === 'table') {
       throw new CallError('the planner did not say which function overload the call is')
     }
+    const form = plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"
+    // Only `*` is the scalar the function returns. Any other select item (the planner has no columns to resolve it
+    // against) may change its value (`pgrst_scalar:pgrst_scalar->>missing` is NULL), its name, and so the wire shape
+    // of `single()`: it is printed `unknown`, which also drops the declared result and the proven non-null. Precision
+    // loss, as for a dynamic select.
+    if (select !== '*') return [`form: ${form}`, 'row: unknown', 'source: never']
+    // `scalar`: a set of scalars. The singular handler of PostgREST unwraps its `pgrst_scalar` column for one scalar
+    // only, so `single()` answers the set's one row as `{ pgrst_scalar: value }`
     return [
-      `form: ${plan.form === 'single-scalar' ? "'single-scalar'" : "'rows'"}`,
+      `form: ${form}`,
       `row: ${scalarRow(context, routine, routine.result, keys)}`,
+      ...(plan.form === 'setof-scalar' ? ['scalar: true'] : []),
       'source: never',
     ]
   }
