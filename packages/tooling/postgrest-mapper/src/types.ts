@@ -158,7 +158,10 @@ export interface FallbackPair {
  *   made in a branch the use is not in, and for a request held while code runs that may suspend (`await`, `yield`) or
  *   call a method on the same request that is not a reported change, whose effect the scanner does not follow: the
  *   warning is at the builder, whether or not a `discarded-widening` of the same window is reported. A warned request
- *   is not traced further: nothing is reported about it from the warned use on.
+ *   is not traced further: nothing is reported about it from the warned use on. It is also reported at the argument of
+ *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
+ *   another file's, a member path, or a value read through a member of another object): the call is planned for the
+ *   keys the literal names.
  */
 export type CoverageKind =
   | 'unresolved-select'
