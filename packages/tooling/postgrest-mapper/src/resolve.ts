@@ -1,5 +1,6 @@
+import { visitorKeys } from 'oxc-parser'
 import { MAX_RESOLVED_VALUES } from './methods'
-import { COLUMN_LIST, LITERAL_TYPES, type Binding, type Node, type Scope } from './ast'
+import { COLUMN_LIST, LITERAL_TYPES, isNode, type Binding, type Node, type Scope } from './ast'
 
 /** `x as const`, `<const>x`: the assertion keeps the literal types of what it wraps. */
 function isConstAssertion(node: Node): boolean {
@@ -57,6 +58,17 @@ function staticKey(member: Node): string | undefined {
   return p.type === 'Literal' && typeof p.value === 'string' ? p.value : undefined
 }
 
+/** The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. */
+function namespaceExport(member: Node, scope: Scope): Binding | undefined {
+  if (member.type !== 'MemberExpression') return undefined
+  const key = staticKey(member)
+  const object = unwrapValue(member.object as Node)
+  if (key === undefined || object.type !== 'Identifier') return undefined
+  const ns = scope.resolve(object.name)
+  const b = ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+  return b?.init && !b.annotated ? b : undefined
+}
+
 /**
  * What `a.b` stands for: the property of an object literal `a` follows to, or the export `b` of a namespace import
  * `a` (`target`; absent when it is neither), the bindings followed to find out, and, when a property of an object literal
@@ -76,17 +88,13 @@ function followMember(
   const key = staticKey(member)
   if (key === undefined) return { followed: [], member: false, asConst: false }
   const object = unwrapValue(member.object as Node)
-  if (object.type === 'Identifier') {
-    const ns = scope.resolve(object.name)
-    if (ns?.namespace !== undefined) {
-      const b = scope.host?.exportOf(ns.namespace, key)
-      const exported = b?.init && !b.annotated ? b : undefined
-      return {
-        ...(exported ? { target: { node: exported.init as Node, scope: exported.scope } } : {}),
-        followed: exported ? [exported] : [],
-        member: false,
-        asConst: false,
-      }
+  if (object.type === 'Identifier' && scope.resolve(object.name)?.namespace !== undefined) {
+    const exported = namespaceExport(member, scope)
+    return {
+      ...(exported ? { target: { node: exported.init as Node, scope: exported.scope } } : {}),
+      followed: exported ? [exported] : [],
+      member: false,
+      asConst: false,
     }
   }
   const base = followConst(object, scope, active)
@@ -110,8 +118,6 @@ export interface Followed {
   scope: Scope
   /** The bindings followed on the way */
   followed: Binding[]
-  /** Those of them that an object literal was read out of: a member read is the value the object had when it was written */
-  bases: Binding[]
   /** `inline` when nothing was followed, `member` when a property of an object literal was read */
   via: 'inline' | 'binding' | 'member'
   /** Whether the value is `as const`, which keeps the literal types that a `const` object otherwise widens */
@@ -125,11 +131,10 @@ export interface Followed {
  */
 export function followConst(node: Node, scope: Scope, active = new Set<Binding>()): Followed {
   const followed: Binding[] = []
-  const bases: Binding[] = []
   const members = new Set<Node>()
   let via: Followed['via'] = 'inline'
   let asConst = false
-  const end = (): Followed => ({ node, scope, followed, bases, via, asConst })
+  const end = (): Followed => ({ node, scope, followed, via, asConst })
   for (;;) {
     if (isAsConst(node)) asConst = true
     node = unwrapValue(node)
@@ -141,7 +146,6 @@ export function followConst(node: Node, scope: Scope, active = new Set<Binding>(
       followed.push(...m.followed)
       if (!m.target) return end()
       if (m.member) {
-        bases.push(...m.followed)
         via = 'member'
         asConst = m.asConst
       } else {
@@ -216,13 +220,13 @@ export function isUndefinedLiteral(node: Node, scope: Scope): boolean {
  * The wrappers that keep a value and its type are transparent: parentheses, `!`, `satisfies` and `as const`; `as T`
  * replaces the type with `T`, so it ends the proof. Everything else is no proof, and says whether anything suggests that
  * it differs from what is written:
- * - `changed`: some binding the value was reached through is held, whatever the value ends at (a primitive, an object, a
- *   parameter): a member read out of an object that something else reads, exports or another file holds, an alias of an
- *   object that something else reads, a computed key of the object that may replace the member, or a template or a
- *   conditional with a part of it that is. It may have changed since it was written. The evidence that it was held
- *   dominates: it is not lost where the value ends at something the scanner does not see;
+ * - `changed`: some object or array that the expression reads through is held (`heldSource`), whatever the shape that
+ *   hides it (a member, an alias, a spread, a computed key, a conditional, a template) and wherever the value ends (a
+ *   primitive, an object, a parameter). It may have changed since it was written. The evidence that it was held dominates
+ *   the grammar: it is not lost where the value ends at something the scanner does not see;
  * - `opaque`: nothing suggests a change, the scanner just does not see the value (a parameter, a call, a `let`, an
- *   annotated or imported `const`, a member path of two levels, an array, a template with substitutions).
+ *   annotated or imported `const`, an exported or imported primitive, a member path of two levels, an array, a template
+ *   with substitutions).
  * The scanner plans the candidate where there is one and the key sets of an unseen value both ways, so it is quiet for
  * an `opaque` value and warns where a `changed` one can invalidate what it assumes (`argumentKeys`, an rpc name, the
  * column of a filter the consumer narrows on). Every reader goes through here: `provenString` and `provenUndefined` ask
@@ -240,88 +244,165 @@ export interface Classified {
 }
 
 export function classify(node: Node, scope: Scope, access: Access): Classified {
-  return classifyIn(node, scope, access, new Set())
-}
-
-function classifyIn(node: Node, scope: Scope, access: Access, composing: Set<Node>): Classified {
   const followed = followConst(node, scope)
-  return {
-    kind: prove(node, scope, followed, access, composing),
-    node: followed.node,
-    scope: followed.scope,
-    via: followed.via,
-    asConst: followed.asConst,
-  }
+  const { node: end, scope: endScope, via, asConst } = followed
+  // the object an expression ends at has its own values read one by one (`argumentKeys`): its presence is not theirs
+  const own = end.type === 'ObjectExpression' ? end : undefined
+  const kind = heldSource(node, scope, access, own)
+    ? 'changed'
+    : proof(node, scope, access, followed)
+  return { kind, node: end, scope: endScope, via, asConst }
 }
 
-function prove(
+/** What the grammar (a) to (c) proves of an expression that nothing holds. */
+function proof(
   node: Node,
   scope: Scope,
-  { node: end, scope: endScope, followed, bases, via }: Followed,
   access: Access,
-  composing: Set<Node>
-): Classified['kind'] {
-  const once = (b: Binding): boolean => access(b) === 'once'
-  if (via === 'member') {
-    // a member read out of an object that something else may have changed is the value the object had when it was
-    // written, whatever that was: a primitive, an object, a parameter
-    if (!bases.every(once)) return 'changed'
-    // (c), or the member of an object a computed key may have replaced it in
-    const member = directMember(node, scope, access)
-    if (member !== 'opaque') return member
-    // an alias of the object that something else reads may have changed it too
-    if (end.type === 'ObjectExpression' && !followed.every(once)) return 'changed'
-    return composite(end, endScope, access, composing)
-  }
+  { node: end, scope: endScope, followed, via }: Followed
+): 'literal' | 'opaque' {
+  if (via === 'member') return directMember(node, scope)
   if (isPrimitive(end, endScope)) {
     return followed.every((b) => access(b) !== 'public') ? 'literal' : 'opaque'
   }
-  if (end.type === 'ObjectExpression') return followed.every(once) ? 'literal' : 'changed'
-  return composite(end, endScope, access, composing)
+  return end.type === 'ObjectExpression' ? 'literal' : 'opaque'
+}
+
+/** Whether an expression may be an object or an array: a literal of one, or a conditional or `||` / `??` with one. */
+function mayBeObject(node: Node, scope: Scope, seen = new Set<Node>()): boolean {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (seen.has(n)) return false
+  seen.add(n)
+  switch (n.type) {
+    case 'ObjectExpression':
+    case 'ArrayExpression':
+      return true
+    case 'ConditionalExpression':
+      return mayBeObject(n.consequent, s, seen) || mayBeObject(n.alternate, s, seen)
+    case 'LogicalExpression':
+      return mayBeObject(n.left, s, seen) || mayBeObject(n.right, s, seen)
+    default:
+      return false
+  }
 }
 
 /**
- * A template or a conditional is no proof, and it is `changed` when a substitution or a branch is: the candidates the
- * scanner reads out of it are what those parts were written as. Nothing else resolves into candidates (concatenation,
- * a call), so nothing else has parts to read.
+ * The expressions an expression is made of that are evaluated when it is: its operands, with a function, a class or a
+ * type left alone (the body runs later, and a type is no value) and a call or a `new` too (nothing the scanner reads
+ * comes out of a result, so what its arguments hold does not reach it).
  */
-function composite(
-  end: Node,
+function parts(node: Node): Node[] {
+  switch (node.type) {
+    case 'MemberExpression':
+      return node.computed ? [node.object, node.property] : [node.object]
+    case 'Property':
+      return node.computed ? [node.value, node.key] : [node.value]
+    case 'ArrowFunctionExpression':
+    case 'FunctionExpression':
+    case 'ClassExpression':
+    case 'CallExpression':
+    case 'NewExpression':
+      return []
+    default:
+      return (visitorKeys[node.type] ?? []).flatMap((key) => {
+        const child: unknown = node[key]
+        return (Array.isArray(child) ? child : [child]).filter(isNode)
+      })
+  }
+}
+
+/**
+ * A property's key where it is written as such (`provenProperty`): an identifier, a literal or an inline string literal in
+ * brackets. `undefined` for any other computed key, which may name anything.
+ */
+function writtenKey(p: Node, scope: Scope): string | undefined {
+  return p.computed ? inlineString(p.key as Node) : propertyKey(p, scope)
+}
+
+/**
+ * Whether the value of an expression is read out of something that may have changed since it was written: an object or
+ * an array (a literal, or reached through a spread or a member of one) that a `const` binding holds and that something
+ * else reads, exports or another file holds (`access` is not `once`: it may be changed before the request runs). Every
+ * part of the expression is walked (`parts`), and a binding it reads is followed to its initializer, so the shape that
+ * hides the source does not matter: a conditional, a spread, an alias, a computed key or member, a template. A parameter,
+ * a `let`, an annotated binding, a call result and an imported or exported primitive are no source: the scanner does not
+ * see what they hold, or it cannot change.
+ *
+ * Two cuts keep what the scanner does not read out of the walk. `own` is the object literal the expression ends at,
+ * whose values are read one by one by the caller: only its spreads and computed keys are walked, as the presence of a
+ * value is not the contents of the object that holds it (`{ config: shared }` sends `config` whatever `shared` becomes).
+ * `demand` is the property a member reads out of an object literal: only the properties that may write it are walked,
+ * back to the last plain write of it, so a sibling value does not make the member held (`cfg.b` of `{ a: shared, b: 1 }`),
+ * and a write that follows a held computed key wins over it.
+ */
+function heldSource(
+  node: Node,
   scope: Scope,
   access: Access,
-  composing: Set<Node>
-): Classified['kind'] {
-  const parts: Node[] =
-    end.type === 'TemplateLiteral'
-      ? (end.expressions as Node[])
-      : end.type === 'ConditionalExpression'
-        ? [end.consequent as Node, end.alternate as Node]
-        : []
-  if (parts.length === 0 || composing.has(end)) return 'opaque'
-  composing.add(end)
-  try {
-    return parts.some((p) => classifyIn(p, scope, access, composing).kind === 'changed')
-      ? 'changed'
-      : 'opaque'
-  } finally {
-    composing.delete(end)
+  own: Node | undefined,
+  seen = new Map<Binding, Set<string | undefined>>(),
+  demand?: string
+): boolean {
+  const next = (n: Node, d?: string): boolean => heldSource(n, scope, access, own, seen, d)
+  const b = node.type === 'Identifier' ? constBinding(node, scope) : namespaceExport(node, scope)
+  if (b) {
+    const demands = seen.get(b) ?? new Set<string | undefined>()
+    seen.set(b, demands)
+    if (demands.has(demand)) return false
+    demands.add(demand)
+    const init = b.init as Node
+    return (
+      (access(b) !== 'once' && mayBeObject(init, b.scope)) ||
+      heldSource(init, b.scope, access, own, seen, demand)
+    )
   }
+  // a wrapper reads its expression, a type is no value
+  if (
+    node.type.startsWith('TS') ||
+    node.type === 'ParenthesizedExpression' ||
+    node.type === 'ChainExpression'
+  ) {
+    return isNode(node.expression) && next(node.expression, demand)
+  }
+  if (node.type === 'MemberExpression') {
+    const key = staticKey(node)
+    return next(node.object, key) || (key === undefined && node.computed && next(node.property))
+  }
+  const properties = node.type === 'ObjectExpression' ? (node.properties as Node[]) : []
+  if (node === own) {
+    return properties.some((p) =>
+      p.type === 'SpreadElement' ? next(p.argument) : p.computed && next(p.key)
+    )
+  }
+  if (demand !== undefined && node.type === 'ObjectExpression') {
+    for (const p of [...properties].reverse()) {
+      const key = p.type === 'Property' ? writtenKey(p, scope) : undefined
+      if (key !== undefined && key !== demand) continue
+      if (p.type === 'SpreadElement') {
+        if (next(p.argument, demand)) return true
+      } else if ((p.computed && next(p.key)) || next(p.value)) {
+        return true
+      }
+      if (key === demand) return false
+    }
+    return false
+  }
+  return parts(node).some((operand) => next(operand))
 }
 
 /**
  * (c): `node` reads a property that an object literal writes itself and whose value is written as a primitive literal,
- * out of an object literal that is (b), not out of a member read. `changed` when a computed key that is not a constant
- * string and that something else holds may have replaced it; `opaque` for any other member (`provenProperty`).
+ * out of an object literal that is (b), not out of a member read: `literal`; any other member is `opaque`
+ * (`provenProperty`).
  */
-function directMember(node: Node, scope: Scope, access: Access): Classified['kind'] {
+function directMember(node: Node, scope: Scope): 'literal' | 'opaque' {
   const member = unwrapValue(node)
   if (member.type !== 'MemberExpression') return 'opaque'
   const key = staticKey(member)
   if (key === undefined) return 'opaque'
   const object = followConst(member.object as Node, scope)
   if (object.node.type !== 'ObjectExpression' || object.via === 'member') return 'opaque'
-  const p = provenProperty(object.node, object.scope, key, access)
-  if (p === 'changed') return 'changed'
+  const p = provenProperty(object.node, object.scope, key)
   return p !== 'absent' && p !== 'unknown' && isPrimitive(p.value, p.scope) ? 'literal' : 'opaque'
 }
 
@@ -352,17 +433,15 @@ export function provenUndefined(node: Node, scope: Scope, access: Access): boole
 
 /**
  * Whether what a value follows to (`classify`) may be `undefined` where it is written, by its form: an array, an object,
- * a function, a string, a number, a `new` and the operators that make one never are, and anything else (a name, a call,
- * a conditional, `??`, `await`, `as T`) may be. A value the scanner does not prove (`opaque`) is sent when it is not
- * (`argumentKeys`): its presence is what is written, as it was before the proof grammar closed.
+ * a `new`, a string, a number and the operators that make one never are, and anything else (a name, a member, a call, a
+ * conditional, `??`, `await`, `as T`) may be. A function is no value the request sends (`callable`), so it is not asked
+ * here. A value the scanner does not prove is sent when it is not (`argumentKeys`): its presence is what is written, as
+ * it was before the proof grammar closed.
  */
 function mayBeUndefined(n: Node): boolean {
   switch (n.type) {
     case 'ArrayExpression':
     case 'ObjectExpression':
-    case 'ArrowFunctionExpression':
-    case 'FunctionExpression':
-    case 'ClassExpression':
     case 'NewExpression':
     case 'TemplateLiteral':
     case 'BinaryExpression':
@@ -501,12 +580,21 @@ export function explainUnresolved(node: Node, scope: Scope, depth = 0): string {
   }
 }
 
+/** The computed keys being resolved up the stack: `const a = { [a.k]: 1 }` reads its own key to name its own member. */
+const resolvingKeys = new Set<Node>()
+
 /** A property's key as a string, `undefined` for computed keys that don't resolve to exactly one string. */
 export function propertyKey(prop: Node, scope: Scope): string | undefined {
   const key = prop.key as Node
   if (prop.computed) {
-    const values = resolveStrings(key, scope)
-    return values?.length === 1 ? values[0] : undefined
+    if (resolvingKeys.has(key)) return undefined
+    resolvingKeys.add(key)
+    try {
+      const values = resolveStrings(key, scope)
+      return values?.length === 1 ? values[0] : undefined
+    } finally {
+      resolvingKeys.delete(key)
+    }
   }
   if (key.type === 'Identifier') return key.name
   if (key.type === 'Literal') return String(key.value)
@@ -538,28 +626,57 @@ export interface Sent {
   maybe: string[]
   /** Where the object may differ from what is written when the request is sent, if anywhere */
   unstable?: Node
+  /**
+   * Whether anything is sent, when `keys` is `null` because a key cannot be named (`{ [f()]: v }`): what every property
+   * is written to send (`presence`) says it, whatever the names are. Absent for any other object.
+   */
+  sends?: 'none' | 'maybe' | 'sure'
+}
+
+type Presence = 'sure' | 'maybe' | 'absent'
+
+const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'ClassExpression'])
+
+/**
+ * Whether a property is sent, read from the way it is written and nothing else (evidence that its source is held adds a
+ * warning, never a different answer). A value is sent for sure when it is a primitive literal that is not `undefined`
+ * (`literal`, or an alias of one), an object or an array, a template, or another form that is never `undefined`
+ * (`mayBeUndefined`: a binary or unary operator, a `new`). It is absent when it is written `undefined` (the SDK drops
+ * it). Anything else may be either: a conditional or a logical expression, a name, a parameter, a member, a call, a value
+ * the scanner does not see, a getter, and a function (a method too), which the serialization drops.
+ * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function are planned for
+ * both key sets, though the member may be sent as written.
+ */
+function presence(value: Classified | undefined, callable: boolean): Presence {
+  if (!value || callable) return 'maybe'
+  if (value.kind !== 'opaque' && isUndefinedLiteral(value.node, value.scope)) return 'absent'
+  if (value.kind === 'literal') return 'sure'
+  // what is written is sent unless it may be `undefined`. A member read out of an object the scanner does not prove is not
+  // what is written there: the property it reads may be undefined
+  return (value.kind === 'opaque' && value.via === 'member') || mayBeUndefined(value.node)
+    ? 'maybe'
+    : 'sure'
 }
 
 /**
  * The keys an rpc `args` object (or a `match` object) serializes. The SDK drops a key whose value is `undefined` from
- * the request, so a key written `undefined` is absent, a key with a literal value (`classify`: a primitive, an object
- * literal, a member of one) is sent for sure, and a key whose value the scanner does not prove (`opaque`) is sent for
- * sure unless what is written may be `undefined` (`mayBeUndefined`): the scanner has no types, so a parameter, a call,
- * an import or a `let` may hold `undefined`, an array or an object may not. A value read out of an object that
- * something else may have changed (`changed`) is planned as written, absent when it was written `undefined`, with the
- * warning that the object may differ. The keys are unknown (`keys` is `null`) when the object is not an object literal
- * the scanner reads (a parameter, an annotated `const`, a call), has a spread, or has a computed key that does not
- * resolve to one string.
+ * the request, so a key written `undefined` is absent, and the other keys are sent for sure or may be (`presence`: what
+ * is written says, and the scanner has no types, so a parameter, a call, an import or a `let` may hold `undefined`, an
+ * array or an object may not). The keys are unknown (`keys` is `null`) when the object is not an object literal the
+ * scanner reads (a parameter, an annotated `const`, a call), has a spread, or has a computed key that does not resolve to
+ * one string; with a key that cannot be named only, `sends` says whether anything is sent all the same.
  *
  * The keys are a candidate where `unstable` is set, the object literal as it is written: a POST request keeps the
  * object it is given and serializes it when it runs, and `match` reads it when it is called, so a change of the object
  * before that moves the keys. `unstable` is the node where that may happen, the first of: the object itself when its
- * source is held (`changed`: a `const` that something else reads, an export, another file's); a value or a computed key
- * read out of an object something else holds (`changed`: what is written there may be gone); the object when its keys
- * are not known. An `opaque` value does not make it unstable: it is a maybe-key where it may be `undefined`, planned
- * for both, and so is every key of an `opaque` object (the object a member path reaches: nothing suggests a change, but
- * the scanner does not prove its contents). A caller that grades a request by the keys (a `match` that sends nothing,
- * the call an rpc answers with a row) must not take them for what is sent there, and warns.
+ * source is held (`changed`: an object that something else reads, an export, another file's, reached through whatever
+ * shape: `heldSource`); a computed key that is; a value that is, where it is not sent for sure (what is written there may
+ * be gone, or may have appeared: `{ p: opts.p }`, `{ p: on ? opts.p : 1 }`); a function (a method too: it is dropped, and
+ * what the object holds is not what is written); the object when its keys are not known. An `opaque` value does not make
+ * it unstable: it is a maybe-key where it may be `undefined`, planned for both, and so is every key of an `opaque`
+ * object (the object a member path reaches: nothing suggests a change, but the scanner does not prove its contents). A
+ * caller that grades a request by the keys (a `match` that sends nothing, the call an rpc answers with a row) must not
+ * take them for what is sent there, and warns.
  *
  * Precision loss: an object read again is unstable though the read may not change it.
  */
@@ -567,38 +684,42 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
   const object = classify(node, scope, access)
   const unknown: Sent = { keys: null, maybe: [], unstable: node }
   if (object.node.type !== 'ObjectExpression') return unknown
-  // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
   let unstable = object.kind === 'changed' ? node : undefined
-  const sent = new Map<string, 'sure' | 'maybe' | 'absent'>()
+  const sent = new Map<string, Presence>()
+  const every: Presence[] = []
+  let unnamed = false
   for (const p of object.node.properties as Node[]) {
     if (p.type !== 'Property') return unknown
     if (p.computed && classify(p.key as Node, object.scope, access).kind === 'changed') {
       unstable ??= p.key as Node
     }
-    const key = propertyKey(p, object.scope)
-    if (key === undefined) return { keys: null, maybe: [], ...(unstable ? { unstable } : {}) }
     // a getter or a method is not a value the scanner reads
     const value =
       p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
-    // a held object whose own presence is the value (`{ config: shared }`) is there whatever changes its contents
-    if (value?.kind === 'changed' && value.via === 'member') unstable ??= p.value as Node
+    const callable = p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type))
+    // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
+    const state = object.kind === 'opaque' ? 'maybe' : presence(value, callable)
+    // a held source is no warning where the value is the held object (`{ config: shared }` is sent whatever `shared`
+    // holds), and is one where the value is read out of it: a member is what the holder may have replaced, even where it
+    // is written as a literal, and a value that may be `undefined` is not what the key says
+    if (callable || (value?.kind === 'changed' && (state !== 'sure' || value.via === 'member'))) {
+      unstable ??= p.value as Node
+    }
+    every.push(state)
+    const key = propertyKey(p, object.scope)
+    if (key === undefined) unnamed = true
     // the last write of a key wins
-    sent.set(
-      key,
-      object.kind === 'opaque' || !value
-        ? 'maybe'
-        : value.kind === 'opaque'
-          ? // what is written is sent unless it may be `undefined`: its value is unproven, its presence is not. A member
-            // read is not what is written there: the property it reads may be undefined
-            value.via === 'member' || mayBeUndefined(value.node)
-            ? 'maybe'
-            : 'sure'
-          : isUndefinedLiteral(value.node, value.scope)
-            ? 'absent'
-            : 'sure'
-    )
+    else sent.set(key, state)
   }
-  const keysOf = (keep: (v: 'sure' | 'maybe' | 'absent') => boolean): string[] =>
+  if (unnamed) {
+    const sends = every.every((v) => v === 'absent')
+      ? 'none'
+      : every.every((v) => v === 'sure')
+        ? 'sure'
+        : 'maybe'
+    return { keys: null, maybe: [], sends, ...(unstable ? { unstable } : {}) }
+  }
+  const keysOf = (keep: (v: Presence) => boolean): string[] =>
     [...sent]
       .filter(([, v]) => keep(v))
       .map(([k]) => k)
@@ -641,42 +762,41 @@ export function treeColumns(node: Node, scope: Scope, seen = new Set<Node>()): s
 /** How many spreads deep `objectProperty` follows an object before it gives up (`const a = { ...a }` has no end). */
 const SPREAD_DEPTH = 8
 
+/** The string a string literal written in place is (`'get'`, `'get' as const`). */
+function inlineString(node: Node): string | undefined {
+  const n = unwrapValue(node)
+  return n.type === 'Literal' && typeof n.value === 'string' ? n.value : undefined
+}
+
 /**
- * The property of an object literal that (c) may read (`classify`): the last write wins, and only a key the scanner
- * proves is a key. A key written as an identifier or a literal is one, and so is a computed key that is a constant string
- * (`provenString`). A spread, or a computed key that is not proven, may write `name` (or may have replaced it), so the
- * property is `unknown` until a plain write of `name` follows it: that write is definite. It is `changed` when the key
- * that may replace it is held (`classify`: a member of an object something else reads), so that the value written here
- * may be gone. `absent` only when nothing may have written `name`. `objectProperty` reads the candidate instead.
+ * The property of an object literal that (c) may read (`classify`) and that an option is read from: the last write wins,
+ * and only a key that is written as such is a key. A key written as an identifier or a literal is one, and so is a
+ * computed key that is an inline string literal (`{ ['get']: true }`). Any other computed key, a constant read through a
+ * member or an alias included, is not: TypeScript types it as `string` or as the literal it is by rules the AST does not
+ * tell, so it may name anything. A spread, or a computed key that is not an inline string, may write `name` (or may have
+ * replaced it), so the property is `unknown` until a plain write of `name` follows it: that write is definite. `absent`
+ * only when nothing may have written `name`. `objectProperty` reads the candidate instead.
+ * Precision loss: a computed key that is a constant (`[k]` of `const k = 'get'`) is not proven.
  */
 export function provenProperty(
   node: Node,
   scope: Scope,
-  name: string,
-  access: Access
-): { value: Node; scope: Scope } | 'absent' | 'unknown' | 'changed' {
+  name: string
+): { value: Node; scope: Scope } | 'absent' | 'unknown' {
   const { node: n, scope: s } = followConst(node, scope)
   if (n.type !== 'ObjectExpression') return 'unknown'
   let found: { value: Node; scope: Scope } | undefined
   let unsure = false
-  let held = false
   for (const p of n.properties as Node[]) {
-    const key =
-      p.type !== 'Property'
-        ? undefined
-        : p.computed
-          ? provenString(p.key as Node, s, access)
-          : propertyKey(p, s)
+    const key = p.type === 'Property' ? writtenKey(p, s) : undefined
     if (key === undefined) {
       found = undefined
       unsure = true
-      held ||= p.type === 'Property' && classify(p.key as Node, s, access).kind === 'changed'
     } else if (key === name) {
       found = { value: p.value as Node, scope: s }
-      held = false
     }
   }
-  return found ?? (unsure ? (held ? 'changed' : 'unknown') : 'absent')
+  return found ?? (unsure ? 'unknown' : 'absent')
 }
 
 /**

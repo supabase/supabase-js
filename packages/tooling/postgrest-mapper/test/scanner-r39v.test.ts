@@ -401,17 +401,18 @@ describe('F11: presence is what is written, whatever the value proves', () => {
     expect(target.maybe).toEqual(['b', 'c', 'd', 'e', 'f', 'g', 'h'])
   })
 
-  it('sends an alias of an array, an object, a function and a template for sure', () => {
+  // round 41 (F12): a function is dropped by the serialization, so it is no key that is sent for sure (scanner-r41v)
+  it('sends an alias of an array, an object and a template for sure', () => {
     const r = scan(
       program(
         'const list = [1]',
         'function f(x: number) {',
-        "  supabase.rpc('s106_pick', { a: list, b: { x }, c: () => x, d: `${x}`, e: x + 1, g: -x, h: new Date() })",
+        "  supabase.rpc('s106_pick', { a: list, b: { x }, d: `${x}`, e: x + 1, g: -x, h: new Date() })",
         '}'
       )
     )
     const target = targetOf(r)
-    expect(target.keys).toEqual(['a', 'b', 'c', 'd', 'e', 'g', 'h'])
+    expect(target.keys).toEqual(['a', 'b', 'd', 'e', 'g', 'h'])
     expect(target.maybe).toBeUndefined()
   })
 
