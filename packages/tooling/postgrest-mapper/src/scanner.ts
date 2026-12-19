@@ -84,8 +84,10 @@ interface Chain {
   /**
    * Where a relation or schema name of the chain was read out of an object that something else holds (`holdsName`): the
    * request the chain starts is created later (`select`, `insert`, ...), so it warns from there when it is created.
+   * `'foreign'` when the object is in a module no walk covers (the module is not scanned): nothing there warns, so the
+   * use that creates the request does (`startHeld`).
    */
-  held?: number
+  held?: number | 'foreign'
 }
 /**
  * The select strings an argument stands for. No argument, or one that is `undefined` for sure (`provenUndefined`: an
@@ -225,8 +227,9 @@ const RESULT_METHODS: ReadonlySet<string> = new Set(['then', 'catch', 'finally']
 const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(['all', 'allSettled', 'race', 'any'])
 
 /**
- * The filters whose column the consumer narrows the row type on (`eq`, `in`, `is`, `not`): the column is part of what
- * the type says, so one that may differ from what is written is a warning where the others have no such effect.
+ * The filters whose column the consumer narrows the row type on (`eq`, `in`, `is`, `not`): the column, and the operands
+ * that make the fact (the value, the operator of `not`), are part of what the type says, so one that may differ from
+ * what is written is a warning where the others have no such effect.
  */
 const NARROWING_METHODS: ReadonlySet<string> = new Set(['eq', 'in', 'is', 'not'])
 
@@ -569,7 +572,9 @@ export class FileScanner {
     private readonly acc: Accumulator,
     private readonly graph: ModuleGraph,
     private readonly fileName: string,
-    private readonly options: ScanOptions
+    private readonly options: ScanOptions,
+    /** The files of this scan: each one walks what it holds, so the modules the graph loads besides are not */
+    private readonly walked: ReadonlySet<string>
   ) {
     this.lines = new LineIndex(graph.module(fileName)!.sourceText)
   }
@@ -736,7 +741,7 @@ export class FileScanner {
       case 'rpc': {
         if (!args[0]) return recv
         // the request starts here: a held schema name before it warned for it (`holdsName`)
-        if (recv.held !== undefined) this.warned.warn(call, recv.held)
+        this.startHeld(call, recv.held)
         const names = resolveStrings(args[0], scope)
         const a = args[1]
         const sent: Sent =
@@ -790,7 +795,22 @@ export class FileScanner {
       case 'delete': {
         if (recv.root?.type !== 'relation') return recv
         const created = recv.request ?? call
-        if (!recv.request && recv.held !== undefined) this.warned.warn(created, recv.held)
+        if (!recv.request) this.startHeld(created, recv.held)
+        // the count option changes the response of the request (`MutM`), as the options of a select do
+        const at = name === 'delete' ? 0 : 1
+        const optionsArg = spreadUpTo(args, at) ?? args[at]
+        if (
+          optionsArg &&
+          recv.root.names &&
+          scope.file === this.fileName &&
+          optionsEvidence(optionsArg, scope, this.access).unstable
+        ) {
+          this.warn(
+            optionsArg,
+            created,
+            `the options of ${name} may differ from what is written: the response of the request is not seen`
+          )
+        }
         return {
           ...recv,
           root: { ...recv.root, method: MUTATION_METHODS[name] },
@@ -802,7 +822,7 @@ export class FileScanner {
         if (!recv.root) return recv
         const select = selectValues(args[0], scope, this.access)
         const request = recv.request ?? call
-        if (!recv.request && recv.held !== undefined) this.warned.warn(request, recv.held)
+        if (!recv.request) this.startHeld(request, recv.held)
         if (
           args[0] &&
           select &&
@@ -841,21 +861,38 @@ export class FileScanner {
   /**
    * The position a relation or schema name read out of an object that something else holds warns at (`classify`:
    * `changed`), as the function name of `rpc` does; `before` when an earlier name of the chain already did. The names
-   * are still planned as written (precision loss: what the object holds now is not seen).
+   * are still planned as written (precision loss: what the object holds now is not seen). An object of another module
+   * warns in that module's own walk when it has one (`walked`); when it has none the chain carries `'foreign'` and the
+   * use that creates the request warns (`startHeld`).
    */
-  private holdsName(arg: Node | undefined, scope: Scope, what: string, before: number | undefined) {
-    if (
-      !arg ||
-      scope.file !== this.fileName ||
-      classify(arg, scope, this.access).kind !== 'changed'
-    )
-      return before
+  private holdsName(
+    arg: Node | undefined,
+    scope: Scope,
+    what: string,
+    before: Chain['held']
+  ): Chain['held'] {
+    if (!arg || classify(arg, scope, this.access).kind !== 'changed') return before
+    if (scope.file !== this.fileName)
+      return !scope.file || this.walked.has(scope.file) ? before : (before ?? 'foreign')
     this.warn(
       arg,
       undefined,
       `the ${what} may differ from what is written: it is read out of an object that something else holds`
     )
-    return Math.min(arg.start, before ?? arg.start)
+    return typeof before === 'number' ? Math.min(arg.start, before) : arg.start
+  }
+
+  /** The request a chain with a held name creates warns from the name (`holdsName`), or from its creation for a foreign one */
+  private startHeld(request: Node, held: Chain['held']): void {
+    if (held === 'foreign') {
+      this.warn(
+        request,
+        request,
+        'a relation or schema name of the builder is read out of an object that something else holds, in a module the scan does not walk'
+      )
+    } else if (held !== undefined) {
+      this.warned.warn(request, held)
+    }
   }
 
   private targets(chain: Chain): PlanTarget[] {
@@ -1434,13 +1471,22 @@ export class FileScanner {
     })
   }
 
+  /** Whether a stable options object (`tableStable`) names a table: a `referencedTable` (`foreignTable`) that is not undefined */
+  private namesTable(options: Node, scope: Scope): boolean {
+    return ['referencedTable', 'foreignTable'].some((name) => {
+      const p = provenProperty(options, scope, name, this.access)
+      return typeof p === 'object' && !provenUndefined(p.value, p.scope, this.access)
+    })
+  }
+
   /**
    * An `escaped-builder` warning at each piece of evidence of a filter call that may differ from what is written, on a
    * traced builder: the column of a filter that is not a constant string, the `referencedTable` option or the options
    * object that is not stable, a `match` object that is not (`matchEvidence`), a spread at or before the position of an
    * option (`spreadUpTo`: the option is not where it is written, or is not written). Each could name an embed the request
    * filters, which neither the builder's type nor the keys the scanner reads say; what the scanner finds out about the
-   * request from there on is no finding (`warn`). The column of an `order` is not a filter and is left alone.
+   * request from there on is no finding (`warn`). The column of a root `order` is not a filter and is left alone;
+   * through a `referencedTable` the consumer keeps the embedded rows on it, so a held one warns.
    * A spread in the place of the column of a filter warns whatever the select: it stands for any number of values. A
    * column that is not a constant, and a computed `match` key, warn only where a select of the request may name an
    * embed, which is known once the walk is over (`decideWarnings`): a column outside one cannot reach an embedded
@@ -1463,6 +1509,41 @@ export class FileScanner {
       if (spread) warn(spread, 'a spread may hold the referencedTable option or move it')
       else if (options && !this.tableStable(options, scope)) {
         warn(options, differs('the referencedTable option'))
+      } else if (
+        name === 'order' &&
+        args[0] &&
+        options &&
+        this.namesTable(options, scope) &&
+        classify(args[0], scope, this.access).kind === 'changed'
+      ) {
+        // the consumer keeps the embedded row only if the order entry for this column removes none (`OrderFacts`): the
+        // column it is planned for is the one written, which the object that something else holds may have changed
+        this.warn(
+          args[0],
+          recv.request,
+          'the column of `order` may differ from what is written: it is read out of an object that something else holds, and the consumer keeps the embedded rows on it'
+        )
+      }
+    }
+    if (NARROWING_METHODS.has(name) && args[0]?.type !== 'SpreadElement') {
+      // the operands the consumer's fact is made of (`NotNullFact`, `EqFact`, `ColFact`): the value of `eq`, `in` and
+      // `is` (the elements of a list), the operator and the value of `not`; the other filters narrow nothing
+      for (const [i, operand] of args.slice(1, name === 'not' ? 3 : 2).entries()) {
+        // a spread stands for operands the scanner does not read (precision loss: it does not warn, as the column
+        // of a filter with a spread value does not)
+        if (operand.type === 'SpreadElement') break
+        const { kind, node, scope: s } = classify(operand, scope, this.access)
+        const parts = node.type === 'ArrayExpression' ? (node.elements as (Node | null)[]) : []
+        const held =
+          kind === 'changed' ||
+          parts.some((e) => e && classify(e, s, this.access).kind === 'changed')
+        if (held) {
+          this.warn(
+            operand,
+            recv.request,
+            `the ${name === 'not' && i === 0 ? 'operator' : 'value'} of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer narrows on it`
+          )
+        }
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
@@ -2299,9 +2380,10 @@ function scanInto(
   acc: Accumulator,
   graph: ModuleGraph,
   fileName: string,
-  options: ScanOptions
+  options: ScanOptions,
+  walked: ReadonlySet<string>
 ): void {
-  new FileScanner(acc, graph, fileName, options).scan()
+  new FileScanner(acc, graph, fileName, options, walked).scan()
 }
 
 /** Scans one file. Syntax only: nothing is read from disk and nothing is type-checked. */
@@ -2326,6 +2408,7 @@ export function scanFiles(files: Iterable<SourceFile>, options: ScanOptions = {}
     graph.add(file.fileName, file.sourceText)
     names.push(file.fileName)
   }
-  for (const fileName of names) scanInto(acc, graph, fileName, options)
+  const walked = new Set(names)
+  for (const fileName of names) scanInto(acc, graph, fileName, options, walked)
   return finish(acc)
 }
