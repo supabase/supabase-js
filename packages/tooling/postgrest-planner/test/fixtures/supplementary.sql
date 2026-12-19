@@ -98,7 +98,17 @@ select jsonb_pretty(jsonb_build_object(
   ), '[]'),
   'foreignKeys', coalesce((
     select jsonb_agg(jsonb_build_object(
-      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated
+      'schema', n.nspname, 'table', c.relname, 'constraint', k.conname, 'validated', k.convalidated,
+      -- every pair is compared by the pg_catalog equality of one shared type (same rule as the mapper's acquisition)
+      'comparable', not exists (
+        select 1
+        from unnest(k.conkey, k.confkey, k.conpfeqop) as u(r, f, o)
+        left join pg_attribute ra on ra.attrelid = k.conrelid and ra.attnum = u.r
+        left join pg_attribute fa on fa.attrelid = k.confrelid and fa.attnum = u.f
+        left join pg_operator op on op.oid = u.o
+        where op.oid is null or op.oprnamespace <> 'pg_catalog'::regnamespace
+          or ra.atttypid is distinct from fa.atttypid
+          or op.oprleft is distinct from ra.atttypid or op.oprright is distinct from ra.atttypid)
     ) order by n.nspname, c.relname, k.conname)
     from pg_constraint k
     join pg_class c on c.oid = k.conrelid

@@ -32,7 +32,13 @@ const CALLS = [
   's92_gts',
   's92_gts_array',
 ]
-const SOURCE = CALLS.map((f) => `supabase.rpc('${f}')`).join('\n') + '\n'
+// the overloads the one-argument call is ambiguous between (migration 92): only the call with both arguments reaches a body
+const TWO_ARGUMENTS = ['s92_ovl', 's92_ovl_t']
+const SOURCE =
+  [
+    ...CALLS.map((f) => `supabase.rpc('${f}')`),
+    ...TWO_ARGUMENTS.map((f) => `supabase.rpc('${f}', { p: 1, extra: 2 })`),
+  ].join('\n') + '\n'
 
 async function run(overrides: string): Promise<GenerateDeclarationsResult> {
   const p = await createTempProject(acquired, { 'src/app.ts': SOURCE, [OVERRIDES]: overrides })
@@ -59,6 +65,37 @@ function rowOf(text: string, name: string): string {
   const row = /row: (?:PgrstObject<\{ (.*?) \}>|(.*))\n/.exec(entryOf(text, `f|public|${name}|*`))
   expect(row).not.toBeNull()
   return (row![1] ?? row![2])!.trim()
+}
+
+/** The planned call of the function `name` with both its arguments (`keys: 'extra' | 'p'`), as printed: its `form` and `row` */
+function twoArgumentCall(text: string, name: string): string {
+  const call = /keys: 'extra' \| 'p'\n\s+method: 'POST'\n\s+form: '(\w+)'\n\s+row: (.*)\n/.exec(
+    entryOf(text, `f|public|${name}|*`)
+  )
+  expect(call).not.toBeNull()
+  return `${call![1]} ${call![2]}`
+}
+
+/** The `Returns` the generator publishes for the overload of `name` that takes `extra`, on one line */
+function twoArgumentReturns(text: string, name: string): string {
+  const start = text.indexOf(`\n        ${name}: `)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const m = /extra\?: number \| null\n\s+\}\n\s+Returns: ([\s\S]*?)\n\s+SetofOptions/.exec(
+    text.slice(start)
+  )
+  expect(m).not.toBeNull()
+  return m![1]!.replace(/\s+/g, ' ')
+}
+
+/** The `Returns` of the overload of `name` that takes `p` alone, on one line */
+function oneArgumentReturns(text: string, name: string): string {
+  const start = text.indexOf(`\n        ${name}: `)
+  expect(start).toBeGreaterThanOrEqual(0)
+  const m = /Args: \{\n\s+p: number \| null\n\s+\}\n\s+Returns: ([\s\S]*?)\n\s+SetofOptions/.exec(
+    text.slice(start)
+  )
+  expect(m).not.toBeNull()
+  return m![1]!.replace(/\s+/g, ' ')
 }
 
 /** The refusals of a declaration of `signature` */
@@ -195,6 +232,28 @@ describe('a certificate needs a call that resolves to the routine', () => {
     await expect(db.query('select * from public.s92_ovl(p => 1)')).rejects.toThrow(/not unique/)
     await expect(db.query('select * from public.s92_ovl_t(1)')).rejects.toThrow(/not unique/)
     expect((await db.query('select * from public.s92_ovl(1, 2)')).rows).toEqual([{ s92_ovl: 1 }])
+  })
+
+  it('plans the call with both arguments, whose body returns 1: a scalar set and a TABLE that are never NULL', async () => {
+    expect((await db.query('select * from public.s92_ovl(1, 2)')).rows).toEqual([{ s92_ovl: 1 }])
+    expect((await db.query('select * from public.s92_ovl_t(1, 2)')).rows).toEqual([{ v: 1 }])
+    expect(twoArgumentCall(plain.text, 's92_ovl')).toBe('rows number')
+    expect(twoArgumentCall(plain.text, 's92_ovl_t')).toBe('rows PgrstObject<{ v: number }>')
+    // the `Returns` of the same overload says the same, and the one-argument sibling (no call reaches it) keeps its NULL
+    expect(twoArgumentReturns(plain.text, 's92_ovl')).toBe('number[]')
+    expect(twoArgumentReturns(plain.text, 's92_ovl_t')).toBe('{ v: number }[]')
+    expect(oneArgumentReturns(plain.text, 's92_ovl')).toBe('(number | null)[]')
+    expect(oneArgumentReturns(plain.text, 's92_ovl_t')).toBe('{ v: number | null }[]')
+  })
+
+  it('keeps those results, and the `Returns` of the two-argument overload, under the declarations on the siblings', () => {
+    expect(twoArgumentCall(accepted.text, 's92_ovl')).toBe('rows number')
+    expect(twoArgumentCall(accepted.text, 's92_ovl_t')).toBe('rows PgrstObject<{ v: number }>')
+    expect(twoArgumentReturns(accepted.text, 's92_ovl')).toBe('number[]')
+    expect(twoArgumentReturns(accepted.text, 's92_ovl_t')).toBe('{ v: number }[]')
+    // the declaration is the one-argument overload's: only its `Returns` takes it
+    expect(oneArgumentReturns(accepted.text, 's92_ovl')).toBe('number[]')
+    expect(oneArgumentReturns(accepted.text, 's92_ovl_t')).toBe('{ v: number }[]')
   })
 
   it('accepts the declaration over an overload no call reaches (corrected acceptance: a valid declaration)', () => {

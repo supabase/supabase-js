@@ -944,6 +944,80 @@ describe('postgrest-planner', () => {
       expect(p.degraded).toContain('fk-validation:public.messages.messages_username_fkey')
     })
 
+    describe('which keys prove an embed, whichever way the catalog reaches `load`', () => {
+      type Key = { constraint: string; validated?: unknown; comparable?: unknown }
+      const url = '/messages?select=id,users(username),channels(id)'
+      const PROVEN = [
+        ['users', 'one', false, 'fk-proven', true],
+        ['channels', 'one', false, 'fk-proven', true],
+      ]
+      const UNPROVEN_USERS = [
+        ['users', 'one', true, 'fk-not-validated', false],
+        ['channels', 'one', false, 'fk-proven', true],
+      ]
+      /** The verdicts of `url` after `load` of the fixture with `change` applied to the key of `users`, by each route */
+      const routes = (
+        change: (key: Key) => void,
+        config: Record<string, unknown> = baseInput().config
+      ): unknown[][][] =>
+        ['object', 'json'].map((route) => {
+          const supp = JSON.parse(supplementaryText())
+          change(supp.foreignKeys.find((k: Key) => k.constraint === 'messages_username_fkey'))
+          const h = loaded(
+            planner.load({
+              config,
+              schema: baseInput().schema,
+              supplementary: route === 'object' ? supp : JSON.stringify(supp),
+            })
+          ).handle
+          try {
+            return embedsOf(plan(h, url)).map(verdict)
+          } finally {
+            planner.freeCache(h)
+          }
+        })
+
+      it('proves a validated key whose pair is compared by the equality of one type (`comparable`)', () => {
+        expect(routes(() => undefined)).toEqual([PROVEN, PROVEN])
+      })
+
+      it('does not prove a key the catalog does not say is comparable, or says is not (a direct load of acquired output)', () => {
+        // `comparable: false` is what acquisition says of a `text` key checked by `bpchar` equality (migration 94)
+        expect(routes((k) => (k.comparable = false))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        // absent evidence proves nothing
+        expect(routes((k) => delete k.comparable)).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+      })
+
+      it('reads only a flag that is exactly `true`', () => {
+        expect(routes((k) => (k.comparable = 'true'))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        expect(routes((k) => (k.validated = 'true'))).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+        expect(
+          routes((k) => {
+            k.validated = 'false'
+            k.comparable = true
+          })
+        ).toEqual([UNPROVEN_USERS, UNPROVEN_USERS])
+      })
+
+      it.each([
+        ['an unquoted name, last', 'public,extensions,pg_catalog'],
+        ['a quoted name of another case, first', '"PG_Catalog",public,extensions'],
+        ['a name among others, with blanks', 'public, pg_catalog ,extensions'],
+      ])('proves no key when `db-extra-search-path` names `pg_catalog`: %s', (_, path) => {
+        const config = { ...baseInput().config, 'db-extra-search-path': path }
+        const none = [
+          ['users', 'one', true, 'fk-not-validated', false],
+          ['channels', 'one', true, 'fk-not-validated', false],
+        ]
+        expect(routes(() => undefined, config)).toEqual([none, none])
+      })
+
+      it('keeps proving them when `pg_catalog` is only part of another name', () => {
+        const config = { ...baseInput().config, 'db-extra-search-path': 'public,my_pg_catalog' }
+        expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+      })
+    })
+
     it('does not prove a key of a table with children by ordinary inheritance, in a read or a write', () => {
       const supp = JSON.parse(supplementaryText())
       supp.inheritanceParents = [{ schema: 'public', name: 'messages' }]
@@ -2574,9 +2648,9 @@ describe('postgrest-planner', () => {
       for (const base of [null, '', ' ']) {
         entry.base = base
         const json = JSON.stringify(supp)
-        expect(
-          typed('public,extensions', '/cast_cases?select=mood_dom::text', json).types
-        ).toEqual([['text', null, true]])
+        expect(typed('public,extensions', '/cast_cases?select=mood_dom::text', json).types).toEqual(
+          [['text', null, true]]
+        )
         expect(typed('arr_a', '/cast_cases?select=mood_dom.count()', json)).toEqual({
           types: [[null, null, true]],
           degraded: ['aggregate:count'],

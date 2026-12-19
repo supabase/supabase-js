@@ -22021,204 +22021,238 @@
             "table": "user_notes",
             "schema": "personal",
             "validated": true,
+            "comparable": true,
             "constraint": "user_notes_author_fkey"
         },
         {
             "table": "user_notes",
             "schema": "personal",
             "validated": true,
+            "comparable": true,
             "constraint": "user_notes_personal_author_fkey"
         },
         {
             "table": "best_friends",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "best_friends_first_user_fkey"
         },
         {
             "table": "best_friends",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "best_friends_second_user_fkey"
         },
         {
             "table": "best_friends",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "best_friends_third_wheel_fkey"
         },
         {
             "table": "booking",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "booking_hotel_id_fkey"
         },
         {
             "table": "channel_details",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "channel_details_id_fkey"
         },
         {
             "table": "collections",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "collections_parent_id_fkey"
         },
         {
             "table": "fc_projects",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "fc_projects_org_id_fkey"
         },
         {
             "table": "inh_part_projects",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "inh_part_projects_org_id_fkey"
         },
         {
             "table": "inh_part_projects_low",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "inh_part_projects_org_id_fkey"
         },
         {
             "table": "inh_projects",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "inh_projects_org_id_fkey"
         },
         {
             "table": "json_table",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "json_table_peer_id_fkey"
         },
         {
             "table": "lab",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "lab_main_fkey"
         },
         {
             "table": "lab",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "lab_parent_fkey"
         },
         {
             "table": "messages",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "messages_channel_id_fkey"
         },
         {
             "table": "messages",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "messages_username_fkey"
         },
         {
             "table": "product_categories",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "product_categories_category_id_fkey"
         },
         {
             "table": "product_categories",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "product_categories_product_id_fkey"
         },
         {
             "table": "s15_subscriptions",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s15_subscriptions_org_id_fkey"
         },
         {
             "table": "s18_invoices",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s18_invoices_plan_id_fkey"
         },
         {
             "table": "s18_orgs",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s18_orgs_account_id_fkey"
         },
         {
             "table": "s18_plans",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s18_plans_org_id_fkey"
         },
         {
             "table": "s20_notes",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s20_notes_account_id_fkey"
         },
         {
             "table": "s28_books",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s28_books_author_id_fkey"
         },
         {
             "table": "s55_accounts",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s55_accounts_region_id_fkey"
         },
         {
             "table": "s55_orders",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s55_orders_account_id_fkey"
         },
         {
             "table": "s55_plain_orders",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s55_plain_orders_account_id_fkey"
         },
         {
             "table": "s69_notes",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s69_notes_account_id_fkey"
         },
         {
             "table": "s73_children",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s73_children_parent_id_fkey"
         },
         {
             "table": "s73_required_children",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s73_required_children_parent_id_fkey"
         },
         {
             "table": "s74_item",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "s74_item_owner_id_fkey"
         },
         {
             "table": "user_profiles",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "user_profiles_username_fkey"
         },
         {
             "table": "vo_branches",
             "schema": "public",
             "validated": true,
+            "comparable": true,
             "constraint": "vo_branches_project_id_fkey"
         }
     ],
