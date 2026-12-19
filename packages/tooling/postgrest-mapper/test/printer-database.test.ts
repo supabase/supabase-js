@@ -142,6 +142,7 @@ type F = SupabaseDatabase['public']['Functions']
 export type GetStatus = Expect<Equal<F['get_status'], {
   Args: { name_param: string | null }
   Returns: SupabaseDatabase['public']['Enums']['user_status'] | null
+  SetofOptions: { from: '*'; to: ''; isOneToOne: false; isSetofReturn: false; isScalar: true }
 }>>
 export type EchoAddress = Expect<Equal<F['echo_address'], {
   Args: { address: SupabaseDatabase['public']['CompositeTypes']['address'] | null }
@@ -178,15 +179,16 @@ export type TableOptions = Expect<Equal<F['get_username_and_status']['SetofOptio
   isSetofReturn: true
   isScalar: false
 }>>
-// ... and an array is the value of a function returning one, not a set
+// ... and an array is the value of a function returning one, not a set: one scalar, whatever its type
 export type ArrayOptions = Expect<Equal<F['int_array_upto']['SetofOptions'], {
   from: '*'
   to: ''
   isOneToOne: false
   isSetofReturn: false
+  isScalar: true
 }>>
-// a function that returns one value says nothing of the kind
-export type NoOptions = Expect<Equal<'SetofOptions' extends keyof F['get_status'] | keyof F['void_func'] ? true : false, false>>
+// a function that returns a row or nothing says nothing of the kind
+export type NoOptions = Expect<Equal<'SetofOptions' extends keyof F['echo_address'] | keyof F['void_func'] ? true : false, false>>
 // a function of a table row takes the composite value, or NULL
 type UserRow = SupabaseDatabase['public']['Tables']['users']['Row']
 export type RowArg = Expect<Equal<F['get_user_messages']['Args'], { user_row: { [K in keyof UserRow]: (K extends 'data' ? JsonIn : UserRow[K]) | null } | null }>>

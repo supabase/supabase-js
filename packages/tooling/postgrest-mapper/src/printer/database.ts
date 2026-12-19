@@ -317,13 +317,15 @@ export function printDatabase(input: PrintDatabaseInput): string {
         { name: 'to', type: quote(relation) },
         { name: 'isOneToOne', type: 'false' },
         { name: 'isSetofReturn', type: String(isSetofReturn) },
-        // What the set is, said by the descriptor (the form the planner reads too, `scalar: true` of a planned call) and
-        // not left to the consumer to guess from the type of `Returns`, which a declaration of the result can change: a
-        // `jsonb` set declared `{ a: number }` still answers `{"pgrst_scalar":{"a":1}}` for `single()`. A set of rows
-        // (a table, a composite, `RETURNS TABLE`) is not one.
-        ...(isSetofReturn
-          ? [{ name: 'isScalar', type: String(r.result.form === 'setof-scalar') }]
-          : []),
+        // What the result is, said by the descriptor (the form the planner reads too, `scalar: true` of a planned call)
+        // and not left to the consumer to guess from the type of `Returns`, which a declaration of the result can change:
+        // a `jsonb` set declared `{ a: number }` still answers `{"pgrst_scalar":{"a":1}}` for `single()`, and a `jsonb`
+        // function declared `number[]` answers one value, `[1]`. True for a set of scalars and for one scalar (an array
+        // is its value, not rows), false for a set of rows (a table, a composite, `RETURNS TABLE`).
+        {
+          name: 'isScalar',
+          type: String(r.result.form === 'setof-scalar' || r.result.form === 'single-scalar'),
+        },
       ],
       indent
     )

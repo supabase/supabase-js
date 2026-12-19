@@ -640,12 +640,15 @@ For a client typed with a `Database` the planner did not describe, the call is r
 Generated function metadata carries `SetofOptions` (regenerate types made before it was added): `Returns` alone cannot say
 whether an array is a set of values or the one value of a function that returns an array. `isSetofReturn: false` is one
 value, so an array is that value. A set is an array with an element per row, and its `to` names the table of a set of its
-rows and is `''` for every other set. The generated `SetofOptions` also says what the set is, from the routine's
+rows and is `''` for every other set. The generated `SetofOptions` also says what the result is, from the routine's
 descriptor and not from the type of its elements: `isScalar: true` is a set of scalars (a primitive, an array, a `Json`
-value, a record) and `isScalar: false` a set of rows. A declaration of the function's result can give a set of `jsonb` an
-object type, which would read as a row, and PostgREST still answers its one row as `{ pgrst_scalar: value }`, so the
-marker decides, and the element type decides only for a Database without it (`supabase gen types`, or a generator that
-predates it). An object (`RETURNS TABLE`, a composite type)
+value, a record) or, with `isSetofReturn: false`, one scalar (a function that returns `jsonb`, a primitive or an array),
+and `isScalar: false` a set of rows. A declaration of the function's result can give a set of `jsonb` an object type, which
+would read as a row, and a function that returns one `jsonb` document an array or an object type, which would read as rows
+or as a row to project; PostgREST still answers a set's one row as `{ pgrst_scalar: value }` and one scalar as the value
+itself (`null` when a limit removes it), so the marker decides, and the element type decides only for a Database without
+it (`supabase gen types`, or a generator that predates it). One scalar has `SetofOptions` only in the generated form: a
+function that returns a row, a table's columns or nothing has none. An object (`RETURNS TABLE`, a composite type)
 is a row, which `.single()` answers as the plain object. A primitive or an array is a scalar: PostgREST unwraps the
 `pgrst_scalar` column of the singular response for a function that returns one scalar only, so the one row of a set of
 scalars is `{ pgrst_scalar: value }`, which is the data of `.single()`, while `.maybeSingle()` takes the element of the
@@ -786,7 +789,13 @@ scalar, so `.cast<number>().single()` is `{ pgrst_scalar: number }` as the respo
 object itself: replacing it takes `T` as it is, with no second wrapper, and the response stays that of a set of scalars, so
 `.single().cast<{ pgrst_scalar: number }>().maybeSingle()` is `number | null`. An element that is an array stays whole
 for `.maybeSingle().returns<User[]>()`. A select of a set of scalars that names a column is unproven, and so is the row
-`.single()` answers: casting its element does not prove that row, which stays `unknown`.
+`.single()` answers: casting its element does not prove that row, which stays `unknown`. A strict select whose columns
+are not a literal (`select(cols: string)`) is the same: its data is `unknown`, and the call stays a set of scalars, so
+`.cast<number>().single()` is still `unknown` and not a bare number. `.maybeSingle()` takes `null` for no row off the
+element, and an element that can itself be `NULL` (a set of `int4` that holds one, a function that returns a nullable
+scalar) keeps it when the replacement admits `null`: `.maybeSingle().returns<number | null>().single()` is
+`{ pgrst_scalar: number | null }`. One value that may be an array (a scalar array, a `jsonb` document) replaced after
+`.maybeSingle()` has its element as the data, which cannot rebuild the value, so a later `.single()` is `unknown`.
 
 ```ts
 const { data } = await supabase

@@ -12,7 +12,7 @@ import type {
   StrictOf,
   Unplanned,
   Untyped,
-  ValueArray,
+  ScalarValue,
 } from './lookup'
 import type { IsPlanned, Strict, UnplannedRpcMessage } from './globals'
 import type { RequestedOf } from './options'
@@ -193,9 +193,11 @@ type IsScalarElement<U> = [unknown] extends [U]
 // What an overload of a function in the Database answers with, as `SupabaseDatabase` says it. `SetofOptions` is what
 // `supabase gen types` writes: `isSetofReturn: true` is a set, whose `Returns` is the array of rows (written the legacy
 // way, with `isOneToOne: true`, `Returns` is one row and the set wraps it, as upstream reads it); `false` is one value,
-// so an array is the value and not rows (`ValueArray`). Without it an array can be either: it is read as rows.
-// A set says what it is with `isScalar`, which the generator prints from the routine, whatever the type of `Returns`
-// holds: `true` is a set of scalars (`ScalarSet`, the one row of which `single()` answers wrapped), `false` is rows.
+// so an array is the value and not rows. Without it an array can be either: it is read as rows.
+// The generator prints `isScalar` from the routine, whatever the type of `Returns` holds: for a set, `true` is a set of
+// scalars (`ScalarSet`, the one row of which `single()` answers wrapped) and `false` is rows; for one value (`isSetofReturn:
+// false`), `true` is one scalar, a `jsonb` document of any shape included (`ScalarValue`: the value itself, never rows
+// or a row to project), and no `isScalar` is the legacy form, an array of it the value.
 type Returns<D> = D extends { Returns: infer R }
   ? D extends { SetofOptions: infer S }
     ? S extends { isSetofReturn: true }
@@ -218,9 +220,11 @@ type Returns<D> = D extends { Returns: infer R }
                 : R
               : R
       : S extends { isSetofReturn: false }
-        ? R extends readonly unknown[]
-          ? ValueArray<R>
-          : R
+        ? S extends { isScalar: true }
+          ? ScalarValue<R>
+          : R extends readonly unknown[]
+            ? ScalarValue<R>
+            : R
         : R
     : R
   : never

@@ -278,7 +278,7 @@ describe('rpc entries and operands of a project', () => {
 
     // the integer and boolean overloads, and a function whose only overload is unnamed non-body, are gone
     expect(text).toMatch(
-      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string\n\s+\}\n/
+      /polymorphic_function_with_different_return: \{\n\s+Args: \{\n\s+'': string\n\s+\}\n\s+Returns: string\n\s+SetofOptions: \{[^}]*isScalar: true\n\s+\}\n\s+\}\n/
     )
     expect(text).not.toContain('polymorphic_function_with_unnamed_integer')
     // the callable ones are still there
@@ -286,7 +286,7 @@ describe('rpc entries and operands of a project', () => {
     expect(text).toContain('polymorphic_function_with_unnamed_jsonb: {')
     expect(text).toContain('polymorphic_function_with_unnamed_text: {')
     expect(text).toMatch(
-      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
+      /polymorphic_function_with_no_params_or_unnamed: \n\s+\| \{\n\s+Args: Record<string, never>\n\s+Returns: number\n\s+SetofOptions: \{[^}]*\}\n\s+\}\n\s+\| \{\n\s+Args: \{\n\s+'': string\n/
     )
     // a computed field's function (one unnamed row parameter) is not an rpc target
     expect(text).not.toContain('blurb_message: {')
