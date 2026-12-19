@@ -179,6 +179,15 @@ export type FnDefs<DB, S extends string> =
         ? Fs
         : {}
       : {}
+// An element that PostgREST answers as `{ pgrst_scalar: value }` for `single()`: a primitive or an array (the elements
+// of a set of scalars). An object is a row (`RETURNS TABLE`, a composite type), which it answers as the plain object.
+// An element that may be an object (`Json`, a record) or is unknown is not one: precision loss, the set stays rows, so
+// `single()` is the element type, which for a set of `jsonb` includes the wrapped object without naming the wrapper.
+type IsScalarElement<U> = [unknown] extends [U]
+  ? false
+  : [Exclude<Extract<U, object>, readonly unknown[]>] extends [never]
+    ? true
+    : false
 // What an overload of a function in the Database answers with, as `SupabaseDatabase` says it. `SetofOptions` is what
 // `supabase gen types` writes: `isSetofReturn: true` is a set, whose `Returns` is the array of rows (written the legacy
 // way, with `isOneToOne: true`, `Returns` is one row and the set wraps it, as upstream reads it); `false` is one value,
@@ -188,10 +197,13 @@ type Returns<D> = D extends { Returns: infer R }
     ? S extends { isSetofReturn: true }
       ? S extends { isOneToOne: true }
         ? R[]
-        : // `to: ''` is a set of scalars (an array of arrays is one too), not of rows of a relation
+        : // `to: ''` names no table, which `RETURNS TABLE` and a composite type do not either: only an element that is
+          // certainly no row is a set of scalars
           S extends { to: '' }
           ? R extends readonly (infer U)[]
-            ? ScalarSet<U>
+            ? IsScalarElement<U> extends true
+              ? ScalarSet<U>
+              : R
             : R
           : R
       : S extends { isSetofReturn: false }

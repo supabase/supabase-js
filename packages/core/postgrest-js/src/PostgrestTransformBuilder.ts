@@ -75,17 +75,19 @@ type ExplainBody<O, M extends MState> =
     : never
 
 // the builder `overrideTypes` returns: the override over the result, or the mismatch as the type to hit
+// (the card tells `Recast` whether the response replaced is one object already: a set of scalars takes no second wrapper)
 type Overridden<B extends BState, E, F, M extends MState, New, Options> =
   Out<E, F, M> extends infer R
     ? IsAny<New> extends true
-      ? PostgrestFilterBuilder<B, Recast<E, any>, F, M>
+      ? PostgrestFilterBuilder<B, Recast<E, any, M['card']>, F, M>
       : // an untyped result has no shape to validate: the override applies as is (an untyped rpc is a 'one' base: its array stays whole)
         IsAny<R> extends true
         ? PostgrestFilterBuilder<
             B,
             Recast<
               E,
-              [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>
+              [M['card'], M['base']] extends ['default', 'one'] ? New : OverrideRow<New, New, M>,
+              M['card']
             >,
             F,
             M
@@ -93,7 +95,7 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M>>,
+              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M>, M['card']>,
               F,
               M
             >
@@ -1037,7 +1039,9 @@ export default class PostgrestTransformBuilder<
    * Replace the type of the returned `data` with `T`.
    *
    * The new type is taken as is: it is not checked against the selected columns, and filter facts do not
-   * narrow it. `.single()` and `.maybeSingle()` still decide the cardinality, so `T` is the type of one row.
+   * narrow it. `.single()` and `.maybeSingle()` still decide the cardinality, so `T` is the type of one row. For a
+   * function that returns a set of scalars, `T` is one scalar and `.single()` answers `{ pgrst_scalar: T }`, as
+   * PostgREST does; after `.single()` the response is the object itself, which `T` replaces as it is.
    *
    * @typeParam T - The type of one row
    *
@@ -1053,7 +1057,7 @@ export default class PostgrestTransformBuilder<
    * // data: { id: number; name: string }[]
    * ```
    */
-  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, M> {
+  cast<T>(): PostgrestFilterBuilder<B, Recast<E, T, M['card']>, F, M> {
     return this as any
   }
 

@@ -174,10 +174,10 @@ const r2ds = supabase.rpc('db_only_rows', { owner: 'x' }).select(cols).single()
 type _r2ds = Expect<Equal<Data<typeof r2ds>, unknown>>
 const r2dm = supabase.rpc('db_only_rows', { owner: 'x' }).select(cols).maybeSingle()
 type _r2dm = Expect<Equal<Data<typeof r2dm>, unknown>>
-// ... a scalar stays the scalar, a single-object `Returns` is the one row. A projection may remove the one row of a call
-// that answers with one (`null`): the scalar's too, which a column select of it would refuse (precision loss)
+// ... a scalar stays the scalar, a single-object `Returns` is the one row. A select that names columns of a scalar can
+// change its value and its name (`pgrst_scalar::text`), which a dynamic one may do: it is unknown (precision loss)
 const r1d = supabase.rpc('db_only_count', { n: 1 }).select(cols)
-type _r1d = Expect<Equal<Data<typeof r1d>, number | null>>
+type _r1d = Expect<Equal<Data<typeof r1d>, unknown>>
 // (`get_address` is planned only for `*`, so a column select of it is unplanned)
 const r7 = supabase.rpc('get_address', { id: 1 }).select('street')
 type _r7 = Expect<Equal<Data<typeof r7>, { street: string | null } | null>>
