@@ -701,9 +701,10 @@ function withKeyProofs(
  * restore) becomes `view-origin`, at every depth of the shape. Nothing else changes: the planner decides `filtered`,
  * `nested-inner` and `inner-join` before it reaches any proof reason, so a filtered or `!inner`-bearing embed keeps its
  * own reason, and `nullable` and `fkProven` already hold the withdrawal. `filtered` is protected without condition: no
- * declaration removes it. `nested-inner` is not: a declaration that lists every `!inner` descendant (`requires`) still
- * restores the embed, for the claim of the relationship stands for its key. The only place a plan carries an embed
- * reason is its `shape` tree.
+ * declaration removes it, and a filter, an offset or a limit of 0 on an `!inner` descendant (through consecutive
+ * `!inner` joins) makes the embed above it `filtered`. `nested-inner` is not: a declaration that lists every `!inner`
+ * descendant (`requires`) is necessary to restore the embed, not sufficient, for spreads, interceptions and unproven
+ * function rows keep their own restrictions. The only place a plan carries an embed reason is its `shape` tree.
  */
 function withdrawTraceableProofs(shape: ResultShape | null | undefined): void {
   for (const embed of shape?.embeds ?? []) {

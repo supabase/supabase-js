@@ -324,6 +324,17 @@ entryCount :: RelSelectField -> ReadPlanTree -> Int
 entryCount JsonEmbed{} _ = 1
 entryCount Spread{} (Node rp kids) = length (RP.select rp) + sum [entryCount s k | (s, k) <- pairKids (RP.relSelect rp) kids]
 
+-- | Whether the rows of a read plan can be removed by the request itself: a filter, an offset or a limit of 0.
+removesRows :: RP.ReadPlan -> Bool
+removesRows rp = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+
+-- | Whether an @!inner@ child, or a descendant a chain of consecutive @!inner@ joins reaches from it, removes rows: its
+-- INNER JOIN carries the removal up to the embed that is left-joined above the chain.
+innerRemovesRows :: ReadPlanTree -> Bool
+innerRemovesRows (Node rp kids)
+  | RP.relJoinType rp == Just JTInner = removesRows rp || any innerRemovesRows kids
+  | otherwise = False
+
 -- | One embed: how it is joined, whether its value can be null, what it merges or nests, and its own shape.
 embedEntry :: Env -> Parent -> Maybe Hoist -> RelSelectField -> ReadPlanTree -> Emb
 embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb json outputs notes
@@ -353,8 +364,10 @@ embedEntry env@Env{evCtx = ctx, evWrite} par hoist sel node@(Node rp kids) = Emb
     -- the physical tables under the snapshot of the statement, so a printer may trace it.
     (proof, proofNotes) = maybe (Left "unknown-relationship", []) (relProof ctx) relationship
     -- The embed's own rows can go away: a filter on it, an offset or limit 0. Nested @!inner@: a direct child
-    -- joined with INNER JOIN drops the row of this embed when it has no match.
-    filtered = not (null (RP.where_ rp)) || (RP.range_ rp /= allRange && (hasLimitZero (RP.range_ rp) || rangeOffset (RP.range_ rp) > 0))
+    -- joined with INNER JOIN drops the row of this embed when it has no match, and so does a child that a chain of
+    -- consecutive @!inner@ joins leaves with no row: a filter, an offset or a limit of 0 on any @!inner@ descendant of the
+    -- chain removes the rows that decide the join of this embed, so no declaration may call it present.
+    filtered = removesRows rp || any innerRemovesRows kids
     nestedInner = any ((== Just JTInner) . RP.relJoinType . rootLabel) kids
     (ownNullable, ownReason)
       | not toOne = (False, "array")

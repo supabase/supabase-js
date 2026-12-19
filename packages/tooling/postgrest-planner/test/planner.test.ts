@@ -1621,6 +1621,70 @@ describe('postgrest-planner', () => {
       expect(verdict(inner)).toEqual(['channels', 'one', false, 'inner-join', true])
     })
 
+    describe('a row-removing filter below a chain of `!inner` joins', () => {
+      // the filter is applied inside the lateral subquery of the `!inner` child, so a child with no row left drops the
+      // row of the embed above it: no declaration may remove the null that makes (`filtered`), though the child itself
+      // stays `inner-join`
+      const reasonsOf = (url: string): string[] => {
+        const walk = (embeds: ShapeEmbed[]): string[] =>
+          embeds.flatMap((e) => [`${e.path.join('.')}:${e.reason}`, ...walk(e.shape.embeds)])
+        return walk(plan(catalog, url).shape!.embeds)
+      }
+      const root = '/channel_details?select=id,channels(id,channel_details!inner(id))'
+
+      it('makes the embed `filtered` when its `!inner` child is: a limit of 0, an offset, a filter', () => {
+        expect(reasonsOf(root)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+        for (const filter of ['limit=0', 'offset=1', 'id=eq.1']) {
+          expect(reasonsOf(`${root}&channels.channel_details.${filter}`)).toEqual([
+            'channels:filtered',
+            'channels.channel_details:inner-join',
+          ])
+        }
+        // a limit above 0 keeps every row of a child that has one
+        expect(reasonsOf(`${root}&channels.channel_details.limit=1`)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+        ])
+      })
+
+      it('reaches the embed through a chain of consecutive `!inner` descendants only', () => {
+        const chain =
+          '/channel_details?select=id,channels(id,channel_details!inner(id,channels!inner(id)))'
+        expect(reasonsOf(chain)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:inner-join',
+        ])
+        // the filter at the bottom of the chain
+        for (const filter of ['limit=0', 'offset=1', 'slug=eq.x']) {
+          expect(reasonsOf(`${chain}&channels.channel_details.channels.${filter}`)).toEqual([
+            'channels:filtered',
+            'channels.channel_details:inner-join',
+            'channels.channel_details.channels:inner-join',
+          ])
+        }
+        // a left-joined descendant does not remove the row of what is above it: the chain stops there
+        const left =
+          '/channel_details?select=id,channels(id,channel_details!inner(id,channels(id)))'
+        expect(reasonsOf(`${left}&channels.channel_details.channels.limit=0`)).toEqual([
+          'channels:nested-inner',
+          'channels.channel_details:inner-join',
+          'channels.channel_details.channels:filtered',
+        ])
+        // the filter stops at the left join: the left-joined child is `filtered`, the embed above it is not
+        const stopped =
+          '/channel_details?select=id,channels(id,channel_details(id,channels!inner(id)))'
+        expect(reasonsOf(`${stopped}&channels.channel_details.channels.limit=0`)).toEqual([
+          'channels:fk-proven',
+          'channels.channel_details:filtered',
+          'channels.channel_details.channels:inner-join',
+        ])
+      })
+    })
+
     it('gives an empty embed no key and no output', () => {
       const p = plan(catalog, '/messages?select=id,users()&users.username=eq.supabot')
       const e = only(p)
