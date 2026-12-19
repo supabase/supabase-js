@@ -236,6 +236,7 @@ describe('the requests one call plans', () => {
         kind: 'unresolved-operand',
         location: expect.objectContaining({ line: 5, column: 14 }),
         reason: `the alternatives multiply to ${2 * MAX_CALL_REQUESTS} requests (${side} relations or functions x ${side} selects x 2 columns), more than ${MAX_CALL_REQUESTS}`,
+        request: expect.anything(),
       },
     ])
   })
@@ -303,6 +304,7 @@ describe('the requests one call plans across schemas', () => {
         reason: expect.stringContaining(
           'multiply to 1200 requests (1 relations or functions x 40 schemas x 1 selects x 30 columns)'
         ),
+        request: expect.anything(),
       },
     ])
   })
@@ -333,6 +335,7 @@ describe('the implicit select of an rpc call', () => {
         kind: 'unresolved-select',
         location: expect.objectContaining({ line: 3, column: 29 }),
         reason: `the alternatives multiply to ${32 * 33} requests (33 relations or functions x 32 schemas), more than ${MAX_CALL_REQUESTS}`,
+        request: expect.anything(),
       },
     ])
   })

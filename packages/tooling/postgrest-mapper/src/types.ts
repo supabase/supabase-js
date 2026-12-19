@@ -149,7 +149,8 @@ export interface FallbackPair {
  *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
  *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing;
- *   one whose every property may be `undefined` is a finding only where every key set gives it). The change belongs to the request, not to a variable: a later use of any
+ *   one whose every property may be `undefined` is a finding only where every key set gives it, whatever its keys are named;
+ *   a call sent with `HEAD` alone has no body, so none of these is a finding on it). The change belongs to the request, not to a variable: a later use of any
  *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
  *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning: an
  *   alternative of `? :` or `if`, the right of a logical operator, a `case`, the block of a `try` for a use in its `catch` or
@@ -173,8 +174,8 @@ export interface FallbackPair {
  *   made in a branch the use is not in, and for a request held while code runs that may suspend (`await`, `yield`) or
  *   call a method on the same request that is not a reported change, whose effect the scanner does not follow: the
  *   warning is at the builder, whether or not a `discarded-widening` of the same window is reported. A warned request
- *   is not traced further: nothing is reported about it, an unresolved operand included, once the warned code has taken
- *   effect (the end of a call, the start of anything else: `q.match(filters).limit(1)` after `console.log(filters)`
+ *   is not traced further: nothing is reported about it, an unresolved select or operand included, once the warned code
+ *   has taken effect (the end of a call, the start of anything else: `q.match(filters).limit(1)` after `console.log(filters)`
  *   orders the argument before the `limit`), a direct discard included. Everything is graded after the whole file is
  *   read, so a warning decided late counts, and a finding whose effect comes before the warning stands. It is also
  *   reported at the argument of
@@ -186,8 +187,8 @@ export interface FallbackPair {
  *   name of it that may have changed), and for evidence that may differ from what is written where an embed it names
  *   would matter: a `match` object that may have changed, a filter column or a computed `match` key that is not a
  *   constant string (where any select of the request, at any point of its chain or later uses, has an embed or does
- *   not resolve), a `referencedTable` value that is not a constant string or a spread that may hold it, and an options
- *   object that may change. A destructuring pattern whose default reads a request its initializer also touches is a
+ *   not resolve), a `referencedTable` value that is not a constant string or a spread that may hold it, a spread in the place of the
+ *   column of a filter (whichever select the request has), and an options object that may change. A destructuring pattern whose default reads a request its initializer also touches is a
  *   warning at the default. A call whose answer depends on a key the scanner does not see (a parameter) is a warning
  *   too, when only some of the key sets it may send answer with a set (`discarded-widening` is a finding only when
  *   every one of them gives it); the generator decides it, and it ends what is traced of its request like any other
@@ -227,9 +228,10 @@ export interface CoverageEntry {
   rpc?: FunctionTarget[]
   /**
    * The request a finding is about (an id that no other request of the scan shares) and where it takes effect on it (the
-   * end of a call, the start of anything else), on a finding of a failing kind that a request holds. The generator turns
-   * a finding into a warning when only some key sets of the call give it (`judgeCoverage`), and a request that warned
-   * is not traced further: a finding of the request that takes effect after the warning is no finding.
+   * end of a call, the start of anything else), on a finding of a failing kind that a request holds: an unresolved
+   * select or operand, the expansion budget's included, as well as a discard. The generator turns a finding into a
+   * warning when only some key sets of the call give it (`judgeCoverage`), and a request that warned is not traced
+   * further: a finding of the request that takes effect after the warning is no finding.
    */
   request?: { id: string; at: number }
   /**
