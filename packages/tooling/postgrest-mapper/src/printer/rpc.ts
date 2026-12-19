@@ -15,6 +15,7 @@ import {
 import type { SelectsContext } from './selects-context'
 import {
   EntryError,
+  SET_FUNCTION_REASON,
   columnKeyOf,
   derivedType,
   operandValueOf,
@@ -381,12 +382,6 @@ const SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   'cmax',
   'tableoid',
 ])
-/**
- * The planner's reason for a computed field that is a set-returning function (`baseExpr` in `ResultShape.hs`):
- * `function <schema>.<name> returns a set`, the name as stored, so it may hold spaces.
- */
-const SET_FUNCTION_REASON = /^function .+ returns a set$/s
-
 /**
  * The type a filter on `operand` compares against, from the planner's `filters` of the `is.null` request. `what` names
  * the use of the column in a failure.

@@ -255,3 +255,23 @@ export type UpdatedInherited = ${NULLABLE('updatedInherited', 'channels')}
     expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
+
+describe('a set-returning computed field beside one the catalog leaves open', () => {
+  it('is refused, not accepted as unknown because the other item left a computed-field note', async () => {
+    // `s101_empty_values` is a variadic candidate (the planner notes `computed-field:`); `columns` is known to return a set
+    const { text } = await generate(
+      `
+const both = supabase.from('best_friends').select('id,friend:users!second_user(username,s101_empty_values::text,columns::text)')
+const known = supabase.from('best_friends').select('id,friend:users!second_user(username,columns::text)')
+`,
+      NO_DECLARATION
+    )
+    const entry = (select: string) => `'r|public|best_friends|${select}'`
+    const refused = (select: string) =>
+      `${entry(select)}: {\n      error: "unresolved select item \`columns\`: function public.columns returns a set"`
+    expect(text).toContain(refused('id,friend:users!second_user(username,columns::text)'))
+    expect(text).toContain(
+      refused('id,friend:users!second_user(username,s101_empty_values::text,columns::text)')
+    )
+  }, 180_000)
+})

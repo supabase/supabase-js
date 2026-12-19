@@ -284,6 +284,12 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
 /** Raised while typing a shape: becomes an `{ error }` entry. */
 export class EntryError extends Error {}
 
+/**
+ * The planner's reason for a computed field that is a set-returning function (`baseExpr` in `ResultShape.hs`):
+ * `function <schema>.<name> returns a set`, the name as stored, so it may hold spaces.
+ */
+export const SET_FUNCTION_REASON = /^function .+ returns a set$/s
+
 export interface EmbedInfo {
   path: string[]
   /**
@@ -747,8 +753,14 @@ class ShapePrinter {
   ): string {
     const prov = field.provenance
     if (prov.kind === 'unresolved') {
-      // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong
-      if (this.degraded.some((d) => d.startsWith('computed-field:'))) return 'unknown'
+      // Without a catalog the planner cannot tell a computed field from a missing column: stay honest, not wrong. An
+      // item known to return a set is not one of them: another item's note does not make it unknown (the enclosing
+      // embed's row removal is the planner's to report)
+      if (
+        !SET_FUNCTION_REASON.test(prov.reason) &&
+        this.degraded.some((d) => d.startsWith('computed-field:'))
+      )
+        return 'unknown'
       throw new EntryError(`\`${field.name}\`: ${prov.reason}`)
     }
     this.learnDomain(field)
