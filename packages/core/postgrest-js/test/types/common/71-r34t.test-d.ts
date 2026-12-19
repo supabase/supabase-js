@@ -172,6 +172,22 @@ const u10 = untyped
   .maybeSingle()
   .overrideTypes<number[] | null, { merge: false }>()
 type _71am = Expect<Equal<Data<typeof u10>, number[] | null>>
+// an untyped rpc is a result that proves nothing too: the declaration after `maybeSingle()` is the value as written
+// (no element taken out of it), and a later `single()` still says nothing (`any`, as for a call that is not replaced)
+const n0 = untyped.rpc('f').maybeSingle()
+type _71an = Expect<Equal<Data<typeof n0>, any>>
+const n1 = untyped.rpc('f').maybeSingle().returns<number[] | null>()
+type _71ao = Expect<Equal<Data<typeof n1>, number[] | null>>
+const n2 = untyped.rpc('f').maybeSingle().overrideTypes<number[] | null, { merge: false }>()
+type _71ap = Expect<Equal<Data<typeof n2>, number[] | null>>
+const n3 = untyped.rpc('f').maybeSingle().returns<{ a: number } | null>()
+type _71aq = Expect<Equal<Data<typeof n3>, { a: number } | null>>
+const n4 = untyped.rpc('f').maybeSingle().cast<number[]>()
+type _71ar = Expect<Equal<Data<typeof n4>, number[] | null>>
+const n5 = untyped.rpc('f').maybeSingle().single()
+type _71as = Expect<Equal<Data<typeof n5>, any>>
+const n6 = untyped.rpc('f').maybeSingle().returns<number[] | null>().single()
+type _71at = Expect<Equal<Data<typeof n6>, any>>
 // controls: a result that is known still refuses the other shape
 const u8 = supabase.rpc('int_array_upto', { n: 2 }).returns<{ id: number }>()
 type _71ak = Expect<

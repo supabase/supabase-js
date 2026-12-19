@@ -264,6 +264,9 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
 // A descriptor that inherits its base (a dynamic projection) takes the base of the call (`Base`, `M['base']`).
 // Precision loss: a row that proves nothing (`unknown`, an opaque projection) may be an array, so a dynamic projection of
 // one value that is no scalar (a composite row) answers `unknown` after the same replacement.
+// An untyped call (an `any` row, as `rpc()` on an untyped client) is that same one value that may be an array, but it
+// proves nothing: the declaration is the value as written (`number[] | null` stays `number[] | null`, no element taken
+// out), and a later `single()` still answers `any`, as the call before the replacement did.
 export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
   base: infer Bs extends 'many' | 'one' | 'inherit'
 }
@@ -274,9 +277,13 @@ export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
     : [Card, Bs extends 'inherit' ? Base : Bs] extends ['maybe', 'one']
       ? MayBeArray<E> extends true
         ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<unknown>
-        : Desc<T, {}, {}, Bs>
+        : AnyRow<E> extends true
+          ? Desc<Listed<T>, {}, {}, Bs> & ScalarOne<any>
+          : Desc<T, {}, {}, Bs>
       : Desc<T, {}, {}, Bs>
   : Desc<T>
+// an `any` row (an untyped client) is no array: `MayBeArray` stays false for it (a `single()` there says `any`)
+type AnyRow<E> = E extends { row: infer W } ? IsAny<W> : false
 // a row that proves nothing (`unknown`) may be an array
 type MayBeArray<E> = E extends { row: infer W }
   ? IsAny<W> extends true
