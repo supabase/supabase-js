@@ -470,10 +470,7 @@ export async function sorted(by: 'id' | 'slug') {
     })
     expect(failures).toEqual([])
     expect(selects).toEqual(['channels|id'])
-    // round 36: a column that is not a constant string warns (precision loss: the select has no embed here)
-    expect(result.warnings).toEqual([
-      expect.stringMatching(/^src\/app\.ts:3:\d+ escaped-builder: the column of `eq`/),
-    ])
+    expect(result.warnings).toEqual([])
   })
 
   it('maps a column list parameter, array, tuple or generic constraint, to every column in select position', async () => {

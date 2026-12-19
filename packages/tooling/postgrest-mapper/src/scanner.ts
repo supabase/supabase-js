@@ -1152,11 +1152,18 @@ export class FileScanner {
       // change after it does not matter, which the count of reads does not tell: an object read again is unstable, and
       // so a warning, not a finding either way. Precision loss: a value that is not literally `undefined` may still be.
       const sent = this.matchEvidence(args[0], scope)
-      if (!sent.stable || sent.keys.length === 0) return undefined
-      const embedded = sent.keys.find(onEmbed)
-      if (embedded !== undefined) {
-        return {
-          reason: `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`,
+      if (!sent.stable) return undefined
+      if (!sent.constant) {
+        // a computed key that is not a constant may name an embed's column: a warning where the select has one
+        // (`checkEvidence`); where it has none the call is an ordinary filter of its root, which an rpc one reports below
+        if (this.mayEmbed(this.chainOf(receiver, scope))) return undefined
+      } else {
+        if (sent.keys.length === 0) return undefined
+        const embedded = sent.keys.find(onEmbed)
+        if (embedded !== undefined) {
+          return {
+            reason: `a filter on an embed (\`${embedded}\`) changes the request, not the builder's type`,
+          }
         }
       }
     }
@@ -1186,17 +1193,35 @@ export class FileScanner {
 
   /**
    * What a `match` object sends, and whether it is certain: `stable` when nothing may have changed the object
-   * (`argumentKeys`) and every computed key is a constant string (`constantString`: a key read through a member may name
-   * another column by the time the call runs). `keys` are the keys it may send, none when they are not known.
+   * (`argumentKeys`), `constant` when every computed key is a constant string (`constantString`: a key read through a
+   * member may name another column by the time the call runs). `keys` are the keys it may send, none when they are not
+   * known.
    */
-  private matchEvidence(arg: Node, scope: Scope): { keys: string[]; stable: boolean } {
+  private matchEvidence(
+    arg: Node,
+    scope: Scope
+  ): { keys: string[]; stable: boolean; constant: boolean } {
     const sent = argumentKeys(arg, scope, (b) => this.readOnce(b))
-    if (!sent) return { keys: [], stable: false }
+    if (!sent) {
+      // keys it cannot read: an object that nothing changes and has no spread has a computed key that is not a constant
+      return stableObject(arg, scope, (b) => this.readOnce(b))
+        ? { keys: [], stable: true, constant: false }
+        : { keys: [], stable: false, constant: true }
+    }
     const { node, scope: s } = followConst(arg, scope)
     const constant = (node.properties as Node[]).every(
       (p) => !p.computed || constantString(p.key as Node, s) !== undefined
     )
-    return { keys: sent.keys, stable: sent.stable && constant }
+    return { keys: sent.keys, stable: sent.stable, constant }
+  }
+
+  /**
+   * Whether the select the request holds may name an embed: it has a `(` (an embed, but an aggregate or a cast too) or
+   * it does not resolve. A column that is not a constant can reach an embedded relation only through such a select;
+   * `*` holds none (on an rpc or a mutation builder it is the select that `.select(q)` has yet to set).
+   */
+  private mayEmbed(chain: Chain): boolean {
+    return chain.select === undefined || chain.select.some((q) => q.includes('('))
   }
 
   /**
@@ -1222,8 +1247,10 @@ export class FileScanner {
    * object that is not stable, a `match` object that is not (`matchEvidence`). Each could name an embed the request
    * filters, which neither the builder's type nor the keys the scanner reads say; what the scanner finds out about the
    * request from there on is no finding (`warn`). The column of an `order` is not a filter and is left alone.
-   * Precision loss: a column that a parameter annotated with literals (`by: 'id' | 'slug'`) or a member names warns
-   * though nothing changes it, and so does an options object that a parameter holds.
+   * A column that is not a constant, and a computed `match` key, warn only where the select may name an embed
+   * (`mayEmbed`): a column outside one cannot reach an embedded relation. Precision loss: where it may, a column that a
+   * parameter annotated with literals (`by: 'id' | 'slug'`) or a member names warns though nothing changes it, and so
+   * does an options object that a parameter holds.
    */
   private checkEvidence(name: string, args: Node[], recv: Chain, scope: Scope): void {
     if (!recv.root?.names) return
@@ -1238,9 +1265,13 @@ export class FileScanner {
       if (options && !this.tableStable(options, scope)) warn(options, 'the referencedTable option')
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
-      if (constantString(args[0], scope) === undefined) warn(args[0], `the column of \`${name}\``)
+      if (constantString(args[0], scope) === undefined && this.mayEmbed(recv)) {
+        warn(args[0], `the column of \`${name}\``)
+      }
     } else if (MATCH_METHOD_SET.has(name) && args[0]) {
-      if (!this.matchEvidence(args[0], scope).stable) warn(args[0], 'the object of `match`')
+      const sent = this.matchEvidence(args[0], scope)
+      if (!sent.stable) warn(args[0], 'the object of `match`')
+      else if (!sent.constant && this.mayEmbed(recv)) warn(args[0], 'a key of `match`')
     }
   }
 

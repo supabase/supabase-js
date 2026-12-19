@@ -164,8 +164,9 @@ export interface FallbackPair {
  *   an `rpc()` call whose argument object may change before the request sends it (a `const` read elsewhere, exported,
  *   another file's, annotated, a member path, a spread, or a value read through a member of another object): the call
  *   is planned for the keys the literal names. The same holds for evidence that may differ from what is written where
- *   an embed it names would matter: a `match` object that may have changed, a filter column, a computed `match` key or
- *   a `referencedTable` value that is not a constant string, and an options object that may change.
+ *   an embed it names would matter: a `match` object that may have changed, a filter column or a computed `match` key that
+ *   is not a constant string (where the select has an embed), a `referencedTable` value that is not a constant string,
+ *   and an options object that may change.
  */
 export type CoverageKind =
   | 'unresolved-select'

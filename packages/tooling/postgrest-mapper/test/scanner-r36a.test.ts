@@ -275,3 +275,53 @@ describe('F12: an imported builder reports nothing at a foreign offset', () => {
     ])
   })
 })
+
+describe('a column that is not a constant, on a select without an embed', () => {
+  it('is silent: a column outside an embed cannot reach an embedded relation', () => {
+    const r = scan(
+      program(
+        "async function f(by: 'id' | 'slug', v: string) {",
+        "  const q = supabase.from('channels').select('id')",
+        '  await q.order(by).eq(by, v)',
+        '}'
+      )
+    )
+    expect(escaped(r)).toEqual([])
+    expect(failing(r)).toEqual([])
+  })
+
+  it('is silent for a computed match key, and still warns on an embed select', () => {
+    const quiet = scan(
+      program(
+        'async function f(key: string) {',
+        "  const q = supabase.from('channels').select('id')",
+        '  await q.match({ [key]: 1 })',
+        '}'
+      )
+    )
+    expect(escaped(quiet)).toEqual([])
+    const warned = scan(
+      program(
+        'async function f(by: string) {',
+        "  const q = supabase.from('messages').select('id, channels(id)')",
+        '  await q.eq(by, 1)',
+        '}'
+      )
+    )
+    expect(escaped(warned)).toEqual([3])
+  })
+
+  it('keeps the finding of an rpc filter whose computed key is not a constant', () => {
+    const r = scan(
+      program(
+        'async function f(key: string) {',
+        "  const q = supabase.rpc('function_returning_row')",
+        '  q.match({ [key]: 1 })',
+        '  await q',
+        '}'
+      )
+    )
+    expect(escaped(r)).toEqual([])
+    expect(failing(r)).toContainEqual(['discarded-widening', 3])
+  })
+})

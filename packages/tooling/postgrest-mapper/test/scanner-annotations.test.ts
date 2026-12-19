@@ -231,8 +231,7 @@ describe('the requests one call plans', () => {
     // exactly the limit passes, and the call that doubles it is reported at the column
     expect(r.selects).toHaveLength(MAX_CALL_REQUESTS)
     expect(operands(r)).toHaveLength(MAX_CALL_REQUESTS)
-    // (the typed column of `eq` also warns: round 36, a column that is not a constant is not seen)
-    expect(r.coverage.filter((c) => c.kind !== 'escaped-builder')).toEqual([
+    expect(r.coverage).toEqual([
       {
         kind: 'unresolved-operand',
         location: expect.objectContaining({ line: 5, column: 14 }),
@@ -297,7 +296,7 @@ describe('the requests one call plans across schemas', () => {
     `)
     expect(r.selects).toHaveLength(1)
     expect(r.operands).toEqual([])
-    expect(r.coverage.filter((c) => c.kind !== 'escaped-builder')).toEqual([
+    expect(r.coverage).toEqual([
       {
         kind: 'unresolved-operand',
         location: expect.objectContaining({ line: 3, column: 55 }),
