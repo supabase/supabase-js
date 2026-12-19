@@ -137,7 +137,9 @@ export interface FallbackPair {
  *   embed, an embedded `limit` / `range` / `order`, a response modifier (`maybeSingle`, `csv`, ...), a reselection,
  *   any filter, `limit`, `range` or `order` of an rpc call (which may remove the one row of a call that answers with
  *   one), a `match` that sends a property (a property that is `undefined` is not sent: an empty match changes nothing). The change belongs to the request, not to a variable: a later use of any
- *   `const` that holds the request is reported (an alias made before or after the change), and so are two inputs of a
+ *   `const` that holds the request is reported when the change comes before it on every path, as far as the syntax shows
+ *   (an alias made before or after the change; a change in a branch the use is not in is an `escaped-builder` warning),
+ *   and so are two inputs of a
  *   `Promise.all` / `allSettled` / `race` / `any` array literal when one changes the request the other consumes, and a
  *   change that runs while an earlier use holds the request (an `await` or an argument evaluated after the receiver).
  *   Only changes and uses in positions the scanner reads count (the allowlist of `escaped-builder`): a conflict
@@ -150,11 +152,13 @@ export interface FallbackPair {
  *   traces (see the README), so what is done with it is not seen: returned, passed, stored, exported (`export
  *   default q`, `export = q`), an operand of a conditional, logical or sequence expression whose value is used, a
  *   computed member, a default value, a nested array, a combinator whose promise is kept, a closure or loop other than
- *   the declaring one, another file, a `let`, annotated or destructured binding, a `setHeader` of `Accept` or of a name
- *   that is not a constant, or a combinator returned from a `try` whose `finally` runs after it. It is also reported
- *   for a request held while code runs that may suspend (`await`, `yield`) or call a method on the same request,
- *   whose effect the scanner does not follow: the warning is at the builder, and nothing it reports afterwards
- *   proves that request safe.
+ *   the declaring one, another file, a `let`, annotated or destructured binding, a `setHeader` of a header the
+ *   response depends on (`Accept`, `Prefer`, `Range`, the profile headers) or of a name that is not a constant string,
+ *   or a combinator returned from a `try` whose `finally` runs after it. It is also reported for a use after a change
+ *   made in a branch the use is not in, and for a request held while code runs that may suspend (`await`, `yield`) or
+ *   call a method on the same request that is not a reported change, whose effect the scanner does not follow: the
+ *   warning is at the builder, whether or not a `discarded-widening` of the same window is reported. A warned request
+ *   is not traced further: nothing is reported about it from the warned use on.
  */
 export type CoverageKind =
   | 'unresolved-select'

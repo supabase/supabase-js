@@ -21,11 +21,17 @@ const body = (expression: string): string => `
 
 // A builder that a position the scanner reads holds (an input of a promise combinator, the receiver of a call whose
 // arguments are still being evaluated) is read only if what runs before it is consumed neither suspends nor touches
-// its request. What does change it unconditionally is a finding; anything else warns at the builder.
+// its request. What does change it unconditionally is a finding; whatever else runs meanwhile (an `await` included)
+// warns at the builder, next to the finding.
 describe('a builder held while later code is evaluated', () => {
+  it('is a discarded widening when a voided input changes it', () => {
+    const r = scan(body('await Promise.all([q, void q.limit(0)])'))
+    expect(failing(r)).toEqual(widening(4))
+    expect(escaped(r)).toEqual([])
+  })
+
   it.each([
     ['an awaited input', 'await Promise.all([q.throwOnError(), await q.limit(0)])'],
-    ['a voided input', 'await Promise.all([q, void q.limit(0)])'],
     [
       'an input of a combinator that is awaited in an input',
       'await Promise.all([q, await Promise.all([q.limit(0)])])',
@@ -39,11 +45,14 @@ describe('a builder held while later code is evaluated', () => {
       'an argument of the result method of the combinator',
       'await Promise.all([q.throwOnError()]).then((rows) => rows, (await q.limit(0), undefined))',
     ],
-  ])('is a discarded widening when %s changes it', (_, expression) => {
-    const r = scan(body(expression))
-    expect(failing(r)).toEqual(widening(4))
-    expect(escaped(r)).toEqual([])
-  })
+  ])(
+    'is a discarded widening, and a warning for the await, when %s changes it',
+    (_, expression) => {
+      const r = scan(body(expression))
+      expect(failing(r)).toEqual(widening(4))
+      expect(escaped(r)).toEqual([4])
+    }
+  )
 
   it('warns instead where the change runs only under a condition', () => {
     const r = scan(body('await Promise.all([q.throwOnError(), enabled && (await q.limit(0))])'))
