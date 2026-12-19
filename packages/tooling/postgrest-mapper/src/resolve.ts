@@ -51,21 +51,26 @@ function constBinding(node: Node, scope: Scope): Binding | undefined {
   return b?.init && !b.annotated ? b : undefined
 }
 
-/** A member's key when it is static: `a.b`, `a['b']`. */
+/** A member's key when it is static: `a.b`, `a['b']`, `a['b' as const]`. */
 function staticKey(member: Node): string | undefined {
   const p = member.property as Node
   if (!member.computed) return p.type === 'Identifier' ? p.name : undefined
-  return p.type === 'Literal' && typeof p.value === 'string' ? p.value : undefined
+  return inlineString(p)
 }
 
-/** The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. */
-function namespaceExport(member: Node, scope: Scope): Binding | undefined {
+/** The export `b` of a namespace import `a` that `a.b` names, whatever it is. */
+function exportedBinding(member: Node, scope: Scope): Binding | undefined {
   if (member.type !== 'MemberExpression') return undefined
   const key = staticKey(member)
   const object = unwrapValue(member.object as Node)
   if (key === undefined || object.type !== 'Identifier') return undefined
   const ns = scope.resolve(object.name)
-  const b = ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+  return ns?.namespace === undefined ? undefined : scope.host?.exportOf(ns.namespace, key)
+}
+
+/** The export `b` of a namespace import `a` that `a.b` names, when it is a `const` that carries a literal type. */
+function namespaceExport(member: Node, scope: Scope): Binding | undefined {
+  const b = exportedBinding(member, scope)
   return b?.init && !b.annotated ? b : undefined
 }
 
@@ -268,7 +273,11 @@ function proof(
   return end.type === 'ObjectExpression' ? 'literal' : 'opaque'
 }
 
-/** Whether an expression may be an object or an array: a literal of one, or a conditional or `||` / `??` with one. */
+/**
+ * Whether an expression may be an object or an array: a literal of one, or a conditional or `||` / `??` with one, whatever
+ * hides it from the proof (`as T`, a member or an element read out of a literal, a variable declared with a type, a `let`
+ * or a destructured name: what initialized it, `Binding.source`).
+ */
 function mayBeObject(node: Node, scope: Scope, seen = new Set<Node>()): boolean {
   const { node: n, scope: s } = followConst(node, scope)
   if (seen.has(n)) return false
@@ -281,6 +290,16 @@ function mayBeObject(node: Node, scope: Scope, seen = new Set<Node>()): boolean 
       return mayBeObject(n.consequent, s, seen) || mayBeObject(n.alternate, s, seen)
     case 'LogicalExpression':
       return mayBeObject(n.left, s, seen) || mayBeObject(n.right, s, seen)
+    case 'TSAsExpression':
+    case 'TSTypeAssertion':
+      return mayBeObject(n.expression, s, seen)
+    // what `followConst` cannot follow (`list[0]`, a computed key) holds whatever its object holds
+    case 'MemberExpression':
+      return mayBeObject(n.object, s, seen)
+    case 'Identifier': {
+      const b = s.resolve(n.name)
+      return b?.source !== undefined && mayBeObject(b.source.node, b.scope, seen)
+    }
     default:
       return false
   }
@@ -299,7 +318,9 @@ function parts(node: Node): Node[] {
       return node.computed ? [node.value, node.key] : [node.value]
     case 'ArrowFunctionExpression':
     case 'FunctionExpression':
+    case 'FunctionDeclaration':
     case 'ClassExpression':
+    case 'ClassDeclaration':
     case 'CallExpression':
     case 'NewExpression':
       return []
@@ -315,7 +336,7 @@ function parts(node: Node): Node[] {
  * A property's key where it is written as such (`provenProperty`): an identifier, a literal or an inline string literal in
  * brackets. `undefined` for any other computed key, which may name anything.
  */
-function writtenKey(p: Node, scope: Scope): string | undefined {
+export function writtenKey(p: Node, scope: Scope): string | undefined {
   return p.computed ? inlineString(p.key as Node) : propertyKey(p, scope)
 }
 
@@ -324,9 +345,12 @@ function writtenKey(p: Node, scope: Scope): string | undefined {
  * an array (a literal, or reached through a spread or a member of one) that a `const` binding holds and that something
  * else reads, exports or another file holds (`access` is not `once`: it may be changed before the request runs). Every
  * part of the expression is walked (`parts`), and a binding it reads is followed to its initializer, so the shape that
- * hides the source does not matter: a conditional, a spread, an alias, a computed key or member, a template. A parameter,
- * a `let`, an annotated binding, a call result and an imported or exported primitive are no source: the scanner does not
- * see what they hold, or it cannot change.
+ * hides the source does not matter: a conditional, a spread, an alias, a computed key or member, a template. A binding
+ * is read at what initialized it (`Binding.source`), however little of it the proof follows: an annotated `const`, one
+ * with literal types, `as T`, a `let`, a destructured name. A parameter, a call result and an imported or exported
+ * primitive are no source: the scanner does not see what they hold, or it cannot change.
+ * Precision loss: a variable that is read again and may hold an object (an element of an array, whatever a `let` was
+ * given) is held though what it holds may never change.
  *
  * Two cuts keep what the scanner does not read out of the walk. `own` is the object literal the expression ends at,
  * whose values are read one by one by the caller: only its spreads and computed keys are walked, as the presence of a
@@ -344,13 +368,15 @@ function heldSource(
   demand?: string
 ): boolean {
   const next = (n: Node, d?: string): boolean => heldSource(n, scope, access, own, seen, d)
-  const b = node.type === 'Identifier' ? constBinding(node, scope) : namespaceExport(node, scope)
-  if (b) {
+  // the variable's initializer at run time (`Binding.source`), not the one the proof follows: an annotated `const`, one
+  // with literal types, a `let`, a destructured name and `as T` are no proof, and are as held as any other
+  const b = node.type === 'Identifier' ? scope.resolve(node.name) : exportedBinding(node, scope)
+  if (b?.source) {
     const demands = seen.get(b) ?? new Set<string | undefined>()
     seen.set(b, demands)
     if (demands.has(demand)) return false
     demands.add(demand)
-    const init = b.init as Node
+    const init = b.source.node
     return (
       (access(b) !== 'once' && mayBeObject(init, b.scope)) ||
       heldSource(init, b.scope, access, own, seen, demand)
@@ -596,9 +622,24 @@ export function propertyKey(prop: Node, scope: Scope): string | undefined {
       resolvingKeys.delete(key)
     }
   }
+  // `__proto__: v` sets the prototype of the object: no own property, and anything it holds is inherited, so no key of
+  // the object is proven absent (precision loss: neither is one of an object that only sets it to `null`)
+  if (isProtoSetter(prop)) return undefined
   if (key.type === 'Identifier') return key.name
   if (key.type === 'Literal') return String(key.value)
   return undefined
+}
+
+/** `{ __proto__: v }` and `{ '__proto__': v }`: the one form of the key that is no data property (not a method, a shorthand or a computed key). */
+function isProtoSetter(p: Node): boolean {
+  const key = p.key as Node
+  return (
+    p.kind === 'init' &&
+    !p.computed &&
+    !p.method &&
+    !p.shorthand &&
+    (key.type === 'Identifier' ? key.name : key.value) === '__proto__'
+  )
 }
 
 /**
@@ -635,7 +676,33 @@ export interface Sent {
 
 type Presence = 'sure' | 'maybe' | 'absent'
 
-const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'ClassExpression'])
+const FUNCTIONS = new Set([
+  'ArrowFunctionExpression',
+  'FunctionExpression',
+  'FunctionDeclaration',
+  'ClassExpression',
+  'ClassDeclaration',
+])
+
+/**
+ * Whether a value is no data the request sends, whatever the proof reads of it (`Binding.source`): a function or a class,
+ * which the serialization drops, and an object with an explicit `toJSON`, which replaces it. Not the function body: it is
+ * a maybe-key and a warning, as for a function written in place. Precision loss: a `toJSON` that a spread writes, and a
+ * function behind `as T`, are not seen.
+ */
+function callable(node: Node, scope: Scope, seen = new Set<Node>()): boolean {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (seen.has(n)) return false
+  seen.add(n)
+  if (FUNCTIONS.has(n.type)) return true
+  if (n.type === 'ObjectExpression') {
+    return (n.properties as Node[]).some(
+      (p) => p.type === 'Property' && propertyKey(p, s) === 'toJSON'
+    )
+  }
+  const b = n.type === 'Identifier' ? s.resolve(n.name) : undefined
+  return b?.source !== undefined && callable(b.source.node, b.scope, seen)
+}
 
 /**
  * Whether a property is sent, read from the way it is written and nothing else (evidence that its source is held adds a
@@ -647,8 +714,8 @@ const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'Cla
  * Precision loss: a member that is not proven (`opts.p` of a held object, a nested member) and a function are planned for
  * both key sets, though the member may be sent as written.
  */
-function presence(value: Classified | undefined, callable: boolean): Presence {
-  if (!value || callable) return 'maybe'
+function presence(value: Classified | undefined, unsent: boolean): Presence {
+  if (!value || unsent) return 'maybe'
   if (value.kind !== 'opaque' && isUndefinedLiteral(value.node, value.scope)) return 'absent'
   if (value.kind === 'literal') return 'sure'
   // what is written is sent unless it may be `undefined`. A member read out of an object the scanner does not prove is not
@@ -696,13 +763,13 @@ export function argumentKeys(node: Node, scope: Scope, access: Access): Sent {
     // a getter or a method is not a value the scanner reads
     const value =
       p.kind === 'init' && !p.method ? classify(p.value as Node, object.scope, access) : undefined
-    const callable = p.method === true || (value !== undefined && FUNCTIONS.has(value.node.type))
+    const unsent = p.method === true || (value !== undefined && callable(value.node, value.scope))
     // an object the scanner reads but does not prove (`opaque`) has its keys, each of which may be absent
-    const state = object.kind === 'opaque' ? 'maybe' : presence(value, callable)
+    const state = object.kind === 'opaque' ? 'maybe' : presence(value, unsent)
     // a held source is no warning where the value is the held object (`{ config: shared }` is sent whatever `shared`
     // holds), and is one where the value is read out of it: a member is what the holder may have replaced, even where it
     // is written as a literal, and a value that may be `undefined` is not what the key says
-    if (callable || (value?.kind === 'changed' && (state !== 'sure' || value.via === 'member'))) {
+    if (unsent || (value?.kind === 'changed' && (state !== 'sure' || value.via === 'member'))) {
       unstable ??= p.value as Node
     }
     every.push(state)
@@ -776,15 +843,18 @@ function inlineString(node: Node): string | undefined {
  * tell, so it may name anything. A spread, or a computed key that is not an inline string, may write `name` (or may have
  * replaced it), so the property is `unknown` until a plain write of `name` follows it: that write is definite. `absent`
  * only when nothing may have written `name`. `objectProperty` reads the candidate instead.
- * Precision loss: a computed key that is a constant (`[k]` of `const k = 'get'`) is not proven.
+ * Precision loss: a computed key that is a constant (`[k]` of `const k = 'get'`) is not proven, and neither is a property of
+ * an object literal that a member holds (`cfg.options`: `unknown`).
  */
 export function provenProperty(
   node: Node,
   scope: Scope,
   name: string
 ): { value: Node; scope: Scope } | 'absent' | 'unknown' {
-  const { node: n, scope: s } = followConst(node, scope)
-  if (n.type !== 'ObjectExpression') return 'unknown'
+  const { node: n, scope: s, via } = followConst(node, scope)
+  // the container an object literal holds in a property is not proven (`classify`: `opaque`): its properties establish
+  // neither a value nor an absence
+  if (n.type !== 'ObjectExpression' || via === 'member') return 'unknown'
   let found: { value: Node; scope: Scope } | undefined
   let unsure = false
   for (const p of n.properties as Node[]) {
