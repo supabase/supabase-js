@@ -1,5 +1,5 @@
 import { visitorKeys } from 'oxc-parser'
-import { COLUMN_LIST, enterScope, isNode, type Scope, type Node } from './ast'
+import { COLUMN_LIST, enterScope, isNode, type Binding, type Scope, type Node } from './ast'
 import {
   BUILDER_METHODS,
   COLUMN_METHOD_SET,
@@ -176,9 +176,46 @@ export class LineIndex {
   }
 }
 
-/** Methods whose call ends the builder: the value is a result, not something a receiver can still filter. */
+/**
+ * Methods whose call ends the builder: the value is a promise of a result, not something a receiver can still filter,
+ * and an explicit `.then()` sends the request now (`PostgrestBuilder.then` reads the URL when it is called).
+ */
 const RESULT_METHODS: ReadonlySet<string> = new Set(['then', 'catch', 'finally'])
 const PROMISE_COMBINATORS: ReadonlySet<string> = new Set(['all', 'allSettled', 'race', 'any'])
+
+/** Wrappers that change nothing about the value they hold: `(x)`, `x!`, `x as T`, `x satisfies T`, `x?.y`. */
+const TRANSPARENT: ReadonlySet<string> = new Set([
+  'ParenthesizedExpression',
+  'ChainExpression',
+  'TSNonNullExpression',
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+])
+
+/** Where a variable's uses run on their own schedule: a function, a loop (its body runs again), a class field or block. */
+const CONTAINERS: ReadonlySet<string> = new Set([
+  'FunctionDeclaration',
+  'FunctionExpression',
+  'ArrowFunctionExpression',
+  'ForStatement',
+  'ForInStatement',
+  'ForOfStatement',
+  'WhileStatement',
+  'DoWhileStatement',
+  'PropertyDefinition',
+  'AccessorProperty',
+  'StaticBlock',
+])
+
+/** The parents of a declaration whose bindings the scanner declares in one scope, at the top of a block. */
+const STATEMENT_LEVEL: ReadonlySet<string> = new Set([
+  'Program',
+  'BlockStatement',
+  'SwitchCase',
+  'StaticBlock',
+  'TSModuleBlock',
+])
 
 function memberName(callee: Node): string | undefined {
   if (callee.type !== 'MemberExpression') return undefined
@@ -192,8 +229,53 @@ function nameOf(node: Node): string | undefined {
   return node.type === 'Identifier' ? node.name : memberName(node)
 }
 
-/** A filter column that belongs to an embed: `channels.id`, `channels.metadata->>tier`; the dots of a JSON path do not count */
-const onEmbed = (column: string): boolean => column.split('->', 1)[0]!.includes('.')
+/**
+ * A filter column that belongs to an embed: `channels.id`, `channels.metadata->>tier`, `"x->y".id`. The separators are
+ * the ones outside double quotes (PostgREST reads a quoted name up to its closing quote, `\` escaping the next
+ * character): the dots of a JSON path do not count, nor does `.` or `->` inside a name (`"s109_ref.id"` is a column).
+ * An unterminated quote is a malformed filter that PostgREST refuses, so it names no embed here.
+ */
+function onEmbed(column: string): boolean {
+  let quoted = false
+  for (let i = 0; i < column.length; i++) {
+    const c = column[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '.') return true
+    else if (c === '-' && column[i + 1] === '>') return false
+  }
+  return false
+}
+
+/**
+ * Whether an identifier reads the variable it names: not a property or binding name, a label, an import or a type.
+ */
+function isReference(node: Node, parent: Node | undefined): boolean {
+  switch (parent?.type) {
+    case 'MemberExpression':
+      return parent.property !== node || parent.computed
+    case 'Property':
+      return parent.computed || parent.key !== node || parent.value === node
+    case 'PropertyDefinition':
+    case 'MethodDefinition':
+      return parent.key !== node || parent.computed
+    case 'VariableDeclarator':
+      return parent.id !== node
+    case 'ExportSpecifier':
+      return parent.exported !== node || parent.local === node
+    case 'ImportSpecifier':
+    case 'ImportDefaultSpecifier':
+    case 'ImportNamespaceSpecifier':
+    case 'LabeledStatement':
+    case 'BreakStatement':
+    case 'ContinueStatement':
+      return false
+    default:
+      return !parent?.type.startsWith('TS') || TRANSPARENT.has(parent.type)
+  }
+}
 
 /**
  * `Readable.from(x)`, `client.storage.from(x)`, `Temporal.Instant.from(x)`: a receiver that is never a PostgREST client
@@ -332,7 +414,10 @@ export class FileScanner {
   scan(): void {
     const module = this.graph.module(this.fileName)!
     const scope = this.graph.moduleScope(this.fileName)
-    for (const statement of module.program.body as Node[]) this.walk(statement, scope)
+    for (const statement of module.program.body as Node[]) {
+      this.parents.set(statement, module.program)
+      this.walk(statement, scope)
+    }
     const truncated = this.finishFallbacks()
     this.acc.files.push({
       fileName: this.fileName,
@@ -437,6 +522,9 @@ export class FileScanner {
     const receiver = unwrapReceiver(callee.object as Node)
     const args = call.arguments as Node[]
     if (name === 'from' && isForeignReceiver(receiver)) return EMPTY
+    // a promise of the result, not the builder: a later change of the request is not a change of it (its receiver is
+    // still read where it is used, for what was changed before)
+    if (RESULT_METHODS.has(name)) return EMPTY
     const recv = this.chainOf(receiver, scope)
     switch (name) {
       case 'schema': {
@@ -517,50 +605,96 @@ export class FileScanner {
       for (const e of (node.expressions as Node[]).slice(0, -1)) this.checkDiscarded(e, scope)
       return
     }
-    if (node.type !== 'CallExpression' && node.type !== 'Identifier') return
-    const how = this.escapeContext(node, scope)
-    if (how === undefined) return
+    let binding: Binding | undefined
     if (node.type === 'CallExpression') {
       const name = memberName(unwrapReceiver(node.callee as Node))
-      if (!name || !BUILDER_METHODS.has(name) || RESULT_METHODS.has(name)) {
-        if (name !== 'from' && name !== 'rpc') return
+      if (name === 'from' || name === 'rpc') {
+        if (!this.isBuilderUse(node)) return
+      } else if (!name || !BUILDER_METHODS.has(name) || RESULT_METHODS.has(name)) {
+        return
       }
-    } else if (!scope.resolve(node.name as string)?.init) {
+    } else if (node.type === 'Identifier') {
+      binding = scope.resolve(node.name as string)
+      if (!binding?.init || !isReference(node, this.parents.get(node))) return
+    } else {
       return
     }
-    const root = this.chainOf(node, scope).root
-    if (!root?.names) return
+    const chain = this.chainOf(node, scope)
+    if (!chain.root?.names) return
+    const how =
+      this.escapeContext(node) ??
+      (binding && chain.request && this.isCaptured(node, binding)
+        ? 'used in a function or loop other than the one that made it'
+        : undefined)
+    if (how === undefined) return
     this.addCoverage(
       'escaped-builder',
       this.locateNode(node),
-      `a builder for ${root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
+      `a builder for ${chain.root.names.join(' | ')} is ${how}: what the receiver adds to it is not seen`
     )
   }
 
-  /** How the value of `node` leaves the code that built it, if it does. */
-  private escapeContext(node: Node, scope: Scope): string | undefined {
+  /**
+   * How a builder (`q`, `q.eq(...)`, `supabase.rpc(...)`) leaves the code the scanner reads, if it does. The scanner
+   * follows a request only through the positions below, an allowlist: a form it has not met warns, it does not pass.
+   * - dropped (`q;`, `void q`, `cond && q;`, a test): `checkDiscarded` reads what the expression does to it;
+   * - consumed: `await q`; the receiver of a call of a builder method by a static name (`q.eq(...)`, `q.then(...)`);
+   * - held: an unannotated `const x = q` that is a statement of its own, which `chainOf` follows through `x`;
+   * - an input of `Promise.all` / `allSettled` / `race` / `any` (an element of the array literal that is its only
+   *   argument, or the body of the callback of a `.map` that is) when the combinator is awaited or returned where it is
+   *   written, so that nothing runs between its inputs being built and sent.
+   * Everything else warns: a logical, conditional or sequence operand whose value is used, a computed or unknown member,
+   * a default value, an argument, a property, a nested or spread array, a combinator whose promise is kept (it sends
+   * its inputs later, after what follows has changed them), `return q` (the caller holds it), a `let`, an annotated or
+   * destructured binding, an export. Precision losses: a warned request is not traced further, so what is done to it
+   * there is not seen and no later report about it proves it safe (the findings made before it, a use after a
+   * change or a sibling input, are kept); and ordinary code the list does not name warns (a conditional builder that
+   * is awaited at once, a builder returned to a caller that only awaits it).
+   */
+  private escapeContext(node: Node): string | undefined {
+    if (this.isDropped(node)) return undefined
     let child = node
     let parent = this.parents.get(child)
-    while (
-      parent &&
-      (parent.type === 'ChainExpression' ||
-        parent.type === 'TSNonNullExpression' ||
-        parent.type === 'TSAsExpression' ||
-        parent.type === 'TSSatisfiesExpression' ||
-        parent.type === 'LogicalExpression' ||
-        (parent.type === 'ConditionalExpression' && parent.test !== child) ||
-        // the value of a sequence is its last expression
-        (parent.type === 'SequenceExpression' && parent.expressions.at(-1) === child))
-    ) {
+    while (parent && TRANSPARENT.has(parent.type)) {
       child = parent
       parent = this.parents.get(child)
     }
-    if (!parent) return undefined
-    switch (parent.type) {
-      case 'ReturnStatement':
-        return this.isSettled(child) ? undefined : 'returned'
+    switch (parent?.type) {
+      case 'AwaitExpression':
+        return undefined
+      case 'MemberExpression': {
+        const call = this.parents.get(parent)
+        const name = memberName(parent)
+        return parent.object === child &&
+          call?.type === 'CallExpression' &&
+          call.callee === parent &&
+          name !== undefined &&
+          BUILDER_METHODS.has(name)
+          ? undefined
+          : 'used through a member the scanner does not read'
+      }
+      case 'VariableDeclarator': {
+        const declaration = this.parents.get(parent)!
+        const holder = this.parents.get(declaration)!
+        if (holder.type === 'ExportNamedDeclaration') return 'exported'
+        return declaration.kind === 'const' &&
+          parent.id.type === 'Identifier' &&
+          parent.id.typeAnnotation == null &&
+          STATEMENT_LEVEL.has(holder.type)
+          ? undefined
+          : 'held in a variable the scanner does not follow'
+      }
+      case 'ArrayExpression': {
+        const combinator = this.combinatorOf(parent)
+        if (!combinator) return 'stored in an array'
+        return this.isSettled(combinator)
+          ? undefined
+          : 'handed to a promise combinator whose promise is not awaited here'
+      }
       case 'ArrowFunctionExpression':
-        return parent.body === child && !this.isSettled(parent) ? 'returned' : undefined
+        return parent.body === child && this.isMapCallback(parent) ? undefined : 'returned'
+      case 'ReturnStatement':
+        return 'returned'
       case 'ExportDefaultDeclaration':
         return 'exported'
       // `export { q }`: the local binding of a specifier that does not re-export another module's
@@ -570,64 +704,128 @@ export class FileScanner {
           : undefined
       case 'CallExpression':
       case 'NewExpression':
-        return parent.callee === child || this.isSettled(child)
-          ? undefined
-          : 'passed as an argument'
+        return 'passed as an argument'
       case 'Property':
-        return parent.value === child ? 'stored in an object' : undefined
-      // a binding the scanner has no initializer for (`let`, annotated, destructured), a field, an assignment target
-      case 'VariableDeclarator':
-        if (parent.init !== child) return undefined
-        // `export const q = ...`
-        if (this.parents.get(this.parents.get(parent)!)?.type === 'ExportNamedDeclaration') {
-          return 'exported'
-        }
-        return this.isFollowed(parent, scope)
-          ? undefined
-          : 'held in a variable the scanner does not follow'
+        return 'stored in an object'
       case 'AssignmentExpression':
         return parent.right === child ? 'assigned, where the scanner does not follow it' : undefined
+      case 'AssignmentPattern':
+        return parent.right === child
+          ? 'a default value, where the scanner does not follow it'
+          : undefined
       case 'PropertyDefinition':
-        return parent.value === child ? 'stored in a class field' : undefined
-      case 'ArrayExpression':
-        return this.isSettled(parent) ? undefined : 'stored in an array'
+        return 'stored in a class field'
       default:
-        return undefined
+        return 'used where the scanner does not follow it'
     }
   }
 
   /**
-   * Whether the scanner follows the builder a declarator holds: an unannotated `const` (`ast.ts` keeps its initializer)
-   * whose initializer `chainOf` resolves. A conditional, logical or sequence initializer does not (`signal ? a.abortSignal(s) : a`):
-   * the variable has no chain, so the uses of it are not read. Precision loss: such a builder is reported where it
-   * leaves the code that built it, whatever the other branches do.
+   * Whether the value of `node` is thrown away or only tested (`q;`, `void q`, `!q`, `cond && q;`, `(log(), q);`,
+   * `q ? a : b`), whatever wraps it: what the expression does to a builder is `checkDiscarded`'s.
    */
-  private isFollowed(declarator: Node, scope: Scope): boolean {
-    const id = declarator.id as Node
-    return (
-      this.parents.get(declarator)?.kind === 'const' &&
-      id.type === 'Identifier' &&
-      id.typeAnnotation == null &&
-      this.chainOf(declarator.init as Node, scope).root !== undefined
-    )
+  private isDropped(node: Node): boolean {
+    let child = node
+    for (;;) {
+      const parent = this.parents.get(child)
+      if (!parent) return false
+      switch (parent.type) {
+        case 'ExpressionStatement':
+        case 'UnaryExpression':
+          return true
+        case 'ConditionalExpression':
+          if (parent.test === child) return true
+          break
+        case 'SequenceExpression':
+          if (parent.expressions.at(-1) !== child) return true
+          break
+        case 'LogicalExpression':
+          break
+        default:
+          if (!TRANSPARENT.has(parent.type)) return false
+      }
+      child = parent
+    }
   }
 
-  /** Whether `node` is awaited together with its siblings: `Promise.all(node)`, `Promise.all(xs.map(node))`. */
-  private isSettled(node: Node): boolean {
-    let child = node
+  /** The `Promise.all` / `allSettled` / `race` / `any` call that takes `input` as its only argument. */
+  private combinatorOf(input: Node): Node | undefined {
+    let child = input
     let parent = this.parents.get(child)
-    while (parent?.type === 'ArrayExpression' || parent?.type === 'TSAsExpression') {
+    while (parent && TRANSPARENT.has(parent.type)) {
       child = parent
       parent = this.parents.get(child)
     }
-    if (parent?.type !== 'CallExpression') return false
+    if (parent?.type !== 'CallExpression' || parent.arguments.length !== 1) return undefined
+    if (parent.arguments[0] !== child) return undefined
     const callee = unwrapReceiver(parent.callee as Node)
-    if (parent.arguments[0] !== child) return false
-    if (callee.type === 'MemberExpression' && callee.object?.name === 'Promise') {
-      return PROMISE_COMBINATORS.has(memberName(callee) ?? '')
+    return callee.type === 'MemberExpression' &&
+      callee.object?.name === 'Promise' &&
+      PROMISE_COMBINATORS.has(memberName(callee) ?? '')
+      ? parent
+      : undefined
+  }
+
+  /**
+   * Whether `node` is awaited or returned where it is written (`await p`, `return p`, `() => p`, and `.then(f)`,
+   * `.catch(f)` or `.finally(f)` of it, awaited or returned in turn): the function runs nothing else before the
+   * promises it takes in have called the `then` of their inputs.
+   */
+  private isSettled(node: Node): boolean {
+    let child = node
+    let parent = this.parents.get(child)
+    while (parent && TRANSPARENT.has(parent.type)) {
+      child = parent
+      parent = this.parents.get(child)
     }
-    // the callback of `xs.map(...)` whose result is awaited together
-    return memberName(callee) === 'map' && this.isSettled(parent)
+    switch (parent?.type) {
+      case 'AwaitExpression':
+      case 'ReturnStatement':
+        return true
+      case 'ArrowFunctionExpression':
+        return parent.body === child
+      case 'MemberExpression': {
+        const call = this.parents.get(parent)
+        return (
+          parent.object === child &&
+          RESULT_METHODS.has(memberName(parent) ?? '') &&
+          call?.type === 'CallExpression' &&
+          call.callee === parent &&
+          this.isSettled(call)
+        )
+      }
+      default:
+        return false
+    }
+  }
+
+  /** Whether `fn` is the callback of an `xs.map(fn)` that is the only argument of a combinator that `isSettled`. */
+  private isMapCallback(fn: Node): boolean {
+    const call = this.parents.get(fn)
+    if (call?.type !== 'CallExpression' || call.arguments[0] !== fn) return false
+    if (memberName(unwrapReceiver(call.callee as Node)) !== 'map') return false
+    const combinator = this.combinatorOf(call)
+    return combinator !== undefined && this.isSettled(combinator)
+  }
+
+  /**
+   * Whether a use of a traced `const` runs in another function or loop than the one that declared it (a closure, a
+   * callback, a loop body that runs again), or in another file: the scanner reads source order, which is not the order
+   * such code runs in. Precision loss: a bare relation builder is exempt (no request: each call on it starts a request
+   * of its own), and so is any use in the declaring function or loop, however the code is branched.
+   */
+  private isCaptured(node: Node, binding: Binding): boolean {
+    return (
+      binding.scope.file !== this.fileName ||
+      this.containerOf(node) !== this.containerOf(binding.init!)
+    )
+  }
+
+  private containerOf(node: Node): Node | undefined {
+    for (let n = this.parents.get(node); n; n = this.parents.get(n)) {
+      if (CONTAINERS.has(n.type)) return n
+    }
+    return undefined
   }
 
   /**
@@ -767,8 +965,10 @@ export class FileScanner {
   /**
    * `Promise.all([q.throwOnError(), q.limit(0)])`: the inputs of a combinator are built before any is sent, so a change
    * made by one is made to the request of the inputs before it too, which source order does not show (the inputs after
-   * it are read at `useOfChanged`). Precision losses: only an array literal is read (not `xs.map(...)`), and any
-   * earlier input that holds the request counts, whatever it does to it.
+   * it are read at `useOfChanged`). The change is the input's whatever wraps it or runs it conditionally
+   * (`enabled && q.limit(0)`, `enabled ? q.limit(0) : q`, `(log(), q.limit(0))`), and an earlier input holds the request
+   * the same way. Precision losses: only an array literal is read (not `xs.map(...)`), any earlier input that holds the
+   * request counts, whatever it does to it, and so does a change that a condition may not run.
    */
   private checkSiblings(call: Node, request: Node, widening: Widening, scope: Scope): void {
     let input = call
@@ -776,10 +976,10 @@ export class FileScanner {
       const parent = this.parents.get(input)
       if (!parent) return
       if (
-        parent.type === 'ChainExpression' ||
-        parent.type === 'TSNonNullExpression' ||
-        parent.type === 'TSAsExpression' ||
-        parent.type === 'TSSatisfiesExpression'
+        TRANSPARENT.has(parent.type) ||
+        parent.type === 'LogicalExpression' ||
+        parent.type === 'ConditionalExpression' ||
+        parent.type === 'SequenceExpression'
       ) {
         input = parent
       } else if (parent.type === 'MemberExpression' && parent.object === input) {
@@ -791,11 +991,11 @@ export class FileScanner {
       }
     }
     const array = this.parents.get(input)
-    if (array?.type !== 'ArrayExpression' || !this.isSettled(input)) return
+    if (array?.type !== 'ArrayExpression' || !this.combinatorOf(array)) return
     const inputs = array.elements as (Node | null)[]
     const holds = inputs
       .slice(0, inputs.indexOf(input))
-      .some((earlier) => earlier && this.chainOf(earlier, scope).request === request)
+      .some((earlier) => earlier && this.holdsRequest(earlier, request, scope))
     if (!holds) return
     this.addCoverage(
       'discarded-widening',
@@ -803,6 +1003,26 @@ export class FileScanner {
       `${widening.reason}: an earlier input of the same combinator holds the request, so it keeps its old type`,
       widening.rpc
     )
+  }
+
+  /** Whether an input holds `request`: the builder itself, or either branch of a conditional, logical or sequence input. */
+  private holdsRequest(input: Node, request: Node, scope: Scope): boolean {
+    const e = unwrapReceiver(input)
+    switch (e.type) {
+      case 'LogicalExpression':
+        return (
+          this.holdsRequest(e.left, request, scope) || this.holdsRequest(e.right, request, scope)
+        )
+      case 'ConditionalExpression':
+        return (
+          this.holdsRequest(e.consequent, request, scope) ||
+          this.holdsRequest(e.alternate, request, scope)
+        )
+      case 'SequenceExpression':
+        return this.holdsRequest(e.expressions.at(-1), request, scope)
+      default:
+        return this.chainOf(e, scope).request === request
+    }
   }
 
   /**
@@ -814,22 +1034,7 @@ export class FileScanner {
    */
   private useOfChanged(node: Node, scope: Scope): void {
     if (this.changes.size === 0) return
-    const parent = this.parents.get(node)
-    if (
-      (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) ||
-      (parent?.type === 'Property' &&
-        parent.key === node &&
-        !parent.computed &&
-        !parent.shorthand) ||
-      ((parent?.type === 'PropertyDefinition' || parent?.type === 'MethodDefinition') &&
-        parent.key === node &&
-        !parent.computed) ||
-      (parent?.type === 'VariableDeclarator' && parent.id === node) ||
-      (parent?.type === 'ExportSpecifier' && parent.exported === node && parent.local !== node) ||
-      parent?.type === 'TSTypeQuery'
-    ) {
-      return
-    }
+    if (!isReference(node, this.parents.get(node))) return
     const binding = scope.resolve(node.name as string)
     if (!binding?.init || binding.annotated) return
     const { request } = this.chainOf(node, scope)
@@ -934,13 +1139,7 @@ export class FileScanner {
   private isBuilderUse(call: Node): boolean {
     let child = call
     let parent = this.parents.get(child)
-    while (
-      parent &&
-      (parent.type === 'ChainExpression' ||
-        parent.type === 'TSNonNullExpression' ||
-        parent.type === 'TSAsExpression' ||
-        parent.type === 'TSSatisfiesExpression')
-    ) {
+    while (parent && TRANSPARENT.has(parent.type)) {
       child = parent
       parent = this.parents.get(child)
     }
