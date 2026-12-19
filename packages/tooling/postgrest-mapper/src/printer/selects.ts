@@ -158,12 +158,19 @@ function uniqueMembers(members: Member[], depth: number): Member[] {
   return survivors.map((m) => ({ ...m, embeds: m.embeds.map((info) => kept.get(info)!) }))
 }
 
-/** The member that is the value of either of two of embeds or spreads: each of them keeps its outputs and declarations */
+/**
+ * The member that is the value of either of two of embeds or spreads: each of them keeps its outputs and declarations.
+ * Its embeds are all `contested`: a proof about the embed of one winner (or one below it) must not narrow the field of
+ * the other that has the same path (precision lost: no existence proof narrows a value anywhere under the name).
+ */
 function eitherOf(a: Member, b: Member): Member {
   return {
     ...b,
     type: a.type === b.type ? a.type : `${a.type} | ${b.type}`,
-    embeds: [...new Set([...a.embeds, ...b.embeds])],
+    embeds: [...new Set([...a.embeds, ...b.embeds])].map((info) => ({
+      ...info,
+      contested: true as const,
+    })),
     applied: [...a.applied, ...b.applied],
   }
 }
@@ -236,6 +243,34 @@ function clashingJoins(shape: ResultShape): { joins: Set<string>; shielded: Set<
   return { joins, shielded }
 }
 
+/**
+ * The keys that paths of other segments print: a quoted alias that holds a dot (`"friend.messages":x`) is the key of the
+ * embed `messages` below `friend`. The consumer finds the facts of a field by the key of its path, so a proof about the
+ * embed would narrow the column (precision lost: nothing is narrowed at or below the key). A spread's fields are the
+ * parent's, and an embed that outputs nothing has no field.
+ */
+function clashingKeys(shape: ResultShape): Set<string> {
+  const seen = new Map<string, readonly string[]>()
+  const clashes = new Set<string>()
+  const note = (path: readonly string[]): void => {
+    const key = path.join('.')
+    const earlier = seen.get(key)
+    if (earlier === undefined) seen.set(key, path)
+    else if (!sameSegments(earlier, path)) clashes.add(key)
+  }
+  const visit = (s: ResultShape, prefix: readonly string[]): void => {
+    for (const field of s.fields) note([...prefix, field.name])
+    for (const embed of s.embeds) {
+      if (embed.empty) continue
+      const path = [...prefix, embed.key ?? embed.alias ?? embed.name]
+      if (!embed.spread) note(path)
+      visit(embed.shape, embed.spread ? prefix : path)
+    }
+  }
+  visit(shape, [])
+  return clashes
+}
+
 /** A spread with an output at its own key: the consumer cannot tell the output from the embed itself */
 const reachesKey = (embed: EmbedInfo): boolean =>
   embed.spread === true && embed.outputs.some((o) => sameSegments(o, embed.path))
@@ -270,6 +305,7 @@ function mergeEmbeds(embeds: readonly EmbedInfo[]): EmbedInfo[] {
       ...((earlier.spread && embed.spread) || reachesKey(earlier) || reachesKey(embed)
         ? { spread: true as const }
         : {}),
+      ...(earlier.contested || embed.contested ? { contested: true as const } : {}),
     })
   }
   return [...byKey.values()]
@@ -306,6 +342,12 @@ export interface EmbedInfo {
    * a spread it holds has such an output.
    */
   spread?: true
+  /**
+   * Another owner can claim an output of the embed, or a path below one, under the same key: a competing winner of the
+   * name (`eitherOf`), or a path of other segments (`clashingKeys`). A proof about the embed would narrow the other's
+   * value, so it is printed as a spread: there the consumer's existence proof only cancels the widening.
+   */
+  contested?: true
 }
 
 export interface PrintedShape {
@@ -406,7 +448,12 @@ class ShapePrinter {
             (e) => embedKey(e) === embedKey(j) && !sameSegments(e.path, j.path)
           )
     )
-    const embeds = mergeEmbeds([...shown, ...invisible])
+    const clashes = [...clashingKeys(shape)]
+    const embeds = mergeEmbeds([...shown, ...invisible]).map((e) =>
+      e.outputs.some((o) => clashes.some((c) => `${o.join('.')}.`.startsWith(`${c}.`)))
+        ? { ...e, contested: true as const }
+        : e
+    )
     return {
       row: inlineObject(members),
       sources,
@@ -1144,7 +1191,7 @@ export function printEmbeds(embeds: readonly EmbedInfo[], indent: string): strin
   if (embeds.length === 0) return '{}'
   const lines = embeds.map(
     (e) =>
-      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; ${e.spread ? 'spread: true; ' : ''}join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
+      `${indent}  ${memberName(embedKey(e))}: { path: ${tuple(e.path)}; ${printRels(e)}outputs: [${e.outputs.map(tuple).join(', ')}]; ${e.spread || e.contested ? 'spread: true; ' : ''}join: ${quote(e.join)}; cardinality: ${quote(e.cardinality)} }`
   )
   return `{\n${lines.join('\n')}\n${indent}}`
 }
