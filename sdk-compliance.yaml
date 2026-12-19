@@ -1021,6 +1021,14 @@ features:
     status: implemented
     symbols:
       - RealtimeClient.getChannels
+  realtime.client.http_send_many:
+    status: implemented
+    symbols:
+      - RealtimeClient.httpSendMany
+    supporting_symbols:
+      - RealtimeBroadcastMessage
+      - RealtimeHttpSendOptions
+      - RealtimeHttpSendResponse
   realtime.client.listen_heartbeats:
     status: implemented
     symbols:
