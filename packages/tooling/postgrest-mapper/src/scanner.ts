@@ -1562,14 +1562,25 @@ export class FileScanner {
       // the operands the consumer's fact is made of (`NotNullFact`, `EqFact`, `ColFact`): the value of `eq`, `in` and
       // `is` (the elements of a list), the operator and the value of `not`; the other filters narrow nothing
       for (const [i, operand] of args.slice(1, name === 'not' ? 3 : 2).entries()) {
-        // a spread stands for operands the scanner does not read (precision loss: it does not warn, as the column
-        // of a filter with a spread value does not)
-        if (operand.type === 'SpreadElement') break
-        const { kind, node, scope: s } = classify(operand, scope, this.access)
+        // a spread stands for operands the scanner does not read, and none after it is where it is written: what it
+        // spreads is graded as a value is, so one read out of an object that something else holds warns at the
+        // spread, and the loop stops either way (precision loss: a spread of a value nothing holds is quiet, though
+        // it may stand for any number of operands)
+        const spread = operand.type === 'SpreadElement'
+        const {
+          kind,
+          node,
+          scope: s,
+        } = classify(spread ? operand.argument : operand, scope, this.access)
         const parts = node.type === 'ArrayExpression' ? (node.elements as (Node | null)[]) : []
         const held =
           kind === 'changed' ||
-          parts.some((e) => e && classify(e, s, this.access).kind === 'changed')
+          parts.some(
+            (e) =>
+              e &&
+              classify(e.type === 'SpreadElement' ? e.argument : e, s, this.access).kind ===
+                'changed'
+          )
         if (held) {
           this.warn(
             operand,
@@ -1577,6 +1588,7 @@ export class FileScanner {
             `the ${name === 'not' && i === 0 ? 'operator' : 'value'} of \`${name}\` may differ from what is written: it is read out of an object that something else holds, and the consumer narrows on it`
           )
         }
+        if (spread) break
       }
     }
     if (name !== 'order' && COLUMN_METHOD_SET.has(name) && args[0]) {
