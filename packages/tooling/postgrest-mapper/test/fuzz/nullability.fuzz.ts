@@ -214,7 +214,14 @@ function prune(statements: string[], create: string): string[] {
       if (name !== null) {
         const users = [
           create,
-          ...kept.filter((o, j) => j !== i && !/^(INSERT|CREATE CAST|CREATE FUNCTION)/.test(o)),
+          // a cast helper (cx<n>) is kept only for a kept cast, so it cannot keep the type that cast needs; every other
+          // function (a setup helper such as `RETURNS fz.e0[]`) is kept unconditionally and does keep the types it names
+          ...kept.filter(
+            (o, j) =>
+              j !== i &&
+              !/^(INSERT|CREATE CAST)/.test(o) &&
+              !/^CREATE FUNCTION \S+?\.cx\d+\(/.test(o)
+          ),
         ]
         return users.some((u) => mentions(u, name))
       }
