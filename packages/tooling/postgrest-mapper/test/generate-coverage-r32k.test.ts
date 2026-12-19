@@ -95,24 +95,26 @@ describe('F5: an unknown args object whose overloads are all listed', () => {
 })
 
 describe('F12: the argument object a POST request keeps', () => {
-  it('is not evidence once it is changed before the request runs', async () => {
+  // round 34: an object that may change keeps the keys it is written with as the plan, and the change is the
+  // `escaped-builder` warning at the argument (generate-coverage-r34a.test.ts), not a finding that fails the run
+  it('is a warning, not a finding, once it is changed before the request runs', async () => {
     expect(
       await findings(`  const args = { p: 1 }
   const q = supabase.rpc('s106_pick', args)
   Object.assign(args, { p: undefined })
   q.limit(0)
   await q.throwOnError()`)
-    ).toEqual(['6 discarded-widening'])
+    ).toEqual([])
   }, 120_000)
 
-  it('is not evidence when it is also handed on', async () => {
+  it('is a warning, not a finding, when it is also handed on', async () => {
     expect(
       await findings(`  const args = { p: 1 }
   const q = supabase.rpc('s106_pick', args)
   JSON.parse(name, () => args)
   q.limit(0)
   await q`)
-    ).toEqual(['6 discarded-widening'])
+    ).toEqual([])
   }, 120_000)
 
   it('is evidence while the call is the only use of it', async () => {

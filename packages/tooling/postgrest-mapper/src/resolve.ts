@@ -80,30 +80,34 @@ function followMember(
 /**
  * The initializer behind a chain of unannotated `const` identifiers (imports followed to the module they come from)
  * and static members (`T.posts`, `ns.list`), with the scope it is evaluated in. A binding in `active` is being
- * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned.
+ * resolved up the stack, so it stops the chain; the bindings followed are added to it and returned. `viaMember` says
+ * that a member (a property of an object literal, the export of a namespace) was followed on the way: what it reads is
+ * the value the object had when it was written, which a change of the object since then may have replaced.
  */
 export function followConst(
   node: Node,
   scope: Scope,
   active = new Set<Binding>()
-): { node: Node; scope: Scope; followed: Binding[] } {
+): { node: Node; scope: Scope; followed: Binding[]; viaMember: boolean } {
   const followed: Binding[] = []
   const members = new Set<Node>()
+  let viaMember = false
   for (;;) {
     node = unwrapValue(node)
     if (node.type === 'MemberExpression') {
       // `const a = { x: a.x }` has no end
-      if (members.has(node)) return { node, scope, followed }
+      if (members.has(node)) return { node, scope, followed, viaMember }
       members.add(node)
       const m = followMember(node, scope, active)
       followed.push(...m.followed)
-      if (!m.target) return { node, scope, followed }
+      if (!m.target) return { node, scope, followed, viaMember }
+      viaMember = true
       node = m.target.node
       scope = m.target.scope
       continue
     }
     const b = constBinding(node, scope)
-    if (!b || active.has(b)) return { node, scope, followed }
+    if (!b || active.has(b)) return { node, scope, followed, viaMember }
     active.add(b)
     followed.push(b)
     node = b.init as Node
@@ -280,49 +284,76 @@ export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   return [...keys].sort()
 }
 
-/** A value that is never `undefined`: a literal (`null` included), a template, an object or an array literal. */
-function isDefinedValue(node: Node, scope: Scope): boolean {
-  const n = followConst(node, scope).node
-  return (
+type Presence = 'defined' | 'absent' | 'maybe'
+
+/**
+ * Whether an object literal's property value is there for sure: a literal (`null` included), a template, an object or
+ * an array literal is `'defined'`; `undefined` itself, or an unannotated `const` that is (TypeScript types it
+ * `undefined`, so it is as absent as the literal), is `'absent'`; any other value is `'maybe'`. A value that a member
+ * reads (`opts.p`) is always `'maybe'`, whatever the object it comes from says: a change of that object since it was
+ * written may have replaced the value (`member`).
+ */
+function presenceOf(node: Node, scope: Scope): { presence: Presence; member: boolean } {
+  const { node: n, viaMember } = followConst(node, scope)
+  if (viaMember) return { presence: 'maybe', member: true }
+  if (isUndefinedLiteral(n)) return { presence: 'absent', member: false }
+  const defined =
     n.type === 'Literal' ||
     n.type === 'TemplateLiteral' ||
     n.type === 'ObjectExpression' ||
     n.type === 'ArrayExpression'
-  )
+  return { presence: defined ? 'defined' : 'maybe', member: false }
 }
 
 /**
- * The keys an rpc `args` object literal serializes. The SDK drops a key whose value is `undefined` from the request, so
- * a key that is `undefined` itself (or an unannotated `const` that is) is absent, a key with a literal value is present
- * for sure, and any other key may be absent, whatever its value: the scanner has no types, so an identifier, a call or
- * a member may hold `undefined`. `keys` are the keys that may be sent, `maybe` the ones of them that may be absent (a
- * subset of `keys`); both sorted and unique. `undefined` when the object has a spread, a computed key that doesn't
- * resolve, or isn't an object literal at all. A POST request keeps the object it is given and serializes it when it
- * runs, so an object that a `const` holds is evidence only while `readOnce` says the program reads the `const` just
- * here (nothing can change the object before the request runs): any other use makes the keys unknown. Precision loss:
- * a value that no literal shows is a `maybe`, whatever its type says; an object read again is unknown, though the
- * read may not change it.
+ * The keys an rpc `args` object literal (or a `match` object) serializes. The SDK drops a key whose value is
+ * `undefined` from the request, so a key that is `undefined` itself (or an unannotated `const` that is) is absent, a
+ * key with a literal value is present for sure, and any other key may be absent, whatever its value: the scanner has
+ * no types, so an identifier, a call or a member may hold `undefined`. `keys` are the keys that may be sent, `maybe` the
+ * ones of them that may be absent (a subset of `keys`); both sorted and unique. `undefined` when the object has a
+ * spread, a computed key that doesn't resolve, or isn't an object literal at all.
+ *
+ * Whether the keys are what the request carries is `stable`. A POST request keeps the object it is given and
+ * serializes it when it runs, and `match` reads it when it is called, so a change of the object before that moves the
+ * keys. It is not stable when the object is a `const` that `readOnce` says the program reads elsewhere (or another
+ * file does), when a member was followed to reach it, or when a value is read through a member of another object. The
+ * keys stay a candidate then (the literal's keys, as they are written, except that a key written as `undefined` is a
+ * `maybe`: it may have been set since), but they prove nothing: a caller that grades a request by them (a `match`
+ * that sends nothing, the call an rpc answers with a row) must not take them for what is sent. Precision loss: an
+ * object read again is unstable, though the read may not change it, and so is one that a member of a `const` object
+ * holds, though nothing changes the object.
  */
 export function argumentKeys(
   node: Node,
   scope: Scope,
   readOnce: (binding: Binding) => boolean
-): { keys: string[]; maybe: string[] } | undefined {
-  const { node: n, scope: s, followed } = followConst(node, scope)
-  if (n.type !== 'ObjectExpression' || !followed.every(readOnce)) return undefined
-  const keys = new Set<string>()
-  const maybe = new Set<string>()
+): { keys: string[]; maybe: string[]; stable: boolean } | undefined {
+  const { node: n, scope: s, followed, viaMember } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression') return undefined
+  // the object itself may have changed before it is read
+  const held = viaMember || !followed.every(readOnce)
+  let read = false
+  const state = new Map<string, Presence>()
   for (const p of n.properties as Node[]) {
     if (p.type !== 'Property') return undefined
     const k = propertyKey(p, s)
     if (k === undefined) return undefined
     // a getter or a method is not a value the scanner reads
-    const value = p.kind === 'init' && !p.method ? (p.value as Node) : undefined
-    if (value && isUndefinedValue(value, s)) continue
-    keys.add(k)
-    if (!value || !isDefinedValue(value, s)) maybe.add(k)
+    const value =
+      p.kind === 'init' && !p.method
+        ? presenceOf(p.value as Node, s)
+        : { presence: 'maybe' as const, member: false }
+    read ||= value.member
+    state.set(k, value.presence)
   }
-  return { keys: [...keys].sort(), maybe: [...maybe].sort() }
+  const keys: string[] = []
+  const maybe: string[] = []
+  for (const [k, v] of state) {
+    if (v === 'absent' && !held) continue
+    keys.push(k)
+    if (v !== 'defined') maybe.push(k)
+  }
+  return { keys: keys.sort(), maybe: maybe.sort(), stable: !held && !read }
 }
 
 /**

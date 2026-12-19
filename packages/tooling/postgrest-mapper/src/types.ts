@@ -58,7 +58,9 @@ export interface RelationTarget {
  * no arguments, a key whose value is `undefined` is not one: the SDK drops it from the request) or `null` when `args`
  * isn't an object literal, and the one method it is planned with. `maybe` (absent when empty) lists the `keys` that may
  * be absent as well, because their value may be `undefined`: the request carries every `keys` entry that is not in
- * `maybe`, and any subset of the rest.
+ * `maybe`, and any subset of the rest. They are the keys the object literal is written with: where something may change
+ * the object before the request sends it, the scanner warns at the argument (`escaped-builder`) and the keys stay a
+ * plan, a key written as `undefined` a `maybe` one, and they are not a proof of what is sent.
  */
 export interface FunctionTarget {
   kind: 'f'
