@@ -93,3 +93,21 @@ const m = supabase
   .select('id, channels(id)')
   .match<{ id: number } | { 'channels.id': number }>({ 'channels.id': -1 })
 type _64l = Expect<Equal<Data<typeof m>, Wide>>
+
+// ---- F6 (family): `overrideTypes` and `returns` keep the cardinality of the call too
+let overridden = supabase.rpc('rank_users', { n: 3 }).overrideTypes<{ username: string }[]>()
+overridden = overridden.limit(1)
+overridden = overridden.eq('username', 'x')
+// (the override merges into the planned row)
+type _64m = Expect<Equal<Data<typeof overridden>, { username: string; msg_count: number }[]>>
+let returned = supabase.rpc('rank_users', { n: 3 }).returns<{ username: string }[]>()
+returned = returned.limit(1)
+void returned
+// a call that answers with one row still drops it under a filter after an override
+const overriddenOne = supabase
+  .rpc('get_address', { id: 1 })
+  .overrideTypes<{ street: string }>()
+  .eq('street', 'x')
+type _64n = Expect<
+  Equal<Data<typeof overriddenOne>, { street: string; city: string | null } | null>
+>
