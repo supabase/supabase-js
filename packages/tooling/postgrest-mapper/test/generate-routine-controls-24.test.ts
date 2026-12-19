@@ -190,10 +190,10 @@ const emptySpreadColumn = supabase.from('channel_details').select('id,channels(i
 export type EmptySpreadColumn = Expect<Equal<Nullable<typeof emptySpreadColumn>, true>>
 const emptyChain = supabase.from('channel_details').select('id,channels(id,channel_details!inner(channels!inner()))').limit(0, { referencedTable: 'channels.channel_details.channels' })
 export type EmptyChain = Expect<Equal<Nullable<typeof emptyChain>, true>>
-// every field of the spread is replaced by a later one of the same name
-const replaced = supabase.from('channel_details').select('id,channels(id,...channel_details!inner(d:details),d:id)').limit(0, { referencedTable: 'channels.channel_details' })
+// every field of the spread is replaced by a later embed of the same name (a column does not replace a spread field)
+const replaced = supabase.from('channel_details').select('id,channels(id,...channel_details!inner(d:details),d:messages(id))').limit(0, { referencedTable: 'channels.channel_details' })
 export type Replaced = Expect<Equal<Nullable<typeof replaced>, true>>
-const controlReplaced = supabase.from('channel_details').select('id,channels(id,...channel_details!inner(d:details),d:id)')
+const controlReplaced = supabase.from('channel_details').select('id,channels(id,...channel_details!inner(d:details),d:messages(id))')
 export type ControlReplaced = Expect<Equal<Nullable<typeof controlReplaced>, false>>
 // the embed of a member a later one replaced
 const replacedEmbed = supabase.from('channel_details').select('id,channels(id,channel_details!inner(id),channel_details:slug)').limit(0, { referencedTable: 'channels.channel_details' })
@@ -220,6 +220,36 @@ export type ControlReplacedEmbed = Expect<Equal<Nullable<typeof controlReplacedE
 
   it('widens the channel, whatever the join outputs', async () => {
     expect(await rejected(APP, DECLARATION)).toEqual([])
+  }, 180_000)
+})
+
+describe('the same output name twice follows PostgREST', () => {
+  // Checked against PostgREST on the test stack (the JSON of a response keeps every key, and a parser keeps the last):
+  // the columns of a select come first, in the order written, then the embeds and the spreads, in the order written, and
+  // the last of a name is the value. A column is therefore replaced by any embed or spread field of its name, whatever
+  // the order written, and an embed and a spread replace one another by the order written.
+  const APP = `
+const colCol = supabase.from('channel_details').select('id,channels(d:slug,d:id)')
+export type ColCol = Expect<Equal<Data<typeof colCol>, { id: number; channels: { d: number } }[]>>
+const colSpread = supabase.from('channel_details').select('id,channels(x:slug,...messages(x:id))')
+export type ColSpread = Expect<Equal<Data<typeof colSpread>, { id: number; channels: { x: number[] } }[]>>
+const spreadCol = supabase.from('channel_details').select('id,channels(...messages(x:id),x:slug)')
+export type SpreadCol = Expect<Equal<Data<typeof spreadCol>, { id: number; channels: { x: number[] } }[]>>
+const embedSpread = supabase.from('channel_details').select('id,channels(x:channel_details(id),...messages(x:id))')
+export type EmbedSpread = Expect<Equal<Data<typeof embedSpread>, { id: number; channels: { x: number[] } }[]>>
+const spreadEmbed = supabase.from('channel_details').select('id,channels(...messages(x:id),x:channel_details(id))')
+export type SpreadEmbed = Expect<Equal<Data<typeof spreadEmbed>, { id: number; channels: { x: { id: number } | null } }[]>>
+const rootColEmbed = supabase.from('channels').select('id,channel_details:slug,channel_details(id)')
+export type RootColEmbed = Expect<Equal<Data<typeof rootColEmbed>, { id: number; channel_details: { id: number } | null }[]>>
+const rootEmbedCol = supabase.from('channels').select('id,channel_details(id),channel_details:slug')
+export type RootEmbedCol = Expect<Equal<Data<typeof rootEmbedCol>, { id: number; channel_details: { id: number } | null }[]>>
+const rootColCol = supabase.from('channels').select('id,d:slug,d:id')
+export type RootColCol = Expect<Equal<Data<typeof rootColCol>, { id: number; d: number }[]>>
+const rootSpreadCol = supabase.from('channel_details').select('...channels(id:slug),id')
+export type RootSpreadCol = Expect<Equal<Data<typeof rootSpreadCol>, { id: string | null }[]>>
+`
+  it('has the type of the last value, as the runtime', async () => {
+    expect(await rejected(APP)).toEqual([])
   }, 180_000)
 })
 

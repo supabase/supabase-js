@@ -211,6 +211,8 @@ Steps of one `generate`:
 
 **Entries** (`printSelects`): a planned key is `{ row, sources, embeds }`: `row` has every source-backed leaf as the type of its column (the type the project declares for it, if any; the column's own nullability stays, and a view column traced to a base column takes the base column's type; `min` / `max` of a plain column return a value of the column, so they take it too), to-many embeds are arrays, a nullable embed is `| null`, spreads are merged into the parent per `outputs`; `sources` maps each output name to its column fact; `embeds` maps the dotted embed path to `{ path, outputs, join, cardinality }`, plus `rels` (the relation each path segment embeds, one name or a union per segment) where an alias makes it differ from `path`: a `referencedTable` names an embed by either.
 
+An embed with `outputs: []` is an `!inner` join that outputs nothing (an empty spread, or members a later one replaced): it stays in `embeds`, because a filter that removes its rows removes those of its parent. `spread: true` marks a spread that has an output at the key of its own embed (`...channels(channels:slug)`), which the consumer never narrows by an existence test on that key. A `nested-inner` proof (a declaration that removes the null of a nested `!inner` embed) holds for the rows of a function only when it is `STABLE` or `IMMUTABLE` (the snapshot of the calling statement): a `VOLATILE` one takes snapshots of its own and can return a row the joins of the statement cannot see, so such an embed keeps `function-rows`.
+
 ```ts
 'r|public|users|username, messages(id, channels(id))': {
   row: { username: string; messages: { id: number; channels: { id: number } }[] }
