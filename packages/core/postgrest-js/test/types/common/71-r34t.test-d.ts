@@ -76,6 +76,7 @@ type Db = {
     Views: {}
     Functions: {
       json_array: { Args: Record<string, never>; Returns: number[]; SetofOptions: One }
+      unk: { Args: Record<string, never>; Returns: unknown }
     }
   }
 }
@@ -142,3 +143,55 @@ const d4 = supabase.rpc('s115_mixed', { b: 1 }).returns<number | null>()
 type _71z = Expect<Equal<Data<typeof d4>, number | null>>
 const d5 = supabase.rpc('s115_mixed', { a: 'x' }).returns<number[]>()
 type _71aa = Expect<Equal<Data<typeof d5>, number[]>>
+
+// ---- a result that proves nothing is no contradiction
+// `unk` returns `unknown`: no known type means nothing for a declaration to contradict, so it is taken as written,
+// whatever its shape (an array, an object, with or without `null`). A result known to be an array or one value still
+// refuses the other shape (test/types/common/9-overrides.test-d.ts).
+const u0 = db.rpc('unk').returns<number[] | null>()
+type _71ac = Expect<Equal<Data<typeof u0>, number[] | null>>
+const u1 = db.rpc('unk').overrideTypes<number[]>()
+type _71ad = Expect<Equal<Data<typeof u1>, number[]>>
+const u2 = db.rpc('unk').maybeSingle().returns<number[] | null>()
+type _71ae = Expect<Equal<Data<typeof u2>, number[] | null>>
+const u3 = db.rpc('unk').single().returns<number[]>()
+type _71af = Expect<Equal<Data<typeof u3>, number[]>>
+const u4 = db.rpc('unk').maybeSingle().overrideTypes<number[] | null, { merge: false }>()
+type _71ag = Expect<Equal<Data<typeof u4>, number[] | null>>
+const u5 = db.rpc('unk').returns<{ a: number }>()
+type _71ah = Expect<Equal<Data<typeof u5>, { a: number }>>
+const u6 = db.rpc('unk').overrideTypes<{ a: number }>()
+type _71ai = Expect<Equal<Data<typeof u6>, { a: number }>>
+const u7 = db.rpc('unk').cast<number[]>()
+type _71aj = Expect<Equal<Data<typeof u7>, number[]>>
+// an untyped client takes the element as written too (the override of `maybeSingle()` was unwrapped a second time)
+declare const untyped: PostgrestClient<any>
+const u10 = untyped
+  .from('t')
+  .select()
+  .maybeSingle()
+  .overrideTypes<number[] | null, { merge: false }>()
+type _71am = Expect<Equal<Data<typeof u10>, number[] | null>>
+// controls: a result that is known still refuses the other shape
+const u8 = supabase.rpc('int_array_upto', { n: 2 }).returns<{ id: number }>()
+type _71ak = Expect<
+  Equal<
+    typeof u8,
+    {
+      Error: 'Type mismatch: Cannot cast array result to a single object. Use .overrideTypes<Array<YourType>> for array results or .single() to convert the result to a single object'
+    }
+  >
+>
+const u9 = supabase
+  .from('users')
+  .select('username, data')
+  .single()
+  .returns<{ username: string }[]>()
+type _71al = Expect<
+  Equal<
+    typeof u9,
+    {
+      Error: 'Type mismatch: Cannot cast single object to array type. Remove Array wrapper from return type or make sure you are not using .single() up in the calling chain'
+    }
+  >
+>
