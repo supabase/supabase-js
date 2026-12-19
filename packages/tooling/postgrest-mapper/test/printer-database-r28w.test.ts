@@ -27,11 +27,11 @@ declare const supabase: PostgrestClient
 type F = SupabaseDatabase['public']['Functions']
 
 // ---- the declaration: only a set of elements that are not rows of a relation names none
-export type Table = Expect<Equal<F['get_username_and_status']['SetofOptions'], { from: '*'; to: ''; isOneToOne: false; isSetofReturn: true }>>
+export type Table = Expect<Equal<F['get_username_and_status']['SetofOptions'], { from: '*'; to: ''; isOneToOne: false; isSetofReturn: true; isScalar: false }>>
 export type Related = Expect<Equal<F['get_user_messages']['SetofOptions']['to'], 'messages'>>
 export type Ints = Expect<Equal<F['result_form_ints']['SetofOptions']['to'], ''>>
 // a set of arrays of rows of a table is a set of scalars: it names no relation
-export type Arrays = Expect<Equal<F['s107_user_arrays']['SetofOptions'], { from: '*'; to: ''; isOneToOne: false; isSetofReturn: true }>>
+export type Arrays = Expect<Equal<F['s107_user_arrays']['SetofOptions'], { from: '*'; to: ''; isOneToOne: false; isSetofReturn: true; isScalar: true }>>
 
 // ---- RETURNS TABLE is rows: one row of the set is the object
 type Row = F['get_username_and_status']['Returns'][number]
@@ -52,9 +52,10 @@ const intsMaybe = supabase.rpc('result_form_ints').maybeSingle()
 export type IntsMaybe = Expect<Equal<Data<typeof intsMaybe>, number | null>>
 const arrays = supabase.rpc('s107_user_arrays').single()
 export type ArraysOne = Expect<Equal<Data<typeof arrays>, { pgrst_scalar: F['s107_user_arrays']['Returns'][number] }>>
-// ... whose element is jsonb could be a row as well: it stays rows, and \`Json\` holds the wrapped object
+// ... so does one whose element is jsonb: the Database says it is a set of scalars (\`isScalar\`), which the type of its
+// element, that could be a row as well, does not tell (round 30)
 const jsons = supabase.rpc('s107_jsons').single()
-export type JsonsOne = Expect<Equal<Data<typeof jsons>, F['s107_jsons']['Returns'][number]>>
+export type JsonsOne = Expect<Equal<Data<typeof jsons>, { pgrst_scalar: F['s107_jsons']['Returns'][number] }>>
 
 // ---- a projection of a call known to answer a scalar is unproven
 const arrayProjected = supabase.rpc('int_array_upto', { n: 1 }).select('pgrst_scalar:pgrst_scalar->>0')

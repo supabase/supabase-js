@@ -95,7 +95,7 @@ type Overridden<B extends BState, E, F, M extends MState, New, Options> =
         : OverrideValid<R, New> extends true
           ? PostgrestFilterBuilder<
               B,
-              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M>, M['card']>,
+              Recast<E, OverrideRow<OverrideData<R, New, Options>, New, M, R>, M['card']>,
               F,
               M
             >
@@ -730,7 +730,12 @@ export default class PostgrestTransformBuilder<
    */
   single(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'one'; fmt: 'json' }>>
   /** @deprecated Use `.cast<T>().single()` */
-  single<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, SetM<M, { card: 'one'; fmt: 'json' }>>
+  single<T>(): PostgrestFilterBuilder<
+    B,
+    Recast<E, T, M['card']>,
+    F,
+    SetM<M, { card: 'one'; fmt: 'json' }>
+  >
   single(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'one'; fmt: 'json' }>> {
     this.headers.set('Accept', 'application/vnd.pgrst.object+json')
     // the last of single() and maybeSingle() wins: the server answers with the object, nothing is left to unwrap
@@ -779,7 +784,12 @@ export default class PostgrestTransformBuilder<
    */
   maybeSingle(): PostgrestFilterBuilder<B, E, F, SetM<M, { card: 'maybe' }>>
   /** @deprecated Use `.cast<T>().maybeSingle()` */
-  maybeSingle<T>(): PostgrestFilterBuilder<B, Recast<E, T>, F, SetM<M, { card: 'maybe' }>>
+  maybeSingle<T>(): PostgrestFilterBuilder<
+    B,
+    Recast<E, T, M['card']>,
+    F,
+    SetM<M, { card: 'maybe' }>
+  >
   maybeSingle(): PostgrestFilterBuilder<B, any, F, SetM<M, { card: 'maybe' }>> {
     // No Accept header override — we fetch as a list and enforce cardinality client-side.
     // Fixes https://github.com/supabase/postgrest-js/issues/361 for all request methods.

@@ -69,16 +69,21 @@ export type OverrideData<Result, New, Options> =
 // row is the data without it, and without its `null`, which `.maybeSingle()` supplies. Where the state returns the row
 // as is (a one-cardinality call, `.single()`), the data stays whole, an array included (a scalar array); a `null` the
 // override itself admits stays, since the response state never restores it.
-export type OverrideRow<Data, New, M extends MState> = [KeepsWhole<M>] extends [true]
-  ? [null] extends [New]
-    ? Data
-    : NonNullable<Data>
-  : RowOf<NonNullable<Data>>
-type KeepsWhole<M extends MState> = M['card'] extends 'maybe'
-  ? false
-  : M['card'] extends 'one'
+// `Result` is the result the override replaces (omitted for an untyped one, whose shape is unknown). After
+// `.maybeSingle()` a result that is an array is one element that is an array (a set of arrays): the list's array is
+// already gone, so the array stays, whole. `OverrideValid` makes the override an array for it too.
+export type OverrideRow<Data, New, M extends MState, Result = unknown> = M['card'] extends 'maybe'
+  ? [NonNullable<Result>] extends [readonly unknown[]]
+    ? NonNullable<Data>
+    : RowOf<NonNullable<Data>>
+  : [KeepsWhole<M>] extends [true]
+    ? [null] extends [New]
+      ? Data
+      : NonNullable<Data>
+    : RowOf<NonNullable<Data>>
+type KeepsWhole<M extends MState> = M['card'] extends 'one'
+  ? true
+  : [M['base']] extends ['one']
     ? true
-    : [M['base']] extends ['one']
-      ? true
-      : false
+    : false
 type RowOf<D> = D extends (infer U)[] ? U : D

@@ -247,14 +247,26 @@ export type Desc<R, S = {}, E = {}, Bs extends 'many' | 'one' | 'inherit' = 'inh
 // The descriptor of a row type the caller states (`cast<T>()`, the type argument of `single<T>()`): the row is theirs,
 // the cardinality of the call is not, and a descriptor that lost it (`inherit`) would be taken for a possible single
 // row by the gate of an rpc (`DropsOf`), so a set-returning call would not accept its own builder back under a filter.
-// One descriptor per call (a union keeps each base). A set of scalars (`scalar: true`) keeps its marker: `T` is the type
-// of one element and `single()` still answers the wrapped row. A response that is already one object (`Card` is
-// 'one', the builder after `single()`) is replaced as it is, so it takes no second wrapper.
+// One descriptor per call (a union keeps each base).
+// A set of scalars (`scalar: true`) keeps its marker whatever is replaced, because it says what the wire does, not what
+// the caller sees: `T` is the type of one element and `single()` still answers the wrapped row. The data a replacement
+// shows and the form of the response are two things:
+// - a response that is one object already (`Card` is 'one', the builder after `single()`) is replaced as it is: `T`
+//   is that object, which takes no second wrapper (`one`, taken as is by `OutScalarOne`), and the element it holds
+//   (`{ pgrst_scalar: V }` is one of `V`) is what a later `maybeSingle()` takes. An object that is not the wrapped row
+//   says nothing of the element: precision loss, it is `unknown`.
+// - otherwise `T` is the element, and a row stated for `single()` (`one`, from a projection that is unproven) stays.
 export type Recast<E, T, Card = 'default'> = E extends {
   base: infer Bs extends 'many' | 'one' | 'inherit'
 }
-  ? Desc<T, {}, {}, Bs> & ([Card] extends ['one'] ? {} : E extends Scalars ? Scalars : {})
+  ? E extends Scalars
+    ? [Card] extends ['one']
+      ? Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
+      : Desc<T, {}, {}, Bs> & (E extends { one: infer W } ? ScalarOne<W> : Scalars)
+    : Desc<T, {}, {}, Bs>
   : Desc<T>
+// the element a wrapped row holds; a row that is not one says nothing of it
+type WrappedOf<T> = IsAny<T> extends true ? any : T extends { pgrst_scalar: infer V } ? V : unknown
 // A planned row as the plain object: the row, and the embedded rows below it (an embed key is its own output, a
 // spread's output is a field of its parent), with every property remapped (see `Plain`). The walk only enters a
 // value whose path is an embed's own, so column values (a `Json`) pass through as written.
@@ -351,6 +363,10 @@ export type ValueArray<R> = { readonly '~valueArray': R }
 // column PostgREST names `pgrst_scalar` and unwraps for one scalar only (`OutGroup`).
 export type ScalarSet<U> = { readonly '~scalarSet': U }
 export type Scalars = { scalar: true }
+// A set of scalars that states the row `single()` answers: the object itself, not the wrapper of an element. A call
+// that is not one proves (`pgrst_scalar:pgrst_scalar->>missing`, whose one row is `unknown`) and a response replaced
+// after `single()` carry it; every other set of scalars wraps its element (`OutScalarOne`).
+export type ScalarOne<W> = { scalar: true; one: W }
 // the data of an rpc no planned call matches: the function's `Returns` from the Database. An array is rows (the
 // setof / table form), anything else the one value; without a known `Returns` the call form is unknown, so is the data
 export type ReturnsBase<Ret, Sx extends boolean = Strict> = Sx extends true
@@ -372,7 +388,10 @@ type ReturnsRow<R, Star extends boolean, Q extends string, Sx extends boolean> =
     ? unknown
     : R extends object
       ? UnplannedRows<R, R, Q, R, Sx>
-      : unknown
+      : // the NULL alternative of a row stays one (`Row | null`). A scalar that can be NULL absorbs it: `unknown | null`
+        R extends null
+        ? R
+        : unknown
 // A function that returns nothing (`void`, which the Database spells `undefined` or `void`) answers with a null body.
 export type ReturnsDesc<
   Ret,
@@ -393,7 +412,7 @@ export type ReturnsDesc<
         : Ret extends ScalarSet<infer U>
           ? Star extends true
             ? Desc<U, {}, {}, 'many'> & Scalars
-            : Desc<unknown, {}, {}, 'many'>
+            : Desc<unknown, {}, {}, 'many'> & ScalarOne<unknown>
           : Ret extends readonly (infer U)[]
             ? Desc<ReturnsRow<U, Star, Q, Sx>, {}, {}, 'many'>
             : Ret extends undefined | void
@@ -414,7 +433,7 @@ export type RpcDesc<
         ? Desc<unknown>
         : En extends { row: infer R }
           ? Desc<R, CallSources<En, Star>, En extends { embeds: infer E } ? E : {}, CallBase<En>> &
-              (En extends Scalars ? Scalars : {})
+              (En extends Scalars ? (En extends { one: infer W } ? ScalarOne<W> : Scalars) : {})
           : never
 
 export type Descs<B extends BState, Q extends string> =

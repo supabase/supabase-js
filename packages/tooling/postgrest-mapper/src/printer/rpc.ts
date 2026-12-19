@@ -224,8 +224,16 @@ function callMembers(
     // Only `*` is the scalar the function returns. Any other select item (the planner has no columns to resolve it
     // against) may change its value (`pgrst_scalar:pgrst_scalar->>missing` is NULL), its name, and so the wire shape
     // of `single()`: it is printed `unknown`, which also drops the declared result and the proven non-null. Precision
-    // loss, as for a dynamic select.
-    if (select !== '*') return [`form: ${form}`, 'row: unknown', 'source: never']
+    // loss, as for a dynamic select. A set of scalars keeps its marker with `one: unknown`: the row `single()` answers is
+    // unproven too, which a cast of the element (`cast<number>().single()`) does not prove.
+    if (select !== '*') {
+      return [
+        `form: ${form}`,
+        'row: unknown',
+        ...(plan.form === 'setof-scalar' ? ['scalar: true', 'one: unknown'] : []),
+        'source: never',
+      ]
+    }
     // `scalar`: a set of scalars. The singular handler of PostgREST unwraps its `pgrst_scalar` column for one scalar
     // only, so `single()` answers the set's one row as `{ pgrst_scalar: value }`
     return [

@@ -168,6 +168,7 @@ export type SetOfOptions = Expect<Equal<F['get_user_messages']['SetofOptions'], 
   to: 'messages'
   isOneToOne: false
   isSetofReturn: true
+  isScalar: false
 }>>
 // ... one over no table (\`RETURNS TABLE\`) names none
 export type TableOptions = Expect<Equal<F['get_username_and_status']['SetofOptions'], {
@@ -175,6 +176,7 @@ export type TableOptions = Expect<Equal<F['get_username_and_status']['SetofOptio
   to: ''
   isOneToOne: false
   isSetofReturn: true
+  isScalar: false
 }>>
 // ... and an array is the value of a function returning one, not a set
 export type ArrayOptions = Expect<Equal<F['int_array_upto']['SetofOptions'], {

@@ -1691,6 +1691,21 @@ declare global {
         }
       }
     }
+    // round 30 (rpc wire): a projection of a set of scalars is unproven, element and one row alike, which a cast of
+    // the element does not change (`one` is what `single()` answers)
+    'f|public|r26w_ints|pgrst_scalar': {
+      calls: [
+        {
+          allowed: never
+          method: 'POST'
+          form: 'rows'
+          row: unknown
+          scalar: true
+          one: unknown
+          source: never
+        },
+      ]
+    }
   }
 
   interface SupabaseOperands {

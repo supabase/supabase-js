@@ -183,6 +183,8 @@ export type FnDefs<DB, S extends string> =
 // of a set of scalars). An object is a row (`RETURNS TABLE`, a composite type), which it answers as the plain object.
 // An element that may be an object (`Json`, a record) or is unknown is not one: precision loss, the set stays rows, so
 // `single()` is the element type, which for a set of `jsonb` includes the wrapped object without naming the wrapper.
+// Only for a Database that does not say (`SetofOptions.isScalar`, see `Returns`): the type of the elements is no proof
+// of what the function returns, a declaration of a `jsonb` set as `{ a: number }` is a valid one.
 type IsScalarElement<U> = [unknown] extends [U]
   ? false
   : [Exclude<Extract<U, object>, readonly unknown[]>] extends [never]
@@ -192,20 +194,29 @@ type IsScalarElement<U> = [unknown] extends [U]
 // `supabase gen types` writes: `isSetofReturn: true` is a set, whose `Returns` is the array of rows (written the legacy
 // way, with `isOneToOne: true`, `Returns` is one row and the set wraps it, as upstream reads it); `false` is one value,
 // so an array is the value and not rows (`ValueArray`). Without it an array can be either: it is read as rows.
+// A set says what it is with `isScalar`, which the generator prints from the routine, whatever the type of `Returns`
+// holds: `true` is a set of scalars (`ScalarSet`, the one row of which `single()` answers wrapped), `false` is rows.
 type Returns<D> = D extends { Returns: infer R }
   ? D extends { SetofOptions: infer S }
     ? S extends { isSetofReturn: true }
       ? S extends { isOneToOne: true }
         ? R[]
-        : // `to: ''` names no table, which `RETURNS TABLE` and a composite type do not either: only an element that is
-          // certainly no row is a set of scalars
-          S extends { to: '' }
+        : S extends { isScalar: true }
           ? R extends readonly (infer U)[]
-            ? IsScalarElement<U> extends true
-              ? ScalarSet<U>
-              : R
+            ? ScalarSet<U>
             : R
-          : R
+          : S extends { isScalar: false }
+            ? R
+            : // no `isScalar` (types of `supabase gen types`, or made before it): `to: ''` names no table, which `RETURNS
+              // TABLE` and a composite type do not either, so only an element that is certainly no row is a set of
+              // scalars
+              S extends { to: '' }
+              ? R extends readonly (infer U)[]
+                ? IsScalarElement<U> extends true
+                  ? ScalarSet<U>
+                  : R
+                : R
+              : R
       : S extends { isSetofReturn: false }
         ? R extends readonly unknown[]
           ? ValueArray<R>
