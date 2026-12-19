@@ -4,7 +4,7 @@ import type {
   UnplannedOperandMessage,
   UnplannedSelectMessage,
 } from './globals'
-import type { HasRef, HitsRoot, OutMap, RefTables } from './facts'
+import type { HasRef, HitsRoot, IsPathSpelled, OutMap, RefTables } from './facts'
 import type { ComputedOf, FallbackRow } from './fallback'
 import type { InferFns, KeySetsOf, RelDefs, SchemaOf } from './rpc'
 
@@ -445,8 +445,12 @@ export type OperandEntry<B extends BState, C extends string> =
           : never
         : never
 
+// A physical column spelled like the operand of an embed (`IsPathSpelled`) is not the one a filter on that name tests: the
+// request filters the embed, whose value type the physical column does not give. Precision loss: its value is unknown.
 export type ValueOf<B extends BState, C extends string> = C extends keyof B['opRow']
-  ? B['opRow'][C]
+  ? true extends IsPathSpelled<C>
+    ? unknown
+    : B['opRow'][C]
   : true extends IsDynamic<C>
     ? unknown
     : OperandEntry<B, C> extends infer En
