@@ -1,0 +1,368 @@
+import {
+  createClient,
+  isOfflineError,
+  OfflineError,
+  type ConnectivityStatus,
+} from '../../src/index'
+
+const URL = 'http://localhost:3000'
+const KEY = 'some.fake.key'
+
+function createConnectivityController(initial: ConnectivityStatus = 'online') {
+  let state: ConnectivityStatus = initial
+  const listeners = new Set<() => void>()
+
+  return {
+    store: {
+      subscribe(listener: () => void) {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+      getSnapshot() {
+        return state
+      },
+    },
+    set(next: ConnectivityStatus) {
+      if (state === next) return
+      state = next
+      for (const listener of Array.from(listeners)) {
+        listener()
+      }
+    },
+    listenerCount() {
+      return listeners.size
+    },
+  }
+}
+
+describe('Shared connectivity signal', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  test('exposes supabase.connection compatible with useSyncExternalStore and accepts direct store option', () => {
+    const controller = createConnectivityController('online')
+    const client = createClient(URL, KEY, {
+      connectivity: controller.store,
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const observed: ConnectivityStatus[] = []
+    expect(client.connection.getSnapshot()).toBe('online')
+
+    const unsub = client.connection.subscribe(() => {
+      observed.push(client.connection.getSnapshot())
+    })
+
+    controller.set('offline')
+    controller.set('online')
+    expect(observed).toEqual(['offline', 'online'])
+
+    unsub()
+    expect(controller.listenerCount()).toBe(0)
+  })
+
+  test('marks default client offline after fetch network errors and recovers on successful response', async () => {
+    let shouldFail = true
+    const mockFetch = jest.fn().mockImplementation(async () => {
+      if (shouldFail) {
+        throw new TypeError('Failed to fetch')
+      }
+      return new Response(JSON.stringify([{ id: 1 }]), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+
+    const client = createClient(URL, KEY, {
+      global: { fetch: mockFetch },
+      db: { retry: false },
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const transitions: ConnectivityStatus[] = []
+    const unsub = client.connection.subscribe(() => {
+      transitions.push(client.connection.getSnapshot())
+    })
+
+    const res1 = await client.from('items').select('*')
+    expect(res1.error).not.toBeNull()
+    expect(client.connection.getSnapshot()).toBe('offline')
+
+    shouldFail = false
+    const res2 = await client.from('items').select('*')
+    expect(res2.error).toBeNull()
+    expect(client.connection.getSnapshot()).toBe('online')
+    expect(transitions).toEqual(['offline', 'online'])
+
+    unsub()
+  })
+
+  test('does not mark client offline on AbortError', async () => {
+    const mockFetch = jest.fn().mockImplementation(async () => {
+      const err = new Error('The user aborted a request.')
+      err.name = 'AbortError'
+      throw err
+    })
+
+    const client = createClient(URL, KEY, {
+      global: { fetch: mockFetch },
+      db: { retry: false },
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const res = await client.from('items').select('*')
+    expect(res.error).not.toBeNull()
+    expect(client.connection.getSnapshot()).toBe('online')
+  })
+
+  test('tracks browser navigator.onLine and online/offline events on window', () => {
+    const fakeWindow: {
+      listeners: Record<string, Set<() => void>>
+      addEventListener: (type: string, fn: () => void) => void
+      removeEventListener: (type: string, fn: () => void) => void
+      dispatch: (type: string) => void
+    } = {
+      listeners: { online: new Set(), offline: new Set() },
+      addEventListener(type, fn) {
+        this.listeners[type]?.add(fn)
+      },
+      removeEventListener(type, fn) {
+        this.listeners[type]?.delete(fn)
+      },
+      dispatch(type) {
+        for (const fn of Array.from(this.listeners[type] ?? [])) {
+          fn()
+        }
+      },
+    }
+
+    const originalWindow = (globalThis as any).window
+    const originalNavigator = (globalThis as any).navigator
+    ;(globalThis as any).window = fakeWindow
+    ;(globalThis as any).navigator = { onLine: true }
+
+    try {
+      const client = createClient(URL, KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      })
+
+      const changes: ConnectivityStatus[] = []
+      const unsub = client.connection.subscribe(() => {
+        changes.push(client.connection.getSnapshot())
+      })
+
+      expect(fakeWindow.listeners.online.size).toBe(1)
+      expect(fakeWindow.listeners.offline.size).toBe(1)
+      ;(globalThis as any).navigator.onLine = false
+      fakeWindow.dispatch('offline')
+      expect(client.connection.getSnapshot()).toBe('offline')
+      ;(globalThis as any).navigator.onLine = true
+      fakeWindow.dispatch('online')
+      expect(client.connection.getSnapshot()).toBe('online')
+      expect(changes).toEqual(['offline', 'online'])
+
+      unsub()
+      expect(fakeWindow.listeners.online.size).toBe(0)
+      expect(fakeWindow.listeners.offline.size).toBe(0)
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as any).window
+      } else {
+        ;(globalThis as any).window = originalWindow
+      }
+      if (originalNavigator === undefined) {
+        delete (globalThis as any).navigator
+      } else {
+        ;(globalThis as any).navigator = originalNavigator
+      }
+    }
+  })
+
+  test('offlineRequests="wait" holds PostgREST, Storage, and Functions until online and respects AbortSignal', async () => {
+    const controller = createConnectivityController('offline')
+    const mockFetch = jest.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/rest/v1/')) {
+        return new Response(JSON.stringify([{ id: 42 }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/storage/v1/')) {
+        return new Response(new Blob(['hello']), {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream' },
+        })
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+
+    const client = createClient(URL, KEY, {
+      global: { fetch: mockFetch },
+      connectivity: { store: controller.store, offlineRequests: 'wait' },
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    // 1. Queued while offline -> resolves when online fires.
+    let dbResolved = false
+    const dbPromise = client
+      .from('items')
+      .select('*')
+      .then((r) => {
+        dbResolved = true
+        return r
+      })
+    const fnPromise = client.functions.invoke('hello', { body: { name: 'world' } })
+    const storagePromise = client.storage.from('avatars').download('a.txt')
+
+    await new Promise((r) => setTimeout(r, 15))
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(dbResolved).toBe(false)
+
+    controller.set('online')
+
+    const [dbRes, fnRes, storageRes] = await Promise.all([dbPromise, fnPromise, storagePromise])
+    expect(dbRes.data).toEqual([{ id: 42 }])
+    expect(fnRes.data).toEqual({ ok: true })
+    expect(storageRes.error).toBeNull()
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+
+    // 2. AbortSignal cancels waiting offline without ever hitting fetch.
+    mockFetch.mockClear()
+    controller.set('offline')
+
+    const abortController = new AbortController()
+    const abortedQuery = client.from('items').select('*').abortSignal(abortController.signal)
+    await new Promise((r) => setTimeout(r, 10))
+    abortController.abort()
+
+    const abortedRes = await abortedQuery
+    expect(abortedRes.error).not.toBeNull()
+    expect(abortedRes.error?.message).toContain('AbortError')
+    expect(mockFetch).not.toHaveBeenCalled()
+
+    await client.auth.dispose()
+  })
+
+  test('offlineRequests="fail-fast" fails immediately with typed OfflineError across PostgREST, Storage, and Functions', async () => {
+    const controller = createConnectivityController('offline')
+    const mockFetch = jest.fn()
+
+    const client = createClient(URL, KEY, {
+      global: { fetch: mockFetch },
+      connectivity: { store: controller.store, offlineRequests: 'fail-fast' },
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+
+    const dbRes = await client.from('items').select('*')
+    expect(isOfflineError(dbRes.error)).toBe(true)
+
+    await expect(client.from('items').select('*').throwOnError()).rejects.toBeInstanceOf(
+      OfflineError
+    )
+
+    const storageRes = await client.storage.from('avatars').download('a.txt')
+    expect(isOfflineError(storageRes.error)).toBe(true)
+
+    const fnRes = await client.functions.invoke('hello')
+    expect(isOfflineError(fnRes.error)).toBe(true)
+
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  test('coordinates Auth refresh and PostgREST wait across shared connectivity transition', async () => {
+    const controller = createConnectivityController('offline')
+    const storageKey = 'sb-localhost-auth-token'
+    const storedSession = {
+      access_token: 'old-jwt',
+      refresh_token: 'refresh-1',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 20,
+      user: {
+        id: 'user-1',
+        aud: 'authenticated',
+        role: 'authenticated',
+        email: 'a@b.co',
+        app_metadata: {},
+        user_metadata: {},
+        created_at: new Date(0).toISOString(),
+      },
+    }
+
+    const storageMap = new Map<string, string>([[storageKey, JSON.stringify(storedSession)]])
+    const memoryStorage = {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storageMap.set(k, v)
+      },
+      removeItem: (k: string) => {
+        storageMap.delete(k)
+      },
+    }
+
+    let seenRestAuthHeader: string | null = null
+    const mockFetch = jest
+      .fn()
+      .mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/auth/v1/token?grant_type=refresh_token')) {
+          return new Response(
+            JSON.stringify({
+              ...storedSession,
+              access_token: 'fresh-jwt',
+              refresh_token: 'refresh-2',
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        if (url.includes('/rest/v1/')) {
+          const headers = new Headers(init?.headers)
+          seenRestAuthHeader = headers.get('Authorization')
+          return new Response(JSON.stringify([{ id: 1 }]), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        }
+        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+      })
+
+    const client = createClient(URL, KEY, {
+      connectivity: controller.store,
+      global: { fetch: mockFetch },
+      auth: {
+        storage: memoryStorage,
+        storageKey,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
+
+    try {
+      await client.auth.initialize()
+      await new Promise((r) => setTimeout(r, 10))
+      // While offline, neither Auth refresh nor queued PostgREST runs.
+      const dbPromise = client.from('items').select('*')
+      await new Promise((r) => setTimeout(r, 10))
+      expect(mockFetch).not.toHaveBeenCalled()
+
+      controller.set('online')
+      const dbRes = await dbPromise
+      expect(dbRes.data).toEqual([{ id: 1 }])
+
+      // Wait briefly for Auth's online handler to complete if PostgREST raced ahead.
+      await new Promise((r) => setTimeout(r, 20))
+      expect(mockFetch.mock.calls.some(([u]) => String(u).includes('/auth/v1/token'))).toBe(true)
+      expect(seenRestAuthHeader).toMatch(/^Bearer (old-jwt|fresh-jwt)$/)
+    } finally {
+      await client.auth.dispose()
+    }
+  })
+})

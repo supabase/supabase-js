@@ -177,6 +177,16 @@ export type GoTrueClientOptions = {
    * @experimental
    */
   experimental?: ExperimentalFeatureFlags
+
+  /**
+   * Optional shared connectivity store (`subscribe` + `getSnapshot`).
+   * While `'offline'`, auto-refresh ticks pause without recording refresh failure cooldowns,
+   * and an immediate due-token check runs when connectivity returns `'online'`.
+   */
+  connectivity?: {
+    subscribe: (onChange: () => void) => () => void
+    getSnapshot: () => 'online' | 'offline'
+  }
 }
 
 export type ExperimentalFeatureFlags = {
