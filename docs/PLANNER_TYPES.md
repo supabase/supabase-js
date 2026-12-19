@@ -640,12 +640,17 @@ For a client typed with a `Database` the planner did not describe, the call is r
 Generated function metadata carries `SetofOptions` (regenerate types made before it was added): `Returns` alone cannot say
 whether an array is a set of values or the one value of a function that returns an array. `isSetofReturn: false` is one
 value, so an array is that value. A set is an array with an element per row, and its `to` names the table of a set of its
-rows and is `''` for every other set, so the element tells what the set is. An object (`RETURNS TABLE`, a composite type)
+rows and is `''` for every other set. The generated `SetofOptions` also says what the set is, from the routine's
+descriptor and not from the type of its elements: `isScalar: true` is a set of scalars (a primitive, an array, a `Json`
+value, a record) and `isScalar: false` a set of rows. A declaration of the function's result can give a set of `jsonb` an
+object type, which would read as a row, and PostgREST still answers its one row as `{ pgrst_scalar: value }`, so the
+marker decides, and the element type decides only for a Database without it (`supabase gen types`, or a generator that
+predates it). An object (`RETURNS TABLE`, a composite type)
 is a row, which `.single()` answers as the plain object. A primitive or an array is a scalar: PostgREST unwraps the
 `pgrst_scalar` column of the singular response for a function that returns one scalar only, so the one row of a set of
 scalars is `{ pgrst_scalar: value }`, which is the data of `.single()`, while `.maybeSingle()` takes the element of the
-list. An element that could be either (`Json`, a record, `unknown`) stays rows: `.single()` is the element type, which
-holds the wrapped object without naming the wrapper. A select that names columns of a call known to answer a scalar (one
+list. Without `isScalar`, an element that could be either (`Json`, a record, `unknown`) stays rows: `.single()` is the element
+type, which holds the wrapped object without naming the wrapper. A select that names columns of a call known to answer a scalar (one
 value, one array, a set of scalars) has no column to resolve against and can change the value and its name
 (`pgrst_scalar:pgrst_scalar->>0` of `[1]` answers the text `"1"`), so its data is `unknown`. Without `SetofOptions` an
 array `Returns` is read as a set of rows, as in v2: a set of scalars is then typed as rows, an ambiguity regenerating the
@@ -775,10 +780,13 @@ export type Overrides = {
 **`.cast<T>()`** replaces the row type of one call and keeps the response shape (array, single row, count). v2's
 `.returns<T>()` and `.overrideTypes<T>()` still work with their v2 meaning, applied on top of the planned result, and
 are deprecated in favour of `.cast<T>()` and `supabase.overrides.ts`. So is v2's type argument on `.single<T>()` and
-`.maybeSingle<T>()`, which now means `.cast<T>().single()`. For a function that returns a set of scalars `T` is one
+`.maybeSingle<T>()`, which now mean `.cast<T>().single()` and `.cast<T>().maybeSingle()`. For a function that returns a set of scalars `T` is one
 scalar, so `.cast<number>().single()` is `{ pgrst_scalar: number }` as the response is, and `.returns<number[]>()` and
 `.overrideTypes<number[], { merge: false }>()` keep that wrapper until `.single()`. After `.single()` the data is the
-object itself: replacing it takes `T` as it is, with no second wrapper.
+object itself: replacing it takes `T` as it is, with no second wrapper, and the response stays that of a set of scalars, so
+`.single().cast<{ pgrst_scalar: number }>().maybeSingle()` is `number | null`. An element that is an array stays whole
+for `.maybeSingle().returns<User[]>()`. A select of a set of scalars that names a column is unproven, and so is the row
+`.single()` answers: casting its element does not prove that row, which stays `unknown`.
 
 ```ts
 const { data } = await supabase

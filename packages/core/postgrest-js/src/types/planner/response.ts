@@ -48,11 +48,21 @@ type OutRows<E, F, M extends MState, Bs> = [E] extends [never]
 // that returns ONE scalar only: a set of scalars (`scalar: true`) answers its one row as `{ pgrst_scalar: value }`.
 // `maybeSingle()` fetches the list, whose handler unwraps the column, and takes the element (`Card`). Stripping nulls
 // reaches the object (`json_strip_nulls`): a NULL value leaves no key.
+// A descriptor that states the object itself (`one`: a response replaced after `single()`, or a projection that proves
+// nothing of the column) answers with it, and takes no wrapper.
 type OutScalarOne<E, F, M extends MState> = [E] extends [never]
   ? never
   : M['fmt'] extends 'csv'
     ? string
-    : Rows<{ row: { pgrst_scalar: ApplyFacts<E, F> }; sources: {}; embeds: {} }, {}, M>
+    :
+        | OutScalarWrapped<Exclude<E, { one: unknown }>, F, M>
+        | OutScalarStated<Extract<E, { one: unknown }>, M>
+type OutScalarWrapped<E, F, M extends MState> = [E] extends [never]
+  ? never
+  : Rows<{ row: { pgrst_scalar: ApplyFacts<E, F> }; sources: {}; embeds: {} }, {}, M>
+type OutScalarStated<E, M extends MState> = E extends { one: infer W }
+  ? Rows<{ row: W; sources: {}; embeds: {} }, {}, M>
+  : never
 export type OutGroup<E, F, M extends MState, Bs> = M['card'] extends 'one'
   ? OutRows<Exclude<E, Scalars>, F, M, Bs> | OutScalarOne<Extract<E, Scalars>, F, M>
   : OutRows<E, F, M, Bs>
