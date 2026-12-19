@@ -10,17 +10,20 @@ const STACK_PROJECT_ID = /^project_id\s*=\s*"([^"]+)"/m.exec(
   readFileSync(join(STACK_WORKDIR, 'supabase', 'config.toml'), 'utf8')
 )![1]
 
-/** The database URL of the running stack, resolved on every call: nothing is cached across suites */
+/**
+ * The `[db] port` of the stack's `supabase/config.toml`: the stack is started from it, so it is the port it listens on
+ */
+const STACK_DB_PORT = /^\[db\][^[]*?^port\s*=\s*(\d+)/ms.exec(
+  readFileSync(join(STACK_WORKDIR, 'supabase', 'config.toml'), 'utf8')
+)![1]
+
+/**
+ * The database URL of the running stack: the port of its configuration and the credentials of a local stack. It is not
+ * asked of `supabase status`, a process of its own that takes seconds on a loaded machine, longer than the 5s a hook or
+ * a test has by default (the suites that resolved it there timed out whenever others ran beside them)
+ */
 export async function stackDbUrl(): Promise<string> {
-  const status = await nodeExec('npx', [
-    'supabase',
-    'status',
-    '-o',
-    'json',
-    '--workdir',
-    STACK_WORKDIR,
-  ])
-  return JSON.parse(status.stdout.slice(status.stdout.indexOf('{'))).DB_URL
+  return `postgresql://postgres:postgres@127.0.0.1:${STACK_DB_PORT}/postgres`
 }
 
 /** The real `supabase`/`docker` of the stack: a temp project only carries the project id, its CLI project is the shared one */
