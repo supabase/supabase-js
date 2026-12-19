@@ -94,10 +94,15 @@ const NON_NULL = 'PgrstObject<{ label: string }>'
 
 let normal: GenerateDeclarationsResult
 let explicit: GenerateDeclarationsResult
+let quoted: GenerateDeclarationsResult
 beforeAll(async () => {
   normal = await run(acquired)
-  // a user equality of two integers (`s82_ops`, migration 82) ahead of an explicit `pg_catalog`, quoted and of another case
-  explicit = await run(withSearchPath('s82_ops,public,extensions,"Pg_Catalog"'))
+  // the path of the SQL witness below: a user equality of two integers (`s82_ops`, migration 82) ahead of an explicit
+  // `pg_catalog`, as PostgREST parses the setting (it splits and trims the list and quotes every name itself)
+  explicit = await run(withSearchPath('s82_ops,pg_catalog'))
+  // the conservative policy: a quoted name of another case is read as `pg_catalog` too, though PostgREST quoting it makes it
+  // a schema of that exact name
+  quoted = await run(withSearchPath('s82_ops,public,extensions,"Pg_Catalog"'))
 }, 900_000)
 
 let db: Client
@@ -270,23 +275,40 @@ describe('an explicit `pg_catalog` in `db-extra-search-path`', () => {
     )
   })
 
-  it('keeps those embeds nullable with it, the key and the user equality of two integers included', () => {
-    expect(embedOf(explicit.text, ofRelation('s96_big_child', SAME_SELECT), 's96_big_parent')).toBe(
-      NULLABLE
-    )
-    expect(
-      embedOf(explicit.text, ofFunction('s96_big_children', SAME_SELECT), 's96_big_parent')
-    ).toBe(NULLABLE)
-    expect(
-      embedOf(explicit.text, ofRelation('s96_big_child_view', SAME_SELECT), 's96_big_parent')
-    ).toBe(NULLABLE)
-    expect(embedOf(explicit.text, ofRelation('s96_nest_child', NEST_SELECT), 's96_nest_root')).toBe(
-      `${NEST_INT} | null`
-    )
-  })
+  const WITHDRAWN: [string, string, string, string][] = [
+    ['a table', ofRelation('s96_big_child', SAME_SELECT), 's96_big_parent', NULLABLE],
+    [
+      'the rows of a function',
+      ofFunction('s96_big_children', SAME_SELECT),
+      's96_big_parent',
+      NULLABLE,
+    ],
+    ['a view', ofRelation('s96_big_child_view', SAME_SELECT), 's96_big_parent', NULLABLE],
+    [
+      'the key and the user equality of two integers',
+      ofRelation('s96_nest_child', NEST_SELECT),
+      's96_nest_root',
+      `${NEST_INT} | null`,
+    ],
+  ]
+
+  it.each(WITHDRAWN)(
+    'keeps the embed of %s nullable with it, as PostgREST parses it',
+    (_, key, embed, printed) => {
+      expect(embedOf(explicit.text, key, embed)).toBe(printed)
+    }
+  )
+
+  it.each(WITHDRAWN)(
+    'keeps the embed of %s nullable under a quoted name of another case (conservative policy)',
+    (_, key, embed, printed) => {
+      expect(embedOf(quoted.text, key, embed)).toBe(printed)
+    }
+  )
 
   it('leaves the proof of a join inside a function body alone (its own empty search path)', () => {
     expect(rowOf(normal.text, 's96_big_label')).toBe('label: string')
     expect(rowOf(explicit.text, 's96_big_label')).toBe('label: string')
+    expect(rowOf(quoted.text, 's96_big_label')).toBe('label: string')
   })
 })

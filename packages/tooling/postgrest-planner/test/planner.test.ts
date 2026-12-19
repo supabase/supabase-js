@@ -216,6 +216,47 @@ describe('postgrest-planner', () => {
       }
     })
 
+    describe('a partial catalog loads the same as an object and as a JSON document', () => {
+      const partials: [string, Record<string, unknown>][] = [
+        ['only its format', { format: 1 }],
+        [
+          'relations only (the column order, no foreign keys)',
+          { format: 1, relations: JSON.parse(supplementaryText()).relations },
+        ],
+        ['foreign keys only', { format: 1, foreignKeys: [] }],
+      ]
+      it.each(partials)('%s', (_, document) => {
+        const results = [document, JSON.stringify(document)].map((supplementary) => {
+          const res = loaded(
+            planner.load({ ...baseInput(), supplementary: supplementary as never })
+          )
+          planner.freeCache(res.handle)
+          return [res.degraded, res.columnOrderKnown]
+        })
+        expect(results[0]).toEqual(results[1])
+      })
+
+      it('keeps the column order the relations carry, whichever way the document comes', () => {
+        const relations = JSON.parse(supplementaryText()).relations
+        for (const supplementary of [
+          { format: 1, relations },
+          JSON.stringify({ format: 1, relations }),
+        ]) {
+          const res = loaded(
+            planner.load({ ...baseInput(), supplementary: supplementary as never })
+          )
+          expect(res.columnOrderKnown).toBe(true)
+          planner.freeCache(res.handle)
+        }
+      })
+
+      it('still refuses a document that is not a JSON object, as before', () => {
+        for (const supplementary of ['[1]', 'null', '{"format":']) {
+          expect(planner.load({ ...baseInput(), supplementary }).ok).toBe(false)
+        }
+      })
+    })
+
     it('flags the relations the catalog does not list', () => {
       const partial = JSON.parse(supplementaryText())
       partial.relations = partial.relations.filter(
@@ -1012,6 +1053,42 @@ describe('postgrest-planner', () => {
         expect(routes(() => undefined, config)).toEqual([none, none])
       })
 
+      it.each([
+        ['the setting alone', 'search_path'],
+        ['among others, with blanks and another case', 'statement_timeout, Search_Path ,x'],
+        [
+          'a pattern that matches it (PostgREST reads the entries as regular expressions)',
+          'search_.*',
+        ],
+        ['an entry that is no regular expression', 'statement_timeout,('],
+        [
+          'an empty entry (upstream: an empty pattern, which matches every setting)',
+          'statement_timeout,',
+        ],
+      ])(
+        'proves no key when `db-hoisted-tx-settings` can hoist `search_path`: %s',
+        (_, settings) => {
+          const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
+          const none = [
+            ['users', 'one', true, 'fk-not-validated', false],
+            ['channels', 'one', true, 'fk-not-validated', false],
+          ]
+          expect(routes(() => undefined, config)).toEqual([none, none])
+        }
+      )
+
+      it.each([
+        [
+          'the default list',
+          'statement_timeout,plan_filter.statement_cost_limit,default_transaction_isolation',
+        ],
+        ['empty (upstream reads that as its default list)', ''],
+        ['another setting', 'work_mem, statement_timeout'],
+      ])('keeps proving them when `db-hoisted-tx-settings` is %s', (_, settings) => {
+        const config = { ...baseInput().config, 'db-hoisted-tx-settings': settings }
+        expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
+      })
+
       it('keeps proving them when `pg_catalog` is only part of another name', () => {
         const config = { ...baseInput().config, 'db-extra-search-path': 'public,my_pg_catalog' }
         expect(routes(() => undefined, config)).toEqual([PROVEN, PROVEN])
@@ -1158,6 +1235,38 @@ describe('postgrest-planner', () => {
         const toOne = only(plan(catalog, '/recent_messages?select=id,active_users(username)'))
         expect(toOne.target.kind).toBe('view')
         expect(verdict(toOne)).toEqual(['active_users', 'one', true, 'view-origin', false])
+      })
+
+      it.each([
+        ['`pg_catalog` in `db-extra-search-path`', { 'db-extra-search-path': 'public,pg_catalog' }],
+        ['a hoisted `search_path`', { 'db-hoisted-tx-settings': 'search_path' }],
+      ])('is no longer traceable when a request-side proof is withdrawn: %s', (_, change) => {
+        for (const route of ['object', 'json']) {
+          const supp = JSON.parse(supplementaryText())
+          const h = loaded(
+            planner.load({
+              config: { ...baseInput().config, ...change },
+              schema: baseInput().schema,
+              supplementary: route === 'object' ? supp : JSON.stringify(supp),
+            })
+          ).handle
+          try {
+            // the same embed, no longer one a printer may restore from the key of the base table
+            expect(verdict(only(plan(h, '/recent_messages?select=id,users(username)')))).toEqual([
+              'users',
+              'one',
+              true,
+              'view-origin',
+              false,
+            ])
+            // an `!inner` embed keeps its own reading
+            expect(
+              verdict(only(plan(h, '/recent_messages?select=id,users!inner(username)')))[2]
+            ).toBe(false)
+          } finally {
+            planner.freeCache(h)
+          }
+        }
       })
 
       it('hands the view below an embed of a mutation plan to the printer: the statement reads it like a read', () => {
