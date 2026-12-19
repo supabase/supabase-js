@@ -5,6 +5,23 @@ import PostgrestError from './PostgrestError'
 import { fetchWithRetry } from './fetchWithRetry'
 import { bigintReplacer } from './encodeValue'
 
+// Everything one execution reads, fixed when `then()` starts it. A builder is mutable and chainable, so a later call
+// on it (`maybeSingle()`, `csv()`, `select(.., { head: true })`, `throwOnError()`, another filter) must not change
+// the request in flight nor how its response is read: nothing after the first `await` reads the builder.
+interface Execution {
+  readonly method: 'GET' | 'HEAD' | 'POST' | 'PATCH' | 'DELETE'
+  readonly url: string
+  // this execution's own copy: the Accept and Prefer headers are read again when the response is processed
+  readonly headers: Headers
+  readonly body: unknown
+  readonly signal?: AbortSignal
+  readonly fetch: Fetch
+  readonly retryEnabled: boolean
+  readonly shouldThrowOnError: boolean
+  readonly isMaybeSingle: boolean
+  readonly urlLengthLimit: number
+}
+
 export default abstract class PostgrestBuilder<
   B extends BState,
   E,
@@ -234,31 +251,42 @@ export default abstract class PostgrestBuilder<
       return (refused as Promise<Res<E, F, M>>).then(onfulfilled, onrejected)
     }
 
+    const exec: Execution = {
+      method: this.method,
+      url: this.url.toString(),
+      headers: new Headers(this.headers),
+      body: this.body,
+      signal: this.signal,
+      // NOTE: Invoke w/o `this` to avoid illegal invocation error.
+      // https://github.com/supabase/postgrest-js/pull/247
+      fetch: this.fetch,
+      retryEnabled: this.retryEnabled,
+      shouldThrowOnError: this.shouldThrowOnError,
+      isMaybeSingle: this.isMaybeSingle,
+      urlLengthLimit: this.urlLengthLimit,
+    }
+
     // https://postgrest.org/en/stable/api.html#switching-schemas
     if (this.schema === undefined) {
       // skip
-    } else if (['GET', 'HEAD'].includes(this.method)) {
-      this.headers.set('Accept-Profile', this.schema)
+    } else if (['GET', 'HEAD'].includes(exec.method)) {
+      exec.headers.set('Accept-Profile', this.schema)
     } else {
-      this.headers.set('Content-Profile', this.schema)
+      exec.headers.set('Content-Profile', this.schema)
     }
-    if (this.method !== 'GET' && this.method !== 'HEAD') {
-      this.headers.set('Content-Type', 'application/json')
+    if (exec.method !== 'GET' && exec.method !== 'HEAD') {
+      exec.headers.set('Content-Type', 'application/json')
     }
 
     // https://docs.postgrest.org/en/stable/references/api/resource_representation.html#stripped-nulls
     if (this.shouldStripNulls) {
-      const currentAccept = this.headers.get('Accept')
+      const currentAccept = exec.headers.get('Accept')
       if (currentAccept === 'application/vnd.pgrst.object+json') {
-        this.headers.set('Accept', 'application/vnd.pgrst.object+json;nulls=stripped')
+        exec.headers.set('Accept', 'application/vnd.pgrst.object+json;nulls=stripped')
       } else if (!currentAccept || currentAccept === 'application/json') {
-        this.headers.set('Accept', 'application/vnd.pgrst.array+json;nulls=stripped')
+        exec.headers.set('Accept', 'application/vnd.pgrst.array+json;nulls=stripped')
       }
     }
-
-    // NOTE: Invoke w/o `this` to avoid illegal invocation error.
-    // https://github.com/supabase/postgrest-js/pull/247
-    const _fetch = this.fetch
 
     // Execute fetch with retry logic
     const executeWithRetry = async (): Promise<{
@@ -274,29 +302,29 @@ export default abstract class PostgrestBuilder<
       // See supabase/supabase-js#1562 and facebook/react-native#33933.
       // All sibling packages (auth-js, storage-js, functions-js) already pass plain objects.
       const headers: Record<string, string> = {}
-      this.headers.forEach((value, key) => {
+      exec.headers.forEach((value, key) => {
         headers[key] = value
       })
 
       // Only the fetch itself is retried — processResponse errors must never trigger retries
       const res = await fetchWithRetry(
-        _fetch,
-        this.url.toString(),
+        exec.fetch,
+        exec.url,
         {
-          method: this.method,
+          method: exec.method,
           headers,
-          body: JSON.stringify(this.body, bigintReplacer),
-          signal: this.signal,
+          body: JSON.stringify(exec.body, bigintReplacer),
+          signal: exec.signal,
         },
-        this.retryEnabled
+        exec.retryEnabled
       )
 
-      return await this.processResponse(res)
+      return await this.processResponse(res, exec)
     }
 
     let res = executeWithRetry()
 
-    if (!this.shouldThrowOnError) {
+    if (!exec.shouldThrowOnError) {
       res = res.catch((fetchError) => {
         // Build detailed error information including cause if available
         // Note: We don't populate code/hint for client-side network errors since those
@@ -325,14 +353,14 @@ export default abstract class PostgrestBuilder<
         }
 
         // Get URL length for potential hints
-        const urlLength = this.url.toString().length
+        const urlLength = exec.url.length
 
         // Handle AbortError specially with helpful hints
         if (fetchError?.name === 'AbortError' || fetchError?.code === 'ABORT_ERR') {
           code = ''
           hint = 'Request was aborted (timeout or manual cancellation)'
 
-          if (urlLength > this.urlLengthLimit) {
+          if (urlLength > exec.urlLengthLimit) {
             hint += `. Note: Your request URL is ${urlLength} characters, which may exceed server limits. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [many IDs])), consider using an RPC function to pass values server-side.`
           }
         }
@@ -344,7 +372,7 @@ export default abstract class PostgrestBuilder<
           code = ''
           hint = 'HTTP headers exceeded server limits (typically 16KB)'
 
-          if (urlLength > this.urlLengthLimit) {
+          if (urlLength > exec.urlLengthLimit) {
             hint += `. Your request URL is ${urlLength} characters. If selecting many fields, consider using views. If filtering with large arrays (e.g., .in('id', [200+ IDs])), consider using an RPC function instead.`
           }
         }
@@ -369,9 +397,12 @@ export default abstract class PostgrestBuilder<
   }
 
   /**
-   * Process a fetch response and return the standardized postgrest response.
+   * Process a fetch response and return the standardized postgrest response. Reads only `exec`, never the builder.
    */
-  private async processResponse(res: Response): Promise<{
+  private async processResponse(
+    res: Response,
+    exec: Execution
+  ): Promise<{
     success: boolean
     error: PostgrestError | null
     data: any
@@ -386,15 +417,15 @@ export default abstract class PostgrestBuilder<
     let statusText = res.statusText
 
     if (res.ok) {
-      if (this.method !== 'HEAD') {
+      if (exec.method !== 'HEAD') {
         const body = await res.text()
         if (body === '') {
           // Prefer: return=minimal
-        } else if (this.headers.get('Accept') === 'text/csv') {
+        } else if (exec.headers.get('Accept') === 'text/csv') {
           data = body
         } else if (
-          this.headers.get('Accept') &&
-          this.headers.get('Accept')?.includes('application/vnd.pgrst.plan+text')
+          exec.headers.get('Accept') &&
+          exec.headers.get('Accept')?.includes('application/vnd.pgrst.plan+text')
         ) {
           data = body
         } else {
@@ -405,21 +436,21 @@ export default abstract class PostgrestBuilder<
             error = { message: body }
             data = null
 
-            if (this.shouldThrowOnError) {
+            if (exec.shouldThrowOnError) {
               throw new PostgrestError({ message: body, details: '', hint: '', code: '' })
             }
           }
         }
       }
 
-      const countHeader = this.headers.get('Prefer')?.match(/count=(exact|planned|estimated)/)
+      const countHeader = exec.headers.get('Prefer')?.match(/count=(exact|planned|estimated)/)
       const contentRange = res.headers.get('content-range')?.split('/')
       if (countHeader && contentRange && contentRange.length > 1) {
         count = parseInt(contentRange[1])
       }
 
       // Fix for https://github.com/supabase/postgrest-js/issues/361 — applies to all methods.
-      if (this.isMaybeSingle && Array.isArray(data)) {
+      if (exec.isMaybeSingle && Array.isArray(data)) {
         if (data.length > 1) {
           error = {
             // https://github.com/PostgREST/postgrest/blob/a867d79c42419af16c18c3fb019eba8df992626f/src/PostgREST/Error.hs#L553
@@ -433,7 +464,7 @@ export default abstract class PostgrestBuilder<
           status = 406
           statusText = 'Not Acceptable'
 
-          if (this.shouldThrowOnError) {
+          if (exec.shouldThrowOnError) {
             // `hint` is null in the returned error to match PostgREST, but
             // PostgrestError types it as a string, like the other throws here.
             throw new PostgrestError({ ...error, hint: error.hint ?? '' })
@@ -469,7 +500,7 @@ export default abstract class PostgrestBuilder<
         }
       }
 
-      if (error && this.shouldThrowOnError) {
+      if (error && exec.shouldThrowOnError) {
         throw new PostgrestError(error)
       }
     }
