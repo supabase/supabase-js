@@ -276,7 +276,11 @@ export type Recast<E, T, Card = 'default', Base = 'many'> = E extends {
 }
   ? E extends Scalars
     ? [Card] extends ['one']
-      ? Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
+      ? E extends { listed: true }
+        ? // the listed descriptor of `maybeSingle()` is one value, not a set of scalars: a singular replacement states
+          // that value as the plain single-value descriptor does (its `drops` apply, `null` on a zero limit)
+          Desc<T, {}, {}, Bs>
+        : Desc<WrappedOf<T>, {}, {}, Bs> & ScalarOne<T>
       : E extends { listed: true }
         ? // the listed descriptor made after `maybeSingle()` is no set of scalars: replacing it again states the element again
           Desc<Listed<T>, {}, {}, Bs> &
