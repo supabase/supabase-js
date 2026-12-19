@@ -68,6 +68,13 @@ interface Col {
    * where they matched: the data's own NULL stays. Numbered like `guarded`.
    */
   joinNull?: number[]
+  /**
+   * The name PostgreSQL gives the column is not one the tracer reads (`figureName`: an expression it does not recognise, a
+   * scalar subquery that selects a star): `name` is not the column's. An unqualified name that no column of the scope
+   * has may be this column's, so it binds to nothing (`Run.findColumn`), neither here nor in an enclosing query nor as a
+   * parameter. An alias names the column again (`rename`), and so does a view or CTE column list.
+   */
+  unnamed?: true
 }
 
 /** A named range table entry. `cols: null` means its columns are unknown (function, unknown relation, ...). */
@@ -844,8 +851,9 @@ const expandsRow = (node: Node): boolean => {
 const GROUPING_BOUNDARY = 'output of a SELECT with GROUPING SETS, ROLLUP or CUBE'
 
 /** `c` as a SELECT with GROUPING SETS, ROLLUP or CUBE outputs it: nullable, with its type, and no proof */
-const opaque = ({ name, type, exact }: Col): Col => ({
+const opaque = ({ name, type, exact, unnamed }: Col): Col => ({
   name,
+  ...(unnamed ? { unnamed } : {}),
   nullable: true,
   reason: GROUPING_BOUNDARY,
   ...(type === undefined ? {} : { type }),
@@ -909,24 +917,47 @@ function concat(a: Scope, b: Scope): Scope {
 }
 
 function rename(cols: Col[], names: string[]): Col[] {
-  return cols.map((c, i) => (i < names.length && names[i] ? { ...c, name: names[i] } : c))
+  return cols.map((c, i) => {
+    if (i >= names.length || !names[i]) return c
+    const { unnamed: _unnamed, ...named } = c
+    return { ...named, name: names[i]! }
+  })
 }
+
+/** What `figureName` reads of an expression: the name it gives its column and how strongly, or that it cannot tell */
+interface FigureName {
+  name?: string
+  strength: number
+  /**
+   * The name the expression gives its column is one the tracer does not read: an expression it does not recognise (an
+   * SQL/JSON function, an XML one, a node of a later grammar), or a scalar subquery whose column is a star's. Whatever
+   * the column is named is not known, strong or weak: an enclosing cast keeps it unknown (PostgreSQL gives the type's
+   * name only to an argument that is no stronger than a cast's), and no unqualified name may be bound to the column or
+   * pass it (`Col.unnamed`)
+   */
+  unknown?: true
+}
+
+const UNREAD_NAME: FigureName = { strength: 0, unknown: true }
 
 /**
  * PostgreSQL's FigureColname, for the names an enclosing query can refer to: the name an expression gives its column and
  * how strongly. A weak name (strength 1: a cast's type name, `case`) gives way to the stronger one of the expression
  * it wraps, as a cast of a cast takes the name of the first (`x::text::varchar` is `x`) and never of its target type, and
- * a cast of a function call keeps the function's name.
+ * a cast of a function call keeps the function's name. Only the nodes that PostgreSQL leaves unnamed (`?column?`, strength
+ * 0) are read as unnamed: any other node the tracer does not recognise is of a name it does not know (`unknown`).
  */
-function figureName(node: Node): { name?: string; strength: number } {
-  const kind = Object.keys(node ?? {})[0]
-  const n = node?.[kind!]
-  const strong = (name: string) => ({ name, strength: 2 })
+function figureName(node: Node): FigureName {
+  // an absent node (a CASE with no ELSE) names nothing
+  if (node === null || node === undefined) return { strength: 0 }
+  const kind = Object.keys(node)[0]
+  const n = node[kind!]
+  const strong = (name: string): FigureName => ({ name, strength: 2 })
   switch (kind) {
     case 'ColumnRef': {
-      // the last field that is a name: a star names nothing
+      // the last field that is a name: a star names nothing, but a bare star is no expression whose name is read
       const last = [...(n.fields ?? [])].reverse().find((f: Node) => f.String)
-      return last ? strong(last.String.sval) : { strength: 0 }
+      return last ? strong(last.String.sval) : UNREAD_NAME
     }
     case 'A_Indirection': {
       const last = [...(n.indirection ?? [])].reverse().find((f: Node) => f.String)
@@ -937,9 +968,13 @@ function figureName(node: Node): { name?: string; strength: number } {
       return strong(names[names.length - 1] ?? '?column?')
     }
     case 'A_Expr':
-      return n.kind === 'AEXPR_NULLIF' ? strong('nullif') : { strength: 0 }
+      if (n.kind === 'AEXPR_NULLIF') return strong('nullif')
+      // a dummy node of a parenthesised expression is looked through
+      return n.kind === 'AEXPR_PAREN' ? figureName(n.lexpr) : { strength: 0 }
     case 'TypeCast': {
       const inner = figureName(n.arg)
+      // an argument of a name the tracer does not read may be stronger than a cast's: the cast's own name may not be
+      if (inner.unknown) return inner
       if (inner.strength <= 1 && n.typeName) {
         const names = strings(n.typeName.names)
         return { name: names[names.length - 1], strength: 1 }
@@ -953,23 +988,28 @@ function figureName(node: Node): { name?: string; strength: number } {
     case 'SubLink': {
       if (n.subLinkType === 'EXISTS_SUBLINK') return strong('exists')
       if (n.subLinkType === 'ARRAY_SUBLINK') return strong('array')
-      if (n.subLinkType !== 'EXPR_SUBLINK') return { strength: 0 }
+      if (n.subLinkType !== 'EXPR_SUBLINK')
+        // ANY, ALL and a row comparison name nothing; any other kind is not read
+        return ['ANY_SUBLINK', 'ALL_SUBLINK', 'ROWCOMPARE_SUBLINK'].includes(n.subLinkType)
+          ? { strength: 0 }
+          : UNREAD_NAME
       // the name of the subquery's one column, which is the first column of its leftmost query
       let sub = n.subselect?.SelectStmt
       while (sub?.larg) sub = sub.larg
       if (sub?.valuesLists?.length) return strong('column1')
       const first = sub?.targetList?.[0]?.ResTarget
+      if (!first) return UNREAD_NAME
+      if (first.name) return strong(first.name)
       // PostgreSQL names the column by the target it transformed, and a star is expanded first: the name is the first
-      // column it expands to, which the tracer does not resolve here. The star's relation (`r` of `r.*`) is no column's
-      // name, and the name it gave could bind an outer `r` (a parameter) to this column. The column is unnamed
-      // (`?column?`, which no unquoted name binds), a precision loss: a filter on the column the star expands to proves
-      // nothing. An explicit alias is read as before
-      if (first && !first.name && (starRef(first.val) || expandsRow(first.val)))
-        return strong('?column?')
-      return strong(first ? first.name || figureName(first.val).name || '?column?' : '?column?')
+      // column it expands to, which the tracer does not resolve here (the star's relation, `r` of `r.*`, is no column's
+      // name either). The column's name is unknown, and nothing unqualified is bound to it
+      if (starRef(first.val) || expandsRow(first.val)) return UNREAD_NAME
+      const inner = figureName(first.val)
+      return inner.unknown ? inner : strong(inner.name ?? '?column?')
     }
     case 'CaseExpr': {
       const inner = figureName(n.defresult)
+      if (inner.unknown) return inner
       return inner.strength <= 1 ? { name: 'case', strength: 1 } : inner
     }
     case 'A_ArrayExpr':
@@ -988,17 +1028,24 @@ function figureName(node: Node): { name?: string; strength: number } {
           .replace(/_N$/, '')
           .toLowerCase()
       )
-    case 'XmlExpr':
-    case 'XmlSerialize':
-      // named by an XML function: no name the tracer reads, and no weaker name may replace it
-      return strong('?column?')
-    default:
+    // the nodes PostgreSQL leaves unnamed
+    case 'A_Const':
+    case 'BoolExpr':
+    case 'NullTest':
+    case 'BooleanTest':
+    case 'ParamRef':
       return { strength: 0 }
+    // XML and SQL/JSON expressions (`JSON_VALUE` is `json_value`, a strong name in PostgreSQL 17) and any node the tracer
+    // does not recognise: a name it does not read, and no weaker name may replace it
+    default:
+      return UNREAD_NAME
   }
 }
 
-function figureColname(node: Node): string {
-  return figureName(node).name ?? '?column?'
+/** The name an expression gives its column, `?column?` where it has none the tracer reads, and whether it reads one */
+function figureColname(node: Node): { name: string; unnamed: boolean } {
+  const { name, unknown } = figureName(node)
+  return { name: name ?? '?column?', unnamed: unknown === true }
 }
 
 export interface CatalogIndex {
@@ -1276,6 +1323,7 @@ class Run {
           const reason = (l.nullable ? l.reason : r.reason) ?? 'nullable in a UNION arm'
           return {
             name: arm.name,
+            ...(arm.unnamed ? { unnamed: arm.unnamed } : {}),
             nullable: isNullable,
             ...(isNullable ? { reason } : {}),
             ...(source ? { source } : {}),
@@ -1287,6 +1335,7 @@ class Run {
           const isNullable = l.nullable && r.nullable
           return {
             name: arm.name,
+            ...(arm.unnamed ? { unnamed: arm.unnamed } : {}),
             nullable: isNullable,
             ...(isNullable ? { reason: l.reason ?? 'nullable in every INTERSECT arm' } : {}),
             ...(source ? { source } : {}),
@@ -1372,8 +1421,10 @@ class Run {
       // `(expr).*` expands into the attributes of a row the tracer does not read: its width is not one column
       if (expandsRow(rt.val)) throw new Unsupported('cannot expand (expression).*')
       const verdict = await this.expr(rt.val, scope, ctx, grouping)
+      const figured = rt.name ? { name: rt.name as string, unnamed: false } : figureColname(rt.val)
       out.push({
-        name: rt.name || figureColname(rt.val),
+        name: figured.name,
+        ...(figured.unnamed ? { unnamed: true as const } : {}),
         ...verdict,
         ...(verdict.type === undefined ? {} : { type: arm ? verdict.type : settle(verdict.type) }),
         // what nothing decided becomes `text` here, the exact type of a `text` value too
@@ -1704,7 +1755,11 @@ class Run {
         )
       }
       // the catalog's declared type of the view column, modifier included, not the traced expression's
-      return rel.columns.map((c, i) => withDeclared({ ...cols[i], name: c.name }, c.type))
+      return rel.columns.map((c, i) => {
+        // the catalog names the column, whatever the query's expression is named
+        const { unnamed: _unnamed, ...named } = cols[i]!
+        return withDeclared({ ...named, name: c.name }, c.type)
+      })
     } catch (e) {
       if (e instanceof Unsupported) {
         return this.opaque(rel, `view ${rel.schema}.${rel.name} could not be traced: ${e.message}`)
@@ -1769,6 +1824,7 @@ class Run {
       const seed = rename(await this.select(query.larg, ctx), entry.aliasNames)
       const placeholder: Col[] = seed.map((c) => ({
         name: c.name,
+        ...(c.unnamed ? { unnamed: c.unnamed } : {}),
         nullable: true,
         reason: 'recursive CTE reference',
       }))
@@ -1793,6 +1849,12 @@ class Run {
       left = nullify(left, `nullable side of a ${type.slice(5)} JOIN`, ++this.joinIds)
 
     let using: string[] = strings(join.usingClause)
+    // a merged column is found by its name: one the tracer does not read could be it
+    if (
+      (using.length > 0 || join.isNatural) &&
+      [...left.visible, ...right.visible].some((c) => c.unnamed)
+    )
+      throw new Unsupported('USING or NATURAL JOIN over a column whose name is not known')
     if (join.isNatural) {
       if (left.open || right.open)
         throw new Unsupported('NATURAL JOIN over a relation with unknown columns')
@@ -2344,17 +2406,23 @@ class Run {
 
   private findColumn(scope: Scope, fields: string[]): Col | 'open' | 'ambiguous' | undefined {
     const name = fields[fields.length - 1]
+    // a column whose name the tracer does not read has none to match, and may be what the name says: where nothing else
+    // is, the name is not resolved at all (as one of a relation with unknown columns is not), here or in any query
+    // around it, and it is no parameter
+    const named = (cols: Col[]): Col[] => cols.filter((c) => !c.unnamed && c.name === name)
     if (fields.length === 1) {
-      const matches = scope.visible.filter((c) => c.name === name)
+      const matches = named(scope.visible)
       if (matches.length === 1) return matches[0]
       if (matches.length > 1) return 'ambiguous'
-      return scope.open ? 'open' : undefined
+      return scope.open || scope.visible.some((c) => c.unnamed) ? 'open' : undefined
     }
     const rel = this.findRel(scope, fields.slice(0, -1))
     if (!rel) return undefined
     if (!rel.cols) return 'open'
-    const matches = rel.cols.filter((c) => c.name === name)
-    return matches.length === 1 ? matches[0] : matches.length > 1 ? 'ambiguous' : undefined
+    const matches = named(rel.cols)
+    if (matches.length === 1) return matches[0]
+    if (matches.length > 1) return 'ambiguous'
+    return rel.cols.some((c) => c.unnamed) ? 'open' : undefined
   }
 }
 
@@ -2391,6 +2459,11 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     }
     const { select, cols } = await run.body(input.sql, ctx)
     const refusal = refusalEnv(run.catalog, ctx)
+    // a certificate is for a routine some legal call runs the body of (`admitsCall`)
+    const callable = admitsCall(
+      run.catalog,
+      input.parameterTypes ?? (input.parameters?.length ? undefined : [])
+    )
     const body = input.body
     if (body?.mode === 'unknown') return fallback(input, 'the columns of the result are not known')
     // the row type the one selected expression converts to as a whole, and the type each column converts to
@@ -2411,7 +2484,7 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
           (composite !== undefined ? input.columns.length !== 1 : input.columns.length > 1)))
     ) {
       const reason =
-        body.mode === 'attributes'
+        body.mode === 'attributes' && callable
           ? certifyNullDatum(select, refusal, {
               composite: body.composite,
               types: body.types,
@@ -2441,12 +2514,13 @@ export async function runTrace(parse: ParseSql, input: TraceInput): Promise<Trac
     // Only a statement the certifier recognises as a whole, read the way the consumer reads it, tells of a NULL the query
     // makes (`certifyRows`): a set returns every row, a function that returns one value or row reads one. A column that
     // is the whole row, or may be converted to it, has no such NULL: its attributes are not followed
-    const certificate = whole
-      ? undefined
-      : certifyRows(select, refusal, {
-          all: input.setof !== false,
-          declared: outputTypes?.map(exactOf),
-        })
+    const certificate =
+      whole || !callable
+        ? undefined
+        : certifyRows(select, refusal, {
+            all: input.setof !== false,
+            declared: outputTypes?.map(exactOf),
+          })
     return {
       adaptation: whole ? 'whole' : 'positional',
       columns: declared.map((c, i) =>
@@ -2565,12 +2639,17 @@ export async function proveRoutineResult(
     if (column.nullable || strict) {
       // A NULL the query makes is the call's only where the certifier recognises the whole statement, read the way the
       // function reads it (`certifyRows`): a set returns every row, a function that returns one value reads one
-      const reason = column.nullable
-        ? certifyRows(select, refusalEnv(run.catalog, ctx), {
-            all: declared.setof,
-            declared: [exactOf(resultType)],
-          })?.[0]
-        : undefined
+      const reason =
+        column.nullable &&
+        admitsCall(
+          run.catalog,
+          overload.args.map((a) => a.type)
+        )
+          ? certifyRows(select, refusalEnv(run.catalog, ctx), {
+              all: declared.setof,
+              declared: [exactOf(resultType)],
+            })?.[0]
+          : undefined
       return {
         ...blocked(column.reason ?? 'not proven non-null'),
         ...(reason ? { queryNull: reason } : {}),
@@ -2652,6 +2731,40 @@ function toTraced(c: Verdict, queryNull?: string): TracedColumn {
     ...(c.nullable ? { reason: c.reason ?? 'not proven non-null' } : {}),
     ...(c.nullable && queryNull ? { queryNull } : {}),
   }
+}
+
+/**
+ * Whether every argument type of a routine is known to admit a legal call that runs the body: a certified NULL is the
+ * call's only where some call returns it, and a body that no legal call reaches (a STRICT routine whose every legal
+ * argument is NULL, as of a domain `CHECK (VALUE IS NULL)`) returns no row. Only a `pg_catalog` type (a non-domain base
+ * type, or an array of one) and the row type of a table or view whose attributes are none of them a domain do: a value of
+ * each exists, and a row of NULL attributes is one. Any other type (a domain or an array of one, a composite or enum of
+ * a user, one the catalog does not list, an unread spelling) may admit none: the routine has no certificate, a documented
+ * missed refusal. Argument types that are not known (`undefined`) are some arguments of unknown type.
+ */
+function admitsCall(index: CatalogIndex, types: readonly string[] | undefined): boolean {
+  if (types === undefined) return false
+  // a type that is none of a domain: a `pg_catalog` one, or one the catalog lists and lists no domain of
+  const plainType = (type: ExactType): boolean =>
+    type.schema === 'pg_catalog' ||
+    (!index.domains.has(typeKey({ ...type, dims: 0 })) &&
+      (index.listed === undefined || index.listed.has(typeKey({ ...type, dims: 0 }))))
+  return types.every((spelled) => {
+    const type = exactOf(spelled)
+    if (type === undefined) return false
+    if (type.schema === 'pg_catalog') {
+      return BUILTIN_TYPES.has(type.name) && type.name !== 'record' && type.name !== 'void'
+    }
+    if (type.dims !== 0 || index.domains.has(typeKey(type))) return false
+    const relation = index.lookup(type.schema, type.name)
+    return (
+      (relation?.kind === 'table' || relation?.kind === 'view') &&
+      relation.columns.every((c) => {
+        const attribute = exactOf(c.type)
+        return attribute !== undefined && plainType(attribute)
+      })
+    )
+  })
 }
 
 /** What the refusal certifier asks of the tracer: its name resolution and the catalog's row types */
