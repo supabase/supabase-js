@@ -671,9 +671,12 @@ inserts) stays nullable (planner reason `write`). So does a to-one embed above a
 written row, through consecutive `!inner` joins: the inner join drops the row of every embed above the chain, and the
 descendant keeps its own reason (`inner-join`, `array`). A descendant can miss it when it reads the written relation,
 when it is a computed relationship (its function can read any table, whatever relation it returns; only a function that
-returns one composite yields a row whatever it reads, and a computed embed that is not one is `write` itself), when it
-scans a table that has children by ordinary inheritance (a scan returns the rows of its children, and the statement may
-write one), or when it is a many-to-many embed whose junction table is the written one. These are conservative: an
+returns one composite yields a row whatever it reads, and then only as a leaf: the composite is all NULL when the
+function cannot see what the statement writes, so a computed embed that is not one, or one with an `!inner` child, is
+`write` itself), when it scans a table that has children by ordinary inheritance (a scan returns the rows of its
+children, and the statement may write one), or when it is a many-to-many embed whose junction table is the written one.
+A mutation directed at a table that has such children hides every embed (an update through the parent changes the key a
+child row joins by, which the physical scan of another relation still reads under the old one). These are conservative: an
 update can still find the old row of a relation it changes, and the embed stays nullable where it might be present. The
 same holds when the embed target or the written relation is a view, since the schema cache does not say which tables a
 view reads. A view that sits below an embed of the write is read like
