@@ -302,6 +302,8 @@ describe('what a discarded root operation names', () => {
         schemas: ['personal'],
         function: 'get_status',
         keys: ['name_param'],
+        // the value is a parameter: it may be undefined, which the request drops
+        maybe: ['name_param'],
         method: 'GET',
       },
     ])

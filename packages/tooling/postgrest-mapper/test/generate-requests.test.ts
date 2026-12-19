@@ -2,7 +2,13 @@ import fs = require('node:fs')
 import path = require('node:path')
 import ts = require('typescript')
 import { normalizeSelect, planKeysOf, planRequestOf, scanSource } from '../src'
-import { operandRequestOf, planOperandsOf, planRpcOf, variantsOf } from '../src/generate/requests'
+import {
+  canEnumerate,
+  operandRequestOf,
+  planOperandsOf,
+  planRpcOf,
+  variantsOf,
+} from '../src/generate/requests'
 
 const keysOf = (source: string, exposedSchemas?: string[]) =>
   planKeysOf(scanSource('a.ts', source, exposedSchemas ? { exposedSchemas } : {}), new Set()).map(
@@ -175,8 +181,11 @@ describe('the key sets planned for an rpc target', () => {
     optional,
     body,
   })
-  const keysOf = (keys: string[] | null, signatures: ReturnType<typeof sig>[]) =>
-    variantsOf(keys, signatures).map((v) => [v.keys, v.signature !== undefined] as const)
+  const keysOf = (
+    keys: string[] | null,
+    signatures: ReturnType<typeof sig>[],
+    maybe: string[] = []
+  ) => variantsOf(keys, signatures, maybe).map((v) => [v.keys, v.signature !== undefined] as const)
 
   it('plans the only overload at the ends of its signature, however many optional keys it has', () => {
     const optional = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
@@ -209,11 +218,37 @@ describe('the key sets planned for an rpc target', () => {
       [['a'], false],
       [['c'], false],
     ])
-    // a literal as written, and the subsets that drop only optional keys
-    expect(keysOf(['a', 'b'], overloads)).toEqual([
+    // a key written with a literal value is always sent, whatever an overload says about it
+    expect(keysOf(['a', 'b'], overloads)).toEqual([[['a', 'b'], false]])
+    // a key whose value may be undefined may be dropped from the request: every subset of them
+    expect(keysOf(['a', 'b'], overloads, ['b'])).toEqual([
       [['a', 'b'], false],
       [['a'], false],
     ])
+    expect(keysOf(['a', 'b'], overloads, ['a', 'b'])).toEqual([
+      [['a', 'b'], false],
+      [['a'], false],
+      [['b'], false],
+      [[], false],
+    ])
+  })
+
+  it('lists every key set of a call only when the overloads need it and it can', () => {
+    const overloads = [sig(['a'], []), sig([], [])]
+    expect(canEnumerate(['a'], [], overloads)).toBe(true)
+    expect(
+      canEnumerate(['a', 'b', 'c', 'd', 'e', 'f'], ['a', 'b', 'c', 'd', 'e', 'f'], overloads)
+    ).toBe(true)
+    expect(
+      canEnumerate(
+        ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+        ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+        overloads
+      )
+    ).toBe(false)
+    expect(canEnumerate(null, [], overloads)).toBe(false)
+    // one overload answers the same whatever is sent
+    expect(canEnumerate(null, [], [sig(['a'], [])])).toBe(true)
   })
 
   it('stops enumerating the optional keys of an overloaded function past six', () => {

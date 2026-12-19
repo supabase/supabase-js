@@ -15,6 +15,7 @@ import {
 } from './methods'
 import { ModuleGraph } from './modules'
 import {
+  argumentKeys,
   explainUnresolved,
   followConst,
   isUndefinedLiteral,
@@ -48,7 +49,13 @@ import type {
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 type Root =
   | { type: 'relation'; names: string[] | undefined; method: HttpMethod }
-  | { type: 'function'; names: string[] | undefined; keys: string[] | null; methods: RpcMethod[] }
+  | {
+      type: 'function'
+      names: string[] | undefined
+      keys: string[] | null
+      maybe: string[]
+      methods: RpcMethod[]
+    }
 
 /**
  * What a builder chain looks like at one point, mirroring the builder's type state: the schema (`undefined`: no
@@ -141,7 +148,7 @@ function scopeKey(schemas: SchemaScope): string {
 
 function targetKey(t: PlanTarget): string {
   return t.kind === 'f'
-    ? JSON.stringify([t.kind, scopeKey(t.schemas), t.function, t.keys, t.method])
+    ? JSON.stringify([t.kind, scopeKey(t.schemas), t.function, t.keys, t.maybe ?? [], t.method])
     : JSON.stringify([t.kind, scopeKey(t.schemas), t.relation])
 }
 
@@ -457,10 +464,16 @@ export class FileScanner {
         if (!args[0]) return recv
         const names = resolveStrings(args[0], scope)
         const a = args[1]
-        const keys = !a || isUndefinedLiteral(a) ? [] : (objectKeys(a, scope) ?? null)
+        const sent = !a || isUndefinedLiteral(a) ? { keys: [], maybe: [] } : argumentKeys(a, scope)
         return {
           schemas: recv.schemas,
-          root: { type: 'function', names, keys, methods: rpcMethods(args[2], scope) },
+          root: {
+            type: 'function',
+            names,
+            keys: sent?.keys ?? null,
+            maybe: sent?.maybe ?? [],
+            methods: rpcMethods(args[2], scope),
+          },
           select: ['*'],
           request: call,
         }
@@ -502,6 +515,7 @@ export class FileScanner {
           schemas,
           function: fn,
           keys: root.keys ? [...root.keys] : null,
+          ...(root.maybe.length > 0 ? { maybe: [...root.maybe] } : {}),
           method,
         })
       )

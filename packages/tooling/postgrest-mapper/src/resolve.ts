@@ -280,6 +280,47 @@ export function objectKeys(node: Node, scope: Scope): string[] | undefined {
   return [...keys].sort()
 }
 
+/** A value that is never `undefined`: a literal (`null` included), a template, an object or an array literal. */
+function isDefinedValue(node: Node, scope: Scope): boolean {
+  const n = followConst(node, scope).node
+  return (
+    n.type === 'Literal' ||
+    n.type === 'TemplateLiteral' ||
+    n.type === 'ObjectExpression' ||
+    n.type === 'ArrayExpression'
+  )
+}
+
+/**
+ * The keys an rpc `args` object literal serializes. The SDK drops a key whose value is `undefined` from the request, so
+ * a key that is `undefined` itself (or an unannotated `const` that is) is absent, a key with a literal value is present
+ * for sure, and any other key may be absent, whatever its value: the scanner has no types, so an identifier, a call or
+ * a member may hold `undefined`. `keys` are the keys that may be sent, `maybe` the ones of them that may be absent (a
+ * subset of `keys`); both sorted and unique. `undefined` when the object has a spread, a computed key that doesn't
+ * resolve, or isn't an object literal at all. Precision loss: a value that no literal shows is a `maybe`, whatever its
+ * type says.
+ */
+export function argumentKeys(
+  node: Node,
+  scope: Scope
+): { keys: string[]; maybe: string[] } | undefined {
+  const { node: n, scope: s } = followConst(node, scope)
+  if (n.type !== 'ObjectExpression') return undefined
+  const keys = new Set<string>()
+  const maybe = new Set<string>()
+  for (const p of n.properties as Node[]) {
+    if (p.type !== 'Property') return undefined
+    const k = propertyKey(p, s)
+    if (k === undefined) return undefined
+    // a getter or a method is not a value the scanner reads
+    const value = p.kind === 'init' && !p.method ? (p.value as Node) : undefined
+    if (value && isUndefinedValue(value, s)) continue
+    keys.add(k)
+    if (!value || !isDefinedValue(value, s)) maybe.add(k)
+  }
+  return { keys: [...keys].sort(), maybe: [...maybe].sort() }
+}
+
 /**
  * The string-literal `column` of every condition in an `or([...])` tree: an array literal (following an unannotated
  * `const`) of conditions, `{ and: [...] }` / `{ or: [...] }` groups and `{ not: ... }` objects. Anything that isn't

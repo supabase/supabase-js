@@ -154,13 +154,17 @@ export interface CallVariant {
  * The key sets to plan for an rpc target. A function with one overload is planned at the two ends of its signature,
  * its required keys and all of its keys, whatever the call passes; a literal key set outside that range (which no
  * overload takes) is planned as written, to say why. A function with several overloads is planned per key set, as
- * PostgREST picks the overload by it: a literal key set as written, and, because the consumer also looks up the key
- * sets of its optional (or `undefined`-able) keys left out, with every strict subset that drops only keys some overload
- * takes as optional; an unknown key set per overload, its required keys plus every subset of its optional ones.
+ * PostgREST picks the overload by it: every key set the call can serialize, which is the keys it carries for sure plus
+ * any subset of `maybe`, the keys whose value may be `undefined` and so be dropped from the request (the consumer looks
+ * up the same sets); an unknown key set per overload, its required keys plus every subset of its optional ones. Whether
+ * the overloads a key may stand for are optional says nothing about the call: a key written with a literal value is
+ * always sent. Only the set with every key is exact (a smaller one is a guess that need not match any overload).
+ * Precision loss: more than `MAX_MAYBE_KEYS` maybe-keys are not enumerated, the rest are taken as sent (`canEnumerate`).
  */
 export function variantsOf(
   keys: readonly string[] | null,
-  signatures: readonly RoutineSignature[]
+  signatures: readonly RoutineSignature[],
+  maybe: readonly string[] = []
 ): CallVariant[] {
   const seen = new Map<string, CallVariant>()
   const add = (variant: CallVariant): void => {
@@ -195,18 +199,30 @@ export function variantsOf(
     }
   } else {
     const literal = [...keys].sort()
-    add({ keys: literal, exact: true })
-    const optional = [...new Set(signatures.flatMap((s) => s.optional))]
-      .filter((k) => literal.includes(k))
-      .slice(0, MAX_MAYBE_KEYS)
-    const rest = literal.filter((k) => !optional.includes(k))
-    for (const set of subsetsOf(rest, optional)) add({ keys: set, exact: false })
+    const absent = maybe.filter((k) => literal.includes(k)).slice(0, MAX_MAYBE_KEYS)
+    const rest = literal.filter((k) => !absent.includes(k))
+    for (const set of subsetsOf(rest, absent))
+      add({ keys: set, exact: set.length === literal.length })
   }
   return [...seen.values()].sort((a, b) => {
     const x = JSON.stringify(a.keys)
     const y = JSON.stringify(b.keys)
     return x < y ? -1 : x > y ? 1 : 0
   })
+}
+
+/**
+ * Whether `variantsOf` lists every key set a call can serialize. A function with one overload answers the same
+ * whatever the key set (a set outside its signature is an error), so its ends say it all. With several overloads the
+ * answer depends on the key set, which needs the key set written as an object literal with at most `MAX_MAYBE_KEYS`
+ * keys that may be absent: an unknown key set, or more maybe-keys, leave dispatches out.
+ */
+export function canEnumerate(
+  keys: readonly string[] | null,
+  maybe: readonly string[],
+  signatures: readonly RoutineSignature[]
+): boolean {
+  return signatures.length === 1 || (keys !== null && maybe.length <= MAX_MAYBE_KEYS)
 }
 
 /** One (key set, method) of an rpc `SupabaseSelects` entry to plan. */
@@ -246,14 +262,14 @@ export const callIdOf = (
 export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[] {
   const out = new Map<string, RpcPlanKey>()
   const add = (
-    target: Pick<FunctionTarget, 'function' | 'keys' | 'method'> & { schemas: string[] },
+    target: Pick<FunctionTarget, 'function' | 'keys' | 'maybe' | 'method'> & { schemas: string[] },
     schema: string,
     select: string,
     guessed: boolean
   ): void => {
     const overloads = signatures.get(relationKey(schema, target.function))
     if (!overloads) return
-    for (const variant of variantsOf(target.keys, overloads)) {
+    for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
       const id = callIdOf(
         { schema, function: target.function, keys: variant.keys, method: target.method },
         select
@@ -289,16 +305,21 @@ export function planRpcOf(scan: ScanResult, signatures: Signatures): RpcPlanKey[
       continue
     const name = pair.target.name
     for (const schema of pair.schemas) {
-      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'method'>>()
+      const seen = new Map<string, Pick<FunctionTarget, 'keys' | 'maybe' | 'method'>>()
       for (const { target } of scan.selects) {
         if (target.kind !== 'f' || target.function !== name) continue
         if (target.schemas !== 'exposed' && !target.schemas.includes(schema)) continue
-        seen.set(JSON.stringify([target.keys, target.method]), target)
+        seen.set(JSON.stringify([target.keys, target.maybe, target.method]), target)
       }
       // none seen (the call is in another file than the helper): the function as any of its overloads takes it
       const calls = seen.size > 0 ? [...seen.values()] : [{ keys: null, method: 'POST' as const }]
-      for (const { keys, method } of calls) {
-        add({ function: name, keys, method, schemas: pair.schemas }, schema, pair.select, true)
+      for (const { keys, maybe, method } of calls) {
+        add(
+          { function: name, keys, maybe, method, schemas: pair.schemas },
+          schema,
+          pair.select,
+          true
+        )
       }
     }
   }
@@ -372,7 +393,7 @@ export function planOperandsOf(scan: ScanResult, signatures: Signatures): Operan
       }
       const overloads = signatures.get(relationKey(schema, target.function))
       if (!overloads) continue
-      for (const variant of variantsOf(target.keys, overloads)) {
+      for (const variant of variantsOf(target.keys, overloads, target.maybe)) {
         const id = `rpcop|${entry}|${JSON.stringify(variant.keys)}|${target.method}`
         const known = out.get(id)
         if (known) {

@@ -122,10 +122,13 @@ declare const query: string | undefined
 
 const w1 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: 2 })
 export type W1 = Expect<Equal<Data<typeof w1>, number>>
-// @ts-expect-error not planned: PostgREST picks the named overload for {n}, which this project never calls
+// the SDK drops the undefined key from the request: the call sends {n}, which the named overload takes, so that key set
+// is planned for it
 const w2 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: undefined })
-// @ts-expect-error not planned: {n} is a key set of this call, whether or not extra is sent
+export type W2 = Expect<Equal<Data<typeof w2>, string>>
+// either key set may be sent: both are planned
 const w3 = supabase.rpc('polymorphic_function_with_named_and_unnamed_jsonb', { n: 1, extra: maybe })
+export type W3 = Expect<Equal<Data<typeof w3>, string | number>>
 
 // a default value on the unnamed jsonb parameter does not stop it taking the body
 const w4 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_default', { a: 1 })
@@ -138,9 +141,9 @@ export type W5 = Expect<Equal<Data<typeof w5>, number>>
 const w6 = supabase.rpc('polymorphic_function_with_unnamed_xml', { a: 1 })
 
 // an unnamed text overload with a default takes the empty key set before the jsonb body does: when query is left out
-// the call is not the body's, so it is refused, as the key set {} is not one this project plans
-// @ts-expect-error not planned: {} is a key set of this call, and the text overload takes it
+// the call is the text overload's, so that key set is planned for it as well
 const w7 = supabase.rpc('polymorphic_function_with_unnamed_jsonb_and_text_default', { query })
+export type W7 = Expect<Equal<Data<typeof w7>, string | number>>
 `
 
 // the options object is a mutable const: TypeScript widens its `get` to boolean, so the call is a GET or a POST
