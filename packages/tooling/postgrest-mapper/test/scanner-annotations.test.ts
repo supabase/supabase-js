@@ -253,6 +253,7 @@ describe('the requests one call plans', () => {
         kind: 'unresolved-select',
         location: expect.objectContaining({ line: 3, column: 33 }),
         reason: expect.stringContaining('multiply to 1280 requests'),
+        request: expect.anything(),
       },
     ])
   })
@@ -285,6 +286,7 @@ describe('the requests one call plans across schemas', () => {
         reason: expect.stringContaining(
           `multiply to ${256 * 32 * 32} requests (32 relations or functions x 256 schemas x 32 selects)`
         ),
+        request: expect.anything(),
       },
     ])
   })
