@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // pnpm fuzz --family grouping|conversions|joins|exotic|embeds|routines|all --seed <n> --cases <n>
+// pnpm fuzz --family ... --seed <n> --cases <n> --qualify   (qualification: no shrinking, so nothing is lost in a shrink
+//   evaluation; the retained instances are the whole record; nullability families only)
 // pnpm fuzz --replay <findings.jsonl> [--replay-seeds <n>,<n>]
 //
 // Environment: FUZZ_DB_URL (default postgres://postgres:postgres@127.0.0.1:54399/postgres), FUZZ_REST_CONTAINER (the
@@ -55,6 +57,7 @@ const result = spawnSync(
       FUZZ_SEED: String(seed),
       FUZZ_CASES: String(cases),
       FUZZ_FAMILY: family,
+      ...(args.includes('--qualify') ? { FUZZ_QUALIFY: '1' } : {}),
       ...(replay ? { FUZZ_REPLAY: replay } : {}),
       ...(arg('replay-seeds', '') ? { FUZZ_REPLAY_SEEDS: arg('replay-seeds', '') } : {}),
     },

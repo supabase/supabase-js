@@ -50,6 +50,12 @@ const OUT = resolve(process.env['FUZZ_OUT'] ?? join(__dirname, 'findings'))
 const SHRINK_BUDGET = Number(process.env['FUZZ_SHRINK_BUDGET'] ?? 80)
 /** Failures of one kind (oracle and reason) shrunk per run: the rest are only counted */
 const MAX_SHRINKS = Number(process.env['FUZZ_MAX_SHRINKS'] ?? 3)
+/**
+ * Qualification (`pnpm fuzz --qualify`, oracle.md section 10.2 step 4b): no case is shrunk. Every evaluation is then a first
+ * evaluation, so no finding can surface in a shrink evaluation and be dropped there; the retained instances
+ * (`<family>-instances.jsonl`) are the whole record and are adjudicated directly
+ */
+const QUALIFY = process.env['FUZZ_QUALIFY'] === '1'
 const OVERRIDES = 'src/supabase.overrides.ts'
 
 const FAMILIES: Family<never>[] = [
@@ -85,7 +91,10 @@ interface Failure {
   call: string
   /** The fill of the observation the failure rests on (`call` and `rows` are that observation's) */
   fill: number
+  /** The complete reproduction: every statement of the schema and of the failing fill, nothing pruned */
   repro: Repro
+  /** The same with the statements the function does not need removed: optional, for the shrunk findings only */
+  minimized: Repro
   refusal?: string
 }
 interface Context {
@@ -111,6 +120,10 @@ const normalize = (s: string): string =>
     .replace(/'[^']*'/g, 'L')
     .replace(/\d+/g, 'N')
     .replace(/\s+/g, ' ')
+
+/** The text of a repro or of a retained argument, from the case's own schema to the replay schema `fz` */
+const toFz = (text: string, schema: string): string =>
+  text.replace(new RegExp(`${schema}(?![\\w])`, 'g'), 'fz')
 
 const newStats = (features: readonly string[]) => ({
   cases: 0,
@@ -445,12 +458,13 @@ async function runCase(
 
     // ---- the oracles
     // the SQL that reproduces a failure of the observation at `fill`: its own fill's data, the function as declared, every call
-    const reproOf = (fill: number): Repro => {
-      const rename = (text: string): string => text.replace(new RegExp(schema, 'g'), 'fz')
-      const setup = prune(
-        [...plan.ddl.filter((s) => !s.startsWith('GRANT')), ...(plan.fills[fill] ?? [])],
-        create
-      ).map(rename)
+    const reproOf = (fill: number, minimize: boolean): Repro => {
+      const rename = (text: string): string => toFz(text, schema)
+      const statements = [
+        ...plan.ddl.filter((s) => !s.startsWith('GRANT')),
+        ...(plan.fills[fill] ?? []),
+      ]
+      const setup = (minimize ? prune(statements, create) : statements).map(rename)
       const calls = plan.args.map((a) => rename(`SELECT * FROM ${schema}.f(${a.join(', ')})`))
       const text = [...setup, rename(create), ...calls]
         .map((s) => (s.endsWith(';') || s.startsWith('--') ? s : `${s};`))
@@ -479,7 +493,8 @@ async function runCase(
       rows: seen.rows,
       call: seen.call,
       fill: seen.fill,
-      repro: reproOf(seen.fill),
+      repro: reproOf(seen.fill, false),
+      minimized: reproOf(seen.fill, true),
     })
     for (const name of proven) {
       const j = at(name)
@@ -580,7 +595,12 @@ function record(
   if (known.has(failure.key)) return
   known.add(failure.key)
   stats.unique[failure.oracle]++
-  const entry = { ...instanceEntry(family, failure, seed, r), shrunk: true }
+  // the record is complete like a retained instance (it replays); the minimized text is an optional extra
+  const entry = {
+    ...instanceEntry(family, failure, seed, r),
+    shrunk: true,
+    minimized: failure.minimized.text,
+  }
   mkdirSync(OUT, { recursive: true })
   appendFileSync(join(OUT, `${family}.jsonl`), `${JSON.stringify(entry)}\n`)
   appendFileSync(
@@ -595,7 +615,7 @@ function record(
       `- observed (\`${failure.call}\`, fill ${failure.fill}, first rows): \`${JSON.stringify(failure.rows.slice(0, 12))}\``,
       '',
       '```sql',
-      failure.repro.text,
+      failure.minimized.text,
       '```',
       '',
       '',
@@ -682,7 +702,7 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
           // a refusal of a column that is never NULL is not a bug by itself: one shrunk example per reason is enough
           // (every instance is retained before this limit applies: `retain`)
           const limit = r.failures[0]!.oracle === 'suspect-refusal' ? 1 : MAX_SHRINKS
-          if (done >= limit) skipShrink = true
+          if (QUALIFY || done >= limit) skipShrink = true
           else {
             shrunk.set(target, done + 1)
             stats.shrinks++
@@ -739,7 +759,8 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
     stats.attempted === CASES &&
     stats.cases === CASES &&
     stats.cases === stats.ok + stats.generatorErrors + stats.mapperIssues &&
-    missing.length === 0
+    missing.length === 0 &&
+    (!QUALIFY || (stats.shrinks === 0 && stats.shrinkMs === 0))
   if (!reconciled) {
     accountingErrors.push(
       `${family.name}: attempted ${stats.attempted}, counted ${stats.cases}, ok ${stats.ok} + generator errors ${stats.generatorErrors} + mapper-issue cases ${stats.mapperIssues}, requested ${CASES}; instances retained != raw for [${missing.join(', ')}]`
@@ -770,6 +791,11 @@ async function runFamily(family: Family<never>, deps: Omit<Deps, 'stats'>): Prom
   say(
     `findings (raw / unique): ${ORACLES.map((o) => `${o} ${stats.raw[o]}/${stats.unique[o]}`).join(', ')}`
   )
+  if (QUALIFY) {
+    say(
+      `qualification mode: shrinking disabled (${stats.shrinks} shrinks started, ${stats.shrinkMs} ms spent shrinking)`
+    )
+  }
   say(
     `instances retained / raw (before shrinking and dedup; ${stats.shrinks} shrinks started): ${ORACLES.map((o) => `${o} ${stats.retained[o]}/${stats.raw[o]}`).join(', ')}`
   )
@@ -796,6 +822,8 @@ interface Retained {
   setup?: string[]
   create?: string
   params?: { name: string; type: string }[]
+  /** The schema the case ran in: the argument lists and parameter types are written against it */
+  schema?: string
   strict?: boolean
   args?: string[][]
 }
@@ -824,6 +852,8 @@ async function replay(
     const text = e.create ?? lines[fn]!
     const path = /SET search_path = (.*?) AS \$fz\$/.exec(text)![1]!
     const body = /\$fz\$ (.*) \$fz\$/s.exec(text)![1]!
+    // the record keeps the argument lists and parameter types of the case's own schema (`schema`); the replay runs in `fz`
+    const own = e.schema ?? 'fz'
     const plan: Plan = {
       ddl: [
         ...(e.setup ?? lines.slice(0, fn).map((l) => l.replace(/;$/, ''))),
@@ -832,11 +862,11 @@ async function replay(
       ],
       path,
       fills: [[]],
-      params: e.params ?? [],
+      params: (e.params ?? []).map((p) => ({ ...p, type: toFz(p.type, own) })),
       strict: e.strict ?? false,
       body: () => body,
       declare: [],
-      args: e.args ?? [[]],
+      args: (e.args ?? [[]]).map((a) => a.map((v) => toFz(v, own))),
       features: new Set(),
       grouping: /GROUPING SETS|ROLLUP|CUBE/.test(body),
     }
