@@ -291,13 +291,11 @@ type Presence = 'defined' | 'absent' | 'maybe'
  * an array literal is `'defined'`; `undefined` itself, or an unannotated `const` that is (TypeScript types it
  * `undefined`, so it is as absent as the literal), is `'absent'`; any other value is `'maybe'`. A value that a member
  * reads (`opts.p`, whether the scanner can follow the member or not) is always `'maybe'`, whatever the object it comes
- * from says: a change of that object since it was written may have replaced the value (`member`). `late` is a member
+ * from says: a change of that object since it was written may have replaced the value (it makes the key a
+ * maybe-key, not the object that holds it unstable: the literal's keys are fixed when it is evaluated). `late` is a member
  * that only a literal property of a `const` object literal stands behind (`{ a: cfg.a }`, `const cfg = { a: 1 }`).
  */
-function presenceOf(
-  node: Node,
-  scope: Scope
-): { presence: Presence; member: boolean; late: boolean } {
+function presenceOf(node: Node, scope: Scope): { presence: Presence; late: boolean } {
   const { node: n, viaMember } = followConst(node, scope)
   if (viaMember || n.type === 'MemberExpression') {
     const literal =
@@ -305,15 +303,15 @@ function presenceOf(
       n.type === 'TemplateLiteral' ||
       n.type === 'ObjectExpression' ||
       n.type === 'ArrayExpression'
-    return { presence: 'maybe', member: true, late: viaMember && literal }
+    return { presence: 'maybe', late: viaMember && literal }
   }
-  if (isUndefinedLiteral(n)) return { presence: 'absent', member: false, late: false }
+  if (isUndefinedLiteral(n)) return { presence: 'absent', late: false }
   const defined =
     n.type === 'Literal' ||
     n.type === 'TemplateLiteral' ||
     n.type === 'ObjectExpression' ||
     n.type === 'ArrayExpression'
-  return { presence: defined ? 'defined' : 'maybe', member: false, late: false }
+  return { presence: defined ? 'defined' : 'maybe', late: false }
 }
 
 /** The object literal `node` reaches, and whether something may have changed it since it was written (`held`). */
@@ -365,12 +363,12 @@ export function stableObject(
  * Whether the keys are what the request carries is `stable` (`stableObject`). A POST request keeps the object it is
  * given and serializes it when it runs, and `match` reads it when it is called, so a change of the object before that
  * moves the keys. It is not stable when the object is a `const` that `readOnce` says the program reads elsewhere (or
- * another file does), when a member was followed to reach it, or when a value is read through a member of another
- * object. The keys stay a candidate then (the literal's keys, as they are written, except that a key written as
+ * another file does) or when a member was followed to reach it. A value read through a member of another object makes
+ * its key a `maybe` one (its presence may have changed) but not the object unstable: the literal's keys are fixed when
+ * it is evaluated and nothing else holds it. The keys stay a candidate then (the literal's keys, as they are written, except that a key written as
  * `undefined` is a `maybe`: it may have been set since), but they prove nothing: a caller that grades a request by them
  * (a `match` that sends nothing, the call an rpc answers with a row) must not take them for what is sent, and warns.
- * Precision loss: an object read again is unstable, though the read may not change it, and so is one that a member of
- * a `const` object holds, though nothing changes the object.
+ * Precision loss: an object read again is unstable, though the read may not change it.
  */
 export function argumentKeys(
   node: Node,
@@ -379,7 +377,6 @@ export function argumentKeys(
 ): { keys: string[]; maybe: string[]; stable: boolean } | undefined {
   const { n, s, held } = reach(node, scope, readOnce)
   if (n.type !== 'ObjectExpression') return undefined
-  let read = false
   const state = new Map<string, { presence: Presence; late: boolean }>()
   for (const p of n.properties as Node[]) {
     if (p.type !== 'Property') return undefined
@@ -389,8 +386,7 @@ export function argumentKeys(
     const value =
       p.kind === 'init' && !p.method
         ? presenceOf(p.value as Node, s)
-        : { presence: 'maybe' as const, member: false, late: false }
-    read ||= value.member
+        : { presence: 'maybe' as const, late: false }
     state.set(k, value)
   }
   const keys: string[] = []
@@ -404,7 +400,7 @@ export function argumentKeys(
   return {
     keys: keys.sort(),
     maybe: [...maybe.sort(), ...late.sort()],
-    stable: !held && !read,
+    stable: !held,
   }
 }
 

@@ -166,18 +166,28 @@ describe('F2: an rpc argument object that is not stable always warns', () => {
 })
 
 describe('F3: an argument warning is registered where the argument is', () => {
-  it('warns for a value read through a member, before a limit that discards the chain', () => {
+  it('warns for an unstable object, before a limit that discards the chain', () => {
     const r = scan(
       program(
-        'async function f(opts: { p: number }) {',
-        "  const q = supabase.rpc('f', { p: opts.p })",
+        'async function f() {',
+        '  const args: { p: number } = { p: 1 }',
+        "  const q = supabase.rpc('f', args)",
         '  q.limit(1)',
         '  await q',
         '}'
       )
     )
-    // the warning is at the argument (line 2); the discarded `q.limit(1)` finding is the flow rule's (traced())
-    expect(escaped(r)).toEqual([2])
+    // the warning is at the argument (line 3); the warned request is not traced, so `q.limit(1)` is no finding
+    expect(escaped(r)).toEqual([3])
+    expect(failing(r)).toEqual([])
+  })
+
+  it('does not warn for a value read through a member: a maybe-key of a stable literal', () => {
+    const r = scan(
+      program('function f(user: { id: number }) {', "  supabase.rpc('f', { id: user.id })", '}')
+    )
+    expect(r.selects[0]?.target).toMatchObject({ kind: 'f', keys: ['id'], maybe: ['id'] })
+    expect(escaped(r)).toEqual([])
   })
 })
 

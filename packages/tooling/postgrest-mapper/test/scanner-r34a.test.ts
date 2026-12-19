@@ -66,7 +66,7 @@ describe('F1: a match object that may have changed before the call', () => {
     expect(escaped(r)).toEqual([5])
   })
 
-  it('is not proved empty by a property read from another object that may have changed: a warning', () => {
+  it('is a maybe-key when read from another object that may have changed: an empty match is a finding, no warning', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -78,8 +78,9 @@ describe('F1: a match object that may have changed before the call', () => {
         '}'
       )
     )
-    expect(failing(r)).toEqual([])
-    expect(escaped(r)).toEqual([5])
+    // the inline object's keys are fixed; `id` may be absent, so the match may send nothing
+    expect(failing(r)).toEqual([['discarded-widening', 5]])
+    expect(escaped(r)).toEqual([])
   })
 
   it.each([
@@ -220,12 +221,13 @@ describe('the evidence of an argument object is read once, per binding', () => {
     expect(escaped(r)).toEqual([3])
   })
 
-  it('warns for a value read through a member of an object it cannot follow (round 36)', () => {
+  it('keeps a value read through a member of an object it cannot follow as a maybe-key, with no warning', () => {
     const r = scan(
       program('function f(opts: { p?: number }) {', "  supabase.rpc('f', { p: opts.p })", '}')
     )
     expect(selects(r)).toEqual(['f|*|f(p):POST|*'])
-    expect(escaped(r)).toEqual([2])
+    expect(r.selects[0]?.target).toMatchObject({ kind: 'f', keys: ['p'], maybe: ['p'] })
+    expect(escaped(r)).toEqual([])
   })
 })
 
@@ -288,7 +290,7 @@ describe('F8: an argument object that may change', () => {
     expect(escaped(r)).toEqual([2])
   })
 
-  it('never takes a property read through another object for a certain key', () => {
+  it('takes a property read through another object for a maybe-key, not a warning', () => {
     const r = scan(
       program(
         'async function f() {',
@@ -300,9 +302,8 @@ describe('F8: an argument object that may change', () => {
         '}'
       )
     )
-    // round 36: the argument warns, and a warned request gets no discarded-widening finding
+    // the literal's keys are fixed when it is evaluated: `p` is a maybe-key, the object is stable
     expect(r.selects[0]?.target).toMatchObject({ kind: 'f', keys: ['p'], maybe: ['p'] })
-    expect(failing(r)).toEqual([])
-    expect(escaped(r)).toEqual([4])
+    expect(escaped(r)).toEqual([])
   })
 })
